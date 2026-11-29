@@ -41,6 +41,14 @@ final class IndexManagerTest extends KernelTestCase
         parent::tearDown();
     }
 
+    public function testIndexFileSanitizesTheHostPort(): void
+    {
+        self::assertSame(
+            $this->varDir.'/search/localhost.dev_8080/loupe.db',
+            $this->indexManager()->getIndexFile('localhost.dev:8080'),
+        );
+    }
+
     /**
      * Loupe runs SQLite with `synchronous = OFF`, so a writer killed mid-checkpoint
      * leaves `loupe.db` unreadable. That used to fail every later open for good —

@@ -95,7 +95,7 @@ final class MarkdownUtils
         // (otherwise its leading `{#id}` attribute is not detected). Code blocks are already
         // protected as single-line placeholders, so their content is unaffected.
         $text = preg_replace('/\n{3,}/', "\n\n", $text);
-        assert(is_string($text));
+
         $textPartList = explode("\n\n", $text);
 
         return $codeBlockProtector->restore($textPartList);

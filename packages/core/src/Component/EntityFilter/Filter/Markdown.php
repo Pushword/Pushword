@@ -37,7 +37,6 @@ class Markdown implements FilterInterface
     {
         // Convert inline heading attributes `## Title {#id}` to block syntax `{#id}\n## Title`
         $text = preg_replace('/^(#{1,6}\s.+?)[\t ]*(\{[#.][^}]+(?<!#)\})\h*\r?$/mu', "$2\n$1", $text);
-        assert(is_string($text));
 
         $textPartList = MarkdownUtils::prepareText($text);
 
@@ -148,7 +147,6 @@ class Markdown implements FilterInterface
                 $textFiltered = $codeBlockProtector->protect($blockText);
                 $textFiltered = $inlineCodeProtector->protect($textFiltered);
                 $textFiltered = preg_replace('/\{#([a-zA-Z0-9_-]+)\}/', '{id=$1}', $textFiltered);
-                assert(\is_string($textFiltered));
                 $textFiltered = $manager->applyFilters($textFiltered, ['twig']);
                 assert(is_string($textFiltered));
                 $textFiltered = $inlineCodeProtector->restore($textFiltered);
@@ -189,7 +187,6 @@ class Markdown implements FilterInterface
     {
         // only when typing #, we are adding an insecable space wich breaks the markdown parser.
         $text = preg_replace('/^^(#{1,6})[\x{A0}]+/u', '$1 ', $text);
-        assert(is_string($text));
 
         // next lineto remove when https://github.com/thephpleague/commonmark/pull/1096 is merged
         $text = str_replace(' viewBox="', ' viewbox="', $text);

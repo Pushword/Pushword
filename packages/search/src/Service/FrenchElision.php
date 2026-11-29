@@ -54,9 +54,6 @@ final class FrenchElision
 
     private static function replace(string $replacement, string $text): string
     {
-        $replaced = preg_replace(self::PATTERN, $replacement, $text);
-        \assert(\is_string($replaced));
-
-        return $replaced;
+        return preg_replace(self::PATTERN, $replacement, $text);
     }
 }
