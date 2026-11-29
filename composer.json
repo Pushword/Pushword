@@ -236,6 +236,7 @@
     "release": "./.scripts/release",
     "validate-monorepo": "vendor/bin/monorepo-builder validate",
     "post-update-cmd": [
+      "@php -r \"require 'vendor/autoload.php'; (new Symfony\\Component\\Filesystem\\Filesystem())->remove([(new App\\Kernel('prod', false))->getCacheDir(), (new App\\Kernel('test', false))->getCacheDir()]);\"",
       "composer console cache:clear"
     ]
   },
