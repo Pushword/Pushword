@@ -112,11 +112,7 @@ jobs:
       - name: Install FFmpeg for motion audio tests
         # A stalled package mirror otherwise holds the job until GitHub's six-hour limit.
         timeout-minutes: 5
-        run: |
-          # Keep the official HTTPS mirrors; regional HTTP mirrors can stall downloads.
-          sudo sed -i '\|^http://|d' /etc/apt/apt-mirrors.txt
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
 
       - name: Repurpose motion and studio tests
         run: node --test packages/repurpose/tests/Motion/*.test.mjs
@@ -201,10 +197,7 @@ jobs:
         # msedge channels use as they are; reinstalling Edge took about ten minutes.
         if: matrix.browser == 'firefox'
         timeout-minutes: 5
-        run: |
-          # Playwright also installs Ubuntu packages; keep the official HTTPS mirrors.
-          sudo sed -i '\|^http://|d' /etc/apt/apt-mirrors.txt
-          yarn --cwd packages/admin-block-editor playwright install --with-deps firefox
+        run: yarn --cwd packages/admin-block-editor playwright install --with-deps firefox
 
       - name: Build the editor under test
         run: yarn --cwd packages/admin-block-editor build
@@ -380,11 +373,7 @@ jobs:
       - name: Install image, PDF and audio tools
         # A stalled package mirror otherwise holds the job until GitHub's six-hour limit.
         timeout-minutes: 5
-        run: |
-          # Keep the official HTTPS mirrors; regional HTTP mirrors can stall downloads.
-          sudo sed -i '\|^http://|d' /etc/apt/apt-mirrors.txt
-          sudo apt-get update
-          sudo apt-get install -y ghostscript qpdf ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ghostscript qpdf ffmpeg
 
       #- name: Install browsers
       #  run: vendor/bin/bdi detect drivers
@@ -512,11 +501,7 @@ jobs:
 
       - name: Install image, PDF and audio tools
         timeout-minutes: 5
-        run: |
-          # Keep the official HTTPS mirrors; regional HTTP mirrors can stall downloads.
-          sudo sed -i '\|^http://|d' /etc/apt/apt-mirrors.txt
-          sudo apt-get update
-          sudo apt-get install -y ghostscript qpdf ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ghostscript qpdf ffmpeg
 
       - name: Create test database user
         run: |
@@ -606,11 +591,7 @@ jobs:
 
       - name: Install image, PDF and audio tools
         timeout-minutes: 5
-        run: |
-          # Keep the official HTTPS mirrors; regional HTTP mirrors can stall downloads.
-          sudo sed -i '\|^http://|d' /etc/apt/apt-mirrors.txt
-          sudo apt-get update
-          sudo apt-get install -y ghostscript qpdf ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ghostscript qpdf ffmpeg
 
       - name: Initialize
         run: composer reset-dev-app

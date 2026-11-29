@@ -106,10 +106,7 @@ jobs:
       - name: Install FFmpeg for motion audio tests
         if: matrix.package == 'repurpose'
         timeout-minutes: 5
-        run: |
-          sudo sed -i '\|^http://|d' /etc/apt/apt-mirrors.txt
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
 
       - name: Mutate changed JavaScript lines
         run: yarn test:mutation "$MUTATION_PACKAGE" --diff "$DIFF_BASE"
