@@ -942,6 +942,11 @@ select[data-pw-campaign-design] {
   min-inline-size: 0;
 }
 
+.pw-newsletter-source pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 body[data-newsletter] .pw-newsletter-composer .form-group {
   padding-block-end: 0;
   margin-block-end: 1rem;

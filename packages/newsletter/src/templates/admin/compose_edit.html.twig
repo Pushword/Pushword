@@ -21,5 +21,30 @@
 
 {% block main %}
   {% set editor_form %}{{ parent() }}{% endset %}
-  {{ include('@PushwordNewsletter/admin/_form_workspace.html.twig') }}
+  {% if edit_form.bodyMarkdown.vars.disabled %}
+    {% set body = edit_form.bodyMarkdown.vars.value %}
+    {% set has_preview = preview_html|default('') is not empty %}
+    <div class="pw-newsletter-design pw-newsletter-composer">
+      <div class="pw-newsletter-design-editor">
+        {% if has_preview %}
+          <div class="pw-newsletter-design d-block" data-pw-email-preview data-viewport="mobile">
+            {{ include('@PushwordNewsletter/admin/_email_preview.html.twig', {preview_label: 'newsletter.design.savedPreview'}) }}
+          </div>
+        {% endif %}
+        {% if body|trim is not empty %}
+          <details class="pw-newsletter-source mt-3"{% if not has_preview %} open{% endif %}>
+            <summary>{{ 'newsletter.campaign.review.source'|trans }}</summary>
+            <pre class="mt-2 mb-0">{{ body }}</pre>
+          </details>
+        {% else %}
+          <p class="text-muted">{{ 'newsletter.campaign.review.emptyBodyTitle'|trans }}</p>
+        {% endif %}
+      </div>
+      <div class="pw-newsletter-design-editor">
+        {{ editor_form|raw }}
+      </div>
+    </div>
+  {% else %}
+    {{ include('@PushwordNewsletter/admin/_form_workspace.html.twig') }}
+  {% endif %}
 {% endblock %}

@@ -160,16 +160,17 @@ class CampaignCrudController extends AbstractCrudController
     #[Override]
     public function configureResponseParameters(KeyValueStore $responseParameters): KeyValueStore
     {
-        if (Crud::PAGE_DETAIL !== $responseParameters->get('pageName')) {
+        $pageName = $responseParameters->get('pageName');
+        if (! \in_array($pageName, [Crud::PAGE_DETAIL, Crud::PAGE_EDIT], true)) {
             return $responseParameters;
         }
 
         $campaign = $this->getContext()?->getEntity()->getInstance();
-        if (! $campaign instanceof Campaign) {
+        if (! $campaign instanceof Campaign || (Crud::PAGE_EDIT === $pageName && $campaign->isDraft())) {
             return $responseParameters;
         }
 
-        if ($this->smsSettings->isConfigured()) {
+        if (Crud::PAGE_DETAIL === $pageName && $this->smsSettings->isConfigured()) {
             $responseParameters->set('sms_configured', true);
             $responseParameters->set('sms_enabled', $this->smsSettings->canSend());
             $responseParameters->set('sms_reference', Uuid::v7()->toRfc4122());
@@ -178,8 +179,11 @@ class CampaignCrudController extends AbstractCrudController
             $responseParameters->set('sms_sends', $this->entityManager->getRepository(SmsSend::class)->findBy(['campaign' => $campaign], ['id' => 'DESC']));
         }
 
-        $responseParameters->set('preflight_issues', $this->preflight->check($campaign));
-        if (! $campaign->audience instanceof Audience) {
+        if (Crud::PAGE_DETAIL === $pageName) {
+            $responseParameters->set('preflight_issues', $this->preflight->check($campaign));
+        }
+
+        if (! $campaign->audience instanceof Audience || '' === trim($campaign->bodyMarkdown)) {
             return $responseParameters;
         }
 
@@ -206,7 +210,7 @@ class CampaignCrudController extends AbstractCrudController
                 emailLayout: $campaign->emailLayout,
             ));
         } catch (Throwable) {
-            // The preflight report already explains why rendering failed.
+            // Keep the saved Markdown available if the email cannot be rendered.
         }
 
         return $responseParameters;

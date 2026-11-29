@@ -405,6 +405,7 @@ newsletter:
     sampleHelp: "Solo per l’anteprima. Questo contenuto non viene né salvato né inviato."
     save: "Salva la grafica"
     saved: "Grafica salvata."
+    savedPreview: "Anteprima dell’email"
     savedState: "Tutte le modifiche alla grafica sono salvate"
     settings: "Impostazioni della grafica"
     signature: Firma

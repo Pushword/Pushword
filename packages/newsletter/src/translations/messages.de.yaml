@@ -405,6 +405,7 @@ newsletter:
     sampleHelp: "Nur für die Vorschau. Dieser Inhalt wird weder gespeichert noch gesendet."
     save: "E-Mail-Design speichern"
     saved: "E-Mail-Design gespeichert."
+    savedPreview: "E-Mail-Vorschau"
     savedState: "Alle Designänderungen gespeichert"
     settings: "Designeinstellungen"
     signature: Signatur

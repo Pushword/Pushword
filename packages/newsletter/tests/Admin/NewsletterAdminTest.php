@@ -6,6 +6,7 @@ namespace Pushword\Newsletter\Tests\Admin;
 
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
+use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Pushword\Admin\Tests\AbstractAdminTestClass;
@@ -19,6 +20,7 @@ use Pushword\Newsletter\Entity\CampaignRecipient;
 use Pushword\Newsletter\Entity\ClickEvent;
 use Pushword\Newsletter\Entity\Contact;
 use Pushword\Newsletter\Entity\EmailBlock;
+use Pushword\Newsletter\Enum\CampaignStatus;
 use Pushword\Newsletter\Service\CampaignSender;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\DomCrawler\Crawler;
@@ -63,6 +65,10 @@ final class NewsletterAdminTest extends AbstractAdminTestClass
         self::assertStringContainsString('when the email is sent', $help->text());
         self::assertCount(0, $help->filter('[data-pw-variable-source]'));
         self::assertStringNotContainsString('newsletter.personalization.', $help->text());
+        if ('campaign' === $section) {
+            self::assertSelectorExists('[data-pw-editor-widget="editorjs_Campaign_bodyMarkdown"]');
+            self::assertSelectorExists('[data-preview-url="/admin/newsletter/campaign-preview"] iframe[srcdoc=""]');
+        }
     }
 
     /** @return iterable<string, array{string}> */
@@ -370,17 +376,81 @@ final class NewsletterAdminTest extends AbstractAdminTestClass
         self::assertResponseIsSuccessful();
         self::assertSelectorExists('input[name="Campaign[subject]"][disabled]');
         self::assertSelectorExists('input[name="Campaign[preheader]"][disabled]');
-        self::assertSelectorExists('textarea[name="Campaign[bodyMarkdown]"][disabled]');
         $form = $crawler->selectButton('Save changes')->form();
         $values = $form->getPhpValues();
         self::assertIsArray($values['Campaign']);
         $values['Campaign']['subject'] = 'Tampered after authorization';
+        $values['Campaign']['bodyMarkdown'] = 'Tampered body';
         $client->request('POST', $url, $values);
         self::assertResponseRedirects();
         $this->entityManager()->clear();
         $stored = $this->entityManager()->find(Campaign::class, $id);
         self::assertNotNull($stored);
         self::assertSame('Frozen subject', $stored->subject);
+        self::assertSame('Body', $stored->bodyMarkdown);
+    }
+
+    /** @return iterable<string, array{CampaignStatus}> */
+    public static function lockedCampaignStatuses(): iterable
+    {
+        yield 'scheduled' => [CampaignStatus::Scheduled];
+        yield 'sending' => [CampaignStatus::Sending];
+        yield 'sent' => [CampaignStatus::Sent];
+    }
+
+    #[DataProvider('lockedCampaignStatuses')]
+    public function testLockedCampaignEditShowsSavedEmail(CampaignStatus $status): void
+    {
+        $client = $this->loginUser();
+        $campaign = $this->campaign($this->seed(), 'Saved newsletter');
+        $campaign->bodyMarkdown = 'A **readable** paragraph.';
+        match ($status) {
+            CampaignStatus::Scheduled => $campaign->schedule(new DateTimeImmutable('+1 day')),
+            CampaignStatus::Sending => $campaign->markSending(1),
+            CampaignStatus::Sent => $campaign->markSending(1)->markSent(),
+            CampaignStatus::Draft => throw new LogicException('Expected a locked campaign status.'),
+        };
+        $this->entityManager()->flush();
+
+        $crawler = $client->request(Request::METHOD_GET, '/admin/newsletter/campaign/'.$campaign->id.'/edit');
+        self::assertResponseIsSuccessful();
+        self::assertSelectorNotExists('[data-pw-editor-widget], [data-preview-url]');
+        self::assertSelectorExists('[data-pw-email-preview] iframe[sandbox=""][title="Email preview"]');
+        self::assertSelectorExists('.pw-newsletter-source:not([open])');
+        self::assertSame($campaign->bodyMarkdown, $crawler->filter('.pw-newsletter-source pre')->text(null, false));
+
+        $preview = new Crawler($crawler->filter('[data-pw-email-preview] iframe')->attr('srcdoc') ?? '');
+        self::assertStringContainsString('<strong>readable</strong>', $preview->html());
+        self::assertEmailCount(0);
+    }
+
+    public function testLockedCampaignEditShowsSourceWhenPreviewFails(): void
+    {
+        $client = $this->loginUser();
+        $campaign = $this->campaign($this->seed(), 'Saved newsletter')->markSent();
+        $campaign->bodyMarkdown = "```newsletter-block\n<b>Invalid block</b>\n```";
+        $this->entityManager()->flush();
+
+        $crawler = $client->request(Request::METHOD_GET, '/admin/newsletter/campaign/'.$campaign->id.'/edit');
+        self::assertResponseIsSuccessful();
+        self::assertSelectorNotExists('[data-pw-editor-widget], [data-pw-email-preview]');
+        self::assertSelectorExists('.pw-newsletter-source[open]');
+        self::assertSelectorNotExists('.pw-newsletter-source pre b');
+        self::assertSame($campaign->bodyMarkdown, $crawler->filter('.pw-newsletter-source pre')->text(null, false));
+    }
+
+    #[DataProvider('emptyCampaignBodies')]
+    public function testLockedCampaignEditShowsAnEmptyMessageWhenThereIsNoBody(string $body): void
+    {
+        $client = $this->loginUser();
+        $campaign = $this->campaign($this->seed(), 'Empty newsletter')->markSent();
+        $campaign->bodyMarkdown = $body;
+        $this->entityManager()->flush();
+
+        $client->request(Request::METHOD_GET, '/admin/newsletter/campaign/'.$campaign->id.'/edit');
+        self::assertResponseIsSuccessful();
+        self::assertSelectorNotExists('[data-pw-editor-widget], [data-pw-email-preview], .pw-newsletter-source');
+        self::assertSelectorTextContains('.pw-newsletter-composer', 'This email has no content yet');
     }
 
     public function testEveryIndexRenders(): void
