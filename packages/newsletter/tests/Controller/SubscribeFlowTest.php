@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Pushword\Newsletter\Tests\Controller;
 
-use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Pushword\Newsletter\Entity\Audience;
@@ -18,13 +17,13 @@ use Symfony\Bundle\FrameworkBundle\Test\MailerAssertionsTrait;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Lock\LockFactory;
-use Symfony\Component\Mailer\Envelope;
 use Symfony\Component\Mailer\Exception\TransportException;
-use Symfony\Component\Mailer\MailerInterface;
+use Symfony\Component\Mailer\Transport\NullTransport;
+use Symfony\Component\Mailer\Transport\TransportInterface;
+use Symfony\Component\Mailer\Transport\Transports;
 use Symfony\Component\Mime\Email;
-use Symfony\Component\Mime\RawMessage;
-use Symfony\Component\RateLimiter\Exception\RateLimitExceededException;
-use Symfony\Component\RateLimiter\RateLimit;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
+use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
 
 #[Group('integration')]
 final class SubscribeFlowTest extends AbstractNewsletterTestCase
@@ -61,12 +60,9 @@ final class SubscribeFlowTest extends AbstractNewsletterTestCase
     public function testARefusedRecipientGetsAnAnswerAndLeavesNothingBehind(): void
     {
         $audience = $this->createAudience();
-        self::getContainer()->set('mailer.mailer', new class implements MailerInterface {
-            public function send(RawMessage $message, ?Envelope $envelope = null): void
-            {
-                throw new TransportException('550 5.1.1 Recipient address rejected');
-            }
-        });
+        $transport = self::createStub(TransportInterface::class);
+        $transport->method('send')->willThrowException(new TransportException('550 5.1.1 Recipient address rejected'));
+        self::getContainer()->set(TransportInterface::class, new Transports(['default' => $transport]));
 
         $this->post($audience->slug, ['email' => 'typo@rejected.tld']);
 
@@ -81,10 +77,10 @@ final class SubscribeFlowTest extends AbstractNewsletterTestCase
     public function testAConfirmationTransportAtCapacityAsksTheVisitorToRetry(): void
     {
         $audience = $this->createAudience();
-        $mailer = self::createStub(MailerInterface::class);
-        $limit = new RateLimit(0, new DateTimeImmutable('+1 minute'), false, 1);
-        $mailer->method('send')->willThrowException(new RateLimitExceededException($limit));
-        self::getContainer()->set('mailer.mailer', $mailer);
+        $limiter = new RateLimiterFactory(['id' => 'smtp', 'policy' => 'fixed_window', 'limit' => 1, 'interval' => '1 minute'], new InMemoryStorage());
+        $limiter->create()->consume();
+        $transport = new NullTransport()->setRateLimiterFactory($limiter);
+        self::getContainer()->set(TransportInterface::class, new Transports(['default' => $transport]));
 
         $this->post($audience->slug, ['email' => 'retry@example.tld']);
 

@@ -86,9 +86,9 @@ rate_limiter:
 ```
 
 A saturated transport leaves campaign recipients pending for a later tick. Drip
-steps retry from the transport's next available time. A public subscription
-returns 429 with `Retry-After` if its network quota or the confirmation
-transport's quota is exhausted.
+steps retry from the transport's next available time. Confirmation emails use
+the transport directly, so a public subscription returns 429 with `Retry-After`
+if either the network quota or the transport's quota is exhausted.
 
 For multi-node deployments, share the `cache.rate_limiter` and `cache.app` pools
 and the lock store across nodes. A single-node deployment with file-based locking
@@ -999,9 +999,9 @@ A drip has no campaign, so it keeps its own ledger: **Deliveries** in the
 newsletter menu, one row per step per contact, with the subject as received
 (placeholders filled) and its final state (`sent`, `failed`, `bounced`).
 
-A step the transport refuses is skipped, not retried — retrying would freeze the
-contact's sequence on that mail — so this row is the only record that someone
-missed a step, and the only place the transport's reason is kept.
+A failed SMTP attempt advances the sequence. The delivery row records the
+missed step and the reason. If the transport's quota prevents an SMTP attempt,
+the runner defers the step.
 
 A bounce or unsubscribe carrying a message reference is credited to that exact send. Events without a reference remain unattributed.
 When that is a drip step, its row is marked and no campaign is charged:
@@ -1012,8 +1012,8 @@ campaign counters mean "caused by this send".
 Drips run synchronously in `pw:newsletter:tick` (cron/CLI), through Symfony's
 configured `TransportInterface`. They bypass `MailerInterface`'s Messenger bus,
 including a `SendEmailMessage` route to `async`. The same DSN, transport
-listeners, envelope sender and failover configuration apply. Campaigns use the
-same synchronous transport; confirmations and test mails use the usual mailer. Never call the drip
+listeners, envelope sender and failover configuration apply. Campaigns and
+confirmations use that transport too. Test emails use the configured mailer. Never call the drip
 runner from HTTP. A result means the transport accepted the submission, not inbox
 delivery.
 

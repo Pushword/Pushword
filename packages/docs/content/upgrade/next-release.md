@@ -48,3 +48,4 @@ If Flex pins Symfony to an older series, set `extra.symfony.require` to `8.2.*` 
 ## Newsletter subscription quotas
 
 On multiple application nodes, configure a shared `cache.rate_limiter`, `cache.app` and lock store so all nodes enforce the same quotas.
+Confirmation emails use the mail transport synchronously, even if other emails are configured to go through Messenger.

@@ -130,7 +130,8 @@ final readonly class NewsletterMailer
             ->text($trans('body')."\n\n".$text."\n\n".$trans('ignore')."\n")
             ->html($this->renderer->confirmationHtml($audience, $contact, $subject, $confirmUrl, $confirmTrackingUrl));
 
-        $this->mailer->send($email);
+        // Report transport refusal before the subscription is persisted.
+        $this->transport->send($email);
     }
 
     /**
