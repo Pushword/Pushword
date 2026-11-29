@@ -42,7 +42,6 @@
     "src": "src/Resources/assets/admin.pageDraft.js",
     "isEntry": true,
     "imports": [
-      "src/Resources/assets/admin.draftSession.js",
       "src/Resources/assets/admin.draftSession.js"
     ]
   }
