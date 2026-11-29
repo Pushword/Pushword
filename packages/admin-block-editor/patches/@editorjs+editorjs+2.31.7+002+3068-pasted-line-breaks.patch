@@ -1,0 +1,16 @@
+diff --git a/node_modules/@editorjs/editorjs/dist/editorjs.mjs b/node_modules/@editorjs/editorjs/dist/editorjs.mjs
+index 39a72e3..2508836 100644
+--- a/node_modules/@editorjs/editorjs/dist/editorjs.mjs
++++ b/node_modules/@editorjs/editorjs/dist/editorjs.mjs
+@@ -8819,7 +8819,10 @@ const Rn = class Dn extends E {
+       const { tags: c } = a.pasteConfig || { tags: [] }, d = c.reduce((g, f) => (this.collectTagNames(f).forEach((O) => {
+         const T = D(f) ? f[O] : null;
+         g[O.toLowerCase()] = T || {};
+-      }), g), {}), h = Object.assign({}, d, a.baseSanitizeConfig);
++      }), g), {});
++      // Remove this backport when the installed release includes
++      // https://github.com/codex-team/editor.js/pull/3068.
++      const h = Object.assign({}, d, a.baseSanitizeConfig, { br: {} });
+       if (r.tagName.toLowerCase() === "table") {
+         const g = Z(r.outerHTML, h);
+         r = u.make("div", void 0, {

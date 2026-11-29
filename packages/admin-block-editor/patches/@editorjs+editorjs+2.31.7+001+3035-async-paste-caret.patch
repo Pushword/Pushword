@@ -1,0 +1,134 @@
+diff --git a/node_modules/@editorjs/editorjs/dist/editorjs.mjs b/node_modules/@editorjs/editorjs/dist/editorjs.mjs
+index 324f5a2..39a72e3 100644
+--- a/node_modules/@editorjs/editorjs/dist/editorjs.mjs
++++ b/node_modules/@editorjs/editorjs/dist/editorjs.mjs
+@@ -1785,7 +1785,7 @@ class R extends Oe {
+         "warn"
+       );
+       try {
+-        this.toolInstance[e].call(this.toolInstance, t);
++        return this.toolInstance[e].call(this.toolInstance, t);
+       } catch (o) {
+         S(`Error during '${e}' call: ${o.message}`, "error");
+       }
+@@ -7583,19 +7583,20 @@ class ra extends E {
+    * @param {PasteEvent} pasteEvent - pasted data
+    * @param {boolean} replace - should replace current block
+    */
+-  paste(e, t, o = !1) {
+-    const i = this.insert({
+-      tool: e,
+-      replace: o
+-    });
+-    try {
++  paste(tool, pasteEvent, replace = false) {
++    const block = this.insert({ tool, replace });
++    return this.callOnPaste(block, pasteEvent).then(() => block);
++  }
++  // Remove this backport when the installed release includes
++  // https://github.com/codex-team/editor.js/pull/3035.
++  callOnPaste(block, pasteEvent) {
++    return new Promise((resolve) => {
+       window.requestIdleCallback(() => {
+-        i.call(ee.ON_PASTE, t);
++        Promise.resolve(block.call(ee.ON_PASTE, pasteEvent))
++          .catch((error) => S(`${block.name}: onPaste callback call is failed`, "error", error))
++          .then(() => resolve());
+       });
+-    } catch (s) {
+-      S(`${e}: onPaste callback call is failed`, "error", s);
+-    }
+-    return i;
++    });
+   }
+   /**
+    * Insert new default block at passed index
+@@ -8651,13 +8652,18 @@ const Rn = class Dn extends E {
+     if (!s.length)
+       return;
+     if (s.length === 1) {
+-      s[0].isBlock ? this.processSingleBlock(s.pop()) : this.processInlinePaste(s.pop());
++      if (s[0].isBlock)
++        await this.processSingleBlock(s[0]);
++      else
++        await this.processInlinePaste(s[0]);
+       return;
+     }
+-    const a = i.currentBlock && i.currentBlock.tool.isDefault && i.currentBlock.isEmpty;
+-    s.map(
+-      async (l, c) => this.insertBlock(l, c === 0 && a)
+-    ), i.currentBlock && o.setToBlock(i.currentBlock, o.positions.END);
++    const replaceFirst = i.currentBlock && i.currentBlock.tool.isDefault && i.currentBlock.isEmpty;
++    const blocks = s.map(({ tool }, index) => i.insert({ tool, replace: index === 0 && replaceFirst }));
++    await Promise.all(blocks.map((block, index) => i.callOnPaste(block, s[index].event)));
++
++    if (i.currentBlock)
++      o.setToBlock(i.currentBlock, o.positions.END);
+   }
+   /**
+    * Set onPaste callback handler
+@@ -8767,11 +8773,7 @@ const Rn = class Dn extends E {
+       Array.from(e).map((r) => this.processFile(r))
+     ), o = o.filter((r) => !!r);
+     const s = t.currentBlock.tool.isDefault && t.currentBlock.isEmpty;
+-    o.forEach(
+-      (r, a) => {
+-        t.paste(r.type, r.event, a === 0 && s);
+-      }
+-    );
++    await Promise.all(o.map(({ type, event }, index) => t.paste(type, event, index === 0 && s)));
+   }
+   /**
+    * Get information about file and find Tool to handle it
+@@ -8872,7 +8874,8 @@ const Rn = class Dn extends E {
+   async processSingleBlock(e) {
+     const { Caret: t, BlockManager: o } = this.Editor, { currentBlock: i } = o;
+     if (!i || e.tool !== i.name || !u.containsOnlyInlineElements(e.content.innerHTML)) {
+-      this.insertBlock(e, (i == null ? void 0 : i.tool.isDefault) && i.isEmpty);
++      const block = await this.insertBlock(e, (i == null ? void 0 : i.tool.isDefault) && i.isEmpty);
++      t.setToBlock(block, t.positions.END);
+       return;
+     }
+     t.insertContentAtCaretPosition(e.content.innerHTML);
+@@ -8890,7 +8893,7 @@ const Rn = class Dn extends E {
+     if (t.currentBlock && t.currentBlock.tool.isDefault && i.textContent.length < Dn.PATTERN_PROCESSING_MAX_LENGTH) {
+       const r = await this.processPattern(i.textContent);
+       if (r) {
+-        const a = t.currentBlock && t.currentBlock.tool.isDefault && t.currentBlock.isEmpty, l = t.paste(r.tool, r.event, a);
++        const a = t.currentBlock && t.currentBlock.tool.isDefault && t.currentBlock.isEmpty, l = await t.paste(r.tool, r.event, a);
+         o.setToBlock(l, o.positions.END);
+         return;
+       }
+@@ -8902,8 +8905,10 @@ const Rn = class Dn extends E {
+         !1,
+         Z(i.innerHTML, r)
+       );
+-    } else
+-      this.insertBlock(e);
++    } else {
++      const block = await this.insertBlock(e);
++      o.setToBlock(block, o.positions.END);
++    }
+   }
+   /**
+    * Get patterns` matches
+@@ -8929,16 +8934,11 @@ const Rn = class Dn extends E {
+    *
+    * @param {PasteData} data - data to insert
+    * @param {boolean} canReplaceCurrentBlock - if true and is current Block is empty, will replace current Block
+-   * @returns {void}
++   * @returns {Promise<Block>}
+    */
+   insertBlock(e, t = !1) {
+-    const { BlockManager: o, Caret: i } = this.Editor, { currentBlock: s } = o;
+-    let r;
+-    if (t && s && s.isEmpty) {
+-      r = o.paste(e.tool, e.event, !0), i.setToBlock(r, i.positions.END);
+-      return;
+-    }
+-    r = o.paste(e.tool, e.event), i.setToBlock(r, i.positions.END);
++    const { BlockManager: o } = this.Editor, { currentBlock: s } = o;
++    return o.paste(e.tool, e.event, t && s && s.isEmpty);
+   }
+   /**
+    * Insert data passed as application/x-editor-js JSON

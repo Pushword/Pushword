@@ -108,6 +108,28 @@ test('typing over selected blocks inserts one character', async ({
   await expect(fields).toHaveText('x')
 })
 
+test('typing continues at the end of the last pasted HTML paragraph', async ({ editorPage: page }) => {
+  await render(page, [{ type: 'paragraph', data: { text: '' } }])
+  await pasteHtml(page, '<p>First paragraph</p><p>Second paragraph</p>', 'First paragraph\n\nSecond paragraph')
+  const paragraphs = page.locator('.ce-paragraph')
+  await expect(paragraphs).toHaveText(['First paragraph', 'Second paragraph'])
+  await page.keyboard.type('!')
+  await expect(paragraphs).toHaveText(['First paragraph', 'Second paragraph!'])
+})
+
+test('pasted HTML keeps line breaks through a Markdown save', async ({ editorPage: page }) => {
+  await render(page, [{ type: 'paragraph', data: { text: '' } }])
+  await pasteHtml(page, '<p>First<br>Second<br><br>Third</p>', 'First\nSecond\n\nThird')
+  const paragraphs = page.locator('.ce-paragraph')
+  await expect(paragraphs).toHaveCount(1)
+  await expect(paragraphs.locator('br')).toHaveCount(3)
+
+  await saveAndReload(page)
+  await expect(paragraphs).toHaveCount(2)
+  await expect(paragraphs.first().locator('br')).toHaveCount(1)
+  await expect(paragraphs.last()).toHaveText('Third')
+})
+
 test('Office HTML paragraphs and table paste through the system clipboard and survive saving', async ({
   editorPage: page,
 }) => {

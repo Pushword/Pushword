@@ -58,11 +58,9 @@ function anchorConfirmationFixture({
   targetEditable?: boolean
   withSettingsTrigger?: boolean
 } = {}): {
-  origin: { id: string; holder: HTMLElement }
   target: { id: string; holder: HTMLElement; dispatchChange: () => void }
   api: {
     toolbar: { toggleBlockSettings: ReturnType<typeof vi.fn> }
-    blocks: { getBlockByElement: ReturnType<typeof vi.fn> }
     caret: { setToBlock: ReturnType<typeof vi.fn> }
   }
   confirm: () => void
@@ -73,7 +71,7 @@ function anchorConfirmationFixture({
   const editor = document.createElement('div')
   editor.className = 'codex-editor'
   editor.innerHTML = `
-    <div class="ce-block origin-block"><div class="ce-block__content">
+    <div class="ce-block"><div class="ce-block__content">
       <div class="origin-field" contenteditable="true"></div>
     </div></div>
     <div class="ce-block target-block"><div class="ce-block__content">
@@ -84,10 +82,6 @@ function anchorConfirmationFixture({
   const targetField = editor.querySelector<HTMLElement>('.target-field')!
   originField.textContent = originText ?? 'Select this text'
   targetField.textContent = 'Target text'
-  const origin = {
-    id: 'origin',
-    holder: editor.querySelector<HTMLElement>('.origin-block')!,
-  }
   const target = {
     id: 'target',
     holder: editor.querySelector<HTMLElement>('.target-block')!,
@@ -96,7 +90,6 @@ function anchorConfirmationFixture({
   const api = {
     i18n: { t: (key: string) => key },
     toolbar: { toggleBlockSettings: vi.fn() },
-    blocks: { getBlockByElement: vi.fn(() => origin) },
     caret: { setToBlock: vi.fn() },
   }
   document.body.append(editor)
@@ -106,7 +99,6 @@ function anchorConfirmationFixture({
   if (!confirm) throw new Error('Anchor confirmation was not registered')
 
   return {
-    origin,
     target,
     api,
     confirm,
@@ -178,7 +170,7 @@ describe('AnchorTune', () => {
   })
 
   it('closes and restores a selection in a different text block', () => {
-    const { origin, api, confirm, originField } = anchorConfirmationFixture({
+    const { api, confirm, originField } = anchorConfirmationFixture({
       originText: 'See the programme',
     })
     const selection = window.getSelection()!
@@ -187,13 +179,11 @@ describe('AnchorTune', () => {
     api.toolbar.toggleBlockSettings.mockImplementation(() => {
       selection.setBaseAndExtent(text, 8, text, 17)
     })
-    api.caret.setToBlock.mockImplementation(() => selection.removeAllRanges())
 
     confirm()
 
     expect(api.toolbar.toggleBlockSettings).toHaveBeenCalledWith(false)
-    expect(api.blocks.getBlockByElement).toHaveBeenCalledWith(originField)
-    expect(api.caret.setToBlock).toHaveBeenCalledWith(origin)
+    expect(api.caret.setToBlock).not.toHaveBeenCalled()
     expect(document.activeElement).toBe(originField)
     expect(selection.toString()).toBe('programme')
   })
@@ -217,7 +207,6 @@ describe('AnchorTune', () => {
 
     confirm()
 
-    expect(api.blocks.getBlockByElement).not.toHaveBeenCalled()
     expect(api.caret.setToBlock).toHaveBeenCalledWith(target.id, 'end')
   })
 

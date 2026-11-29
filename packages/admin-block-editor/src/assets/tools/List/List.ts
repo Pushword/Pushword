@@ -1,6 +1,6 @@
-import ListTool, { type ListParams } from '@editorjs/list'
+import ListTool from '@editorjs/list'
 import { MarkdownUtils } from '../utils/MarkdownUtils'
-import { BlockToolData, API, BlockAPI } from '@editorjs/editorjs'
+import { BlockToolData, API } from '@editorjs/editorjs'
 import { BlockTuneData } from '@editorjs/editorjs/types/block-tunes/block-tune-data'
 import Raw from '../Raw/Raw'
 
@@ -30,7 +30,6 @@ interface Tabulator {
   listWrapper: HTMLElement
   render(): HTMLElement
   save(): Required<ListData>
-  mergeItemWithPrevious(item: Element): void
 }
 
 /** Two trailing spaces or a backslash: the line ends with a hard break. */
@@ -75,62 +74,9 @@ function placeCaret(field: HTMLElement, offset: number): void {
   selection.addRange(range)
 }
 
-/** Whether only collapsible whitespace follows the caret in the field, as Editor.js measures it. */
-function caretAtEnd(field: Element): boolean {
-  const selection = window.getSelection()
-  if (!selection?.isCollapsed || !selection.rangeCount) return false
-  const range = selection.getRangeAt(0).cloneRange()
-  if (!field.contains(range.endContainer)) return false
-  range.setEnd(field, field.childNodes.length)
-  const rest = range.cloneContents()
-  return !/[^\t\n\r ]/.test(rest.textContent ?? '') && !rest.querySelector('img')
-}
-
 export default class List extends ListTool {
-  private readonly blockApi: BlockAPI
-  private readonly isReadOnly: boolean
-
-  constructor(params: ListParams) {
-    super(params)
-    this.blockApi = params.block
-    this.isReadOnly = params.readOnly
-  }
-
   private get tabulator(): Tabulator {
     return (this as unknown as { list: Tabulator }).list
-  }
-
-  render(): HTMLElement {
-    const element = super.render()
-    // On the block, as switching the list style renders a new list element.
-    // Not from rendered(): blocks.update(), the markdown import's path, never
-    // calls it. The holder exists once Editor.js has composed the block,
-    // right after this returns.
-    if (this.isReadOnly) return element
-
-    queueMicrotask(() => {
-      this.blockApi.holder.addEventListener('keydown', (event) => this.deleteForward(event), true)
-    })
-    return element
-  }
-
-  /**
-   * Delete at the end of an item brings the next one up, as a word processor
-   * does: @editorjs/list only handles Backspace, and Editor.js merges from the
-   * end of the last item only. Bringing item N+1 up is the Backspace at its
-   * start, so the package's own merge does it, children included.
-   */
-  private deleteForward(event: KeyboardEvent): void {
-    if (event.key !== 'Delete' || event.defaultPrevented || event.isComposing ||
-      event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return
-    const field = (event.target as Element).closest?.(ITEM_CONTENT)
-    if (!field || !caretAtEnd(field)) return
-    const items = Array.from(this.tabulator.listWrapper.querySelectorAll(ITEM))
-    const next = items[items.indexOf(field.closest(ITEM)!) + 1]
-    if (next === undefined) return
-    event.preventDefault()
-    event.stopPropagation()
-    this.tabulator.mergeItemWithPrevious(next)
   }
 
   /**

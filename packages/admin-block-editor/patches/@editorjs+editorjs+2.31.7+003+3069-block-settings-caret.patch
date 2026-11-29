@@ -1,0 +1,36 @@
+diff --git a/node_modules/@editorjs/editorjs/dist/editorjs.mjs b/node_modules/@editorjs/editorjs/dist/editorjs.mjs
+index 2508836..24306d4 100644
+--- a/node_modules/@editorjs/editorjs/dist/editorjs.mjs
++++ b/node_modules/@editorjs/editorjs/dist/editorjs.mjs
+@@ -4735,7 +4735,30 @@ class nn extends Jo {
+ class ms extends E {
+   constructor() {
+     super(...arguments), this.opened = !1, this.hasMobileLayoutToggleListener = !1, this.selection = new b(), this.popover = null, this.close = () => {
+-      this.opened && (this.opened = !1, b.isAtEditor || this.selection.restore(), this.selection.clearSaved(), !this.Editor.CrossBlockSelection.isCrossBlockSelectionStarted && this.Editor.BlockManager.currentBlock && this.Editor.BlockSelection.unselectBlock(this.Editor.BlockManager.currentBlock), this.eventsDispatcher.emit(this.events.closed), this.popover && (this.popover.off(G.Closed, this.onPopoverClose), this.popover.destroy(), this.popover.getElement().remove(), this.popover = null));
++      if (!this.opened)
++        return;
++      this.opened = !1;
++      // Remove this backport when the installed release includes
++      // https://github.com/codex-team/editor.js/pull/3069
++      const { BlockManager, BlockSelection, CrossBlockSelection, UI } = this.Editor;
++      const settingsBlock = BlockManager.currentBlock;
++      if (!b.isAtEditor) {
++        const focusInSettings = this.nodes.wrapper?.contains(document.activeElement);
++        this.selection.restore();
++        const focusNode = b.get()?.focusNode;
++        if (focusInSettings === !0 && settingsBlock && focusNode && UI.nodes.redactor.contains(focusNode))
++          BlockManager.setCurrentBlockByChildNode(focusNode);
++      }
++      this.selection.clearSaved();
++      if (!CrossBlockSelection.isCrossBlockSelectionStarted && settingsBlock)
++        BlockSelection.unselectBlock(settingsBlock);
++      this.eventsDispatcher.emit(this.events.closed);
++      if (this.popover) {
++        this.popover.off(G.Closed, this.onPopoverClose);
++        this.popover.destroy();
++        this.popover.getElement().remove();
++        this.popover = null;
++      }
+     }, this.onPopoverClose = () => {
+       this.close();
+     };

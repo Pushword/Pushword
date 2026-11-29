@@ -342,27 +342,6 @@ describe('List Delete at the end of an item', () => {
     return event
   }
 
-  it('listens to nothing in read-only mode', async () => {
-    const holder = document.createElement('div')
-    const listen = vi.spyOn(holder, 'addEventListener')
-    new List({ data: { style: 'unordered', meta: {}, items: [item('One')] }, config: {}, api: {} as any, readOnly: true, block: { holder } as any }).render()
-    await Promise.resolve()
-
-    expect(listen).not.toHaveBeenCalled()
-  })
-
-  it('registers its capture keydown listener on the block holder after render() returns', async () => {
-    const holder = document.createElement('div')
-    const listen = vi.spyOn(holder, 'addEventListener')
-    const list = new List({ data: { style: 'unordered', meta: {}, items: [item('One')] }, config: {}, api: {} as any, readOnly: false, block: { holder } as any })
-    list.render()
-    expect(listen).not.toHaveBeenCalled()
-    await Promise.resolve()
-
-    expect(listen).toHaveBeenCalledTimes(1)
-    expect(listen).toHaveBeenCalledWith('keydown', expect.any(Function), true)
-  })
-
   it('brings the next item up, its children kept at their level', async () => {
     const { field, outline } = await mountList('unordered', [item('Single room'), item('<b>210</b> per night', [item('Child')]), item('Luggage')])
     const target = field('Single room')
@@ -383,12 +362,31 @@ describe('List Delete at the end of an item', () => {
   })
 
   it('brings a first child up into its parent', async () => {
-    const { field, outline } = await mountList('unordered', [item('Parent', [item('Child', [item('Grandchild')])])])
+    const children = [item('Child', [item('First grandchild'), item('Second grandchild')])]
+    const { field, outline } = await mountList('unordered', [item('Parent', children)])
     caret(field('Parent').firstChild!, 6)
 
     pressDelete(field('Parent'))
 
-    expect(outline()).toEqual(['ParentChild', '  Grandchild'])
+    expect(outline()).toEqual(['ParentChild', '  First grandchild', '  Second grandchild'])
+  })
+
+  it('leaves Delete before a line break inside an item to the browser', async () => {
+    const { field, outline } = await mountList('unordered', [item('First<br><br>'), item('Second')])
+    const first = field('First')
+    caret(first.firstChild!, 5)
+
+    expect(pressDelete(first).defaultPrevented).toBe(false)
+    expect(outline()).toEqual(['First<br><br>', 'Second'])
+  })
+
+  it('merges at the visible end and keeps trailing spaces at the join', async () => {
+    const { field, outline } = await mountList('unordered', [item('One '), item('Two')])
+    const first = field('One ')
+    caret(first.firstChild!, 3)
+
+    expect(pressDelete(first).defaultPrevented).toBe(true)
+    expect(outline()).toEqual(['One Two'])
   })
 
   it('leaves Delete inside the text, and at the end of the last item, to the editor', async () => {

@@ -14,14 +14,12 @@ function confirmAnchor({ api, block }: TextTuneOptions): void {
   const holder = block.holder.closest<HTMLElement>('.codex-editor')
   if (!holder) return
 
-  // The native close restores the text selection saved when the settings opened.
+  // Block Settings restores the selection and its current block. Refocus its field.
   const selection = window.getSelection()
   if (selection?.anchorNode && selection.focusNode) {
     const { anchorNode, anchorOffset, focusNode, focusOffset } = selection
     const field = textFieldAt(focusNode, holder)
     if (field?.contains(anchorNode)) {
-      const origin = api.blocks.getBlockByElement(field)
-      if (origin && origin.id !== block.id) api.caret.setToBlock(origin)
       field.focus({ preventScroll: true })
       selection.setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset)
       return
