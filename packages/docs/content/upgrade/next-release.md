@@ -1,5 +1,5 @@
 ---
-title: 'Symfony 8.2 is required and impersonation uses POST forms'
+title: ''
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -34,18 +34,3 @@ belongs in the feature doc, which you link to instead.
 
 Several changes land here between two tags: append to the file, do not replace it.
 -->
-
-**Concerns:** `pushword/admin`, `pushword/core`, `pushword/newsletter`, `pushword/static-generator`
-
-## Symfony 8.2 is required
-
-If Flex pins Symfony to an older series, set `extra.symfony.require` to `8.2.*` before updating. Clear the compiled Symfony cache afterward. In custom Doctrine queries, replace bundle entity aliases with fully qualified entity class names.
-
-## Impersonation uses POST
-
-**Sites with custom user-list or admin-layout templates.** Replace impersonation links with the CSRF-protected Symfony form helpers. Keep the core route import so that `pushword_switch_user` is registered.
-
-## Newsletter subscription quotas
-
-On multiple application nodes, configure a shared `cache.rate_limiter`, `cache.app` and lock store so all nodes enforce the same quotas.
-Confirmation emails use the mail transport synchronously, even if other emails are configured to go through Messenger.

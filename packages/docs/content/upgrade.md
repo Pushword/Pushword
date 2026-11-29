@@ -16,6 +16,7 @@ Package names omit `pushword/`; `js-helper` is the npm package
 
 | Version | Packages | What changed |
 | --- | --- | --- |
+| [1.0.133](/upgrade/1.0.133) | `admin` `core` `newsletter` `static-generator` | Symfony 8.2 is required and impersonation uses POST forms |
 | [1.0.131](/upgrade/1.0.131) | `api` `core` `flat` | Markdown patches use the shared draft and classic page updates respect co-editing |
 | [1.0.130](/upgrade/1.0.130) | `api` `core` `flat` | snapshot sync protects active collaborative page sessions |
 | [1.0.129](/upgrade/1.0.129) | `admin` `newsletter` | page editing uses one Save button; admin SMS tests are immediate and campaign quotas exclude tests |
