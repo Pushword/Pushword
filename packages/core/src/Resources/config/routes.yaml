@@ -1,3 +1,7 @@
+pushword_switch_user:
+    path: /admin/_switch-user
+    methods: [POST]
+
 pushword_core:
     resource: "@PushwordCoreBundle/Controller/"
     type: attribute

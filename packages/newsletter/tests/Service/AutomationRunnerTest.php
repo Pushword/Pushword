@@ -14,7 +14,12 @@ use Pushword\Newsletter\Enum\RecipientState;
 use Pushword\Newsletter\Service\AutomationRunner;
 use Pushword\Newsletter\Tests\AbstractNewsletterTestCase;
 use Symfony\Bundle\FrameworkBundle\Test\MailerAssertionsTrait;
+use Symfony\Component\Mailer\Transport\NullTransport;
+use Symfony\Component\Mailer\Transport\TransportInterface;
+use Symfony\Component\Mailer\Transport\Transports;
 use Symfony\Component\Mime\Email;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
+use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
 
 #[Group('integration')]
 final class AutomationRunnerTest extends AbstractNewsletterTestCase
@@ -449,6 +454,30 @@ final class AutomationRunnerTest extends AbstractNewsletterTestCase
         self::assertEmailCount(0);
         self::assertTrue($this->runner()->advanceOne($target, $target->nextRunAt));
         self::assertEmailCount(1);
+    }
+
+    public function testASaturatedMailTransportDefersTheSameStep(): void
+    {
+        $limiter = new RateLimiterFactory(['id' => 'smtp', 'policy' => 'fixed_window', 'limit' => 1, 'interval' => '1 hour'], new InMemoryStorage());
+        $limiter->create()->consume();
+        $transport = new NullTransport()->setRateLimiterFactory($limiter);
+        self::getContainer()->set(TransportInterface::class, new Transports(['default' => $transport]));
+
+        $audience = $this->createAudience();
+        $this->createContact($audience, 'paced@example.tld');
+        $automation = $this->createAutomation($audience, self::TWO_STEPS);
+        $this->enroll($automation);
+        $enrollment = $this->enrollments($automation)[0];
+        $originalDueAt = $enrollment->nextRunAt;
+
+        self::assertFalse($this->runner()->advanceOne($enrollment, $originalDueAt));
+        self::assertSame(0, $enrollment->position);
+        self::assertGreaterThan($originalDueAt, $enrollment->nextRunAt);
+        self::assertSame([], $this->deliveries($automation));
+
+        $limiter->create()->reset();
+        self::assertTrue($this->runner()->advanceOne($enrollment, $enrollment->nextRunAt));
+        self::assertSame(1, $enrollment->position);
     }
 
     public function testAdvanceOneAppliesMailabilityAndDoesNotRestartAStoppedRun(): void

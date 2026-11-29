@@ -11,7 +11,6 @@ return static function (ContainerConfigurator $containerConfigurator): void {
                 'PushwordQuizBundle' => [
                     'type' => 'attribute',
                     'dir' => 'Entity',
-                    'alias' => 'PushwordQuiz',
                 ],
             ],
         ],

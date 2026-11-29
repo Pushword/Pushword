@@ -117,7 +117,7 @@ final class PageControllerTest extends KernelTestCase
         $destination->createdAt = new DateTime();
         $destination->updatedAt = new DateTime();
         $destination->mainContent = 'Destination content';
-        $destination->redirectFrom = ['old-incoming' => 301];
+        $destination->redirectFrom = ['old-incoming' => 301, 'editable-permanent' => 308];
 
         $em->persist($destination);
         $em->flush();
@@ -126,6 +126,12 @@ final class PageControllerTest extends KernelTestCase
             $response = $this->getPageController()->show(Request::create('/old-incoming'), 'old-incoming');
             self::assertSame(Response::HTTP_MOVED_PERMANENTLY, $response->getStatusCode());
             self::assertStringContainsString('redirect-from-destination', (string) $response->headers->get('location'));
+            self::assertFalse($response->headers->hasCacheControlDirective('private'));
+
+            $response = $this->getPageController()->show(Request::create('/editable-permanent'), 'editable-permanent');
+            self::assertSame(Response::HTTP_PERMANENTLY_REDIRECT, $response->getStatusCode());
+            self::assertStringContainsString('redirect-from-destination', (string) $response->headers->get('location'));
+            self::assertSame('no-cache, private', $response->headers->get('Cache-Control'));
         } finally {
             $em->remove($destination);
             $em->flush();

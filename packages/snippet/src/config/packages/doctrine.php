@@ -11,7 +11,6 @@ return static function (ContainerConfigurator $containerConfigurator): void {
                 'PushwordSnippetBundle' => [
                     'type' => 'attribute',
                     'dir' => 'Entity',
-                    'alias' => 'PushwordSnippet',
                 ],
             ],
         ],

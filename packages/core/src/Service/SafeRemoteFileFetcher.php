@@ -37,6 +37,7 @@ final readonly class SafeRemoteFileFetcher
             'timeout' => 10,
             'max_duration' => 20,
             'no_proxy' => '*',
+            'buffer' => false,
             'headers' => ['Accept' => 'image/*,application/octet-stream;q=0.8'],
             'on_progress' => static function (int $downloaded, int $downloadSize): void {
                 if ($downloaded > self::MAX_BYTES || $downloadSize > self::MAX_BYTES) {
@@ -47,6 +48,8 @@ final readonly class SafeRemoteFileFetcher
 
         $status = $response->getStatusCode();
         if ($status < 200 || $status >= 300) {
+            $response->cancel();
+
             throw new InvalidArgumentException('The remote server did not return a file.');
         }
 

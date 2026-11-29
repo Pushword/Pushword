@@ -20,6 +20,7 @@ use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\TransportInterface;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
+use Symfony\Component\RateLimiter\Exception\RateLimitExceededException;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use Throwable;
 
@@ -180,6 +181,12 @@ final readonly class NewsletterMailer
 
         try {
             $this->sendMessage($audience, $contact, $subject, $bodyMarkdown, $preheader, $utmTag, $trackedMail, $message, $sendContext, $locale, $untrackedUrls);
+        } catch (RateLimitExceededException $exception) {
+            // The transport did not attempt delivery. Leave no failed message behind.
+            $this->entityManager->remove($message);
+            $this->entityManager->flush();
+
+            throw $exception;
         } catch (Throwable $throwable) {
             $message->fail($throwable::class);
             $this->entityManager->flush();

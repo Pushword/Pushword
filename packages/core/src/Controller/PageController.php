@@ -10,6 +10,7 @@ use Pushword\Core\Repository\PageRepository;
 use Pushword\Core\Router\PushwordRouteGenerator;
 use Pushword\Core\Site\RequestContext;
 use Pushword\Core\Site\SiteRegistry;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -75,7 +76,7 @@ final class PageController extends AbstractPushwordController
         if (! $page instanceof Page) {
             $redirect = $this->resolveRedirectFrom($normalizedSlug);
             if (null !== $redirect) {
-                return $this->redirect($redirect['url'], $redirect['code']);
+                return $this->redirectEditorial($redirect['url'], $redirect['code']);
             }
 
             throw $this->createNotFoundException();
@@ -90,7 +91,7 @@ final class PageController extends AbstractPushwordController
         }
 
         if ($page->hasRedirection()) {
-            return $this->redirect($this->resolveRedirectionUrl($page), $page->getRedirectionCode());
+            return $this->redirectEditorial($this->resolveRedirectionUrl($page), $page->getRedirectionCode());
         }
 
         $request->setLocale($page->locale);
@@ -119,6 +120,14 @@ final class PageController extends AbstractPushwordController
         $response = new Response();
 
         return $this->render($view, $params, $response);
+    }
+
+    private function redirectEditorial(string $url, int $code): RedirectResponse
+    {
+        // An editor can retarget a 308 after it has been served.
+        return new RedirectResponse($url, $code, Response::HTTP_PERMANENTLY_REDIRECT === $code
+            ? ['Cache-Control' => 'no-cache, private']
+            : []);
     }
 
     /**

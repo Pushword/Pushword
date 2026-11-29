@@ -7,6 +7,9 @@ use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigura
 return static function (ContainerConfigurator $containerConfigurator): void {
     $containerConfigurator->extension('framework', [
         'secret' => '%env(APP_SECRET)%',
+        'router' => [
+            'strict_requirements' => true,
+        ],
         'session' => [
             'cookie_lifetime' => 0,
             'handler_id' => 'file://%kernel.project_dir%/var/sessions',

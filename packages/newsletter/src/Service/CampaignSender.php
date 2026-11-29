@@ -14,6 +14,7 @@ use Pushword\Newsletter\Segment\SegmentResolver;
 use Pushword\Newsletter\Sms\SmsCampaignSender;
 use Pushword\Newsletter\Validation\CampaignPreflight;
 use Pushword\Newsletter\Validation\CampaignValidationFailed;
+use Symfony\Component\RateLimiter\Exception\RateLimitExceededException;
 use Throwable;
 
 /**
@@ -143,6 +144,8 @@ final readonly class CampaignSender
                 $recipient->markSent();
                 $campaign->incrementSent();
                 ++$sent;
+            } catch (RateLimitExceededException) {
+                break;
             } catch (Throwable $throwable) {
                 $recipient->markFailed($throwable->getMessage());
                 $campaign->incrementFailed();

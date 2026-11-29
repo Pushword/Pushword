@@ -528,7 +528,7 @@ final class StaticAppGenerator implements PageCacheGeneratorInterface
             // that finishes beats a build that is 18% faster when it survives.
             $cmd = [
                 'php',
-                'bin/console', 'pw:static:worker', $host,
+                'bin/console', 'pw:static-worker', $host,
                 '--slugs='.implode(',', $chunk),
                 '--state-file='.$stateFile,
                 '--redirections-file='.$redirectionsFile,

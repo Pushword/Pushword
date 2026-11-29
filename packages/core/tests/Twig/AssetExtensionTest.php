@@ -74,16 +74,18 @@ final class AssetExtensionTest extends TestCase
         self::assertSame('/bundles/acme/app.js?v=1234567890', $extension->versionedAsset('/bundles/acme/app.js'));
     }
 
-    public function testAMissingAssetIsNeverStampedWithAStaleVersion(): void
+    public function testAMissingAssetHasAStableVersionUntilItIsPublished(): void
     {
         $extension = new AssetExtension($this->projectDir);
 
-        // assets:install has not published it yet — fall back to now, so the absent
-        // file cannot pin a cache entry under a version that never changes.
-        self::assertMatchesRegularExpression(
-            '#^/bundles/acme/missing\.js\?v=\d+$#',
-            $extension->versionedAsset('/bundles/acme/missing.js')
-        );
+        $path = '/bundles/acme/app.js';
+        self::assertSame($path.'?v=missing', $extension->versionedAsset($path));
+
+        $file = $this->projectDir.'/public'.$path;
+        file_put_contents($file, 'console.log(1)');
+        touch($file, 1234567890);
+
+        self::assertSame($path.'?v=1234567890', $extension->versionedAsset($path));
     }
 
     public function testItAcceptsAPathWithoutALeadingSlash(): void

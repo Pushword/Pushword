@@ -13,7 +13,7 @@ use Symfony\Component\Console\Output\ConsoleOutputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
 
-#[AsCommand(name: 'pw:static:worker', description: 'Internal worker for parallel static generation', hidden: true)]
+#[AsCommand(name: 'pw:static-worker', description: 'Internal worker for parallel static generation', hidden: true)]
 #[AutoconfigureTag('console.command')]
 final readonly class StaticWorkerCommand
 {

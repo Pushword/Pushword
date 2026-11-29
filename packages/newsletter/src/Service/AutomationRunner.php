@@ -27,6 +27,7 @@ use Pushword\Newsletter\Trigger\BroadcastScheduler;
 use Pushword\Newsletter\Trigger\PlaceholderRenderer;
 use Pushword\Newsletter\Trigger\TriggerSource;
 use Pushword\Newsletter\Trigger\TriggerSourceRegistry;
+use Symfony\Component\RateLimiter\Exception\RateLimitExceededException;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Throwable;
 
@@ -308,6 +309,10 @@ final readonly class AutomationRunner
                 $enrollment->subjectId,
                 $message,
             );
+        } catch (RateLimitExceededException $exception) {
+            $enrollment->deferUntil($exception->getRetryAfter());
+
+            return false;
         } catch (Throwable $throwable) {
             // Exceptions may contain the rendered mail or a sensitive URL. Keep
             // only the type; the application owns any private diagnostic detail.

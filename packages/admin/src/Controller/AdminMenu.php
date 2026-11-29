@@ -15,9 +15,9 @@ use EasyCorp\Bundle\EasyAdminBundle\Dto\CrudDto;
 use Pushword\Admin\Menu\AdminMenuItemsEvent;
 use Pushword\Core\Site\SiteRegistry;
 use Symfony\Bundle\SecurityBundle\Security;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 /**
  * @docs to extend or modify AdminMenu, see https://pushword.com/docs/extension/admin-menu

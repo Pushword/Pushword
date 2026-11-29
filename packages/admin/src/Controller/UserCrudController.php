@@ -45,6 +45,7 @@ class UserCrudController extends AbstractAdminCrudController
             ->setEntityLabelInSingular('adminLabelUser')
             ->setEntityLabelInPlural('adminLabelUsers')
             ->setDefaultSort(['createdAt' => 'DESC'])
+            ->overrideTemplate('crud/index', '@pwAdmin/crud/user_index.html.twig')
             ->setFormOptions(['attr' => ['class' => 'pw-compact-form']])
             ->addFormTheme('@pwAdmin/form/admin_form_theme.html.twig')
             ->addFormTheme('@pwAdmin/form/api_token_theme.html.twig');
@@ -60,10 +61,10 @@ class UserCrudController extends AbstractAdminCrudController
                 ->addCssClass('pw-user-back'));
         }
 
-        // The switch listener strips the parameter and redirects to the same URL, so the
-        // impersonated editor lands on the dashboard rather than on this super-admin list.
         $impersonate = Action::new('impersonate', 'adminUserImpersonate', 'fa fa-user-secret')
-            ->linkToUrl(fn (User $user): string => $this->generateUrl('admin', ['_switch_user' => $user->getUserIdentifier()]))
+            ->linkToRoute('pushword_switch_user')
+            ->renderAsForm()
+            ->setTemplatePath('@pwAdmin/crud/impersonate.html.twig')
             ->displayIf(fn (User $user): bool => $this->canImpersonate($user));
 
         return $actions->add(Crud::PAGE_INDEX, $impersonate);

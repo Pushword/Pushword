@@ -15,14 +15,15 @@ use Pushword\StaticGenerator\Cache\Message\PageCacheRefreshMessage;
 use Pushword\StaticGenerator\Cache\MessageHandler\PageCacheRefreshHandler;
 use Pushword\StaticGenerator\Generator\CompressionAlgorithm;
 use Pushword\StaticGenerator\StaticAppGenerator;
+use Symfony\Bundle\FrameworkBundle\Test\MessengerAssertionsTrait;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\Messenger\Envelope;
-use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 
 #[Group('integration')]
 final class PageCacheSaveTest extends AbstractAdminTestClass
 {
+    use MessengerAssertionsTrait;
+
     private ?int $pageId = null;
 
     private string $cachePath = '';
@@ -61,13 +62,12 @@ final class PageCacheSaveTest extends AbstractAdminTestClass
         self::assertResponseRedirects('/cache-save-redirect');
         $this->assertCacheRemoved();
 
-        self::assertNotEmpty($this->transport()->getSent(), 'The refresh must remain queued.');
-
         $client->followRedirect();
         self::assertResponseIsSuccessful();
         self::assertStringContainsString('The freshly saved article content.', (string) $client->getResponse()->getContent());
 
-        $this->refresh();
+        self::assertQueuedMessageCount(1, 'page_refresh', PageCacheRefreshMessage::class);
+        self::assertSame(1, self::consumeQueuedMessages('page_refresh'));
         self::assertFileExists($this->cachePath);
         self::assertStringContainsString('The freshly saved article content.', (string) file_get_contents($this->cachePath));
     }
@@ -91,7 +91,7 @@ final class PageCacheSaveTest extends AbstractAdminTestClass
             self::assertSame('The previous article content.', file_get_contents($this->cachePath.$suffix));
         }
 
-        self::assertCount(0, $this->transport()->getSent());
+        self::assertQueuedMessageCount(0, 'page_refresh');
 
         if ($held) {
             $page->setHoldPublication(false);
@@ -146,7 +146,7 @@ final class PageCacheSaveTest extends AbstractAdminTestClass
         $page->mainContent = 'The previous article content.';
 
         $em->persist($page);
-        $em->flush();
+        self::getContainer()->get(PageCacheSuppressor::class)->suppress($em->flush(...));
 
         $this->pageId = $page->id;
 
@@ -155,8 +155,6 @@ final class PageCacheSaveTest extends AbstractAdminTestClass
         foreach (CompressionAlgorithm::fileSuffixes() as $suffix) {
             new Filesystem()->dumpFile($this->cachePath.$suffix, 'The previous article content.');
         }
-
-        $this->transport()->reset();
 
         return $page;
     }
@@ -171,14 +169,5 @@ final class PageCacheSaveTest extends AbstractAdminTestClass
     private function refresh(): void
     {
         self::getContainer()->get(PageCacheRefreshHandler::class)(new PageCacheRefreshMessage((int) $this->pageId));
-    }
-
-    private function transport(): InMemoryTransport
-    {
-        $senders = self::getContainer()->get('messenger.senders_locator')->getSenders(new Envelope(new PageCacheRefreshMessage(0)));
-        $transport = iterator_to_array($senders)['page_refresh'];
-        self::assertInstanceOf(InMemoryTransport::class, $transport);
-
-        return $transport;
     }
 }

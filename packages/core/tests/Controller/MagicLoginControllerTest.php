@@ -339,7 +339,9 @@ final class MagicLoginControllerTest extends WebTestCase
 
         try {
             $this->connect();
-            $this->client->request('GET', '/admin?_switch_user='.urlencode($editor->email));
+            $crawler = $this->client->request('GET', '/admin/user');
+            $form = $crawler->filter('input[name="_switch_user"][value="'.$editor->email.'"]')->ancestors()->filter('form')->first()->form();
+            $this->client->submit($form);
             self::assertResponseRedirects('/admin');
             $scanner = clone $this->client->getCookieJar();
             $this->client->getCookieJar()->clear();

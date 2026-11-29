@@ -114,6 +114,11 @@ class Enrollment implements IdInterface
         return $this;
     }
 
+    public function deferUntil(DateTimeImmutable $retryAt): void
+    {
+        $this->nextRunAt = $retryAt;
+    }
+
     public function stop(?string $reason = null): self
     {
         $this->status = EnrollmentStatus::Stopped;

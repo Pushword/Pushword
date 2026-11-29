@@ -26,14 +26,14 @@ final readonly class AssetExtension
 
     /**
      * Stamp assets with their mtime, or their content when a build can preserve
-     * timestamps while replacing the file. Missing assets use the current time
-     * so a later `assets:install` never inherits a stale cache entry.
+     * timestamps while replacing the file. An unpublished asset gets its own
+     * version so static output stays deterministic across renders.
      */
     #[AsTwigFunction('versionedAsset')]
     public function versionedAsset(string $assetPath, bool $contentHash = false): string
     {
         $absolutePath = $this->projectDir.'/public/'.ltrim($assetPath, '/');
-        $version = (string) \time();
+        $version = 'missing';
         if (\is_file($absolutePath)) {
             $version = $contentHash ? hash_file('sha256', $absolutePath) : (string) \filemtime($absolutePath);
         }

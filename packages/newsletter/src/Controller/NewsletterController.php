@@ -18,9 +18,14 @@ use Pushword\Newsletter\Service\ContactManager;
 use Pushword\Newsletter\Service\OriginGuard;
 use Pushword\Newsletter\Service\SubscribeForm;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
+use Symfony\Component\RateLimiter\Exception\RateLimitExceededException;
+use Symfony\Component\RateLimiter\RateLimit;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Translation\LocaleSwitcher;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -45,11 +50,6 @@ final class NewsletterController extends AbstractController
      */
     private const string LINK_SOURCE = 'link';
 
-    /** Subscriptions accepted from one IP per hour. */
-    private const int RATE_LIMIT = 10;
-
-    private const int RATE_WINDOW = 3600;
-
     /** Seconds between two confirmation mails sent to one address for one audience. */
     private const int ADDRESS_WINDOW = 600;
 
@@ -69,6 +69,9 @@ final class NewsletterController extends AbstractController
         private readonly LocaleSwitcher $localeSwitcher,
         private readonly CacheItemPoolInterface $cache,
         private readonly EntityManagerInterface $entityManager,
+        #[Autowire(service: 'limiter.newsletter_subscribe')]
+        private readonly RateLimiterFactoryInterface $networkLimiter,
+        private readonly LockFactory $locks,
     ) {
     }
 
@@ -158,8 +161,9 @@ final class NewsletterController extends AbstractController
             return $this->alert($response, 'newsletter.subscribe.invalidEmail', 'error', Response::HTTP_BAD_REQUEST);
         }
 
-        if (! $this->withinRateLimit($request)) {
-            return $this->alert($response, 'newsletter.subscribe.tooMany', 'error', Response::HTTP_TOO_MANY_REQUESTS);
+        $limit = $this->networkLimiter->create(ClientNetwork::of($request->getClientIp()))->consume();
+        if (! $limit->isAccepted()) {
+            return $this->rateLimited($response, $limit);
         }
 
         $interests = $this->submittedList($request->request->all(), 'interests');
@@ -167,36 +171,12 @@ final class NewsletterController extends AbstractController
 
         try {
             foreach ($audiences as $audience) {
-                // Already at the ceiling for this address: there is nothing to
-                // send and nothing to say. A confirmation for this list is
-                // sitting in that inbox, which is precisely what the answer
-                // below tells whoever is reading it.
-                if (! $this->mayConfirmAgain($email, $audience)) {
-                    $pending = true;
-
-                    continue;
-                }
-
-                $contact = $this->contactManager->subscribe(
-                    $audience,
-                    $email,
-                    (string) $request->request->get('name', ''),
-                    $locale,
-                    $audience->filterInterests($interests),
-                    $this->resolveSource($request),
-                    $this->resolveOptinHost($request),
-                    $request->getClientIp(),
-                );
-
-                // A contact left pending is exactly a confirmation mail that has
-                // just gone out — the only event these ceilings count. An
-                // audience without double opt-in, or somebody already on the
-                // list, sends nothing and spends nothing.
-                if ($contact->isPending()) {
-                    $this->recordConfirmation($email, $audience);
+                if ($this->subscribeToAudience($audience, $request, $email, $locale, $interests)) {
                     $pending = true;
                 }
             }
+        } catch (RateLimitExceededException $exception) {
+            return $this->rateLimited($response, $exception->getRateLimit());
         } catch (TransportExceptionInterface) {
             // Most often the server refusing the mailbox — a typo in the address.
             // The person can fix it and resubmit; nothing pending was stored.
@@ -418,25 +398,48 @@ final class NewsletterController extends AbstractController
         return $response;
     }
 
-    /**
-     * The endpoint is public, cross-origin and sends a mail on success: without
-     * a ceiling it is a way to deliver confirmation mails to arbitrary addresses.
-     */
-    private function withinRateLimit(Request $request): bool
+    private function rateLimited(Response $response, RateLimit $limit): Response
     {
-        $item = $this->cache->getItem('pushword_newsletter_subscribe_'.md5(ClientNetwork::of($request->getClientIp())));
-        $count = $item->isHit() && \is_int($item->get()) ? $item->get() : 0;
+        $response->headers->set('Retry-After', (string) max(1, $limit->getRetryAfter()->getTimestamp() - time()));
 
-        if ($count >= self::RATE_LIMIT) {
-            return false;
+        return $this->alert($response, 'newsletter.subscribe.tooMany', 'error', Response::HTTP_TOO_MANY_REQUESTS);
+    }
+
+    /** @param string[] $interests */
+    private function subscribeToAudience(Audience $audience, Request $request, string $email, string $locale, array $interests): bool
+    {
+        // Do not race a confirmation sent from another client network.
+        $lock = $this->locks->createLock($this->addressKey('confirm', $email, $audience));
+        if (! $lock->acquire()) {
+            return true;
         }
 
-        $item->set($count + 1);
-        $item->expiresAfter(self::RATE_WINDOW);
+        try {
+            if (! $this->mayConfirmAgain($email, $audience)) {
+                return true;
+            }
 
-        $this->cache->save($item);
+            $contact = $this->contactManager->subscribe(
+                $audience,
+                $email,
+                $request->request->getString('name'),
+                $locale,
+                $audience->filterInterests($interests),
+                $this->resolveSource($request),
+                $this->resolveOptinHost($request),
+                $request->getClientIp(),
+            );
 
-        return true;
+            if ($contact->isPending()) {
+                $this->recordConfirmation($email, $audience);
+
+                return true;
+            }
+
+            return false;
+        } finally {
+            $lock->release();
+        }
     }
 
     /**
@@ -466,10 +469,7 @@ final class NewsletterController extends AbstractController
     /**
      * Count a confirmation that has just been sent, against both ceilings.
      *
-     * Both windows slide from the last mail rather than the first, as the per-IP
-     * ceiling's already does: an address stays capped until it has been left
-     * alone for a whole window, which is what actually stops a burst that keeps
-     * coming rather than pausing for the reset.
+     * Both windows run from the latest confirmation sent to the address.
      */
     private function recordConfirmation(string $email, Audience $audience): void
     {

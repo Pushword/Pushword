@@ -11,7 +11,6 @@ return static function (ContainerConfigurator $containerConfigurator): void {
                 'PushwordNewsletterBundle' => [
                     'type' => 'attribute',
                     'dir' => 'Entity',
-                    'alias' => 'PushwordNewsletter',
                 ],
             ],
         ],

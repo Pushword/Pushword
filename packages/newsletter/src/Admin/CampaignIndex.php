@@ -9,8 +9,9 @@ use Pushword\Newsletter\Event\CampaignIndexItem;
 use Pushword\Newsletter\Event\CollectCampaignIndex;
 use Pushword\Newsletter\Repository\CampaignRepository;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\ListenerIntrospectionInterface;
 use Twig\Attribute\AsTwigFunction;
 
 final readonly class CampaignIndex
@@ -18,7 +19,7 @@ final readonly class CampaignIndex
     public function __construct(
         private CampaignRepository $campaigns,
         private UrlGeneratorInterface $urls,
-        private EventDispatcherInterface $events,
+        private EventDispatcherInterface&ListenerIntrospectionInterface $events,
         #[Autowire(param: 'pw.newsletter.catalogue_default_host')]
         private string $defaultHost = '',
     ) {

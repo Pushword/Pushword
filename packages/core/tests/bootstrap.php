@@ -148,7 +148,7 @@ foreach ($envVars as $key => $value) {
 
 // Ensure each worker has its own lock directory and chrome data dir
 if ('' !== $runId) {
-    setTestEnv('LOCK_DSN', 'flock://'.$testBaseDir.'/locks');
+    setTestEnv('LOCK_DSN', 'flock+remove://'.$testBaseDir.'/locks');
     setTestEnv('PANTHER_CHROME_ARGUMENTS', '--headless --disable-gpu --disable-dev-shm-usage --no-sandbox --user-data-dir=/tmp/panther-chrome-'.$runId);
 }
 

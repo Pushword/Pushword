@@ -1392,7 +1392,7 @@ final class StaticGeneratorTest extends KernelTestCase
         $workerRedirectionsFile = $scratch.'-redirections.json';
 
         try {
-            $tester = new CommandTester(new Application(self::$kernel)->find('pw:static:worker')); // @phpstan-ignore-line
+            $tester = new CommandTester(new Application(self::$kernel)->find('pw:static-worker')); // @phpstan-ignore-line
             $tester->execute([
                 'host' => 'localhost.dev',
                 '--slugs' => 'homepage,missing-1',

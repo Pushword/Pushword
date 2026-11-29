@@ -15,12 +15,14 @@ final class SafeRemoteFileFetcherTest extends TestCase
 {
     public function testFetchesAFileFromAPublicAddress(): void
     {
-        $client = new MockHttpClient(new MockResponse('image-bytes', [
+        $response = new MockResponse('image-bytes', [
             'http_code' => 200,
             'primary_ip' => '93.184.216.34',
-        ]));
+        ]);
+        $client = new MockHttpClient($response);
 
         self::assertSame('image-bytes', new SafeRemoteFileFetcher($client)->fetch('https://93.184.216.34/image.png'));
+        self::assertFalse($response->getRequestOptions()['buffer']);
     }
 
     public function testRejectsLocalFileUrls(): void
@@ -29,6 +31,25 @@ final class SafeRemoteFileFetcherTest extends TestCase
 
         $this->expectException(InvalidArgumentException::class);
         $fetcher->fetch('file:///etc/passwd');
+    }
+
+    public function testRejectsAnUnfollowedRedirect(): void
+    {
+        $client = new MockHttpClient(new MockResponse('', [
+            'http_code' => 302,
+            'primary_ip' => '93.184.216.34',
+            'response_headers' => ['Location: http://93.184.216.34/image.png'],
+        ]));
+        $fetcher = new SafeRemoteFileFetcher($client);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIsOrContains('The remote server did not return a file.');
+
+        try {
+            $fetcher->fetch('https://93.184.216.34/image.png');
+        } finally {
+            self::assertSame(1, $client->getRequestsCount());
+        }
     }
 
     public function testRejectsPrivateNetworkAddresses(): void

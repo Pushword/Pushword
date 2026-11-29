@@ -230,7 +230,18 @@ A super administrator can browse the admin as any account that reaches `ROLE_EDI
 
 Every change made meanwhile is saved under the borrowed account: a page's `editedBy` names that editor, not you.
 
-This is Symfony's [`switch_user`](https://symfony.com/doc/current/security/impersonating_user.html): `?_switch_user=<email>` starts it and `?_switch_user=_exit` ends it, on any URL. Only `ROLE_ALLOWED_TO_SWITCH` may switch, and `ROLE_SUPER_ADMIN` is the only role that inherits it.
+Symfony's [`switch_user`](https://symfony.com/doc/current/security/impersonating_user.html) handles both forms on a dedicated POST route with CSRF protection. Custom admin templates can use `impersonation_form()` and `impersonation_exit_form()` for the form action and hidden fields. Only `ROLE_ALLOWED_TO_SWITCH` may switch, and `ROLE_SUPER_ADMIN` is the only role that inherits it.
+
+For custom sensitive actions, Symfony's
+[recent authentication checks](https://symfony.com/blog/new-in-symfony-8-2-sudo-mode)
+can require a fresh sign-in. Pair them with a re-authentication entry point that
+works for the site's enabled login methods. Test that users with passwordless
+accounts can complete the challenge.
+
+For a site that uses a single identity provider, Symfony's
+[native OpenID Connect authenticator](https://symfony.com/blog/new-in-symfony-8-2-openid-connect-login)
+is an alternative integration. Bind verified identities to the site's existing
+accounts and check that unknown identities are refused before switching providers.
 
 ## Security Best Practices
 

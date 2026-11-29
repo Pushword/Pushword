@@ -9,7 +9,7 @@ export PANTHER_CHROME_ARGUMENTS="--headless --disable-gpu --disable-dev-shm-usag
 # Where tests/bootstrap.php puts each run's and worker's dirs: sys_get_temp_dir(), which
 # follows $TMPDIR. Cleaning /tmp instead left every run behind in agent shells.
 TEST_BASE_DIR="$(php -r 'echo sys_get_temp_dir();')/com.github.pushword.pushword/tests"
-export LOCK_DSN="flock://${TEST_BASE_DIR}/${TEST_RUN_ID}/locks"
+export LOCK_DSN="flock+remove://${TEST_BASE_DIR}/${TEST_RUN_ID}/locks"
 
 JUNIT_XML="$(php -r 'echo sys_get_temp_dir();')/pushword-test-${TEST_RUN_ID}.xml"
 

@@ -1836,7 +1836,9 @@ final class NewsletterAdminTest extends AbstractAdminTestClass
         $this->entityManager()->persist($editor);
         $this->entityManager()->flush();
 
-        $client->request(Request::METHOD_GET, '/admin?_switch_user='.urlencode($editor->email));
+        $crawler = $client->request(Request::METHOD_GET, '/admin/user');
+        $form = $crawler->filter('input[name="_switch_user"][value="'.$editor->email.'"]')->ancestors()->filter('form')->first()->form();
+        $client->submit($form);
         self::assertResponseRedirects('/admin');
 
         $client->request(Request::METHOD_GET, '/admin/newsletter/contact/opt-in');

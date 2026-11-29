@@ -10,7 +10,7 @@ use LogicException;
 use Pagerfanta\Adapter\ArrayAdapter;
 use Pagerfanta\Pagerfanta;
 use Pagerfanta\PagerfantaInterface;
-use Pagerfanta\RouteGenerator\RouteGeneratorFactoryInterface;
+use Pagerfanta\RouteGenerator\PositionRouteGeneratorFactoryInterface;
 use Pagerfanta\Twig\View\TwigView;
 use Pushword\Core\Entity\Media;
 use Pushword\Core\Entity\Page;
@@ -37,7 +37,7 @@ final class PageExtension
         private readonly PageRepository $pageRepo,
         private readonly SiteRegistry $apps,
         public Twig $twig,
-        private readonly RouteGeneratorFactoryInterface $routeGeneratorFactory,
+        private readonly PositionRouteGeneratorFactoryInterface $routeGeneratorFactory,
         private readonly LinkCollectorService $linkCollector,
         private readonly EventDispatcherInterface $eventDispatcher,
         private readonly Security $security,
@@ -559,7 +559,7 @@ final class PageExtension
         $pagerFantaTwigView = new TwigView($this->twig, $this->apps->get()->getView($template));
 
         return $pagerFantaTwigView
-            ->render($pagerfanta, $this->routeGeneratorFactory->create($options), $options)
+            ->render($pagerfanta, $this->routeGeneratorFactory->createPositionRouteGenerator($options), $options)
             .($pagerfanta->hasNextPage() ? '<!-- pager:'.$pagerfanta->getNextPage().' -->' : '');
     }
 

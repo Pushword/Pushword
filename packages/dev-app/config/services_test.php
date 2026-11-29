@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 use Pushword\Core\Tests\Media\Policy\MediaPolicyFixture;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
+
+use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
+
+use Symfony\Component\EventDispatcher\ScopedEventDispatcher;
 use Symfony\Component\Mailer\EventListener\MessageLoggerListener;
 
 return static function (ContainerConfigurator $container): void {
@@ -14,6 +18,10 @@ return static function (ContainerConfigurator $container): void {
     // The removal half of an app's media rules; the validation half is mapped in
     // packages/test/framework.yaml.
     $container->services()->set(MediaPolicyFixture::class)->autoconfigure();
+
+    $container->services()->set('test.scoped_event_dispatcher', ScopedEventDispatcher::class)
+        ->decorate('event_dispatcher', priority: -10)
+        ->args([service('.inner')]);
 
     // Keep mail assertions scoped to the current request. Symfony 8.2 otherwise
     // retains earlier requests through the kernel.test_state tag.

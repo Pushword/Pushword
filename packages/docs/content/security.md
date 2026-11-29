@@ -32,10 +32,8 @@ and MIME sniffing disabled.
   user there would touch the session — so they keep the headers their controller set.
 - Logout accepts GET. The resulting logout CSRF can only end the current session —
   an accepted trade-off.
-- [Impersonation](/authentication#impersonation) is also switched with GET, so a link
-  followed from a third-party page can switch a super administrator to another account.
-  It grants nothing the super administrator did not already hold, but changes made
-  before noticing the banner are recorded under the other account's name.
+- [Impersonation](/authentication#impersonation) starts and ends through a dedicated
+  POST route with a CSRF token. Changes are recorded under the impersonated account's name.
 - Nothing prevents deleting or demoting the last super administrator. Recover with
   `php bin/console pw:user:create`.
 
@@ -59,6 +57,10 @@ access to the application server.
 External link checks reject loopback, private, link-local and reserved networks,
 including after DNS resolution, and retain normal TLS certificate and hostname
 verification. Keep TLS verification enabled in any replacement HTTP client.
+
+Symfony logs HTTP exceptions below 500 at warning level. For client errors that drive
+an operational alert, match the relevant exception or status explicitly in the site's
+logging configuration.
 
 ## Automated checks
 

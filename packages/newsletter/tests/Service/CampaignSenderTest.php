@@ -10,6 +10,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Pushword\Newsletter\Entity\Campaign;
 use Pushword\Newsletter\Entity\CampaignRecipient;
+use Pushword\Newsletter\Entity\DeliveryMessage;
 use Pushword\Newsletter\Enum\CampaignStatus;
 use Pushword\Newsletter\Enum\EditorialStage;
 use Pushword\Newsletter\Enum\RecipientState;
@@ -19,8 +20,15 @@ use Pushword\Newsletter\Service\CampaignSender;
 use Pushword\Newsletter\Tests\AbstractNewsletterTestCase;
 use Pushword\Newsletter\Validation\CampaignValidationFailed;
 use Symfony\Bundle\FrameworkBundle\Test\MailerAssertionsTrait;
+use Symfony\Component\EventDispatcher\EventDispatcher;
+use Symfony\Component\Mailer\Event\MessageEvent;
+use Symfony\Component\Mailer\Transport\NullTransport;
+use Symfony\Component\Mailer\Transport\TransportInterface;
+use Symfony\Component\Mailer\Transport\Transports;
 use Symfony\Component\Mime\Email;
 use Symfony\Component\Mime\Header\IdentificationHeader;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
+use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
 
 #[Group('integration')]
 final class CampaignSenderTest extends AbstractNewsletterTestCase
@@ -408,6 +416,37 @@ final class CampaignSenderTest extends AbstractNewsletterTestCase
         self::assertSame(RecipientState::Failed, $recipient->state);
         self::assertNotNull($recipient->error);
         self::assertSame(1, $campaign->failedCount);
+    }
+
+    public function testASaturatedMailTransportLeavesTheRecipientAvailableForTheNextTick(): void
+    {
+        $limiter = new RateLimiterFactory(['id' => 'smtp', 'policy' => 'fixed_window', 'limit' => 1, 'interval' => '1 hour'], new InMemoryStorage());
+        $attempts = 0;
+        $events = new EventDispatcher();
+        $events->addListener(MessageEvent::class, static function () use (&$attempts): void {
+            ++$attempts;
+        });
+        $transport = new NullTransport($events)->setRateLimiterFactory($limiter);
+        self::getContainer()->set(TransportInterface::class, new Transports(['default' => $transport]));
+
+        $audience = $this->createAudience(rateSeconds: 30);
+        foreach (['a@example.tld', 'b@example.tld', 'c@example.tld'] as $email) {
+            $this->createContact($audience, $email);
+        }
+        $campaign = $this->createCampaign($audience);
+        $this->sender()->arm($campaign);
+        self::assertSame(1, $this->sender()->drain($campaign, 10));
+        $this->rewindLastSend($campaign, 60);
+
+        self::assertSame(0, $this->sender()->drain($campaign, 10));
+        self::assertSame(2, $attempts, 'The first refusal ends the tick even when more recipients are due.');
+        self::assertSame([RecipientState::Sent, RecipientState::Pending, RecipientState::Pending], array_column($this->recipients($campaign), 'state'));
+        self::assertSame(0, $campaign->failedCount);
+        self::assertSame(1, $this->entityManager->getRepository(DeliveryMessage::class)->count(['campaign' => $campaign]));
+
+        $limiter->create()->reset();
+        self::assertSame(1, $this->sender()->drain($campaign, 10));
+        self::assertSame([RecipientState::Sent, RecipientState::Sent, RecipientState::Pending], array_column($this->recipients($campaign), 'state'));
     }
 
     /** @return list<CampaignRecipient> */

@@ -13,7 +13,6 @@ return static function (ContainerConfigurator $containerConfigurator): void {
                 'PushwordRepurposeBundle' => [
                     'type' => 'attribute',
                     'dir' => 'Entity',
-                    'alias' => 'PushwordRepurpose',
                 ],
             ],
         ],

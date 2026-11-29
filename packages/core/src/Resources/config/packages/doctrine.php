@@ -27,7 +27,6 @@ return static function (ContainerConfigurator $containerConfigurator): void {
                 'PushwordCoreBundle' => [
                     'type' => 'attribute',
                     'dir' => 'Entity',
-                    'alias' => 'PushwordCore',
                 ],
             ],
         ],

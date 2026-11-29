@@ -87,8 +87,8 @@ pushword:
 framework:
     messenger:
         transports:
-            async: { dsn: 'doctrine://default' }
-            static: { dsn: 'doctrine://default?queue_name=static' }
+            async: { dsn: 'doctrine://default', sign: true }
+            static: { dsn: 'doctrine://default?queue_name=static', sign: true }
         routing:
             'Pushword\Core\BackgroundTask\RunCommandMessage': async
 ```
@@ -98,6 +98,11 @@ Then consume the interactive lane with its own worker, so a mass sweep on `async
 ```bash
 php bin/console messenger:consume static
 ```
+
+These transports carry console commands, so enable message signing on them and on
+their failure transports. For an existing unsigned queue, drain it before enabling
+signing or route new messages to a new signed queue. Use Messenger's inbox for
+database-backed handlers that commit their work in the same transaction as the inbox.
 
 #### `queued` vs `running`
 

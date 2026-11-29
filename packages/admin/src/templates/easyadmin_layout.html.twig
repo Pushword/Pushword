@@ -18,9 +18,9 @@
                 <span>{{ 'adminUserImpersonationBanner'|trans({'%user%': app.user.userIdentifier|e})|raw }}</span>
                 <span class="pw-impersonation-banner__hint">{{ 'adminUserImpersonationHint'|trans }}</span>
             </p>
-            <a class="pw-impersonation-banner__exit" href="{{ impersonation_exit_path(path('admin_user_index')) }}">
-                {{ 'adminUserImpersonationExit'|trans }}
-            </a>
+            {{ impersonation_exit_button('adminUserImpersonationExit'|trans, path('admin_user_index'), {
+                class: 'pw-impersonation-banner__exit border-0',
+            }) }}
         </div>
     {% endif %}
     {{ parent() }}
