@@ -1,9 +1,6 @@
 {% set post = entity.instance %}
 {% set standalone = post.page starts with 'standalone/' %}
-{% set title = post.spec.slides[0].title|default('')|trim %}
-{% if title is empty %}
-    {% set title = standalone ? 'repurposeListUntitled'|trans : post.page %}
-{% endif %}
+{% set title = post.coverTitle is not empty ? post.coverTitle : (standalone ? 'repurposeListUntitled'|trans : post.page) %}
 
 <div class="d-flex align-items-start gap-3">
     <div class="flex-shrink-0">

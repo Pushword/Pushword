@@ -1,5 +1,14 @@
 {% extends '@pwAdmin/crud/index.html.twig' %}
 
+{% block global_actions %}
+  {% set calendarView = calendarPosts is defined %}
+  <div class="btn-group" role="group" aria-label="{{ 'repurposeCalendarViews'|trans }}">
+    <a class="btn btn-secondary{{ not calendarView ? ' active' }}" href="{{ ea_url().unset('view').unset('page') }}"{% if not calendarView %} aria-current="page"{% endif %}>{{ 'repurposeCalendarList'|trans }}</a>
+    <a class="btn btn-secondary{{ calendarView ? ' active' }}" href="{{ ea_url().set('view', 'calendar').unset('page') }}"{% if calendarView %} aria-current="page"{% endif %}>{{ 'repurposeCalendarTitle'|trans }}</a>
+  </div>
+  {{ parent() }}
+{% endblock %}
+
 {% block entity_actions %}
   {% if has_entity_actions %}
     {{ include('@pwAdmin/crud/compact_row_actions.html.twig', {entity: entity, primaryAction: 'edit'}, with_context: false) }}

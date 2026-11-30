@@ -31,6 +31,10 @@ Choose **Repurpose** from a page to start a draft. Open existing carousels from
 the page editor's sidebar, the count in the page list, or **Social carousels**.
 In Studio, the source card links back to the page editor.
 
+In **Social carousels**, choose **Calendar** to see publication dates by month,
+week, year or agenda. Open a carousel to change its planned date in Studio.
+Carousels without a date appear below the calendar.
+
 ### Save, collaborate and restore
 
 In classic mode, choose **Save** or press **Ctrl+S** (**⌘S** on Mac). Studio checks

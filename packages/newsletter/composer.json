@@ -21,7 +21,7 @@
     "pushword/core": "*"
   },
   "conflict": {
-    "pushword/admin": "<1.0.84"
+    "pushword/admin": "<1.0.135"
   },
   "suggest": {
     "pushword/admin": "Manage pages, media and users from an EasyAdmin-based back-office.",

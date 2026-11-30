@@ -1,6 +1,6 @@
-import { test } from 'node:test'
+import { test } from 'vitest'
 import assert from 'node:assert/strict'
-import { movedDate, saveMove } from './calendar-move.js'
+import { movedDate, saveMove } from '../../src/Resources/assets/calendar-move.js'
 
 test('a month drop preserves editorial time across the spring DST change', () => {
   const date = movedDate(
@@ -29,6 +29,8 @@ test('a successful move sends the original revision and adopts the saved revisio
   }
   await saveMove(info, 'Europe/Paris', 'csrf-token', async (url, options) => {
     assert.equal(url, '/admin/newsletter/calendar/42/date')
+    assert.equal(options.method, 'POST')
+    assert.equal(options.headers['Content-Type'], 'application/x-www-form-urlencoded')
     assert.equal(options.body.get('version'), '7')
     assert.equal(options.body.get('_token'), 'csrf-token')
     assert.equal(options.body.get('date'), '2030-01-01T10:00:00+00:00')

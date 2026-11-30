@@ -104,7 +104,7 @@ jobs:
       - name: Quiz runtime tests
         run: cd packages/quiz && yarn test
 
-      - name: Newsletter calendar and block tests
+      - name: Newsletter block tests
         run: |
           yarn --cwd packages/newsletter install --frozen-lockfile
           yarn --cwd packages/newsletter test

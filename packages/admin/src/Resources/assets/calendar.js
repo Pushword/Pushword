@@ -10,19 +10,19 @@ import 'fullcalendar/themes/classic/palette.css'
 import './calendar.css'
 import { saveMove } from './calendar-move.js'
 
-const element = document.querySelector('[data-newsletter-calendar]')
+const element = document.querySelector('[data-admin-calendar]')
 if (element) {
   const config = element.dataset
   const feedback = document.querySelector('[data-calendar-feedback]')
   const events = JSON.parse(config.events)
   const palette = ['#365d88', '#645388', '#386b59', '#86563c', '#786420']
-  const colorFor = (audience) => {
+  const colorFor = (group) => {
     let hash = 0
-    for (const letter of audience || '') hash = ((hash * 31) + letter.codePointAt(0)) >>> 0
+    for (const letter of group || '') hash = ((hash * 31) + letter.codePointAt(0)) >>> 0
     return palette[hash % palette.length]
   }
   for (const event of events) {
-    event.color = colorFor(event.extendedProps.audience)
+    event.color = colorFor(event.extendedProps.group)
   }
   let saving = false
   const createDraft = (date) => {
@@ -47,15 +47,17 @@ if (element) {
     dayMaxEvents: 3,
     nowIndicator: true,
     noEventsContent: config.empty,
-    dayCellClass: 'pw-calendar-day',
-    navLinks: true,
-    navLinkHint: (dateText) => config.createHint.replace('%date%', dateText),
-    navLinkDayClick: (date) => createDraft(calendar.formatIso(date, true)),
-    dateClick: ({ dateStr }) => createDraft(dateStr),
+    ...(config.createUrl && {
+      dayCellClass: 'pw-calendar-day',
+      navLinks: true,
+      navLinkHint: (dateText) => config.createHint.replace('%date%', dateText),
+      navLinkDayClick: (date) => createDraft(calendar.formatIso(date, true)),
+      dateClick: ({ dateStr }) => createDraft(dateStr),
+    }),
     events,
     eventDidMount({ event, el }) {
-      const { audience, source, state } = event.extendedProps
-      const label = [event.title, audience, state, source].filter(Boolean).join(' · ')
+      const { group, source, state } = event.extendedProps
+      const label = [event.title, group, state, source].filter(Boolean).join(' · ')
       el.title = label
       el.setAttribute('aria-label', label)
     },
@@ -65,7 +67,8 @@ if (element) {
       const title = document.createElement('strong')
       title.textContent = [timeText, event.title].filter(Boolean).join(' ')
       const detail = document.createElement('small')
-      detail.textContent = [event.extendedProps.state, event.extendedProps.audience, event.extendedProps.source].filter(Boolean).join(' · ')
+      const { state, group, source } = event.extendedProps
+      detail.textContent = [state, group, source].filter(Boolean).join(' · ')
       wrapper.append(title, detail)
       return { domNodes: [wrapper] }
     },

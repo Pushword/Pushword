@@ -12,6 +12,17 @@
       "legacy": false,
       "preload": []
     },
+    "calendar": {
+      "css": [
+        "/build/calendar.css"
+      ],
+      "dynamic": [],
+      "js": [
+        "/build/calendar.js"
+      ],
+      "legacy": false,
+      "preload": []
+    },
     "collaborationPoc": {
       "css": [],
       "dynamic": [],

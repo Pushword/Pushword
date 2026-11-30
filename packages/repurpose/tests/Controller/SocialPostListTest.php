@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Pushword\Repurpose\Tests\Controller;
 
+use DateTimeImmutable;
+use DateTimeZone;
 use Doctrine\ORM\EntityManagerInterface;
 use Override;
 use PHPUnit\Framework\Attributes\Group;
@@ -119,6 +121,73 @@ final class SocialPostListTest extends WebTestCase
         self::assertResponseIsSuccessful();
         self::assertSelectorExists('td.actions a.action-edit');
         self::assertSelectorNotExists('td.actions .pw-row-menu, td.actions .action-delete');
+    }
+
+    public function testCalendarSwitchPreservesSearchAndShowsThePlannedInstant(): void
+    {
+        $title = 'Planned <carousel> & notes';
+        $this->post->spec = [
+            ...$this->post->spec,
+            'plannedAt' => '2030-03-31T10:30:00+02:00',
+            'slides' => [['title' => $title]],
+            'status' => 'planned',
+        ];
+        $this->em->flush();
+        $this->em->detach($this->post);
+
+        $query = $this->post->page;
+        $filters = ['network' => ['comparison' => '=', 'value' => $this->post->network]];
+        $list = $this->client->request(Request::METHOD_GET, '/admin/social-post', ['query' => $query, 'filters' => $filters]);
+        self::assertResponseIsSuccessful();
+        $views = '[role="group"][aria-label="Carousel views"]';
+        self::assertSelectorTextSame($views.' [aria-current="page"]', 'List');
+        self::assertSelectorNotExists('[data-admin-calendar]');
+
+        $calendar = $this->client->click($list->filter($views)->selectLink('Calendar')->link());
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextSame($views.' [aria-current="page"]', 'Calendar');
+        self::assertSelectorNotExists('table.datagrid');
+        self::assertSame($query, $this->client->getRequest()->query->get('query'));
+        self::assertSame($filters, $this->client->getRequest()->query->all('filters'));
+
+        $data = $calendar->filter('[data-admin-calendar]');
+        self::assertNull($data->attr('data-create-url'));
+        $events = json_decode((string) $data->attr('data-events'), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsArray($events);
+        self::assertCount(1, $events);
+        $event = $events[0];
+        self::assertIsArray($event);
+        self::assertSame($this->post->id, $event['id']);
+        self::assertSame($title, $event['title']);
+        self::assertIsString($event['start']);
+        self::assertSame('2030-03-31T08:30:00+00:00', new DateTimeImmutable($event['start'])->setTimezone(new DateTimeZone('UTC'))->format(\DATE_ATOM));
+        self::assertSame('/admin/repurpose/studio/'.$this->post->id, $event['url']);
+        self::assertSame(['group' => 'linkedin', 'source' => $this->post->host, 'state' => 'Planned'], $event['extendedProps']);
+        self::assertSelectorTextSame('.pw-calendar-undated p', 'No carousels without a date.');
+
+        $this->client->click($calendar->filter($views)->selectLink('List')->link());
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('tr[data-id="'.$this->post->id.'"]');
+        self::assertSame($query, $this->client->getRequest()->query->get('query'));
+        self::assertSame($filters, $this->client->getRequest()->query->all('filters'));
+    }
+
+    public function testCalendarListsUndatedDraftsAndHonorsFilters(): void
+    {
+        $params = ['view' => 'calendar', 'query' => $this->post->page];
+        $this->client->request(Request::METHOD_GET, '/admin/social-post', $params);
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('[data-admin-calendar][data-events="[]"]');
+        self::assertSelectorTextSame('.pw-calendar-undated a', 'The cover');
+        self::assertSelectorExists('.pw-calendar-undated a[href="/admin/repurpose/studio/'.$this->post->id.'"]');
+
+        $params['filters'] = ['network' => ['comparison' => '=', 'value' => 'instagram']];
+        $this->client->request(Request::METHOD_GET, '/admin/social-post', $params);
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('[data-admin-calendar][data-events="[]"]');
+        self::assertSelectorNotExists('.pw-calendar-undated a');
     }
 
     public function testUntitledPageCarouselFallsBackToItsSource(): void

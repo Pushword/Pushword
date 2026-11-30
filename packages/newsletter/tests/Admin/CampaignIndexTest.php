@@ -240,7 +240,7 @@ final class CampaignIndexTest extends AbstractNewsletterTestCase
         $isCalendar = '/admin/newsletter/calendar' === $route;
         $creations = $crawler->filter($isCalendar ? '.pw-catalogue-page-actions' : '[data-catalogue-empty="initial"]');
         if ($isCalendar) {
-            self::assertCount(1, $crawler->filter('[data-newsletter-calendar][data-create-url="/admin/newsletter/campaign/new"]'));
+            self::assertCount(1, $crawler->filter('[data-admin-calendar][data-create-url="/admin/newsletter/campaign/new"]'));
             self::assertCount(0, $crawler->filter('[data-catalogue-empty], .pw-calendar-undated'));
         } else {
             self::assertSame('No campaigns available', $creations->filter('h2')->text());
@@ -429,7 +429,7 @@ final class CampaignIndexTest extends AbstractNewsletterTestCase
 
         $crawler = $this->client->request('GET', '/admin/newsletter/calendar?host=localhost.dev&q=Calendar');
         self::assertResponseIsSuccessful();
-        $events = json_decode($crawler->filter('[data-newsletter-calendar]')->attr('data-events') ?? '', true, flags: \JSON_THROW_ON_ERROR);
+        $events = json_decode($crawler->filter('[data-admin-calendar]')->attr('data-events') ?? '', true, flags: \JSON_THROW_ON_ERROR);
         self::assertIsArray($events);
         self::assertCount(2, $events);
         $byId = array_column($events, null, 'id');
@@ -448,7 +448,7 @@ final class CampaignIndexTest extends AbstractNewsletterTestCase
         self::assertCount(2, $crawler->filter('[data-campaign-key]'));
 
         $crawler = $this->client->request('GET', '/admin/newsletter/calendar?stage=ready&host=localhost.dev');
-        $events = json_decode($crawler->filter('[data-newsletter-calendar]')->attr('data-events') ?? '', true, flags: \JSON_THROW_ON_ERROR);
+        $events = json_decode($crawler->filter('[data-admin-calendar]')->attr('data-events') ?? '', true, flags: \JSON_THROW_ON_ERROR);
         self::assertIsArray($events);
         self::assertCount(1, $events);
     }
@@ -522,7 +522,7 @@ final class CampaignIndexTest extends AbstractNewsletterTestCase
         $version = $campaign->version;
         $crawler = $this->client->request('GET', '/admin/newsletter/calendar');
         self::assertResponseIsSuccessful();
-        $token = $crawler->filter('[data-newsletter-calendar]')->attr('data-token');
+        $token = $crawler->filter('[data-admin-calendar]')->attr('data-token');
         $url = '/admin/newsletter/calendar/'.$campaign->id.'/date';
         $data = ['_token' => $token, 'version' => $version, 'date' => '2030-03-31T09:30:00+02:00'];
         $this->client->request('POST', $url, [...$data, '_token' => 'invalid']);
@@ -563,7 +563,7 @@ final class CampaignIndexTest extends AbstractNewsletterTestCase
         $this->entityManager->flush();
         $crawler = $this->client->request('GET', '/admin/newsletter/calendar');
         $this->client->request('POST', '/admin/newsletter/calendar/'.$campaign->id.'/date', [
-            '_token' => $crawler->filter('[data-newsletter-calendar]')->attr('data-token'),
+            '_token' => $crawler->filter('[data-admin-calendar]')->attr('data-token'),
             'version' => $campaign->version,
             'date' => '2030-03-31T09:30:00+02:00',
         ]);
@@ -593,12 +593,12 @@ final class CampaignIndexTest extends AbstractNewsletterTestCase
 
         $this->entityManager->flush();
         $crawler = $this->client->request('GET', '/admin/newsletter/calendar');
-        $events = json_decode($crawler->filter('[data-newsletter-calendar]')->attr('data-events') ?? '', true, flags: \JSON_THROW_ON_ERROR);
+        $events = json_decode($crawler->filter('[data-admin-calendar]')->attr('data-events') ?? '', true, flags: \JSON_THROW_ON_ERROR);
         self::assertIsArray($events);
         self::assertIsArray($events[0]);
         self::assertFalse($events[0]['editable']);
         $this->client->request('POST', '/admin/newsletter/calendar/'.$campaign->id.'/date', [
-            '_token' => $crawler->filter('[data-newsletter-calendar]')->attr('data-token'),
+            '_token' => $crawler->filter('[data-admin-calendar]')->attr('data-token'),
             'version' => $campaign->version,
             'date' => '2030-03-31T09:30:00+02:00',
         ]);

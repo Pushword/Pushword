@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace Pushword\Repurpose\Admin;
 
+use EasyCorp\Bundle\EasyAdminBundle\Collection\FieldCollection;
+use EasyCorp\Bundle\EasyAdminBundle\Collection\FilterCollection;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Action;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Actions;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Crud;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Filters;
+use EasyCorp\Bundle\EasyAdminBundle\Config\KeyValueStore;
 use EasyCorp\Bundle\EasyAdminBundle\Context\AdminContext;
 use EasyCorp\Bundle\EasyAdminBundle\Controller\AbstractCrudController;
+use EasyCorp\Bundle\EasyAdminBundle\Dto\SearchDto;
+use EasyCorp\Bundle\EasyAdminBundle\Factory\EntityFactory;
 use EasyCorp\Bundle\EasyAdminBundle\Field\ChoiceField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\DateTimeField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\Field;
@@ -77,6 +82,31 @@ class SocialPostCrudController extends AbstractCrudController
             ->update(Crud::PAGE_INDEX, Action::EDIT, $toStudio)
             ->update(Crud::PAGE_DETAIL, Action::EDIT, $toStudio)
             ->setPermission(Action::DELETE, 'ROLE_PUSHWORD_ADMIN');
+    }
+
+    #[Override]
+    public function index(AdminContext $context): KeyValueStore|Response
+    {
+        $response = parent::index($context);
+        if ($response instanceof Response || 'calendar' !== $context->getRequest()->query->getString('view')) {
+            return $response;
+        }
+
+        /** @var FilterCollection $filters */
+        $filters = $response->get('filters');
+        $fields = new FieldCollection($this->configureFields(Crud::PAGE_INDEX));
+        $entity = $context->getEntity();
+        $search = $context->getSearch();
+        assert($search instanceof SearchDto);
+        $query = $this->createIndexQueryBuilder($search, $entity, $fields, $filters);
+        /** @var list<SocialPost> $results */
+        $results = $query->getQuery()->getResult();
+        $posts = $this->container->get(EntityFactory::class)->createCollection($entity, $results);
+
+        $response->set('templatePath', '@PushwordRepurpose/admin/calendar.html.twig');
+        $response->set('calendarPosts', $posts);
+
+        return $response;
     }
 
     #[Override]

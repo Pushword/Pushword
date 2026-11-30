@@ -91,6 +91,15 @@ class SocialPost implements IdInterface, Stringable
         return '"'.$this->id.'-'.$this->version.'"';
     }
 
+    public function getCoverTitle(): string
+    {
+        $slides = $this->spec['slides'] ?? null;
+        $cover = \is_array($slides) ? ($slides[0] ?? null) : null;
+        $title = \is_array($cover) ? ($cover['title'] ?? null) : null;
+
+        return \is_string($title) ? trim($title) : '';
+    }
+
     public function __toString(): string
     {
         return $this->page.' · '.$this->network;

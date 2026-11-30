@@ -2,12 +2,12 @@
 
 {% block configured_stylesheets %}
   {{ parent() }}
-  <link rel="stylesheet" href="{{ versionedAsset('/bundles/pushwordnewsletter/calendar/calendar.css') }}">
+  <link rel="stylesheet" href="{{ versionedAsset('/bundles/pushwordadmin/calendar.css') }}">
 {% endblock %}
 
 {% block configured_javascripts %}
   {{ parent() }}
-  <script type="module" src="{{ versionedAsset('/bundles/pushwordnewsletter/calendar/calendar.js') }}"></script>
+  <script type="module" src="{{ versionedAsset('/bundles/pushwordadmin/calendar.js') }}"></script>
 {% endblock %}
 
 {% block campaign_results %}
@@ -30,7 +30,7 @@
         durationEditable: false,
         extendedProps: {
           source: item.source,
-          audience: item.audience,
+          group: item.audience,
           state: state,
           version: item.version,
           moveUrl: editable ? path('admin_newsletter_campaign_calendar_date', {id: item.id}) : null,
@@ -40,7 +40,7 @@
   {% endfor %}
   <p class="pw-calendar-create-help">{{ 'newsletter.calendar.createHelp'|trans }}</p>
   <div class="pw-calendar-feedback" role="status" aria-live="polite" data-calendar-feedback hidden></div>
-  <div data-newsletter-calendar
+  <div data-admin-calendar
     data-events="{{ events|json_encode }}"
     data-create-url="{{ path('admin_newsletter_campaign_new') }}"
     data-create-hint="{{ 'newsletter.calendar.createHint'|trans }}"

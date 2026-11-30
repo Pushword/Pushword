@@ -12,6 +12,7 @@ const filesToCopy = [
 
 const input = {
   admin: resolve(import.meta.dirname, 'src/Resources/assets/admin.js'),
+  calendar: resolve(import.meta.dirname, 'src/Resources/assets/calendar.js'),
   collaborationPoc: resolve(import.meta.dirname, 'src/Resources/assets/admin.collaborationPoc.js'),
   pageDraft: resolve(import.meta.dirname, 'src/Resources/assets/admin.pageDraft.js'),
   draftSession: resolve(import.meta.dirname, 'src/Resources/assets/admin.draftSession.js'),
@@ -30,6 +31,7 @@ export default defineConfig({
     }),
   ],
   build: {
+    license: { fileName: 'LICENSES.md' },
     rolldownOptions: {
       preserveEntrySignatures: 'strict',
       input: input,

@@ -1,4 +1,4 @@
-[data-newsletter-calendar] {
+[data-admin-calendar] {
   --fc-classic-background: var(--bs-body-bg);
   --fc-classic-foreground: var(--bs-body-color);
   --fc-classic-border: var(--bs-border-color);
@@ -25,7 +25,7 @@
 .pw-calendar-undated ul { list-style: none; padding: 0; }
 .pw-calendar-undated li { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; padding-block: 0.75rem; border-block-end: 1px solid var(--bs-border-color); }
 .pw-calendar-undated a { font-weight: 600; }
-[data-newsletter-calendar] :focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+[data-admin-calendar] :focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 @media (max-width: 767.98px) {
   .pw-calendar-undated li { flex-direction: column; }
 }

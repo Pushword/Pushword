@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pushword\Repurpose\Tests\Entity;
 
 use DateTimeImmutable;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 use Pushword\Repurpose\Entity\SocialPost;
@@ -66,5 +67,24 @@ final class SocialPostTest extends TestCase
         $post->spec = $spec;
 
         self::assertSame($spec, $post->spec);
+    }
+
+    #[DataProvider('coverTitles')]
+    public function testCoverTitleUsesTheFirstSlide(string $expected, mixed $slides): void
+    {
+        $post = new SocialPost();
+        $post->spec = ['slides' => $slides];
+
+        self::assertSame($expected, $post->getCoverTitle());
+    }
+
+    /** @return iterable<string, array{string, mixed}> */
+    public static function coverTitles(): iterable
+    {
+        yield 'first slide' => ['Cover', [['title' => ' Cover '], ['title' => 'Second slide']]];
+        yield 'no slides' => ['', null];
+        yield 'empty slides' => ['', []];
+        yield 'empty cover' => ['', [null, ['title' => 'Second slide']]];
+        yield 'invalid title' => ['', [['title' => []]]];
     }
 }

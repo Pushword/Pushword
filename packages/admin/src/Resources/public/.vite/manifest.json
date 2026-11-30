@@ -44,5 +44,14 @@
     "imports": [
       "src/Resources/assets/admin.draftSession.js"
     ]
+  },
+  "src/Resources/assets/calendar.js": {
+    "file": "calendar.js",
+    "name": "calendar",
+    "src": "src/Resources/assets/calendar.js",
+    "isEntry": true,
+    "css": [
+      "calendar.css"
+    ]
   }
 }
