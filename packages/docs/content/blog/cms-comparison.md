@@ -287,6 +287,8 @@ The smaller audience means fewer tutorials and fewer people to call for help. It
 
 ### WordPress
 
+For a move, see the [WordPress alternative and migration guide](/blog/wordpress-alternative).
+
 **Philosophy**: Make publishing accessible to people without development skills.
 
 **Architecture**: Monolithic PHP codebase with relational database (MySQL/MariaDB required). Post/Page paradigm with Custom Post Types. Plugin-based extension system.

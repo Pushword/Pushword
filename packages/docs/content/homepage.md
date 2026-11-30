@@ -1,6 +1,7 @@
 ---
 title: 'Pushword - The Modern CMS for Developers (ready for AI era)'
 h1: 'Finally, a CMS that gets out of your way'
+searchExcerpt: 'Pushword is an open-source PHP CMS for content sites. Edit in the browser, sync Markdown with Git and publish a dynamic or static site.'
 publishedAt: '2025-12-21 21:55'
 name: Pushword
 template: /page/homepage.html.twig
@@ -37,7 +38,7 @@ raw: 1
   <figure class="rounded-lg border border-stone-200 dark:border-stone-800 overflow-hidden bg-white dark:bg-stone-900">
     <img src="/media/admin-blockeditor.png" alt="Pushword block editor" class="w-full">
   </figure>
-  <figcaption class="mt-4 text-center text-sm text-stone-500 dark:text-stone-500">Powering documentation, marketing pages, and content-driven apps for teams who value clean code.</figcaption>
+  <figcaption class="mt-4 text-center text-sm text-stone-500 dark:text-stone-500">Build marketing sites and content-driven apps. See how we publish <a class="underline underline-offset-4" href="/blog/documentation-cms">this documentation</a> with Pushword.</figcaption>
 </div>
 
 <div class="max-w-5xl mx-auto px-6 mb-4">
@@ -78,8 +79,8 @@ raw: 1
     <div class="flex gap-5">
       <span class="font-mono text-2xl font-light tabular-nums text-[oklch(45%_0.13_35)] leading-none pt-1">02</span>
       <div>
-        <dt class="text-lg font-semibold mb-2 text-stone-900 dark:text-stone-100">Cutting-edge stack</dt>
-        <dd class="text-stone-600 dark:text-stone-300">PHP 8.5, Symfony 8, Doctrine 3, Tailwind 4. Modern features, PHPStan enforced.</dd>
+        <dt class="text-lg font-semibold mb-2 text-stone-900 dark:text-stone-100">Symfony and PHP</dt>
+        <dd class="text-stone-600 dark:text-stone-300">PHP 8.5, Symfony 8, Doctrine 3, Tailwind 4. See both ways to <a class="underline underline-offset-4" href="/blog/symfony-cms">set up the Symfony CMS</a>.</dd>
       </div>
     </div>
 
@@ -87,7 +88,7 @@ raw: 1
       <span class="font-mono text-2xl font-light tabular-nums text-[oklch(45%_0.13_35)] leading-none pt-1">03</span>
       <div>
         <dt class="text-lg font-semibold mb-2 text-stone-900 dark:text-stone-100">Designed for SEO / GEO</dt>
-        <dd class="text-stone-600 dark:text-stone-300">Built by an SEO / GEO consultant. Meta, schema, dead-link detection, internal linking, OpenGraph: all built in.</dd>
+        <dd class="text-stone-600 dark:text-stone-300">Set page metadata and keep old URLs working when you move a page. <a class="underline underline-offset-4" href="/blog/seo-cms">Follow a tested SEO migration</a>.</dd>
       </div>
     </div>
 
@@ -128,7 +129,7 @@ raw: 1
     <div class="grid md:grid-cols-2 gap-10">
       <div>
         <h3 class="text-xs font-semibold tracking-widest uppercase text-stone-500 mb-2">For developers</h3>
-        <p class="text-lg font-semibold mb-3 text-stone-900 dark:text-stone-100">Flat-file mode</p>
+        <p class="text-lg font-semibold mb-3 text-stone-900 dark:text-stone-100"><a class="underline underline-offset-4" href="/blog/markdown-cms">Flat-file CMS workflow</a></p>
         <ul class="text-stone-600 dark:text-stone-300 space-y-1.5 mb-5 text-[15px]">
           <li>Git-native version control</li>
           <li>AI tools work directly on files</li>

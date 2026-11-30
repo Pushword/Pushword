@@ -1,12 +1,14 @@
 ---
-title: 'Flat Git Workflow - Pushword CMS'
-h1: 'Git-Integrated Content Workflow'
+title: 'Deploy Markdown content from Git with Pushword'
+h1: 'Deploy Markdown content from Git'
+searchExcerpt: 'Deploy Markdown content from Git with Pushword. Configure the editorial lock, CI import and conflict recovery.'
 publishedAt: '2026-01-23 08:07'
 toc: true
 ---
 
 Edit content as flat files in a Git repository, kept separate from the codebase, while
 production stays editable in the admin. Built on the [flat extension](/extension/flat).
+For a first edit and export, see the [Markdown CMS workflow](/blog/markdown-cms).
 
 ## Architecture
 

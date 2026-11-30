@@ -1,12 +1,14 @@
 ---
-title: 'Pushword Flat File CMS - Markdown and Twig Ready'
-h1: Flat
+title: 'Configure Markdown sync with Pushword Flat'
+h1: 'Configure Markdown sync'
+searchExcerpt: 'Install Pushword Flat and configure two-way sync between Markdown or CSV files and the Pushword database.'
 publishedAt: '2025-12-21 21:55'
 toc: true
 ---
 
-Turn Pushword into a flat-file CMS: pages, media, snippets and conversations round-trip
-between Markdown/CSV files and the database.
+Flat syncs pages, media, snippets and conversations between Markdown or CSV
+files and the Pushword database. See the [flat-file CMS workflow](/blog/markdown-cms)
+for an example that starts in the browser editor.
 
 ## Install
 
