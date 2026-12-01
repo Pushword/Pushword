@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\ORM\EntityManagerInterface;
 use Override;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Pushword\Core\Entity\User;
 use Pushword\Repurpose\Entity\SocialPost;
@@ -83,6 +84,8 @@ final class SocialPostListTest extends WebTestCase
         self::assertSame('Status', trim($crawler->filter('thead th[data-column]')->first()->text()));
         self::assertSame(['status', 'id', 'plannedAt', 'updatedAt'], $crawler->filter('thead th[data-column]')->each(static fn (Crawler $node): ?string => $node->attr('data-column')));
         self::assertSame('Carousel', trim($crawler->filter('thead th[data-column="id"]')->text()));
+        self::assertSelectorNotExists('thead th[data-column="id"] a');
+        self::assertStringContainsString('sort%5BupdatedAt%5D=ASC', (string) $crawler->filter('th[data-column="updatedAt"].sorted a')->attr('href'));
         $row = $crawler->filter('tr[data-id="'.$this->post->id.'"]');
         self::assertCount(1, $row);
         self::assertSame('status', $row->filter('td[data-column]')->first()->attr('data-column'));
@@ -108,6 +111,26 @@ final class SocialPostListTest extends WebTestCase
 
         $this->client->click($studio->link());
         self::assertResponseRedirects('/admin/repurpose/studio/'.$this->post->id);
+    }
+
+    #[DataProvider('statusBadges')]
+    public function testStatusIsShownWithItsLabelAndBadge(string $status, string $label, string $color): void
+    {
+        $this->post->spec = [...$this->post->spec, 'status' => $status];
+        $this->em->flush();
+
+        $this->client->request(Request::METHOD_GET, '/admin/social-post', ['query' => $this->post->page]);
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextSame('td[data-column="status"] .badge-'.$color, $label);
+    }
+
+    /** @return iterable<string, array{string, string, string}> */
+    public static function statusBadges(): iterable
+    {
+        yield 'draft' => ['draft', 'Draft', 'warning'];
+        yield 'planned' => ['planned', 'Planned', 'info'];
+        yield 'posted' => ['posted', 'Posted', 'success'];
     }
 
     public function testAnEditorCanOpenTheStudioWithoutADeleteMenu(): void

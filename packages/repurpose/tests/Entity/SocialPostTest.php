@@ -6,18 +6,37 @@ namespace Pushword\Repurpose\Tests\Entity;
 
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 use Pushword\Repurpose\Entity\SocialPost;
+use ReflectionProperty;
 
-/**
- * setSpec is the single writer of a SocialPost's queryable columns: it stores the
- * carousel payload and denormalises page/network/format/status/plannedAt out of it
- * so the admin can filter without decoding JSON. Pure-object assertions, no database.
- */
-#[Group('integration')]
 final class SocialPostTest extends TestCase
 {
+    public function testNewPostHasTimestampsBeforeItIsPersisted(): void
+    {
+        $post = new SocialPost();
+
+        self::assertNotNull($post->getCreatedAtNullable());
+        self::assertNotNull($post->getUpdatedAtNullable());
+    }
+
+    public function testRevisionIsAQuotedEntityTagWithTheIdAndVersion(): void
+    {
+        $post = new SocialPost();
+        new ReflectionProperty(SocialPost::class, 'id')->setValue($post, 42);
+        new ReflectionProperty(SocialPost::class, 'version')->setValue($post, 7);
+
+        self::assertSame('"42-7"', $post->revision());
+    }
+
+    public function testStringLabelIdentifiesThePageAndNetwork(): void
+    {
+        $post = new SocialPost();
+        $post->spec = ['page' => 'blog/x', 'network' => 'linkedin'];
+
+        self::assertSame('blog/x · linkedin', (string) $post);
+    }
+
     public function testSetSpecDerivesQueryableColumns(): void
     {
         $post = new SocialPost();
