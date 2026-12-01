@@ -38,7 +38,8 @@ Send your parcel back within 30 days.
 ```
 
 Run `php bin/console pw:flat:sync example.com --mode=import` from the app root.
-Use a full import for this file move so Flat removes the old page record.
+Use a full import from a complete staging copy so Flat can remove the old page
+record. A full import also removes other pages absent from the source files.
 In the admin, changing the slug on the existing page adds the old path to
 its redirect list.
 
@@ -96,7 +97,13 @@ A redirect stub on GitHub Pages and an HTTP `301` on Apache behave differently.
 | --- | --- |
 | Page content, URL history and link checks in a PHP deployment | Pushword can store redirects beside the Markdown and run the scanner from the command line. The [variant guide](/variant-pages) also covers near-duplicate pages that share a canonical. |
 | On-screen readability feedback and suggestions as editors write | WordPress with Yoast provides a [readability analysis](https://yoast.com/features/readability-analysis/). Yoast SEO Premium adds [internal link suggestions](https://yoast.com/help/how-to-use-the-yoast-seo-internal-linking-tool/) and its [redirect manager](https://yoast.com/help/the-redirect-manager-in-yoast-seo-premium/). |
-| A hosted visual editor with redirects managed in site settings | Webflow supports [301s and wildcard paths](https://help.webflow.com/hc/en-us/articles/33961294898835-How-do-I-set-up-redirects-in-Webflow) on eligible plans. Export the existing map first, since [a CSV import replaces it](https://help.webflow.com/hc/en-us/articles/33961211526291-Import-export-301-redirects). |
+| A hosted visual editor with redirects managed in site settings | Webflow supports [301s and wildcard paths](https://webflow.com/webflow-way/seo/site-level-seo). Export the existing map first, since [a CSV import replaces it](https://webflow.com/updates/301-redirect-management). |
+
+[Zensical Studio Pro](https://zensical.org/studio/features/) takes a different
+approach for docs in Git. Its rename and move tools update references in the
+workspace. Pushword can redirect the old URL and surface inbound links with
+its link graph. Update those links in the Markdown to keep them correct
+when the files are read or reused outside Pushword.
 
 Pushword's scanner checks the published page and its links. If your editors
 depend on a readability score or focus-keyword feedback while writing, include

@@ -35,7 +35,7 @@ php bin/console pw:flat:sync pushword.piedweb.com --mode=import
 php bin/console pw:static pushword.piedweb.com
 ```
 
-Open `docs/extension/static-generator.html` from the repository root, and look for the matching slug in `docs/search.json`. Serve the `docs/` directory over HTTP to try search in a browser. The site workflow uses the same import and static export commands. A push to `main` builds the site and publishes the output to the `docs` branch when the build passes. [Documentation build workflow](https://github.com/Pushword/Pushword/blob/main/.github/workflows/docs.yml)
+Open `docs/extension/static-generator.html` from the repository root, and look for the matching slug in `docs/search.json`. Serve the `docs/` directory over HTTP to try search in a browser. Use a server that resolves extensionless URLs to the generated `.html` files so the search results open correctly. The site workflow uses the same import and static export commands. A push to `main` builds the site and publishes the output to the `docs` branch when the build passes. [Documentation build workflow](https://github.com/Pushword/Pushword/blob/main/.github/workflows/docs.yml)
 
 ### Make the same edit in the browser
 
@@ -61,6 +61,8 @@ Start the evaluation with a guide your team maintains. If a command differs betw
 | Search a static build | The browser can read a generated JSON index. A PHP endpoint is available for full-body search. | The classic preset integrates Algolia DocSearch. Local search options also exist. | The default search plugin builds a client-side index. |
 
 [Docusaurus versioning](https://docusaurus.io/docs/versioning) · [Docusaurus i18n](https://docusaurus.io/docs/i18n/introduction) · [Docusaurus MDX](https://docusaurus.io/docs/markdown-features/react) · [Docusaurus search](https://docusaurus.io/docs/search) · [MkDocs configuration](https://www.mkdocs.org/user-guide/configuration/) · [MkDocs localization](https://mkdocs.readthedocs.io/en/stable/dev-guide/translations/) · [mike](https://github.com/jimporter/mike)
+
+For teams already editing MkDocs files in VS Code, [Zensical Studio](https://zensical.org/docs/studio/get-started/install/) adds live preview and project-aware link diagnostics to that file-based workflow. Its Pro edition can also [update references when pages move](https://zensical.org/studio/features/). Try a page rename and see how many links the tool can update before rebuilding.
 
 Choose Docusaurus if readers need a version selector across two supported APIs or if your docs already teach with React components. MkDocs is a smaller change for a Python project that already writes its manual in Markdown and publishes from CI. Pushword fits a team that wants the same documentation in Git and a CMS editor, with the option to serve generated pages from a static host. [Pushword page revisions](/extension/version) · [Pushword snippets](/extension/snippet)
 

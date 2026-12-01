@@ -40,13 +40,12 @@ Other reasons to consider Pushword:
 |                             | Astro                                                             | Pushword                                                                       |
 | --------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------ |
 | **What it is**              | A build tool for content-driven websites                          | A complete CMS built on Symfony bundles                                        |
-| **Language**                | JavaScript / TypeScript (Node 22.12+)                             | PHP 8.5 / Symfony 8                                                           |
+| **Language**                | JavaScript / TypeScript ([Node requirements](https://docs.astro.build/en/install-and-setup/#prerequisites))                             | PHP 8.5 or 8.6 / Symfony 8.2+                                                           |
 | **Best for**                | Teams who live in the JS ecosystem and author content in the repo | Teams who need editors, multi-site, or AI agents in the content loop           |
 | **Content authored by**     | Developers, in the repo (or an external CMS via a loader)         | Developers, editors and AI agents in one CMS                                    |
 | **To run an editable site** | Astro **plus** an editor/CMS integration                          | Admin included in one install                                                  |
 | **First public release**    | 2021                                                              | December 2020                                                                  |
-| **Current version**         | [Astro 7.3.2](https://github.com/withastro/astro/releases/tag/astro%407.3.2), September 2026 | Pushword 1.0, stable since September 2026                      |
-| **Track record**            | 7 majors since August 2022; fast iteration                        | 25 packages (18 bundles), over 3,000 test methods; production use since 2020  |
+| **Version compared**         | [Astro 7.4](https://astro.build/blog/astro-740/) | Pushword 1.0                      |
 | **Ecosystem**               | Large integration and developer community                         | Smaller project built on Symfony, Doctrine and Twig                            |
 | **Licence & hosting**       | MIT; deploy to supported hosts; CMS terms vary                    | MIT, self-hosted, no hosted content vendor required                            |
 
@@ -54,12 +53,6 @@ Astro's ecosystem advantage is real and worth weighing. Hundreds of integrations
 community, extensive documentation, and now a well-resourced corporate steward committed
 to keeping it open source alongside an Ecosystem Fund backed by Webflow, Netlify, Wix and
 Sentry.
-
-Pushword's smaller community does not make it a new project.
-
-Pushword's first release on Packagist predates Astro's public launch, and it has shipped
-continuously since. It now has 25 packages (18 Symfony bundles) and
-over 3,000 test methods. It is small in _audience_, not in age.
 
 **The underlying stack has its own communities.** Symfony, Doctrine and Twig have extensive
 documentation and large developer communities. Pushword 1.0 uses Symfony 8, not a
@@ -73,8 +66,7 @@ Pushword was built for its authors' client sites and has run them since 2020. It
 launch campaign or growth team. Features were added when those sites needed them.
 
 That leaves a smaller community, fewer tutorials and fewer people to call for help. It also
-means the roadmap follows the sites its authors maintain. Every Pushword feature described
-on this page is in production, not just a demo.
+means the roadmap follows the sites its authors maintain.
 
 ## The structural difference
 
@@ -121,6 +113,13 @@ live site; **Sanity**, **Contentful** and **Strapi** are all common; **Decap** a
 well-trodden. It does mean another integration and often another set of credentials, but
 not necessarily a second bill.
 
+[EmDash](https://developers.cloudflare.com/workers/framework-guides/web-apps/emdash/)
+is an open-source CMS built for Astro. Its starter puts the admin, content and
+Astro site in one application. If you want browser editing and prefer
+TypeScript, compare that integrated setup with Pushword. EmDash also has a
+[WordPress importer](https://docs.emdashcms.com/migration/from-wordpress/)
+and [scoped agent access](https://docs.emdashcms.com/reference/mcp-server/).
+
 Pushword accepts content edits through:
 
 - **Developers**, editing Markdown files in the repository
@@ -145,10 +144,10 @@ The resulting setups differ:
 
 |                                    | Astro + editing system                            | Pushword                                        |
 | ---------------------------------- | ------------------------------------------------- | ----------------------------------------------- |
-| Systems to run, upgrade and secure | Two                                               | One                                             |
+| Systems to run, upgrade and secure | One app with EmDash, or Astro and a separate CMS   | One CMS application                                             |
 | Where content lives                | Git or the CMS's store; loaded at build or request time | Your database, optionally synced to Markdown in git |
-| Cost as the team grows             | Per-seat / per-API-call on the commercial options | Server cost                                     |
-| Editor preview                     | Depends on the editor/CMS integration             | The site itself                                 |
+| Cost as the team grows             | Depends on the CMS, hosting and integrations | Server cost                                     |
+| Editor preview                     | Depends on the editor/CMS integration             | Admin page view, including drafts for signed-in editors |
 | Publish → visible                  | Static: rebuild/deploy; live: next request or cache refresh | The page cache re-renders               |
 | If a hosted vendor changes terms   | Export and migrate; self-hosted options differ    | No hosted content vendor required               |
 
@@ -169,7 +168,7 @@ Both projects support static output, Markdown workflows and optional client-side
 | Idea                                                | Astro                                                            | Pushword                                                         |
 | --------------------------------------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------- |
 | Zero JavaScript by default                          | Islands architecture: static HTML with isolated interactive pockets | Server-rendered Twig; JS is opt-in per component                 |
-| Markdown + frontmatter as content                   | Content collections                                              | Flat files, same shape                                           |
+| Markdown with front matter as content                   | Content collections                                              | Flat files, same shape                                           |
 | Static output                                       | `astro build`                                                    | [`pw:static`](/extension/static-generator)                       |
 | Personalised fragments in an otherwise static page  | Server islands (`server:defer`)                                  | `data-live` / `liveBlock` ([page-cache](/extension/page-cache))  |
 | Typed, reusable components with declared parameters | Astro components with typed props                                | [Snippet](/extension/snippet) components with a parameter schema |
@@ -230,10 +229,9 @@ Pushword ships [View Transitions](/view-transitions) using the native CSS API:
 }
 ```
 
-The CSS API needs neither a router nor JavaScript. Its availability is a matter of
-timing: the native cross-document API reached Chrome 126+ and Safari 18.2+ recently,
-and Firefox has not enabled it by default yet. Astro built theirs when the platform had
-nothing to offer, and their version still does things ours cannot.
+The CSS API lets browsers that [support cross-document transitions](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@view-transition)
+animate normal navigation without a JavaScript router. Use Astro's client router
+if you need to keep component state between pages.
 
 ### Cache invalidation
 
@@ -242,8 +240,10 @@ Pushword's page-cache design takes a different route from Astro's.
 Astro's prerendered routes are rebuilt for new static output. Its live collections and
 on-demand routes can instead serve updated content without a full-site rebuild. Astro 7
 also stabilised [route caching](https://docs.astro.build/en/guides/caching/) for on-demand
-responses, with providers for supported deployments. This is a different division of
-labour from Pushword's page cache, not an absence of incremental publishing.
+responses, with providers for supported deployments. Astro 7.2 added
+[experimental incremental static builds](https://astro.build/blog/astro-720/),
+and [7.4](https://astro.build/blog/astro-740/) added experimental parallel
+prerendering and a build timing report.
 
 Pushword needed something else, because a page save must not trigger a full-site render.
 Each host now carries a **render epoch**, an opaque token bumped by any change that can
@@ -298,12 +298,12 @@ Astro fits several cases Pushword does not:
   want. Astro's model is simpler, and simpler wins.
 - **You need the ecosystem.** Hundreds of integrations, and answers to most questions
   already written down somewhere.
-- **You are deploying to the edge.** Astro's dev server runs the real target runtime
-  (Workers, Deno, Bun) in development, so "works in dev, breaks in prod" largely goes away,
-  and the Cloudflare relationship will only deepen that.
-- **You want a fast-moving project.** Astro ships majors quickly and the performance work is
-  real: v7's Rust compiler and native Markdown pipeline cut build times 15 to 61%. That
-  pace of change can be a reason to choose it.
+- **You are deploying to the edge.** With a compatible adapter, Astro can run
+  the target runtime during development. Test your route and cache behavior
+  on the intended deployment. [Astro's on-demand rendering guide](https://docs.astro.build/en/guides/on-demand-rendering/)
+- **Build time matters.** Astro 7 uses a Rust compiler and native Markdown
+  pipeline. Astro 7.4's `astro build --timings` can show which stages take
+  the most time on your site. [Astro 7.4 release notes](https://astro.build/blog/astro-740/)
 - **You want a large, corporate-backed project.** Pushword has a smaller maintainer base,
   although it builds on Symfony rather than maintaining a framework of its own.
 
@@ -314,7 +314,7 @@ matters after launch, when plugins and framework releases need attention.
 
 |                          | WordPress                                      | Astro                                        | Pushword                                    |
 | ------------------------ | ---------------------------------------------- | --------------------------------------------- | -------------------------------------------- |
-| Extensions come from     | [71,000+ free plugins](https://wordpress.org/plugins/) | Official and community integrations | 18 bundles in 25 packages |
+| Extensions come from     | [WordPress.org plugin directory](https://wordpress.org/plugins/) | Official and community integrations | First-party Symfony bundles |
 | Installed by             | Click-install in admin, often auto-updating    | `package.json`, reviewed in a pull request    | `composer require`, versioned together       |
 | Extensions run           | At runtime or in the admin                     | At build time or request time                 | At runtime, shipped and tested as a set      |
 | A broken extension means | A failed request, admin action or update       | A failed build or runtime feature             | A failed test, deploy or runtime feature     |
@@ -353,7 +353,7 @@ work. Teams adopting it should budget for those upgrades.
 
 ### Pushword: concentration
 
-Pushword's 18 Symfony bundles in 25 packages are versioned, released and tested together,
+Pushword's first-party Symfony bundles are versioned, released and tested together,
 so "does the newsletter package work with this version of the admin?" is a question CI
 checks. Its Symfony 8 dependency is a standard-support branch, not an LTS guarantee;
 upgrading that dependency is part of the maintenance plan.
@@ -402,7 +402,7 @@ composer create-project pushword/new pushword "^1.0"
 The questions that actually decide it:
 
 1. **Who publishes?** Only developers, forever → Astro. Anyone else → Pushword, or Astro
-   plus a headless CMS. Price both before deciding.
+   with EmDash or another CMS. Try the editing and preview workflows before deciding.
 2. **What does your team already know?** This outweighs almost every technical argument
    under it. A JS team should not adopt Symfony to avoid a build step, and a PHP team
    should not adopt Node to acquire one.
@@ -421,22 +421,19 @@ sync content to Markdown on a disk you own, that is what Pushword is for.
 ## Resources
 
 - **Astro**: [astro.build](https://astro.build) · [docs](https://docs.astro.build) · [github.com/withastro/astro](https://github.com/withastro/astro)
-- **Pushword**: [pushword.piedweb.com](https://pushword.piedweb.com) · [github.com/Pushword/Pushword](https://github.com/Pushword/Pushword)
+- **Pushword**: [Project homepage](/) · [github.com/Pushword/Pushword](https://github.com/Pushword/Pushword)
 - Related: [CMS comparison: Pushword vs WordPress, Statamic, Sulu](/blog/cms-comparison)
 
 > [!note] About this comparison
 >
 > Written by the Pushword author (and Claude). We are obviously not neutral, and Astro is
 > a far more widely adopted project with a much larger community than Pushword. Claims
-> about Astro are based on its official documentation and release notes as of September 2026;
-> claims about Pushword are based on shipped features, not roadmap, and its package and
-> test figures are checkable in this repository. Where Pushword adopted an idea
+> about Astro are based on its official documentation and release notes. The Pushword
+> features discussed here have shipped. Where Pushword adopted an idea
 > from Astro, we have said so.
 >
 > Found an error, or think we have been unfair to Astro? [Open an issue](https://github.com/Pushword/Pushword/issues); corrections are welcome.
 
 > [!warning] Version
 >
-> Last updated: September 2026. Reflects Astro 7.3.2 and Pushword's render epoch,
-> declared page properties and view transitions. Both projects move quickly; updates
-> welcome via GitHub issues.
+> Reviewed in December 2026 against Astro 7.4 and Pushword 1.0.

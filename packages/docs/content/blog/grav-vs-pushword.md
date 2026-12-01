@@ -99,8 +99,10 @@ switching traffic.
 [Grav modular pages](https://learn.getgrav.org/2/content/modular) ·
 [Grav front matter](https://learn.getgrav.org/2/content/headers)
 
-Grav has [Admin Next](https://learn.getgrav.org/2/admin-panel) for browser
-editing and a [Git Sync plugin](https://github.com/trilbymedia/grav-plugin-git-sync).
+The Grav 2 browser editor, [Admin Next](https://getgrav.org/blog/grav-2-admin-next),
+uses a first-party REST API. Grav also documents an [MCP server](https://learn.getgrav.org/2/advanced/mcp-server)
+that uses Grav's API permissions. Git synchronization is available through the
+[Git Sync plugin](https://github.com/trilbymedia/grav-plugin-git-sync).
 The choice for this kind of site is where you want the working copy. A Grav
 page folder can carry both text and its local files. Pushword stores pages
 in the database and syncs Markdown through Flat, with optional

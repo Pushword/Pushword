@@ -25,9 +25,8 @@ with [Hugo](https://gohugo.io/documentation/), which is written in **Go**, not
 Rust. Neither is a multi-user editorial CMS on its own.
 
 This is Pushword's blog, so our interest in the first option is obvious. We
-checked the projects' own documentation in September 2026; this is a guide to
-their stated architecture and current scope, **not** an independent benchmark
-or a certification of production readiness.
+reviewed the projects' own documentation in December 2026. Use it to compare
+their documented architecture and to choose what to test on your own workload.
 
 There is no fair single speed ranking across these products: they do not run
 the same workload, and their public documentation does not provide a controlled
@@ -38,7 +37,7 @@ head-to-head test.
 | Product | How content is edited and stored | What visitors receive | Product boundary |
 | --- | --- | --- | --- |
 | [Pushword](/extension/admin) | Browser admin; database, with optional [flat-file sync](/extension/flat) | Dynamic pages or [static export](/extension/static-generator) | Editing, users, media and an optional [write API](/extension/api) live in the CMS; Rust workers accelerate selected operations |
-| [NUR CMS](https://github.com/jb-alvarado/nur-cms) | Vue admin; PostgreSQL | Rust REST API in Markdown, HTML or AST form | Headless content and media; the public website is yours to build |
+| [NUR CMS](https://github.com/jb-alvarado/nur-cms) | Vue admin; PostgreSQL | Rust REST API in Markdown, HTML or structured JSON | Headless content and media; the public website is yours to build |
 | [RaisFast](https://github.com/RaisFast/raisfast) | Embedded React admin; SQLite, PostgreSQL or MySQL | Rust API and built-in blog/backend modules | Broadest claimed backend scope here, with an explicit early-alpha warning |
 | [Bartholomew](https://developer.fermyon.com/bartholomew/index) | Markdown files with TOML headers and a CLI | Pages rendered by a Wasm component on Spin | Templates and content serving; no conventional multi-user admin |
 | [Zola](https://www.getzola.org/documentation/getting-started/overview/) | Markdown files in a site repository | Static files produced by a Rust build | Site generation, not a content-editing service |
@@ -60,18 +59,17 @@ content and a documented
 but its documented editing path is Markdown files and the `bart` CLI.
 
 **Content model and presentation.** NUR is explicitly headless: its
-[README](https://github.com/jb-alvarado/nur-cms) lists Markdown, rendered HTML,
-and AST output, so a separate frontend decides how to display it. Pushword
+[README](https://github.com/jb-alvarado/nur-cms) lists Markdown, rendered HTML
+and structured JSON, so a separate frontend decides how to display it. Pushword
 renders through Twig but can also expose content through its API. RaisFast
 advertises dynamic schemas and automatic CRUD APIs; validate the particular
 schema and permissions you need before treating those claims as equivalent to
 an established editorial workflow. Hugo's
-[content types](https://gohugo.io/content-management/types/),
+[page types](https://gohugo.io/methods/page/type/),
 [taxonomies](https://gohugo.io/content-management/taxonomies/), and
-[page bundles](https://gohugo.io/content-management/page-bundles/) organize
-files at build time. Its "headless bundles" expose unpublished content and
-resources to templates, **not a live headless CMS API**; a JSON output format is
-still generated during the build. Zola likewise offers
+[content bundles](https://gohugo.io/content-management/organization/) organize
+files at build time. Page resources in bundles are available to templates,
+and any JSON output is generated at build time. Zola likewise offers
 [sections and taxonomies](https://www.getzola.org/documentation/content/taxonomies/)
 for static pages. Bartholomew renders Markdown with Handlebars on requests to
 Spin, a different delivery model from either generator.
@@ -94,7 +92,7 @@ asset during a build and letting an editor upload it in an authenticated admin.
 
 ## Pushword: a CMS with optional Rust on the hot path
 
-Pushword remains a [PHP 8.5 and Symfony 8](https://github.com/Pushword/Pushword)
+Pushword remains a [PHP 8.5/8.6 and Symfony 8.2+](/installation#requirements)
 CMS. It has an admin, [flat-file editing](/extension/flat), and an
 [API for agents and other clients](/extension/api). Its Rust integrations are
 separate, opt-in executables: the content worker can analyze rendered content
@@ -113,9 +111,9 @@ faster.
 ## NUR CMS: Rust-first headless content
 
 [NUR CMS](https://github.com/jb-alvarado/nur-cms) combines an Axum backend,
-PostgreSQL via SQLx, and a Vue 3 admin. Its README describes Markdown, HTML, and
-AST output, media processing, localization, REST endpoints, and Wasmtime-based
-plugins. The maintainer also [describes using it as a library](https://users.rust-lang.org/t/nur-cms-a-rust-headless-cms/140867)
+PostgreSQL via SQLx, and a Vue 3 admin. Its README describes Markdown, HTML and
+structured JSON output, plus resumable uploads, media processing, localization
+and Wasmtime-based plugins. The maintainer also [describes using it as a library](https://users.rust-lang.org/t/nur-cms-a-rust-headless-cms/140867)
 inside another Rust project.
 
 That makes NUR the clearest fit here when you want content served through a

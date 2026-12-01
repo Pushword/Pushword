@@ -16,9 +16,9 @@ Three of these CMSs fit a specific brief. This page treats Pushword as the start
 when none of those briefs applies:
 
 - **WordPress** if non-technical people must run the site alone, you need a specific plugin (WooCommerce above all), or you want to hire from its large talent pool. Its tutorials and plugin directory can shorten launch time.
-- **Sulu** if you have Symfony expertise and need workflows, granular permissions or audit trails.
+- **Sulu** if you have Symfony expertise and need structured content, granular permissions or activity history.
 - **Statamic** if your team is Laravel-native and visual editing matters most. Its Control Panel and Live Preview are its main advantages here, and the Pro licence buys commercial support. Price it per site before committing: multi-site is a Pro feature at $349 per site, with $99/year for updates after the first year if you renew.
-- **Pushword** if none of those briefs applies. It has no licence fee, can serve several sites and locales from one install, includes SEO / GEO tooling, and can sync Markdown to your own git for developers and agents.
+- **Pushword** if none of those briefs applies. It has no licence fee, can serve several sites and locales from one install, provides metadata and link-audit tooling, and can sync Markdown to your own git for developers and agents.
 
 The sections below explain where those choices differ.
 
@@ -29,45 +29,45 @@ The sections below explain where those choices differ.
 | **Pushword**  | Developers wanting modern PHP + flat-file flexibility | Symfony bundles; SEO / GEO tooling built in | Small, shipping since Dec 2020   |
 | **WordPress** | Non-technical users, plugin ecosystem                 | Accessibility, large community           | Very large                        |
 | **Statamic**  | Laravel developers, content-focused sites             | Flat-file default; paid Pro tier        | Medium (growing)                 |
-| **Sulu**      | Enterprise, complex content structures                | Headless-first, enterprise features      | Small/Niche (enterprise-focused) |
+| **Sulu**      | Enterprise, complex content structures                | Structured content, editorial permissions      | Small/Niche (enterprise-focused) |
 
 ## Technical stack
 
 | Aspect              | Pushword                  | WordPress                  | Statamic                     | Sulu                   |
 | ------------------- | ------------------------- | -------------------------- | ---------------------------- | ---------------------- |
-| **PHP Version**     | 8.5                       | 8.3+ recommended; 7.4+ still runs | 8.2+                  | 8.2 to 8.5            |
-| **Current version** | 1.0                       | 7.1 (August 2026)          | 6.x                          | 3.0.x                  |
-| **Framework**       | Symfony 8                 | Custom                     | Laravel (Laravel-native)     | Symfony 6.4 / 7.x / 8  |
+| **PHP Version**     | 8.5 or 8.6                       | 8.3+ recommended; 7.4+ still runs | 8.3 to 8.5                  | 8.2 to 8.5            |
+| **Version compared** | 1.0                     | 7.1                         | 6.x                          | 3.0.x                  |
+| **Framework**       | Symfony 8.2+              | WordPress core             | Laravel 12 or 13             | Symfony 6.4 / 7.1+ / 8.x |
 | **Database**        | SQLite / PostgreSQL / MariaDB | MySQL / MariaDB (required) | Flat-file / SQL (optional)   | Doctrine-supported DB  |
-| **Templating**      | Twig                      | PHP / Blade (themes)       | Antlers / Blade              | Twig                   |
+| **Templating**      | Twig                      | PHP or block templates       | Antlers / Blade              | Twig                   |
 | **Frontend Stack**  | Tailwind, Alpine.js       | Gutenberg (React)          | Tailwind, Alpine.js          | Custom (flexible)      |
 | **ORM**             | Doctrine 3                | wpdb (custom)              | Eloquent                     | Doctrine               |
 | **Content Storage** | Database + Markdown sync via Flat | Relational DB      | Flat-file or DB              | Doctrine ORM + JSON    |
 
 ### Hosting and framework choices
 
-**Pushword** requires PHP 8.5 and uses Symfony 8 with Doctrine 3. That permits property hooks and asymmetric visibility, but limits older hosting environments.
+**Pushword** requires PHP 8.5 or 8.6 and Symfony 8.2 or later in the 8.x series, with Doctrine 3. That permits property hooks and asymmetric visibility, but limits older hosting environments.
 
 **WordPress** maintains broad backward compatibility. Its [hosting recommendations](https://wordpress.org/about/requirements/) are PHP 8.3+, MariaDB 10.11+ or MySQL 8.0+, and HTTPS; the same page says WordPress still runs on PHP 7.4+ and MySQL 5.5.5+, although those old versions are end-of-life and should not be a new site's target. [WordPress 7.1](https://wordpress.org/news/2026/08/mary-lou/) shipped in August 2026. Broad hosting compatibility remains a real advantage.
 
-**Statamic** uses Laravel and has been Laravel-native for eight years. Teams can use a Laravel version that Statamic supports.
+**Statamic** 6 supports PHP 8.3 through 8.5 and Laravel 12 or 13. Check the [Statamic support matrix](https://statamic.dev/knowledge-base/release-schedule-support-policy) against your project.
 
-**Sulu** shares Symfony foundations with Pushword. [Sulu 3.0](https://sulu.io/blog/sulu-3-0-released) shipped in November 2025, moved content from PHPCR to Doctrine ORM with JSON fields, and supports Symfony 6.4, 7.x and 8.x on PHP 8.2 to 8.5. Its structured content and editorial tooling serve a different brief from Pushword's Markdown workflow.
+**Sulu** shares Symfony foundations with Pushword. [Sulu 3.0](https://sulu.io/blog/sulu-3-0-released) shipped in November 2025, moved content from PHPCR to Doctrine ORM with JSON fields, and supports Symfony 6.4, 7.1+ or 8.x. PHP requirements also depend on the Symfony version you install. Its structured content and editorial tooling serve a different brief from Pushword's Markdown workflow.
 
 ## Content management features
 
 | Feature                 | Pushword                                  | WordPress                  | Statamic             | Sulu                 |
 | ----------------------- | ----------------------------------------- | -------------------------- | -------------------- | -------------------- |
-| **Block Editor**        | Optional EditorJS extension              | Gutenberg (React-based)    | Bard + Peak          | Content blocks       |
+| **Block Editor**        | Optional EditorJS extension              | Gutenberg (React-based)    | Bard          | Content blocks       |
 | **Flat-file Support**   | Via Flat extension                       | Via plugins               | Native               | No native mode       |
-| **Multi-site**          | Native                                    | Multisite network          | Pro addon            | Native (Webspaces)   |
-| **i18n / Multilingual** | Native                                    | Plugins (WPML, Polylang)   | Native               | Native               |
-| **Page Versioning**     | Extension (diff/restore/timeline)         | Revisions (basic)          | Revisions            | Native               |
-| **Publication control** | Per-page publication hold + version diffs | Plugins (PublishPress)     | Workflow addon       | Native (workflows)   |
-| **REST API**            | Token + OpenAPI (extension)               | REST core / GraphQL plugin | REST + GraphQL (Pro) | REST (GraphQL ready) |
-| **Media Management**    | Auto-optimization (WebP)                  | Basic + plugins            | Asset manager        | Media bundles        |
-| **Custom Fields**       | Custom properties                         | ACF / Meta Box             | Fieldsets            | Content types        |
-| **Git Integration**     | Via Flat extension                       | Requires workarounds       | Full support         | Developer-dependent  |
+| **Multi-site**          | Native                                    | Multisite network          | Pro edition          | Native (Webspaces)   |
+| **i18n / Multilingual** | Native                                    | Plugins (WPML, Polylang)   | Pro edition          | Native               |
+| **Page Versioning**     | Extension (diff/restore/timeline)         | Core revisions             | Revisions (Pro)            | Native               |
+| **Publication control** | Per-page publication hold with a compatible cache or static export | Drafts, pending review and scheduling | Working copies and revisions (Pro) | Draft/live permissions |
+| **REST API**            | Token + OpenAPI (extension)               | REST core / GraphQL plugin | REST + GraphQL (Pro) | [Headless bundle](https://github.com/sulu/SuluHeadlessBundle) |
+| **Media Management**    | Image variants and WebP                   | Image editor and generated sizes            | Asset manager        | Media bundles        |
+| **Custom Fields**       | Custom properties                         | Post meta; field plugins such as ACF | Blueprints and fieldsets            | Content types        |
+| **Git Integration**     | Via Flat extension                       | Content export or a sync plugin | Flat files; Git automation in Pro         | Developer-dependent  |
 | **AI Editing**          | Flat files or REST API                    | REST API or tooling        | Flat files or API    | API or custom tooling |
 | **Bulk Operations**     | Flat files, CLI or API                    | WP-CLI, API or SQL         | CLI/scripts          | API, SQL or custom code |
 
@@ -75,22 +75,22 @@ The sections below explain where those choices differ.
 
 **Pushword** edits Markdown in its admin and offers EditorJS blocks through an optional extension. AI coding assistants can work with the Markdown mirror when Flat is enabled; that is a file workflow, not a special capability of EditorJS. Multi-site and i18n capabilities are built in.
 
-**WordPress** pioneered block editing with Gutenberg (2018+). While powerful, Gutenberg is React-based and can feel heavyweight in browser. The ecosystem provides extensive field and multilingual plugins, including both paid and free options. Multi-site mode is available, though its workflow differs from CMSs designed around multiple sites from the start.
+**WordPress** uses the Gutenberg block editor. In 7.1, [Notes](https://wordpress.org/documentation/article/notes/) can attach to selected text and mention colleagues. [The same release](https://wordpress.org/news/2026/08/mary-lou/) adds a media editor for cropping and rotation. WordPress Multisite can assign editorial access by site. Field and multilingual plugins can extend the editor.
 
-**Statamic** offers Bard for writing, Live Preview across device sizes and Peak for drag-and-drop layouts. Flat-file storage lets teams review content changes in Git. Native multi-site requires a Pro licence ($349/site).
+**Statamic** offers Bard for writing and [Live Preview](https://statamic.dev/control-panel/live-preview) across device sizes. Flat-file storage lets teams review content changes in Git. Pro adds multi-site and [working copies](https://statamic.dev/content-modeling/revisions), so editors can stage updates while the published entry stays visible.
 
-A per-page **publication hold** saves edits to the database while the public keeps seeing the previous static file until you release the hold and regenerate it. The Page "hold publication" switch and API `holdPublication: true` control it. The **version** extension adds side-by-side diffs, restore and a timeline. The **api** extension exposes a token-authenticated REST API for Page, Media and redirections, with OpenAPI documentation and revision guards for scripted edits.
+Pushword's [collaborative mode](/extension/admin#collaborative-page-editing) lets editors co-edit a Markdown body and saves changes as they type. It requires Node.js 24 on the PHP web process's path. A per-page **publication hold** saves edits to the database while a compatible cache or an existing static export keeps serving the previous public version. The Page "hold publication" switch and API `holdPublication: true` control it. The **version** extension adds side-by-side diffs, restore and a timeline. The **api** extension exposes a token-authenticated REST API for Page, Media and redirections, with OpenAPI documentation and revision guards for scripted edits.
 
-**Sulu** enforces structured content modeling through content types and blocks. This prevents content anarchy but requires upfront planning. Block definitions ensure responsive rendering (developers control rendering complexity). Media management integrates tightly with content, supporting enterprise workflows with roles/permissions.
+**Sulu** models content with templates, typed fields and blocks. Its stable 3.0 line separates editing and publishing permissions and records content activity. Sulu 3.1 adds workflow transition requests and notifications in its [prerelease](https://github.com/sulu/sulu/releases/tag/3.1.0-alpha1). Confirm which approval steps are available in the version you plan to deploy.
 
 ### Multilingual support
 
-Pushword, Statamic and Sulu include multilingual support natively. WordPress uses plugins for this, such as:
+Pushword and Sulu include multilingual support. Statamic provides multilingual sites in Pro. WordPress uses plugins for this, such as:
 
 - **WPML**: Commercial multilingual tooling
 - **Polylang**: A free edition and paid upgrades
 
-For projects with three or more languages, native support avoids a separate multilingual plugin.
+Compare how each CMS handles missing translations, localized paths and access per site before migrating.
 
 ## SEO / GEO and performance {#seo-and-performance}
 
@@ -98,8 +98,8 @@ For projects with three or more languages, native support avoids a separate mult
 | ----------------------- | ------------------------------- | ---------------------------- | ----------------------------------- | ------------------------ |
 | **Static Generation**   | Static Generator extension      | Plugins (WP2Static, etc.)    | First-party SSG addon               | Custom implementation    |
 | **SEO / GEO tools**     | Built-in (meta, schema, robots) | Core basics; plugins for more | SEO Pro addon                     | Metadata fields and templates |
-| **Image Optimization**  | Auto WebP conversion            | Plugins (Smush, Imagify)     | Transform API                       | Manual                   |
-| **HTTP Caching**        | Symfony HTTP Cache              | Plugins (WP Super Cache)     | Static caching                      | Symfony Cache            |
+| **Image Optimization**  | Image variants with WebP        | Core image processing; plugins for more | Transform API                       | Configurable image formats                   |
+| **HTTP Caching**        | Dynamic or static page cache   | Host or caching plugin      | Static caching                      | Symfony caching and HTTP cache            |
 | **Dead Link Detection** | Page Scanner extension          | Plugins                      | Addon or custom check               | Custom check             |
 | **Schema Markup**       | Native support                  | Plugins (Yoast, RankMath)    | SEO Pro addon                       | Developer-dependent      |
 
@@ -126,8 +126,8 @@ Plugins can add maintenance work and, depending on their implementation, runtime
 | **Editor Learning Curve** | Low to medium                    | Very low                         | Low                      | Medium to high            |
 | **Content Editing**       | Markdown in Monaco + EditorJS blocks | Gutenberg (mature blocks)    | Bard (live preview)      | Content blocks            |
 | **Media Upload**          | Drag & drop, auto-optimize       | Drag & drop                      | Drag & drop              | Structured upload         |
-| **Preview / Draft**       | Yes                              | Yes                              | Live preview (real-time) | Preview mode              |
-| **Collaborative Editing** | Publication hold + version diffs | Real-time (plugins)              | Basic                    | Advanced (workflows)      |
+| **Preview / Draft**       | Drafts visible to signed-in editors | Draft preview                   | Live preview             | Preview mode              |
+| **Co-editing and review** | Live Markdown co-editing and version diffs | Inline Notes and mentions | Working copies (Pro)    | Draft/live permissions and activity history |
 | **Mobile Admin**          | Responsive                       | Native apps (Jetpack)            | Responsive               | Responsive                |
 | **Onboarding**            | Documented                       | Extensive tutorials              | Excellent                | Complex (requires setup)  |
 | **Documentation**         | Growing                          | Extensive (tutorials everywhere) | Excellent                | Good (enterprise-focused) |
@@ -137,7 +137,7 @@ Plugins can add maintenance work and, depending on their implementation, runtime
 
 **Pushword** edits Markdown in Monaco and offers EditorJS blocks as an optional extension. Editors moving from WordPress may need time to learn that workflow. Documentation and community support are available on GitHub.
 
-**WordPress** has more than 20 years of tutorials and extensive agency support. Gutenberg offers more than 100 block types, which gives editors choice but can take time to learn. Plugin quality varies.
+**WordPress** has more than 20 years of tutorials and extensive agency support. Gutenberg's available blocks depend on the theme and plugins. Plugin quality varies.
 
 **Statamic**'s Control Panel includes Live Preview across mobile, tablet and desktop sizes. Its documentation and the Laravel community give teams places to look for help.
 
@@ -151,10 +151,10 @@ Plugins can add maintenance work and, depending on their implementation, runtime
 | **Extensibility**      | Symfony bundles            | Plugins / hooks                | Addons / Laravel services  | Symfony bundles          |
 | **CLI Tools**          | Symfony Console            | WP-CLI                         | Artisan                    | Symfony Console          |
 | **Testing**            | PHPUnit, PHPStan           | PHPUnit                        | Pest / PHPUnit             | PHPUnit                  |
-| **API**                | REST API (token + OpenAPI) | REST (core) / GraphQL (plugin) | REST + GraphQL (Pro)       | REST (GraphQL ready)     |
+| **API**                | REST API (token + OpenAPI) | REST (core) / GraphQL (plugin) | REST + GraphQL (Pro)       | [Headless bundle](https://github.com/sulu/SuluHeadlessBundle)     |
 | **Type Safety**        | Strong (strict types)     | Weak (legacy PHP)              | Good (Laravel types)       | Good (Symfony types)     |
 | **Code Quality Tools** | PHPStan, Rector            | Basic                          | Pint, Larastan             | PHPStan, Rector          |
-| **Framework Maturity** | Symfony 8                 | Custom (legacy)                | Laravel 11+ (mature)       | Symfony 6+ (stable)      |
+| **Framework**         | Symfony 8.2+               | WordPress core                 | Laravel 12 or 13       | Symfony 6.4 / 7.1+ / 8.x      |
 
 ### Working in each codebase
 
@@ -188,20 +188,13 @@ A key differentiator for technical teams: **direct file access**.
 - **Content refactoring** (rename a term site-wide, update URLs, fix typos) requires no admin interface
 - **Scripting** content changes is straightforward: any language that reads and writes files works
 
-Example bulk operations:
+For a bulk update, list the matching files first. Edit the reviewed files on a branch,
+then run `pw:flat:lint` and inspect the diff before importing. A Pushword page's
+search description is stored as `searchExcerpt` in its front matter. The
+[Flat Git workflow](/extension/flat-git-workflow) shows how to coordinate those
+changes with the admin.
 
-```bash
-# Find all pages mentioning "old-product"
-grep -r "old-product" content/
-
-# Replace across all markdown files
-sed -i 's/old-product/new-product/g' content/**/*.md
-
-# Update all meta descriptions
-find content/ -name "*.md" -exec sed -i 's/metaDescription: old/metaDescription: new/' {} \;
-```
-
-**Statamic** shares similar flat-file advantages, though its YAML structure can be more complex for AI tools to parse reliably.
+**Statamic** also lets editors review file changes alongside code when using flat-file storage.
 
 **WordPress/Sulu** store content in databases. AI tools can edit through their APIs, CLI or custom tooling, but those workflows need credentials and an understanding of each CMS's content model rather than direct Markdown edits.
 
@@ -212,7 +205,7 @@ With Flat enabled, an AI coding assistant can edit content files alongside code.
 | Aspect                       | Pushword                | WordPress                     | Statamic                   | Sulu                     |
 | ---------------------------- | ----------------------- | ----------------------------- | -------------------------- | ------------------------ |
 | **Community Size**           | Small, since Dec 2020   | Very large                    | Medium                    | Smaller, enterprise-focused |
-| **Extensions / Plugins**     | 18 bundles in 25 packages | 71,000+ plugins (.org)     | Addon marketplace          | Bundles and integrations |
+| **Extensions / Plugins**     | First-party Symfony bundles | WordPress.org plugin directory     | Addon marketplace          | Bundles and integrations |
 | **Extension risk model**     | First-party concentration | Third-party maintenance     | Paid-addon trade-offs      | Bundle compatibility     |
 | **Commercial Support**       | Consulting (small team) | Thousands of agencies         | Official support available | Professional services    |
 | **License**                  | MIT (open-source)       | GPL v2 (open-source)          | Core free, Pro paid        | MIT (open-source)        |
@@ -295,9 +288,9 @@ For a move, see the [WordPress alternative and migration guide](/blog/wordpress-
 
 **Strengths**:
 
-- Massive ecosystem: [more than 71,000 free plugins](https://wordpress.org/plugins/), plus themes
+- Massive ecosystem: the [WordPress.org plugin directory](https://wordpress.org/plugins/), plus themes
 - Extremely beginner-friendly with extensive tutorials
-- Runs on any hosting (PHP 7.4+, though 8.3+ recommended)
+- Widely supported by PHP hosts (PHP 8.3+ recommended)
 - Huge job market and agency support worldwide
 - Extensive documentation, tutorials, and community knowledge
 - Proven on a very large range of sites
@@ -322,7 +315,7 @@ For a move, see the [WordPress alternative and migration guide](/blog/wordpress-
 - Projects requiring specific WordPress plugins
 - Teams needing immediate freelancer/agency availability
 - Shared hosting budget constraints
-- Rapid deployment (hours vs. days)
+- You want to start from a theme with ready-made layouts
 
 **Not ideal for**:
 
@@ -340,8 +333,8 @@ For a move, see the [WordPress alternative and migration guide](/blog/wordpress-
 
 **Core Pricing**:
 
-- **Solo (Free)**: Single admin, development use, basic features
-- **Pro ($349/site, including one year of updates; $99/year for updates after that)**: Multi-site, collaborators, extended features, REST + GraphQL. See [current pricing](https://statamic.com/pricing) for volume and platform plans.
+- **Core (free)**: One super-administrator, content modeling, asset management and Live Preview. Core can run a production site.
+- **Pro ($349 per production installation, including one year of updates, then $99 a year if renewed)**: Multi-site, multiple users, revisions, Git automation, REST and GraphQL. See [current pricing](https://statamic.com/pricing) for volume and platform plans.
 
 **Strengths**:
 
@@ -384,7 +377,7 @@ For a move, see the [WordPress alternative and migration guide](/blog/wordpress-
 
 Pushword and Statamic are the closest pair here. Both can put content changes in git and support i18n and static output. Neither CMS can be replaced by copying a directory alone.
 
-They are not the same architecture, though, and the difference can show up on invoices. **Multi-site is core in Pushword and a paid Pro feature in Statamic.** One Pushword installation can serve multiple hosts and locales; Statamic licenses Pro per site. Pushword's Flat extension synchronizes Markdown and the database in both directions, so admin edits and file edits can be reconciled. Neither side is unconditionally authoritative in every conflict.
+They are not the same architecture, though, and the difference can show up on invoices. **Multi-site is core in Pushword and a paid Pro feature in Statamic.** One Pushword installation can serve multiple hosts and locales; Statamic licenses Pro per production installation. One installation can contain several language or domain variants. See [licensing](https://statamic.dev/getting-started/licensing) and [multi-site](https://statamic.dev/control-panel/multi-site). Pushword's Flat extension synchronizes Markdown and the database in both directions, so admin edits and file edits can be reconciled. Neither side is unconditionally authoritative in every conflict.
 
 Their editing workflows, licence costs and agent interfaces differ.
 
@@ -394,7 +387,7 @@ Pushword edits Markdown in Monaco. Writers comfortable with Markdown may prefer 
 
 So: if a responsive live preview decides it, buy Statamic. If Markdown and bulk file edits suit your team, try Pushword's workflow.
 
-**Pushword can win fleet economics.** Statamic Pro costs $349 per site, including the first year of updates, and $99 per site per year for updates after that if you renew. For fifteen sites, that is $5,235 initially and up to $1,485 per renewal year at [today's prices](https://statamic.com/pricing). Pushword has no licence fee, but hosting, development and maintenance still cost money. Price the whole roster and the support each team needs.
+**Budget for each installation.** At [Statamic Pro's list price](https://statamic.com/pricing), fifteen separately licensed installations cost $5,235 initially and $1,485 per year if you renew all fifteen. Pushword has no licence fee. Compare hosting, maintenance and the support each team needs.
 
 **Pushword offers a specific agent surface.** [Agent-optimized output](/agent-output) on supported `pw:*` commands, an [OpenAPI-described REST API](/extension/api), `pw:schema:dump` handing an agent the content model, and instructions shipped to the agent working on your site. Whether that matters depends entirely on whether agents are in your content loop.
 
@@ -410,16 +403,16 @@ Statamic offers visual editing and commercial support. Pushword offers built-in 
 
 **Strengths**:
 
-- Enterprise features: workflows, advanced permissions, audit trails
+- Separate publishing permissions and [content activity history](https://docs.sulu.io/3.x/bundles/activity.html)
 - Powerful content type system (structured content-first)
 - Native multi-site and multilingual (Webspaces concept)
-- Headless/API-first architecture
+- Optional first-party headless bundle
 - Media management and versioning
 - Uses Symfony services and conventions
 - Suitable for complex content structures
 - MIT license, fully open-source
 - Professional services available
-- Type-safe (Symfony 6+)
+- Symfony and Doctrine extension points
 
 **Limitations**:
 
@@ -453,70 +446,34 @@ Statamic offers visual editing and commercial support. Pushword offers built-in 
 
 ### Blog or documentation site
 
-| Criterion         | Winner            | Notes                    |
-| ----------------- | ----------------- | ------------------------ |
-| Setup speed       | WordPress         | Hours vs. days           |
-| SEO / GEO readiness | Pushword        | Built-in, no plugins     |
-| Performance       | Pushword/Statamic | Static generation option |
-| Visual editing    | Statamic          | Live Preview             |
-| Editing throughput | Pushword         | Markdown, keyboard, bulk-editable |
-| Cost              | Pushword/Sulu     | Zero licensing, no per-site fee |
-
-**Recommendation**:
-
-- **Quick launch with non-tech editor**: WordPress (accept plugin complexity)
-- **Clean, modern stack**: Pushword or Statamic
-- **Performance-critical (high traffic)**: Pushword (static generation)
+Try Pushword for Git review alongside browser editing, WordPress for block-based
+publishing or Statamic for responsive live preview. Give an editor a draft to
+revise and publish. For a static site, time the path from save to deployment.
 
 ### Small-business marketing site
 
-| Criterion              | Winner            | Notes                         |
-| ---------------------- | ----------------- | ----------------------------- |
-| Agency availability    | WordPress         | Easiest to find freelancers   |
-| Multi-language support | Pushword/Statamic | Native, no plugins            |
-| Total cost (5 years)   | Pushword          | No plugin licensing           |
-| Maintenance burden     | Pushword          | Fewer plugins = fewer updates |
-| Design flexibility     | All tied          | All support custom themes     |
-
-**Recommendation**:
-
-- **Budget, no development team**: WordPress (hire agency)
-- **In-house developers**: Pushword or Statamic
-- **Multiple languages/sites**: Pushword (multi-site and i18n built in)
+Try Pushword if the same trusted team runs several hosts, Statamic Pro for
+localized variants in a Laravel project or Sulu for separate publishing
+permissions. Test two locales, two editor accounts and one translated URL
+change. Price hosting, licences and support for the installations you need.
 
 ### E-commerce platform
 
-| Criterion               | Winner                  | Notes                            |
-| ----------------------- | ----------------------- | -------------------------------- |
-| Plugin ecosystem        | WordPress + WooCommerce | Extensive commerce integrations  |
-| Headless support        | Sulu / Statamic         | API-first better for mobile apps |
-| Structured product data | Sulu                    | Content types/modeling           |
-| Multilingual products   | Pushword / Sulu         | Native i18n                      |
-| Performance at scale    | Measure per deployment | Hosting, cache and implementation matter |
-
-**Recommendation**:
-
-- **Rapid WooCommerce site**: WordPress + WooCommerce
-- **Custom e-commerce platform**: Sulu or Statamic (headless + API)
-- **Omnichannel (web + mobile + voice)**: Sulu
+Try WordPress with WooCommerce for an integrated shop. Sulu and Statamic can
+model a structured catalogue that uses a separate commerce system. Pilot
+checkout, fulfilment and refunds with the actual commerce tools.
 
 ### Enterprise intranet or portal
 
-| Criterion             | Winner          | Notes                           |
-| --------------------- | --------------- | ------------------------------- |
-| Permissions/workflows | Sulu            | Enterprise features built-in    |
-| Customization         | Sulu            | Deeply configurable             |
-| Editorial governance | Sulu            | Granular permissions and workflows |
-| Support/SLAs          | Sulu            | Professional services available |
-| Licence cost          | Pushword / Sulu | No licence fee; support costs differ |
-
-**Recommendation**: **Sulu** (professional services justify investment)
+Try Sulu for structured content and granular editorial access. Assign editing
+and publishing to different people. Check the activity log and confirm the
+approval steps available in your release.
 
 ## When to choose each CMS
 
 ### Choose Pushword when:
 
-- Modern PHP (8.5) and Symfony 8 architecture appeal to you
+- Your team uses PHP 8.5 or 8.6 and Symfony 8.2+
 - Flat-file / Git-based workflows matter for your team
 - **AI-assisted editing is important**: Your team uses Cursor, Claude Code, Copilot or similar tools to edit content files directly
 - **Bulk content operations are needed**: Mass find/replace, scripted updates, CLI-based content management
@@ -533,10 +490,10 @@ Statamic offers visual editing and commercial support. Pushword offers built-in 
 
 - Non-technical users will manage content independently
 - Specific plugin ecosystem requirement exists (e.g., WooCommerce for e-commerce)
-- Shared hosting with PHP 7.4+ is a constraint
+- You need a wide choice of PHP hosting providers
 - Budget requires hiring non-specialized freelancers
 - Project is standard blog, portfolio, or brochure site
-- Speed-to-launch is critical (hours, not days)
+- A supported theme and existing plugins cover most of the project
 - Massive community resources and tutorials needed
 - Team lacks PHP development expertise
 
@@ -631,17 +588,17 @@ Before choosing, evaluate your project across these dimensions:
 
 ## Resources
 
-- **Pushword**: [pushword.piedweb.com](https://pushword.piedweb.com) · [getting help and paid support](/pro)
+- **Pushword**: [Project homepage](/) · [getting help and paid support](/pro)
 - **WordPress**: [wordpress.org](https://wordpress.org)
 - **Statamic**: [statamic.com](https://statamic.com)
 - **Sulu**: [sulu.io](https://sulu.io)
 
 > [!note] About this comparison
 >
-> This page was written by the Pushword author (and Claude). Product and pricing claims were checked against official sources in September 2026. The qualitative comparisons are the author's assessment, not benchmark results. The author builds Pushword and favours modern PHP architecture.
+> This page was written by the Pushword author (and Claude). Product and pricing claims were checked against official sources in December 2026. The recommendations reflect the author's assessment of each publishing workflow. The author builds Pushword and favours modern PHP architecture.
 >
 > Found an error? [Let us know on GitHub](https://github.com/Pushword/Pushword/issues). We welcome corrections and improvements to this analysis.
 
 > [!warning] Version
 >
-> Last updated: September 2026. Reflects WordPress 7.1, Statamic's published Pro pricing, Sulu 3.0 and Pushword 1.0. Features and pricing change often; corrections are welcome via GitHub issues. See also our [Astro vs Pushword](/blog/astro-vs-pushword) comparison.
+> Reviewed in December 2026 against WordPress 7.1, Statamic 6, Sulu 3.0 and Pushword 1.0. See also [Astro vs Pushword](/blog/astro-vs-pushword).

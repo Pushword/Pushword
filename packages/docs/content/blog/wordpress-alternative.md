@@ -23,6 +23,7 @@ link still takes readers to the article.
 | ---- | --------- | -------- |
 | Update a paragraph | Edit a block in the browser. WordPress stores the serialized blocks in the post. | Edit Markdown in the admin or use the Editor.js block editor. Both save Markdown. |
 | Review edits in Git | Track theme and plugin code in Git. For page content, use revisions in WordPress or add an export workflow. | Sync pages to files with Flat. Review a diff in Git or use the Version extension for revisions in the admin. |
+| Review edits with a colleague | Leave [editorial notes on a block or selected text](https://wordpress.org/documentation/article/notes/). | Use [collaborative mode](/extension/admin#collaborative-page-editing) to edit the same Markdown body, or review the exported diff in Git. |
 | Change a page layout | Use the Site Editor on a block theme or work in the theme's code. | A developer edits Twig. Editors work with the content and any fields or blocks the project provides. |
 | Reuse plugin behavior | Keep the installed plugin and its configuration. | Map the content to fields or snippets. Rebuild any behavior the site still needs. |
 
@@ -154,9 +155,11 @@ URL should serve its retained page or redirect directly to its replacement.
 Review the converted Markdown and serve a staging preview before changing
 traffic.
 
-If a dedicated WordPress importer is a deciding factor, start your evaluation
-with [Statamic's WordPress importer recommendation](https://statamic.dev/knowledge-base/from-wordpress-to-statamic)
-or [Ghost's migration tools](https://ghost.org/move-to-ghost/). To see whether
-Pushword fits your team, [install a test site](/installation) and ask the person
+If a dedicated WordPress importer is a deciding factor, try [EmDash's WXR
+analysis and import](https://docs.emdashcms.com/migration/from-wordpress/).
+It can prepare collections, copy media and rewrite imported links.
+[Statamic recommends a separate importer](https://statamic.dev/knowledge-base/from-wordpress-to-statamic),
+and [Ghost documents its own migration tools](https://ghost.org/move-to-ghost/).
+To see whether Pushword fits your team, [install a test site](/installation) and ask the person
 who owns publishing to edit the imported article. See the
 [CMS comparison](/blog/cms-comparison) if you're still choosing a platform.

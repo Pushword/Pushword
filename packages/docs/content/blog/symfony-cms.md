@@ -58,6 +58,8 @@ Pushword stores the field in the page's JSON properties. Use your own Doctrine e
 ## Add Pushword to an existing Symfony application
 
 Start on a branch with a copy of your database. Check your Symfony version and Composer constraints against the starter's requirements before installing the page editor.
+If Symfony Flex pins your app to an older series, update `extra.symfony.require`
+and upgrade Symfony first. [Symfony 8.2 upgrade notes](/upgrade/1.0.133#symfony-8-2-is-required)
 
 ```shell
 composer require --no-scripts "pushword/core:^1.0" "pushword/admin:^1.0" "pushword/admin-block-editor:^1.0"
@@ -96,6 +98,10 @@ Replace `/account` with one of your application's routes. Apply the reviewed sch
 
 Start with the model your editors will maintain. Pushword suits a Symfony team that wants Markdown pages with a few typed fields and optionally wants to [review the files in Git](/blog/markdown-cms). Its editors are trusted site authors. Account creation and editing permissions deserve the same care as template access. [Pushword security model](/security)
 
-Sulu is worth evaluating when a project needs several distinct content models described per template, reusable editorial blocks or publishing rights assigned independently from editing rights. It defines a page layout in Twig and its content fields in XML. Its roles can grant permissions per security context and specific object. [Sulu templates](https://docs.sulu.io/3.x/book/templates.html) · [Sulu permissions](https://docs.sulu.io/3.x/bundles/security/index.html)
+Sulu is worth evaluating when a project needs several content models defined per template, reusable editorial blocks or publishing rights assigned independently from editing rights. It defines a page layout in Twig and its content fields in XML. Its roles can grant permissions per security context and specific object. [Sulu templates](https://docs.sulu.io/3.x/book/templates.html) · [Sulu permissions](https://docs.sulu.io/3.x/bundles/security/index.html)
+
+If you also need a second editor to approve a publication, test the exact Sulu
+version and workflow you plan to deploy. Workflow transition requests were
+introduced in the [Sulu 3.1 prerelease](https://github.com/sulu/sulu/releases/tag/3.1.0-alpha1).
 
 Test a page that resembles your own before choosing. If it has an editorial body and fields like the workshop duration, the [Pushword starter](/installation) gives you a place to try that model.

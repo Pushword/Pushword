@@ -1,5 +1,5 @@
 ---
-title: 'Open-source flat-file CMS with Markdown and Git | Pushword'
+title: 'Open-source Markdown CMS with a web editor and Git | Pushword'
 h1: 'A Markdown CMS with a web editor and Git'
 searchExcerpt: 'Edit a Pushword page in the browser, review it as a Markdown diff in Git, and publish it dynamically or export static HTML.'
 publishedAt: '2026-11-30 10:08'
@@ -76,7 +76,7 @@ Treat the Markdown directory as part of your backup. Back up the database and me
 
 | If your project needs this | Start here |
 | -------------------------- | ---------- |
-| Files as the live content store on a PHP host | [Grav](https://site.getgrav.org/features) stores content in files and includes a browser admin. [Typemill](https://docs.typemill.net/developer-basics/content) also keeps content in files and has separate draft and published Markdown files. |
+| Files as the live content store on a PHP host | [Grav](https://site.getgrav.org/features) stores content in files and offers a browser admin. [Typemill](https://docs.typemill.net/developer-basics/content) stores live pages as Markdown, metadata as YAML and drafts in a separate editor-specific text format. |
 | Markdown and a control panel in a Laravel project | [Statamic](https://statamic.com/flat-file-cms) runs on Laravel and can serve dynamic pages from its files. Automatic Git commits from the control panel are a [Pro feature](https://statamic.dev/control-panel/git-automation). |
 | A Symfony application with editorial pages | Pushword combines a Doctrine-backed site with Markdown files you can review in Git. The [Symfony CMS walkthrough](/blog/symfony-cms) adds a typed field to that setup. |
 

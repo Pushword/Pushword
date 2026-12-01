@@ -1,5 +1,5 @@
 ---
-title: 'Pushword Blog - Comparisons, Design Notes and Release Thinking'
+title: 'Pushword Blog - CMS Comparisons and Publishing Guides'
 h1: 'Blog'
 publishedAt: '2026-08-05 10:00'
 name: Blog

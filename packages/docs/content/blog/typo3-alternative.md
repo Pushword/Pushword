@@ -38,7 +38,7 @@ and migration profile, and neither side has a risk-free answer:
   Continuing to receive v12 security fixes means upgrading or buying ELTS; [the v12 ELTS
   price](https://news.typo3.com/article/new-elts-pricing-v124) was set at €3,200 per
   licence/year before discounts, about 14% above the previous v10/v11 price. v14's free
-  support runs to 2029, after which an upgrade or optional ELTS is the choice.
+  security support runs through June 2029. After that, plan an upgrade or optional ELTS.
 - The upgrade you are deferring is **not one upgrade**. It is your core, plus every TER
   extension you depend on, each of which must have survived the same major. One abandoned
   extension can stall the whole project.
@@ -84,7 +84,7 @@ as its packages and tests evolve. They describe codebase size, not reliability o
 | ------------------------ | ---------------------------------------------------------------------- | --------------------------------------------------------------- |
 | **What it is**           | A complete enterprise CMS platform                                     | A CMS assembled from Symfony bundles                            |
 | **First release**        | 1998                                                                   | December 2020 (first commit 2018)                               |
-| **PHP / framework**      | PHP 8.2+, Symfony **7.4 LTS** components, Doctrine **DBAL**            | PHP 8.5, Symfony **8**, Doctrine **ORM**                       |
+| **PHP / framework**      | PHP 8.2+, Symfony **7.4 LTS** components, Doctrine **DBAL**            | PHP 8.5 or 8.6, Symfony **8.2+**, Doctrine **ORM**                       |
 | **Source size**          | About **593,000 lines** across 36 sysexts at v14.3.5                   | About **90,000 lines** across 25 packages (18 bundles)         |
 | **Core alone**           | About 212,000 lines (`core`) + 110,000 (`backend`)                      | About 30,000 lines                                              |
 | **Templating**           | Fluid (147 ViewHelpers, 714 templates) + TypoScript                    | Twig                                                            |
@@ -316,22 +316,22 @@ controls your team actually uses.
 
 1. **You need workspaces or a staged publishing workflow.** 10,344 lines of sysext
    implementing draft workspaces, preview links, staged publishing and record dependency
-   resolution. Pushword has page [versioning](/extension/version) and publication holds.
-   That is not the same thing and will not become the same thing.
+   resolution. Pushword offers page [versioning](/extension/version) and a per-page publication hold.
+   [TYPO3 workspaces](https://docs.typo3.org/c/typo3/cms-workspaces/14.3/en-us/UsersGuide/Index.html)
+   let a team review and publish a set of related records together.
 2. **You need per-editor, per-record permissions.** `BackendUserAuthentication` is 2,219
-   lines: page-tree mounts, per-table and per-field access, group inheritance. Pushword has
-   five flat roles. Multi-editor scoping is on the roadmap; today it is a gap, not a
-   difference.
+   lines: page-tree mounts, per-table and per-field access, group inheritance. Pushword's editor role
+   grants trusted access across the installation. Scoped permissions are on the
+   [roadmap](/roadmap).
 3. **You depend on specific TER extensions.** Check which are installed. Even two or three that
    solve a real problem can decide this outright.
 4. **A contract requires an SLA, a certification, or named-year support.** ELTS and the
    certified-partner network exist for exactly this, and no amount of engineering argument
    answers a procurement checklist.
 
-**Pushword only recently reached
-stable `1.0`**, has English and French admin translations, and targets SQLite, PostgreSQL
-and MariaDB rather than TYPO3's four database engines. If any of those is a blocker, it is
-a blocker.
+Pushword 1.0 has English and French admin translations and targets SQLite,
+PostgreSQL and MariaDB. TYPO3 v14 also supports MySQL. Check your hosting and
+the languages your editors use before starting a migration.
 
 ## Trying it
 
@@ -350,7 +350,7 @@ the sustainability question, not all of it.
 ## Resources
 
 - **TYPO3**: [typo3.org](https://typo3.org) · [docs.typo3.org](https://docs.typo3.org) · [github.com/TYPO3/typo3](https://github.com/TYPO3/typo3)
-- **Pushword**: [pushword.piedweb.com](https://pushword.piedweb.com) · [github.com/Pushword/Pushword](https://github.com/Pushword/Pushword) · [architecture](/architecture) · [extensions](/extensions) · [getting help](/pro)
+- **Pushword**: [Project homepage](/) · [github.com/Pushword/Pushword](https://github.com/Pushword/Pushword) · [architecture](/architecture) · [extensions](/extensions) · [getting help](/pro)
 - Related: [Astro vs Pushword](/blog/astro-vs-pushword) · [CMS comparison: WordPress, Statamic, Sulu](/blog/cms-comparison)
 
 > [!note] About this comparison
@@ -365,8 +365,7 @@ the sustainability question, not all of it.
 
 > [!warning] Version
 >
-> Last updated: September 2026. TYPO3's current v14 patch is
-> [14.3.7](https://get.typo3.org/list/version/14), released 8 September 2026; code counts
-> above are from v14.3.5. TYPO3 v14 LTS was released 21 April 2026 and is supported until
-> 2029. Pushword is on `1.0`. TYPO3 v15
-> is in development with an LTS projected for autumn 2027.
+> Reviewed in December 2026 against TYPO3 v14 LTS and Pushword 1.0. TYPO3 v14
+> receives free bug fixes through December 2027 and security updates through June
+> 2029. See [TYPO3's support schedule](https://get.typo3.org/) and [release
+> announcements](https://announce.typo3.org/release-announcements).
