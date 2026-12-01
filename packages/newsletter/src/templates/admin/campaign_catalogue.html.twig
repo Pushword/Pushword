@@ -95,7 +95,9 @@
       </form>
       <div class="pw-catalogue-summary">
         <p data-campaign-results>{{ 'newsletter.catalogue.results'|trans({'%shown%': items|length|format_number, '%total%': availableCount|format_number}) }}</p>
-        <p data-campaign-timezone>{{ 'newsletter.catalogue.timezone'|trans({'%timezone%': timezone}) }}</p>
+        {% if items is not empty %}
+          <p data-campaign-timezone>{{ 'newsletter.catalogue.timezone'|trans({'%timezone%': timezone}) }}</p>
+        {% endif %}
       </div>
     {% endif %}
     {% block campaign_results %}

@@ -512,7 +512,8 @@ asks which language to send.
 
 **Calendar** offers month, week, year and agenda views alongside the existing list.
 Both share site, audience, source, delivery status, preparation stage and search
-filters. Undated newsletters remain visible below the calendar.
+filters. Undated newsletters appear below the calendar when there are dated results.
+When only undated newsletters match, they appear above the calendar for quick access.
 
 Click an empty date or time slot to open an unsaved draft with that date filled in.
 Saving creates the draft; opening the form sends nothing and writes no campaign.

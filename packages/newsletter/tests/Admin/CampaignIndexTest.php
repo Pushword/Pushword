@@ -215,6 +215,7 @@ final class CampaignIndexTest extends AbstractNewsletterTestCase
         self::assertResponseIsSuccessful();
         self::assertSame('Displayed: 0 / 3 available', $crawler->filter('[data-campaign-results]')->text());
         self::assertCount(0, $crawler->filter('.pw-catalogue table'));
+        self::assertCount(0, $crawler->filter('[data-admin-calendar], [data-campaign-timezone], script[src*="/calendar.js"]'));
         self::assertSame('No matching campaigns', $crawler->filter('[data-catalogue-empty="filtered"] h2')->text());
         self::assertSame('not-found', $crawler->filter('[name="q"]')->attr('value'));
         self::assertSame($route.'?host=', $crawler->selectLink('Reset')->attr('href'));
@@ -432,6 +433,7 @@ final class CampaignIndexTest extends AbstractNewsletterTestCase
         $events = json_decode($crawler->filter('[data-admin-calendar]')->attr('data-events') ?? '', true, flags: \JSON_THROW_ON_ERROR);
         self::assertIsArray($events);
         self::assertCount(2, $events);
+        self::assertCount(0, $crawler->filter('.pw-calendar-undated'));
         $byId = array_column($events, null, 'id');
         self::assertIsArray($byId['pushword:'.$campaign->id]);
         self::assertIsArray($byId['external:'.$campaign->id]);
@@ -451,6 +453,31 @@ final class CampaignIndexTest extends AbstractNewsletterTestCase
         $events = json_decode($crawler->filter('[data-admin-calendar]')->attr('data-events') ?? '', true, flags: \JSON_THROW_ON_ERROR);
         self::assertIsArray($events);
         self::assertCount(1, $events);
+    }
+
+    public function testCalendarPutsUndatedCampaignsFirstWhenNoDatesMatch(): void
+    {
+        $this->login();
+        $audience = $this->createAudience();
+        $undated = $this->createCampaign($audience, subject: 'Workshop idea');
+        $undated->audience = null;
+
+        $dated = $this->createCampaign($audience, subject: 'Dated workshop');
+        $dated->scheduledAt = new DateTimeImmutable('+1 day');
+
+        $this->entityManager->flush();
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/admin/newsletter/calendar?host=&q=Workshop');
+        self::assertResponseIsSuccessful();
+        self::assertCount(1, $crawler->filter('[data-admin-calendar] ~ .pw-calendar-undated'));
+
+        $crawler = $this->client->request(Request::METHOD_GET, '/admin/newsletter/calendar?host=&q=Workshop+idea');
+        self::assertResponseIsSuccessful();
+        $section = $crawler->filter('.pw-calendar-undated');
+        self::assertSame('/admin/newsletter/campaign/'.$undated->id.'/edit', $section->selectLink('Workshop idea')->attr('href'));
+        self::assertSame('Pushword · Draft', $section->filter('.text-muted')->last()->text());
+        self::assertCount(1, $crawler->filter('.pw-calendar-undated ~ [data-admin-calendar][data-events="[]"][data-create-url="/admin/newsletter/campaign/new"]'));
+        self::assertCount(0, $crawler->filter('.pw-calendar-help'));
     }
 
     /** @return iterable<string, array{string, string, string}> */

@@ -101,7 +101,6 @@ newsletter:
     javascript: "Enable JavaScript to use the calendar, or use the list."
     list: "List"
     month: "Month"
-    noUndated: "All newsletters have a date."
     saved: "Date saved. This newsletter remains a draft."
     scheduled: "Sending is authorized for the selected date."
     title: "Calendar"

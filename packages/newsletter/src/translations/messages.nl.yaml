@@ -101,7 +101,6 @@ newsletter:
     javascript: "Schakel JavaScript in voor de kalender of gebruik de lijst."
     list: "Lijst"
     month: "Maand"
-    noUndated: "Alle nieuwsbrieven hebben een datum."
     saved: "Datum opgeslagen. Deze nieuwsbrief blijft een concept."
     scheduled: "Verzending is toegestaan op de gekozen datum."
     title: "Kalender"

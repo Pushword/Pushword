@@ -101,7 +101,6 @@ newsletter:
     javascript: "Attiva JavaScript per il calendario o usa l’elenco."
     list: "Elenco"
     month: "Mese"
-    noUndated: "Tutte le newsletter hanno una data."
     saved: "Data salvata. Questa newsletter resta una bozza."
     scheduled: "Invio autorizzato per la data scelta."
     title: "Calendario"
