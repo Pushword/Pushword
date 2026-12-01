@@ -853,6 +853,10 @@ with the selected audience's email design. The preview starts at mobile width;
 it does not save the automation or send an email. Trigger-specific placeholders
 remain in the sample until a real event supplies their values.
 
+Under **Advanced options**, **Hide the postal address in this sequence** removes
+the audience’s postal address from the sequence’s HTML and plain-text emails.
+The unsubscribe link still follows the transactional setting.
+
 Two sources ship with the bundle (contacts and pages); a bundle of yours can add
 more (see [Custom trigger sources](#custom-trigger-sources)).
 

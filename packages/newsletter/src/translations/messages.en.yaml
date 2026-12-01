@@ -55,6 +55,7 @@ newsletter:
       hosts: Hosts
       hosts.help: The sites to watch, for the sources scoped to one; empty watches every one. An audience often spans several locale hosts, so pick the ones worth a mail.
       name: Name
+      omitPostalAddress: Hide the postal address in this sequence
       recipientWhen: Recipients
       recipientWhen.help: With no conditions, every subscriber in this audience receives publication announcements.
       source: Trigger on

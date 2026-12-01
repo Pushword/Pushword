@@ -1,6 +1,34 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { initAutomationRecipients, initCampaignDesigns, initNewsletterDelays, initNewsletterIndexes, initNewsletterVariables, initSmsCounters, numberNewNewsletterStep } from '../../../newsletter/src/Resources/public/admin.js'
+import { initAutomationRecipients, initCampaignDesigns, initEmailPreview, initNewsletterDelays, initNewsletterIndexes, initNewsletterVariables, initSmsCounters, numberNewNewsletterStep } from '../../../newsletter/src/Resources/public/admin.js'
+
+it('refreshes an open automation preview when the postal address setting changes', async () => {
+  vi.useFakeTimers()
+  const fetchPreview = vi.fn(async () => ({ ok: true, json: async () => ({ html: 'Preview' }) }))
+  vi.stubGlobal('fetch', fetchPreview)
+  document.body.innerHTML = `<form>
+    <input name="Automation[audience]" value="1">
+    <input name="Automation[omitPostalAddress]" type="checkbox" value="1">
+    <details open><div data-pw-email-preview data-preview-kind="automation" data-preview-step="0" data-preview-url="/automation-preview">
+      <iframe></iframe><span data-preview-status></span><button data-preview-retry></button>
+    </div></details>
+  </form>`
+
+  try {
+    initEmailPreview()
+    await vi.advanceTimersByTimeAsync(250)
+    expect(fetchPreview.mock.lastCall[1].body.has('Automation[omitPostalAddress]')).toBe(false)
+
+    const checkbox = document.querySelector('[type="checkbox"]')
+    checkbox.click()
+    await vi.advanceTimersByTimeAsync(250)
+    expect(fetchPreview.mock.lastCall[1].body.get('Automation[omitPostalAddress]')).toBe('1')
+  } finally {
+    document.body.innerHTML = ''
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  }
+})
 
 describe('newsletter personalization variables', () => {
   afterEach(() => { document.body.innerHTML = '' })

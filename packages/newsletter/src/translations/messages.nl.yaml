@@ -45,6 +45,7 @@ newsletter:
       hosts: "Sites"
       hosts.help: "De te volgen sites, voor bronnen die tot één site beperkt zijn; leeg volgt ze allemaal. Een doelgroep beslaat vaak meerdere taalsites, dus kies de sites die een e-mail waard zijn."
       name: "Naam"
+      omitPostalAddress: "Postadres in deze reeks verbergen"
       recipientWhen: "Ontvangers"
       recipientWhen.help: "Zonder voorwaarden ontvangt elke abonnee van deze doelgroep de aankondigingen van publicaties."
       source: "Starten bij"

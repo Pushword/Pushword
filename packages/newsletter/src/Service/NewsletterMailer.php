@@ -204,6 +204,15 @@ final readonly class NewsletterMailer
     private function sendMessage(Audience $audience, Contact $contact, string $subject, string $bodyMarkdown, ?string $preheader, ?UtmTag $utmTag, Campaign|AutomationStep $trackedMail, DeliveryMessage $message, ?SendContext $sendContext, ?string $locale, array $untrackedUrls): void
     {
         $emailLayout = $trackedMail instanceof Campaign ? $trackedMail->emailLayout : null;
+        if (true === $trackedMail->automation?->omitPostalAddress) {
+            if ($sendContext instanceof SendContext) {
+                $sendContext = SendContext::fromArray(array_replace($sendContext->toArray(), ['postalAddress' => null]));
+            } else {
+                $audience = clone $audience;
+                $audience->postalAddress = null;
+            }
+        }
+
         $unsubscribeUrl = $this->isTransactional($audience, $trackedMail)
             ? null
             : $this->linkGenerator->unsubscribeUrl($contact, $sendContext?->mainHost, $sendContext?->systemLinkBaseUrl, $message->reference);

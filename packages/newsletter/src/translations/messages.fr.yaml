@@ -55,6 +55,7 @@ newsletter:
       hosts: Sites
       hosts.help: Les sites à surveiller, pour les sources qui s'y limitent ; vide surveille tout. Une audience couvre souvent plusieurs sites de langue, choisissez ceux qui méritent un envoi.
       name: Nom
+      omitPostalAddress: Masquer l’adresse postale dans cette séquence
       recipientWhen: Destinataires
       recipientWhen.help: Sans condition, tous les abonnés de cette audience reçoivent les annonces de publication.
       source: Déclencher sur

@@ -102,6 +102,9 @@ final class EmailPreviewController extends AbstractController
         $step = new InputBag(array_filter($steps[$index], \is_string(...), \ARRAY_FILTER_USE_KEY));
         $design = clone $audience;
         $design->transactional = $design->transactional || $data->getBoolean('transactional');
+        if ($data->getBoolean('omitPostalAddress')) {
+            $design->postalAddress = null;
+        }
 
         return $this->preview($design, $step->getString('subject'), $step->getString('bodyMarkdown'), null);
     }

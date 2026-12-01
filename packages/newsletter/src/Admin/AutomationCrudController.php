@@ -186,6 +186,8 @@ class AutomationCrudController extends AbstractCrudController
             ->hideOnIndex()
             ->setHelp('newsletter.automation.field.transactional.help')
             ->setFormTypeOption('context_help', 'newsletterHelpTransactional');
+
+        yield BooleanField::new('omitPostalAddress', 'newsletter.automation.field.omitPostalAddress')->hideOnIndex();
     }
 
     /** What this would catch if a tick ran right now, on both sides of the rule. */

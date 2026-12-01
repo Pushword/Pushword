@@ -45,6 +45,7 @@ newsletter:
       hosts: "Siti"
       hosts.help: "I siti da monitorare, per le fonti limitate a un sito; se vuoto, vengono monitorati tutti. Un pubblico copre spesso più siti per lingua: scegli quelli che meritano un’email."
       name: "Nome"
+      omitPostalAddress: "Nascondi l’indirizzo postale in questa sequenza"
       recipientWhen: "Destinatari"
       recipientWhen.help: "Senza condizioni, tutti gli iscritti di questo pubblico ricevono gli annunci di pubblicazione."
       source: "Attiva su"

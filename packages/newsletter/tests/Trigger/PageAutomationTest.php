@@ -429,6 +429,25 @@ final class PageAutomationTest extends AbstractNewsletterTestCase
         );
     }
 
+    public function testABroadcastInheritsTheAutomationsPostalAddressSetting(): void
+    {
+        $audience = $this->createAudience();
+        $audience->postalAddress = '2 Test Street';
+        $this->createContact($audience, 'reader@example.tld');
+        $automation = $this->automation($audience, activeFrom: new DateTimeImmutable('-3 days'));
+        $automation->omitPostalAddress = true;
+        $this->createPage('blog/hello', publishedAt: '-2 days');
+
+        $this->tick();
+
+        $email = self::getMailerMessage();
+        self::assertInstanceOf(Email::class, $email);
+        self::assertStringNotContainsString('2 Test Street', (string) $email->getHtmlBody());
+        self::assertStringNotContainsString('2 Test Street', (string) $email->getTextBody());
+        self::assertTrue($email->getHeaders()->has('List-Unsubscribe-Post'));
+        self::assertSame('2 Test Street', $audience->postalAddress);
+    }
+
     public function testRecipientWhenNarrowsWhoHearsAboutIt(): void
     {
         $audience = $this->createAudience();

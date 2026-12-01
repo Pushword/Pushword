@@ -231,7 +231,7 @@ export function initEmailPreview(root = document) {
     if (kind === 'campaign') previewFields = ['audience', 'emailLayout', 'senderProfile', 'subject', 'preheader', 'bodyMarkdown', 'transactional'].map((name) => `Campaign[${name}]`)
     if (kind === 'automation') {
       const step = `Automation[steps][${panel.dataset.previewStep}]`
-      previewFields = ['Automation[audience]', 'Automation[transactional]', `${step}[subject]`, `${step}[bodyMarkdown]`]
+      previewFields = ['Automation[audience]', 'Automation[transactional]', 'Automation[omitPostalAddress]', `${step}[subject]`, `${step}[bodyMarkdown]`]
     }
     const frame = panel.querySelector('iframe')
     const status = panel.querySelector('[data-preview-status]')

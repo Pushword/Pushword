@@ -77,6 +77,9 @@ class Automation implements IdInterface, Stringable
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
     public bool $transactional = false;
 
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
+    public bool $omitPostalAddress = false;
+
     /**
      * The {@see TriggerSource} this watches. A name and not an enum: the point of
      * the registry is that a bundle adds one without this package knowing.

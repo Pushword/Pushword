@@ -45,6 +45,7 @@ newsletter:
       hosts: "Websites"
       hosts.help: "Die zu beobachtenden Websites, für Quellen, die sich auf eine Website beschränken; leer beobachtet alle. Eine Zielgruppe umfasst oft mehrere Sprach-Hosts – wählen Sie die aus, die eine E-Mail wert sind."
       name: "Name"
+      omitPostalAddress: "Postanschrift in dieser Sequenz ausblenden"
       recipientWhen: "Empfänger"
       recipientWhen.help: "Ohne Bedingungen erhalten alle Abonnenten dieser Zielgruppe die Veröffentlichungshinweise."
       source: "Auslösen bei"

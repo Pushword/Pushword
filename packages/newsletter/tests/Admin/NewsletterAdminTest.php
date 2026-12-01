@@ -1006,6 +1006,41 @@ final class NewsletterAdminTest extends AbstractAdminTestClass
         self::assertSame('Some news.', $crawler->filter('#Automation_steps_1_bodyMarkdown')->text());
     }
 
+    public function testTheAutomationPreviewReflectsTheUnsavedPostalAddressSetting(): void
+    {
+        $client = $this->loginUser();
+        $audience = $this->seed();
+        $audience->postalAddress = '3 Test Street';
+        $this->entityManager()->flush();
+
+        $crawler = $client->request(Request::METHOD_GET, '/admin/newsletter/automation/new');
+        $prototype = $crawler->filter('[data-prototype]')->attr('data-prototype') ?? '';
+        $token = new Crawler($prototype)->filter('[data-preview-token]')->attr('data-preview-token');
+
+        $request = [
+            '_preview_step' => '0',
+            '_preview_token' => $token,
+            'Automation' => [
+                'audience' => (string) $audience->id,
+                'steps' => [['subject' => 'Welcome', 'bodyMarkdown' => 'Hello!']],
+            ],
+        ];
+        $url = '/admin/newsletter/automation-preview';
+        $client->request(Request::METHOD_POST, $url, $request);
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString('3 Test Street', (string) $client->getResponse()->getContent());
+
+        $request['Automation']['omitPostalAddress'] = '1';
+        $client->request(Request::METHOD_POST, $url, $request);
+        self::assertResponseIsSuccessful();
+        $data = json_decode((string) $client->getResponse()->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsArray($data);
+        self::assertIsString($data['html']);
+        self::assertStringNotContainsString('3 Test Street', $data['html']);
+        self::assertStringContainsString('/#unsubscribe', $data['html']);
+        self::assertEmailCount(0);
+    }
+
     public function testTheCampaignIndexShowsItsAudience(): void
     {
         $client = $this->loginUser();

@@ -167,6 +167,37 @@ final class AutomationRunnerTest extends AbstractNewsletterTestCase
         self::assertStringNotContainsString('/newsletter/unsubscribe/', (string) $email->getHtmlBody());
     }
 
+    public function testAnAutomationCanHideItsPostalAddressAfterEnrollment(): void
+    {
+        $audience = $this->createAudience();
+        $audience->postalAddress = '1 Test Street';
+        $this->createContact($audience, 'reader@example.tld');
+        $automation = $this->createAutomation($audience, self::TWO_STEPS);
+        $other = $this->createAutomation($audience, [['delay' => 0, 'subject' => 'Another email']]);
+        $this->enroll($automation);
+        $this->enroll($other);
+
+        $enrollment = $this->enrollments($automation)[0];
+        self::assertSame('1 Test Street', $enrollment->getSendContext()?->postalAddress);
+        $automation->omitPostalAddress = true;
+        $this->entityManager->flush();
+
+        self::assertTrue($this->runner()->advanceOne($enrollment));
+        $email = self::getMailerMessage();
+        self::assertInstanceOf(Email::class, $email);
+        self::assertStringNotContainsString('1 Test Street', (string) $email->getHtmlBody());
+        self::assertStringNotContainsString('1 Test Street', (string) $email->getTextBody());
+        self::assertStringContainsString('/newsletter/unsubscribe/', (string) $email->getHtmlBody());
+        self::assertStringContainsString('/newsletter/unsubscribe/', (string) $email->getTextBody());
+        self::assertTrue($email->getHeaders()->has('List-Unsubscribe-Post'));
+
+        self::assertTrue($this->runner()->advanceOne($this->enrollments($other)[0]));
+        $otherEmail = self::getMailerMessage(1);
+        self::assertInstanceOf(Email::class, $otherEmail);
+        self::assertStringContainsString('1 Test Street', (string) $otherEmail->getHtmlBody());
+        self::assertStringContainsString('1 Test Street', (string) $otherEmail->getTextBody());
+    }
+
     /**
      * The occurrence lends its values to the steps, and they are frozen on the
      * enrollment: the last mail of a sequence quotes what the first one did.
