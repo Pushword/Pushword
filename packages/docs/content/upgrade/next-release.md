@@ -1,8 +1,7 @@
 ---
-title: 'newsletter automations can hide the postal address'
+title: ''
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
-run: ['doctrine:schema:update --force']
 ---
 
 <!--
@@ -35,9 +34,3 @@ belongs in the feature doc, which you link to instead.
 
 Several changes land here between two tags: append to the file, do not replace it.
 -->
-
-**Concerns:** `pushword/newsletter`
-
-## Postal address in automated emails
-
-Update the database schema for the [postal address setting](../../extension/newsletter#automations).
