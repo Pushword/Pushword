@@ -1,5 +1,5 @@
 ---
-title: 'newsletter calendar assets move to the admin bundle'
+title: ''
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -34,11 +34,3 @@ belongs in the feature doc, which you link to instead.
 
 Several changes land here between two tags: append to the file, do not replace it.
 -->
-
-**Concerns:** `pushword/admin` `pushword/newsletter`
-
-## Newsletter calendar
-
-**Sites serving copied bundle assets:** refresh them with `assets:install`.
-**Sites with a custom newsletter calendar template:** use `/bundles/pushwordadmin/calendar.css` and `/bundles/pushwordadmin/calendar.js`.
-Update the calendar element to `data-admin-calendar` and pass the event audience in `extendedProps.group`.
