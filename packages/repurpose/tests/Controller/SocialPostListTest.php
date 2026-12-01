@@ -163,7 +163,7 @@ final class SocialPostListTest extends WebTestCase
         self::assertSame('2030-03-31T08:30:00+00:00', new DateTimeImmutable($event['start'])->setTimezone(new DateTimeZone('UTC'))->format(\DATE_ATOM));
         self::assertSame('/admin/repurpose/studio/'.$this->post->id, $event['url']);
         self::assertSame(['group' => 'linkedin', 'source' => $this->post->host, 'state' => 'Planned'], $event['extendedProps']);
-        self::assertSelectorTextSame('.pw-calendar-undated p', 'No carousels without a date.');
+        self::assertSelectorNotExists('.pw-calendar-undated');
 
         $this->client->click($calendar->filter($views)->selectLink('List')->link());
         self::assertResponseIsSuccessful();
@@ -178,16 +178,24 @@ final class SocialPostListTest extends WebTestCase
         $this->client->request(Request::METHOD_GET, '/admin/social-post', $params);
 
         self::assertResponseIsSuccessful();
-        self::assertSelectorExists('[data-admin-calendar][data-events="[]"]');
+        self::assertSelectorNotExists('[data-admin-calendar]');
+        self::assertSelectorTextContains('.pw-calendar-undated p', 'set its planned date in Studio');
         self::assertSelectorTextSame('.pw-calendar-undated a', 'The cover');
         self::assertSelectorExists('.pw-calendar-undated a[href="/admin/repurpose/studio/'.$this->post->id.'"]');
 
         $params['filters'] = ['network' => ['comparison' => '=', 'value' => 'instagram']];
-        $this->client->request(Request::METHOD_GET, '/admin/social-post', $params);
+        $empty = $this->client->request(Request::METHOD_GET, '/admin/social-post', $params);
 
         self::assertResponseIsSuccessful();
-        self::assertSelectorExists('[data-admin-calendar][data-events="[]"]');
-        self::assertSelectorNotExists('.pw-calendar-undated a');
+        self::assertSelectorNotExists('[data-admin-calendar], .pw-calendar-undated');
+        self::assertSelectorTextSame('.pw-empty-state__title', 'No result');
+
+        $this->client->click($empty->selectLink('Clear search and filters')->link());
+
+        self::assertResponseIsSuccessful();
+        self::assertSame('calendar', $this->client->getRequest()->query->get('view'));
+        self::assertSame([], $this->client->getRequest()->query->all('filters'));
+        self::assertSelectorExists('.pw-calendar-undated a[href="/admin/repurpose/studio/'.$this->post->id.'"]');
     }
 
     public function testUntitledPageCarouselFallsBackToItsSource(): void

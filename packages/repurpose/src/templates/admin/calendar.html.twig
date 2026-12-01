@@ -1,13 +1,32 @@
 {% extends '@PushwordRepurpose/admin/index.html.twig' %}
 
+{% set posts = calendarPosts|filter(entity => entity.isAccessible)|map(entity => entity.instance) %}
+{% set entries = posts|map(post => {
+  id: post.id,
+  title: post.coverTitle is not empty ? post.coverTitle : (post.page starts with 'standalone/' ? 'repurposeListUntitled'|trans : post.page),
+  start: post.plannedAt is null ? null : editorial_timezone.format(
+    post.spec.plannedAt|default('') is not empty ? editorial_timezone.parse(post.spec.plannedAt) : post.plannedAt,
+    'c',
+  ),
+  allDay: false,
+  url: path('repurpose_studio', {id: post.id}),
+  extendedProps: {group: post.network, source: post.host, state: ('repurposeStatus' ~ post.status|capitalize)|trans},
+}) %}
+{% set events = entries|filter(entry => entry.start is not null)|merge([]) %}
+{% set undated = entries|filter(entry => entry.start is null) %}
+
 {% block configured_stylesheets %}
   {{ parent() }}
-  <link rel="stylesheet" href="{{ versionedAsset('/bundles/pushwordadmin/calendar.css') }}">
+  {% if entries is not empty %}
+    <link rel="stylesheet" href="{{ versionedAsset('/bundles/pushwordadmin/calendar.css') }}">
+  {% endif %}
 {% endblock %}
 
 {% block configured_javascripts %}
   {{ parent() }}
-  <script type="module" src="{{ versionedAsset('/bundles/pushwordadmin/calendar.js') }}"></script>
+  {% if events is not empty %}
+    <script type="module" src="{{ versionedAsset('/bundles/pushwordadmin/calendar.js') }}"></script>
+  {% endif %}
 {% endblock %}
 
 {% block sort_actions %}{% endblock %}
@@ -15,36 +34,29 @@
 {% block paginator %}{% endblock %}
 
 {% block datagrid %}
-  {% set posts = calendarPosts|filter(entity => entity.isAccessible)|map(entity => entity.instance) %}
-  {% set entries = posts|map(post => {
-    id: post.id,
-    title: post.coverTitle is not empty ? post.coverTitle : (post.page starts with 'standalone/' ? 'repurposeListUntitled'|trans : post.page),
-    start: post.plannedAt is null ? null : editorial_timezone.format(
-      post.spec.plannedAt|default('') is not empty ? editorial_timezone.parse(post.spec.plannedAt) : post.plannedAt,
-      'c',
-    ),
-    allDay: false,
-    url: path('repurpose_studio', {id: post.id}),
-    extendedProps: {group: post.network, source: post.host, state: ('repurposeStatus' ~ post.status|capitalize)|trans},
-  }) %}
-  {% set events = entries|filter(entry => entry.start is not null)|merge([]) %}
-  <div data-admin-calendar
-    data-events="{{ events|json_encode }}"
-    data-timezone="{{ editorial_timezone.timezone.name }}"
-    data-locale="{{ app.request.locale }}"
-    data-empty="{{ 'repurposeCalendarEmpty'|trans }}"
-    data-year="{{ 'repurposeCalendarYear'|trans }}"
-    data-month="{{ 'repurposeCalendarMonth'|trans }}"
-    data-week="{{ 'repurposeCalendarWeek'|trans }}"
-    data-agenda="{{ 'repurposeCalendarAgenda'|trans }}"></div>
-  <noscript><p>{{ 'repurposeCalendarJavascript'|trans }} <a href="{{ ea_url().unset('view').unset('page') }}">{{ 'repurposeCalendarList'|trans }}</a></p></noscript>
+  {% if entries is empty %}
+    {{ include('@pwAdmin/components/empty_state.html.twig') }}
+  {% endif %}
 
-  {% set undated = entries|filter(entry => entry.start is null) %}
-  <section class="pw-calendar-undated" aria-labelledby="calendar-undated">
-    <h2 id="calendar-undated">{{ 'repurposeCalendarUndated'|trans }} <span class="text-muted">({{ undated|length }})</span></h2>
-    {% if undated is empty %}
-      <p class="text-muted">{{ 'repurposeCalendarNoUndated'|trans }}</p>
-    {% else %}
+  {% if events is not empty %}
+    <div data-admin-calendar
+      data-events="{{ events|json_encode }}"
+      data-timezone="{{ editorial_timezone.timezone.name }}"
+      data-locale="{{ app.request.locale }}"
+      data-empty="{{ 'repurposeCalendarEmpty'|trans }}"
+      data-year="{{ 'repurposeCalendarYear'|trans }}"
+      data-month="{{ 'repurposeCalendarMonth'|trans }}"
+      data-week="{{ 'repurposeCalendarWeek'|trans }}"
+      data-agenda="{{ 'repurposeCalendarAgenda'|trans }}"></div>
+    <noscript><p>{{ 'repurposeCalendarJavascript'|trans }} <a href="{{ ea_url().unset('view').unset('page') }}">{{ 'repurposeCalendarList'|trans }}</a></p></noscript>
+  {% endif %}
+
+  {% if undated is not empty %}
+    <section class="pw-calendar-undated" aria-labelledby="calendar-undated">
+      <h2 id="calendar-undated">{{ 'repurposeCalendarUndated'|trans }} <span class="text-muted">({{ undated|length }})</span></h2>
+      {% if events is empty %}
+        <p class="text-muted">{{ 'repurposeCalendarScheduleHint'|trans }}</p>
+      {% endif %}
       <ul>
         {% for entry in undated %}
           <li>
@@ -53,6 +65,6 @@
           </li>
         {% endfor %}
       </ul>
-    {% endif %}
-  </section>
+    </section>
+  {% endif %}
 {% endblock %}

@@ -40,11 +40,27 @@ if (element) {
     weekTextLong: config.week,
     yearText: config.year,
     listText: config.agenda,
-    height: 'auto',
+    headerToolbar: { start: 'title prev,next today', end: 'dayGridMonth,timeGridWeek,multiMonthYear,listMonth' },
+    headerToolbarClass: 'pw-calendar-toolbar',
+    toolbarTitleClass: 'pw-calendar-period',
+    contentHeight: 'auto',
+    fixedWeekCount: false,
+    views: {
+      dayGridMonth: { aspectRatio: 1.8 },
+      timeGridWeek: {
+        contentHeight: 'clamp(24rem, 62vh, 36rem)',
+        scrollTime: '08:00:00',
+        slotEventOverlap: false,
+        titleFormat: { day: 'numeric', month: 'short', year: 'numeric' },
+      },
+      multiMonthYear: { singleMonthMinWidth: 280, dayMaxEvents: 1 },
+    },
     eventInteractive: true,
     eventDurationEditable: false,
     eventAllow: () => !saving,
     dayMaxEvents: 3,
+    dayCellTopClass: ({ isToday }) => isToday ? 'pw-calendar-today' : '',
+    popoverClass: 'pw-calendar-popover',
     nowIndicator: true,
     noEventsContent: config.empty,
     ...(config.createUrl && {
@@ -55,9 +71,9 @@ if (element) {
       dateClick: ({ dateStr }) => createDraft(dateStr),
     }),
     events,
-    eventDidMount({ event, el }) {
-      const { group, source, state } = event.extendedProps
-      const label = [event.title, group, state, source].filter(Boolean).join(' · ')
+    eventDidMount({ event, el, timeText }) {
+      const { state, group, source } = event.extendedProps
+      const label = [event.title, timeText, state, group, source].filter(Boolean).join(' · ')
       el.title = label
       el.setAttribute('aria-label', label)
     },
@@ -65,10 +81,10 @@ if (element) {
       const wrapper = document.createElement('span')
       wrapper.className = 'pw-calendar-event' + (view.type.startsWith('list') ? ' pw-calendar-event-agenda' : '')
       const title = document.createElement('strong')
-      title.textContent = [timeText, event.title].filter(Boolean).join(' ')
+      title.textContent = event.title
       const detail = document.createElement('small')
       const { state, group, source } = event.extendedProps
-      detail.textContent = [state, group, source].filter(Boolean).join(' · ')
+      detail.textContent = [timeText, state, group, source].filter(Boolean).join(' · ')
       wrapper.append(title, detail)
       return { domNodes: [wrapper] }
     },
@@ -90,14 +106,5 @@ if (element) {
       }
     },
   })
-  const responsiveToolbar = () => {
-    const narrow = element.clientWidth < 650
-    calendar.setOption('headerToolbar', narrow
-      ? { start: 'prev,next today', end: 'title' }
-      : { start: 'prev,next today', center: 'title', end: 'dayGridMonth,timeGridWeek,multiMonthYear,listMonth' })
-    calendar.setOption('footerToolbar', narrow ? { start: 'dayGridMonth,timeGridWeek,multiMonthYear,listMonth' } : false)
-  }
-  calendar.setOption('windowResize', responsiveToolbar)
-  responsiveToolbar()
   calendar.render()
 }

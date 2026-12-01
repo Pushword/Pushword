@@ -45,7 +45,7 @@ repurposeCalendarEmpty: Aucun carrousel sur cette période.
 repurposeCalendarJavascript: Activez JavaScript pour utiliser le calendrier, ou ouvrez la liste.
 repurposeCalendarList: Liste
 repurposeCalendarMonth: Mois
-repurposeCalendarNoUndated: Aucun carrousel sans date.
+repurposeCalendarScheduleHint: Ouvrez un carrousel ci-dessous et renseignez sa date prévue dans le Studio.
 repurposeCalendarTitle: Calendrier
 repurposeCalendarUndated: Sans date
 repurposeCalendarViews: Vues des carrousels

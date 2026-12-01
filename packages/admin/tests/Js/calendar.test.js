@@ -6,7 +6,6 @@ import { saveMove } from '../../src/Resources/assets/calendar-move.js'
 
 vi.mock('fullcalendar/all', () => ({
   Calendar: vi.fn(class {
-    setOption = vi.fn()
     render = vi.fn()
     formatIso = vi.fn(() => '2030-03-31')
   }),
@@ -20,7 +19,7 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-async function openCalendar(config = {}, width = 900) {
+async function openCalendar(config = {}) {
   const element = document.createElement('div')
   element.setAttribute('data-admin-calendar', '')
   Object.assign(element.dataset, {
@@ -34,7 +33,6 @@ async function openCalendar(config = {}, width = 900) {
     empty: 'Aucun carrousel sur cette période.',
     ...config,
   })
-  Object.defineProperty(element, 'clientWidth', { value: width, configurable: true })
   document.body.append(element)
   await import('../../src/Resources/assets/calendar.js')
 
@@ -48,18 +46,30 @@ test('a calendar view keeps its editorial zone, event links and four display mod
     url: '/admin/repurpose/studio/9',
     extendedProps: { group: 'linkedin', state: 'Planifié', source: 'example.com' },
   }
-  const { options, calendar } = await openCalendar({ events: JSON.stringify([event]) }, 649)
+  const { options, calendar } = await openCalendar({ events: JSON.stringify([event]) })
 
   expect(options).toMatchObject({
     initialView: 'dayGridMonth',
     locale: 'fr-FR',
     timeZone: 'Europe/Paris',
-    height: 'auto',
+    contentHeight: 'auto',
     nowIndicator: true,
     monthText: 'Mois',
     weekTextLong: 'Semaine',
     yearText: 'Année',
     listText: 'Agenda',
+    headerToolbar: { start: 'title prev,next today', end: 'dayGridMonth,timeGridWeek,multiMonthYear,listMonth' },
+    fixedWeekCount: false,
+    views: {
+      dayGridMonth: { aspectRatio: 1.8 },
+      timeGridWeek: {
+        contentHeight: 'clamp(24rem, 62vh, 36rem)',
+        scrollTime: '08:00:00',
+        slotEventOverlap: false,
+        titleFormat: { day: 'numeric', month: 'short', year: 'numeric' },
+      },
+      multiMonthYear: { singleMonthMinWidth: 280, dayMaxEvents: 1 },
+    },
     noEventsContent: 'Aucun carrousel sur cette période.',
     eventInteractive: true,
     eventDurationEditable: false,
@@ -69,23 +79,22 @@ test('a calendar view keeps its editorial zone, event links and four display mod
   expect(options.locales.map((locale) => locale.code)).toEqual(['fr', 'de', 'it', 'nl'])
   expect(options.dateClick).toBeUndefined()
   expect(options.navLinkDayClick).toBeUndefined()
-  expect(calendar.setOption).toHaveBeenCalledWith('headerToolbar', { start: 'prev,next today', end: 'title' })
-  expect(calendar.setOption).toHaveBeenCalledWith('footerToolbar', { start: 'dayGridMonth,timeGridWeek,multiMonthYear,listMonth' })
+  expect(options.footerToolbar).toBeUndefined()
   expect(calendar.render).toHaveBeenCalledOnce()
 
   const link = document.createElement('a')
-  options.eventDidMount({ event, el: link })
-  expect(link.title).toBe('Planning <script> · linkedin · Planifié · example.com')
+  options.eventDidMount({ event, el: link, timeText: '10:30' })
+  expect(link.title).toBe('Planning <script> · 10:30 · Planifié · linkedin · example.com')
   expect(link.getAttribute('aria-label')).toBe(link.title)
   const { domNodes: [content] } = options.eventContent({ event, timeText: '10:30', view: { type: 'listMonth' } })
   expect(content.classList.contains('pw-calendar-event-agenda')).toBe(true)
-  expect(content.querySelector('strong').textContent).toBe('10:30 Planning <script>')
-  expect(content.querySelector('small').textContent).toBe('Planifié · linkedin · example.com')
+  expect(content.querySelector('strong').textContent).toBe('Planning <script>')
+  expect(content.querySelector('small').textContent).toBe('10:30 · Planifié · linkedin · example.com')
   expect(content.querySelector('script')).toBeNull()
 })
 
 test('calendar labels omit blank metadata and keep dates readable in the grid', async () => {
-  const event = { title: 'Draft', extendedProps: { group: 'linkedin', state: 'Draft', source: '' } }
+  const event = { title: 'Local guides', extendedProps: { group: 'linkedin', state: 'Draft', source: '' } }
   const ungrouped = { title: 'Other draft', extendedProps: { state: 'Draft' } }
   const { options } = await openCalendar({ events: JSON.stringify([event, ungrouped]) })
   expect(options.events[0].color).toMatch(/^#[\da-f]{6}$/i)
@@ -93,30 +102,24 @@ test('calendar labels omit blank metadata and keep dates readable in the grid', 
 
   const el = document.createElement('a')
   options.eventDidMount({ event, el })
-  expect(el.title).toBe('Draft · linkedin · Draft')
+  expect(el.title).toBe('Local guides · Draft · linkedin')
   const { domNodes: [content] } = options.eventContent({ event, timeText: '', view: { type: 'dayGridMonth' } })
   expect(content.className).toBe('pw-calendar-event')
-  expect(content.querySelector('strong').textContent).toBe('Draft')
+  expect(content.querySelector('strong').textContent).toBe('Local guides')
   expect(content.querySelector('small').textContent).toBe('Draft · linkedin')
 })
 
 test('Newsletter still opens a draft for the selected day or time slot', async () => {
   const assign = vi.fn()
   vi.stubGlobal('window', { location: { href: 'https://example.com/admin/newsletter/calendar', assign } })
-  const { element, options, calendar } = await openCalendar({
+  const { options, calendar } = await openCalendar({
     createUrl: '/admin/newsletter/campaign/new',
     createHint: 'Create a newsletter for %date%',
-  }, 650)
+  })
 
   expect(options.navLinks).toBe(true)
   expect(options.dayCellClass).toBe('pw-calendar-day')
   expect(options.navLinkHint('31 March')).toBe('Create a newsletter for 31 March')
-  expect(calendar.setOption).toHaveBeenCalledWith('headerToolbar', { start: 'prev,next today', center: 'title', end: 'dayGridMonth,timeGridWeek,multiMonthYear,listMonth' })
-  expect(calendar.setOption).toHaveBeenCalledWith('footerToolbar', false)
-  const resize = calendar.setOption.mock.calls.find(([option]) => option === 'windowResize')[1]
-  Object.defineProperty(element, 'clientWidth', { value: 649 })
-  resize()
-  expect(calendar.setOption).toHaveBeenLastCalledWith('footerToolbar', { start: 'dayGridMonth,timeGridWeek,multiMonthYear,listMonth' })
   const day = new Date('2030-03-31T00:00:00Z')
   options.navLinkDayClick(day)
   expect(calendar.formatIso).toHaveBeenCalledWith(day, true)
