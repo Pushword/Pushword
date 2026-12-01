@@ -12,6 +12,7 @@ use Pushword\Core\Collaboration\LiveProjection;
 use Pushword\Core\Collaboration\LiveWrite;
 use Pushword\Core\Entity\LiveEditingState;
 use Pushword\Core\Entity\Page;
+use Pushword\Core\Service\RevisionCalculator;
 use Pushword\Version\Versionner;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\MockClock;
@@ -33,6 +34,7 @@ final class DraftExchangeTest extends KernelTestCase
         $write = self::getContainer()->get(LiveWrite::class);
         $filesystem = new Filesystem();
         $directory = sys_get_temp_dir().'/pw-live-'.bin2hex(random_bytes(8));
+        $versionner = $this->isolateVersionHistory($directory);
         $exchange = new DraftExchange($em, new LockFactory(new InMemoryStore()), $clock, $write, $filesystem, $directory, new LiveProjection());
 
         /** @var array{page: array<string, string>} $fixture */
@@ -63,7 +65,6 @@ final class DraftExchangeTest extends KernelTestCase
         };
 
         try {
-            $versionner = self::getContainer()->get(Versionner::class);
             $original = $versionner->getVersions('page', $id);
             self::assertCount(1, $original);
             self::assertSame([400, ['error' => 'invalid_update']], $send(['after' => -1]));
@@ -200,6 +201,7 @@ final class DraftExchangeTest extends KernelTestCase
         $em = self::getContainer()->get(EntityManagerInterface::class);
         $filesystem = new Filesystem();
         $directory = sys_get_temp_dir().'/pw-live-'.bin2hex(random_bytes(8));
+        $this->isolateVersionHistory($directory);
         $locks = new LockFactory(new InMemoryStore());
         $projection = new LiveProjection();
         $exchange = new DraftExchange($em, $locks, new MockClock(), self::getContainer()->get(LiveWrite::class), $filesystem, $directory, $projection);
@@ -294,5 +296,21 @@ final class DraftExchangeTest extends KernelTestCase
             $em->remove($page);
             $em->flush();
         }
+    }
+
+    private function isolateVersionHistory(string $directory): Versionner
+    {
+        // SQLite can reuse IDs after rollback while the previous version files remain.
+        $container = self::getContainer();
+        $versionner = new Versionner(
+            $directory.'/versions',
+            $container->get(EntityManagerInterface::class),
+            $container->get('serializer'),
+            $container->get(RevisionCalculator::class),
+            $container->get(LiveWrite::class),
+        );
+        $container->set(Versionner::class, $versionner);
+
+        return $versionner;
     }
 }
