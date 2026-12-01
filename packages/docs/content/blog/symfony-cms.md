@@ -2,7 +2,7 @@
 title: 'Open-source Symfony CMS for Markdown and Twig | Pushword'
 h1: 'Pushword, an open-source Symfony CMS'
 searchExcerpt: 'Try Pushword in a new project or add it to a Symfony 8.2 app. Define a typed field, edit it in the admin, and render it in Twig.'
-publishedAt: '2026-11-30 10:07'
+publishedAt: '2026-11-26 10:07'
 parentPage: blog
 template: /page/blog.html.twig
 toc: true

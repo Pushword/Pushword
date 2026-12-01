@@ -2,7 +2,7 @@
 title: 'Documentation CMS for Markdown Teams | Pushword'
 h1: 'A documentation CMS with Markdown and browser editing'
 searchExcerpt: 'See how Pushword builds its documentation from Markdown. Try the Git and browser editing workflows, then compare them with Docusaurus and MkDocs.'
-publishedAt: '2026-11-30 10:05'
+publishedAt: '2026-11-18 10:05'
 parentPage: blog
 template: /page/blog.html.twig
 toc: true

@@ -2,7 +2,7 @@
 title: 'An SEO CMS for site migrations and internal linking | Pushword'
 h1: 'An SEO CMS for moving URLs and fixing internal links'
 searchExcerpt: 'Move a page in Pushword with a 301 redirect. Check the rendered canonical, search description, sitemap and internal links before launch.'
-publishedAt: '2026-11-30 10:04'
+publishedAt: '2026-11-14 10:04'
 parentPage: blog
 template: /page/blog.html.twig
 toc: true

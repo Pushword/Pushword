@@ -2,7 +2,7 @@
 title: 'Grav vs Pushword for moving a Markdown site'
 h1: 'Moving a Grav CMS site to Pushword'
 searchExcerpt: 'Compare Grav and Pushword on a tested Markdown page move. Keep the image, map the page hierarchy and check the old URL before switching.'
-publishedAt: '2026-11-30 10:03'
+publishedAt: '2026-11-10 10:03'
 parentPage: blog
 template: /page/blog.html.twig
 toc: true

@@ -2,7 +2,7 @@
 title: 'An open-source WordPress alternative for content sites'
 h1: 'Moving a WordPress content site to Pushword'
 searchExcerpt: 'Compare WordPress and Pushword for content sites. Rehearse a WXR migration to Markdown and verify media, internal links and permanent redirects.'
-publishedAt: '2026-11-30 10:06'
+publishedAt: '2026-11-22 10:06'
 parentPage: blog
 template: /page/blog.html.twig
 toc: true

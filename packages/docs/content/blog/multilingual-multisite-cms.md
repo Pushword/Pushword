@@ -2,7 +2,7 @@
 title: 'Multilingual and Multisite CMS for Separate Domains | Pushword'
 h1: 'A multilingual CMS for sites on separate domains'
 searchExcerpt: 'See how Kelifos links five language sites and uses local URLs. Reproduce the setup with two Pushword sites and check the published hreflang links.'
-publishedAt: '2026-11-30 10:02'
+publishedAt: '2026-11-05 10:02'
 parentPage: blog
 template: /page/blog.html.twig
 toc: true

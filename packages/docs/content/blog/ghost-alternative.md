@@ -2,7 +2,7 @@
 title: 'A Ghost alternative for a public blog and free newsletter | Pushword'
 h1: 'A Ghost alternative for a public blog and a free newsletter'
 searchExcerpt: 'Set up a public blog with a free email newsletter in Pushword. Rehearse a publication and map your Ghost content and subscribers before moving.'
-publishedAt: '2026-11-30 10:01'
+publishedAt: '2026-11-01 10:01'
 parentPage: blog
 template: /page/blog.html.twig
 toc: true
