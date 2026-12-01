@@ -17,8 +17,9 @@ if (element) {
   const events = JSON.parse(config.events)
   const palette = ['#365d88', '#645388', '#386b59', '#86563c', '#786420']
   const colorFor = (group) => {
+    if (!group) return palette[0]
     let hash = 0
-    for (const letter of group || '') hash = ((hash * 31) + letter.codePointAt(0)) >>> 0
+    for (const letter of group) hash = ((hash * 31) + letter.codePointAt(0)) >>> 0
     return palette[hash % palette.length]
   }
   for (const event of events) {

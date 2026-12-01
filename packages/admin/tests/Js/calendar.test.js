@@ -100,14 +100,7 @@ test('a calendar view keeps its editorial zone, event links and four display mod
 
 test('calendar labels omit blank metadata and keep dates readable in the grid', async () => {
   const event = { title: 'Local guides', extendedProps: { group: 'linkedin', state: 'Draft', source: '' } }
-  const ungrouped = { title: 'Other draft', extendedProps: { state: 'Draft' } }
-  const instagram = { title: 'Trail guide', extendedProps: { group: 'instagram' } }
-  const linkedin = { title: 'New destinations', extendedProps: { group: 'linkedin' } }
-  const { options } = await openCalendar({ events: JSON.stringify([event, ungrouped, instagram, linkedin]) })
-  const colors = options.events.map(({ color }) => color)
-  for (const color of colors) expect(color).toMatch(/^#[\da-f]{6}$/i)
-  expect(new Set(colors.slice(0, 3)).size).toBe(3)
-  expect(colors[3]).toBe(colors[0])
+  const { options } = await openCalendar({ events: JSON.stringify([event]) })
 
   const el = document.createElement('a')
   options.eventDidMount({ event, el })
@@ -116,6 +109,23 @@ test('calendar labels omit blank metadata and keep dates readable in the grid', 
   expect(content.className).toBe('pw-calendar-event')
   expect(content.querySelector('strong').textContent).toBe('Local guides')
   expect(content.querySelector('small').textContent).toBe('Draft · linkedin')
+})
+
+test('calendar groups have stable colors and ungrouped events use the default', async () => {
+  const groups = [undefined, 'instagram', 'linkedin', 'threads', 'pinterest', 'linkedin', '', null]
+  const events = groups.map((group, index) => ({
+    title: `Event ${index + 1}`,
+    start: '2030-03-31T10:30:00+02:00',
+    extendedProps: { group },
+  }))
+  const { options } = await openCalendar({ events: JSON.stringify(events) })
+  const colors = options.events.map(({ color }) => color)
+
+  for (const color of colors) expect(color).toMatch(/^#[\da-f]{6}$/i)
+  expect(new Set(colors.slice(0, 5)).size).toBe(5)
+  expect(colors[0]).toBe('#365d88')
+  expect(colors[5]).toBe(colors[2])
+  expect(colors.slice(6)).toEqual([colors[0], colors[0]])
 })
 
 test('Newsletter still opens a draft for the selected day or time slot', async () => {

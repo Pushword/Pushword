@@ -12,7 +12,8 @@ test('a month drop preserves editorial time across the spring DST change', () =>
 })
 
 test('a week drop keeps the selected instant, including midnight across zones', () => {
-  assert.equal(movedDate({ allDay: false, start: new Date('2030-03-31T00:30:00+02:00') }, null, 'Europe/Paris'), '2030-03-30T22:30:00+00:00')
+  const event = { allDay: false, start: new Date('2030-03-31T00:30:00.789+02:00') }
+  assert.equal(movedDate(event, null, 'Europe/Paris'), '2030-03-30T22:30:00+00:00')
 })
 
 test('a successful move sends the original revision and adopts the saved revision', async () => {

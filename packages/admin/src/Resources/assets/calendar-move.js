@@ -2,9 +2,9 @@ import { Temporal } from 'temporal-polyfill'
 
 // Dropping into a month/day cell keeps the original editorial wall-clock time.
 export function movedDate(event, oldEvent, timeZone) {
-  if (!event.allDay) return event.start.toISOString().replace(/\.\d{3}Z$/, '+00:00')
+  if (!event.allDay) return event.start.toISOString().split('.')[0] + '+00:00'
   const original = Temporal.Instant.from(oldEvent.start.toISOString()).toZonedDateTimeISO(timeZone)
-  const date = Temporal.PlainDate.from(event.startStr.slice(0, 10))
+  const date = Temporal.PlainDate.from(event.startStr)
   return original.with({ year: date.year, month: date.month, day: date.day }).toString({ timeZoneName: 'never', fractionalSecondDigits: 0 })
 }
 
