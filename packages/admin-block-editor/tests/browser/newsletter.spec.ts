@@ -17,7 +17,7 @@ for (const interaction of ['mouse', 'keyboard', 'mobile'] as const) {
     const errors: string[] = []
     page.on('pageerror', error => errors.push(error.message))
     await page.setViewportSize({ width: interaction === 'mobile' ? 390 : 1440, height: 1000 })
-    await page.goto('/admin/newsletter/calendar?q=calendar-create-no-match')
+    await page.goto('/admin/newsletter/calendar?host=')
     const day = page.locator('.pw-calendar-day[data-date]').nth(10)
     await expect(day).toBeVisible()
     const date = await day.getAttribute('data-date')
@@ -26,7 +26,7 @@ for (const interaction of ['mouse', 'keyboard', 'mobile'] as const) {
       await link.focus()
       await page.keyboard.press('Enter')
     } else {
-      await day.click({ position: { x: 10, y: 40 } })
+      await day.click()
     }
     await page.waitForURL('**/admin/newsletter/campaign/new?scheduledAt=*')
     await expect(page.locator('#Campaign_scheduledAt')).toHaveValue(`${date}T00:00`)
@@ -37,7 +37,7 @@ for (const interaction of ['mouse', 'keyboard', 'mobile'] as const) {
 
 test('calendar time slots prefill the selected day and time', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
-  await page.goto('/admin/newsletter/calendar?q=calendar-create-no-match')
+  await page.goto('/admin/newsletter/calendar?host=')
   await page.getByRole('tab', { name: 'Week view', exact: true }).click()
   const date = await page.locator('[role="columnheader"][data-date]').nth(3).getAttribute('data-date')
   const slot = page.locator('[data-time="09:30:00"]').last()

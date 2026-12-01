@@ -59,6 +59,9 @@ test('a calendar view keeps its editorial zone, event links and four display mod
     yearText: 'Année',
     listText: 'Agenda',
     headerToolbar: { start: 'title prev,next today', end: 'dayGridMonth,timeGridWeek,multiMonthYear,listMonth' },
+    headerToolbarClass: 'pw-calendar-toolbar',
+    toolbarTitleClass: 'pw-calendar-period',
+    popoverClass: 'pw-calendar-popover',
     fixedWeekCount: false,
     views: {
       dayGridMonth: { aspectRatio: 1.8 },
@@ -80,6 +83,8 @@ test('a calendar view keeps its editorial zone, event links and four display mod
   expect(options.dateClick).toBeUndefined()
   expect(options.navLinkDayClick).toBeUndefined()
   expect(options.footerToolbar).toBeUndefined()
+  expect(options.dayCellTopClass({ isToday: true })).toBe('pw-calendar-today')
+  expect(options.dayCellTopClass({ isToday: false })).toBe('')
   expect(calendar.render).toHaveBeenCalledOnce()
 
   const link = document.createElement('a')
@@ -96,9 +101,13 @@ test('a calendar view keeps its editorial zone, event links and four display mod
 test('calendar labels omit blank metadata and keep dates readable in the grid', async () => {
   const event = { title: 'Local guides', extendedProps: { group: 'linkedin', state: 'Draft', source: '' } }
   const ungrouped = { title: 'Other draft', extendedProps: { state: 'Draft' } }
-  const { options } = await openCalendar({ events: JSON.stringify([event, ungrouped]) })
-  expect(options.events[0].color).toMatch(/^#[\da-f]{6}$/i)
-  expect(options.events[1].color).not.toBe(options.events[0].color)
+  const instagram = { title: 'Trail guide', extendedProps: { group: 'instagram' } }
+  const linkedin = { title: 'New destinations', extendedProps: { group: 'linkedin' } }
+  const { options } = await openCalendar({ events: JSON.stringify([event, ungrouped, instagram, linkedin]) })
+  const colors = options.events.map(({ color }) => color)
+  for (const color of colors) expect(color).toMatch(/^#[\da-f]{6}$/i)
+  expect(new Set(colors.slice(0, 3)).size).toBe(3)
+  expect(colors[3]).toBe(colors[0])
 
   const el = document.createElement('a')
   options.eventDidMount({ event, el })
