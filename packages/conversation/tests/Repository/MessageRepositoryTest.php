@@ -198,6 +198,32 @@ final class MessageRepositoryTest extends KernelTestCase
         self::assertSame('5 star review', $filteredTest[0]->getContent());
     }
 
+    public function testPublishedReviewsBindsAllTagsWithTheRatingFilter(): void
+    {
+        $tagged = $this->createTestReview('Tagged review', 1, 5);
+        $tagged->setTags(['review-tagged-example']);
+
+        $referred = $this->createTestReview('Referred review', 2, 4);
+        $referred->referring = 'review-referring-example';
+
+        $filtered = $this->createTestReview('Filtered review', 3, 3);
+        $filtered->setTags(['review-tagged-example']);
+
+        $reviews = [$tagged, $referred, $filtered];
+        foreach ($reviews as $review) {
+            $this->entityManager->persist($review);
+        }
+        $this->entityManager->flush();
+        foreach ($reviews as $review) {
+            $this->trackCreatedMessage($review);
+        }
+
+        $tags = array_map(static fn (int $index): string => 'review-absent-'.$index, range(1, 160));
+        $tags[] = 'review-referring-example';
+        $tags['review:label'] = 'review-tagged-example';
+        self::assertSame([$referred, $tagged], $this->messageRepository->getPublishedReviewsByTag($tags, 0, 4));
+    }
+
     public function testPublishedReviewSearchReusesQueriesAndInvalidatesAfterWritesOrClear(): void
     {
         $tag = 'review-search-cache-test';

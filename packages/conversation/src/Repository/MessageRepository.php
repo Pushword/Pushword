@@ -8,6 +8,7 @@ use Doctrine\Bundle\DoctrineBundle\Attribute\AsDoctrineListener;
 use Doctrine\Bundle\DoctrineBundle\Attribute\AsEntityListener;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\ORM\Events;
+use Doctrine\ORM\Query\Parameter;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 use Pushword\Conversation\Entity\Message;
@@ -75,17 +76,17 @@ class MessageRepository extends ServiceEntityRepository implements ResetInterfac
      */
     private function addFilteringByTagsConditions(QueryBuilder $queryBuilder, array $tags): void
     {
-        $orConditions = $queryBuilder->expr()->orX();
-
-        $orConditions->add('m.referring IN (:referring)');
-
+        $expr = $queryBuilder->expr();
+        $orConditions = $expr->orX('m.referring IN (:referring)');
         $queryBuilder->setParameter('referring', $tags);
 
-        foreach ($tags as $i => $tag) {
-            $expr = $queryBuilder->expr();
-            $orConditions->add($expr->like('JSON_TEXT(m.tags)', ':tag'.$i));
-            $tagEscaped = '%"'.$this->escapeLikePattern($tag).'"%';
-            $queryBuilder->setParameter('tag'.$i, $tagEscaped);
+        // The generated names are unique. Append them without searching the
+        // growing collection for an existing value on every setParameter().
+        $parameters = $queryBuilder->getParameters();
+        foreach (array_values($tags) as $i => $tag) {
+            $name = 'tag'.$i;
+            $orConditions->add($expr->like('JSON_TEXT(m.tags)', ':'.$name));
+            $parameters->add(new Parameter($name, '%"'.$this->escapeLikePattern($tag).'"%'));
         }
 
         $queryBuilder->andWhere($orConditions);
