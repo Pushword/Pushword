@@ -61,12 +61,21 @@ final class PageScannerTest extends KernelTestCase
         $scanner = self::getContainer()->get(PageScannerService::class);
 
         $page = $this->getPage();
+        $page->host = 'localhost.dev';
+        $page->metaRobots = 'noindex';
         $page->template = 'page/no-such-template.html.twig';
 
         $errors = $scanner->scan($page);
 
         self::assertIsArray($errors);
         self::assertSame(ScanErrorCode::RenderError->value, $errors[0]['code']);
+        self::assertSame([
+            'id' => 0,
+            'slug' => 'homepage',
+            'h1' => 'Welcome to Pushword !',
+            'metaRobots' => 'noindex',
+            'host' => 'localhost.dev',
+        ], $errors[0]['page']);
     }
 
     /**

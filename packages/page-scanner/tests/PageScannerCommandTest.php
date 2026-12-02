@@ -15,6 +15,7 @@ use Pushword\PageScanner\Command\PageScannerCommand;
 use Pushword\PageScanner\Scanner\PageScannerService;
 use Pushword\PageScanner\Scanner\ParallelUrlChecker;
 use Pushword\PageScanner\Service\LinkGraphStorage;
+use Pushword\PageScanner\Service\PageScanCoordinator;
 
 use function Safe\gzdecode;
 
@@ -65,6 +66,20 @@ final class PageScannerCommandTest extends KernelTestCase
             $cachedReport = $filesystem->readFile($reportPath);
             self::assertSame("\x1f\x8b", substr($cachedReport, 0, 2));
             self::assertLessThan(\strlen(gzdecode($cachedReport)), \strlen($cachedReport));
+
+            $report = self::getContainer()->get(PageScanCoordinator::class)->readResults('localhost.dev');
+            $findings = array_filter(
+                $report['errorsByPages'][$page->id ?? 0] ?? [],
+                static fn (array $finding): bool => 'link-not-found' === $finding['code'] && str_contains($finding['message'], '/limit-probe-missing-'),
+            );
+            self::assertCount(501, $findings);
+            self::assertSame(array_fill(0, 501, [
+                'id' => $page->id,
+                'slug' => 'limit-probe',
+                'h1' => 'Limit probe',
+                'metaRobots' => '',
+                'host' => 'localhost.dev',
+            ]), array_column($findings, 'page'));
         } finally {
             $this->remove($page);
         }

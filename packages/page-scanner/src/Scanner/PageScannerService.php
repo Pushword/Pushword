@@ -23,12 +23,13 @@ use Twig\Error\SyntaxError;
 
 /**
  * Permit to find error in image or link.
+ *
+ * @phpstan-type PageDetails array{id: int, slug: string, h1: string, metaRobots: string, host: string}
+ * @phpstan-type ScanError array{code: string, message: string, page: PageDetails}
  */
 final class PageScannerService
 {
-    /**
-     * @var array{code: string, message: string, page: array{id:int, slug: string, h1: string, metaRobots: string, host: string}}[]
-     */
+    /** @var list<ScanError> */
     private array $errors = [];
 
     /** @var string[] What the page being scanned asked not to be told about. */
@@ -92,7 +93,7 @@ final class PageScannerService
     }
 
     /**
-     * @return array{code: string, message: string, page: array{id:int, slug: string, h1: string, metaRobots: string, host: string}}[]|true
+     * @return list<ScanError>|true
      */
     public function scan(Page $page): array|bool
     {
@@ -161,8 +162,13 @@ final class PageScannerService
      */
     private function addErrors(Page $page, array $errors): void
     {
+        if ([] === $errors) {
+            return;
+        }
+
+        $details = $this->pageDetails($page);
         foreach ($errors as $error) {
-            $this->errors[] = $this->record($page, $error['code'], $error['message']);
+            $this->errors[] = $this->record($details, $error['code'], $error['message']);
         }
     }
 
@@ -176,24 +182,32 @@ final class PageScannerService
             return;
         }
 
-        $this->errors[] = $this->record($page, ScanErrorCode::RenderError->value, $message);
+        $this->errors[] = $this->record($this->pageDetails($page), ScanErrorCode::RenderError->value, $message);
     }
 
     /**
-     * @return array{code: string, message: string, page: array{id:int, slug: string, h1: string, metaRobots: string, host: string}}
+     * @param PageDetails $page
+     *
+     * @return ScanError
      */
-    private function record(Page $page, string $code, string $message): array
+    private function record(array $page, string $code, string $message): array
     {
         return [
             'code' => $code,
             'message' => $message,
-            'page' => [
-                'id' => $page->id ?? 0,
-                'slug' => $page->slug,
-                'h1' => $page->h1,
-                'metaRobots' => $page->metaRobots,
-                'host' => $page->host,
-            ],
+            'page' => $page,
+        ];
+    }
+
+    /** @return PageDetails */
+    private function pageDetails(Page $page): array
+    {
+        return [
+            'id' => $page->id ?? 0,
+            'slug' => $page->slug,
+            'h1' => $page->h1,
+            'metaRobots' => $page->metaRobots,
+            'host' => $page->host,
         ];
     }
 }
