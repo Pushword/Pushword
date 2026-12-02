@@ -4,18 +4,18 @@
   brings shadows and square thumbnails no other page here uses.
 #}
 {%- if pages is not empty -%}
-<ul{% if id is defined and id %} id="{{ id }}"{% endif %} class="{{ wrapperClass|default('not-prose mt-10 border-t border-stone-200 divide-y divide-stone-200 dark:border-stone-800 dark:divide-stone-800') }}">
+<ul{% if id is defined and id %} id="{{ id }}"{% endif %} class="{{ wrapperClass|default('not-prose border-t border-stone-200 divide-y divide-stone-200 dark:border-stone-800 dark:divide-stone-800') }}">
   {%- for post in pages -%}
-    <li class="py-8">
+    <li class="py-5 sm:py-7">
+      <h2 class="text-xl font-semibold tracking-tight leading-snug">
+        <a href="{{ page(post) }}" class="text-stone-900 hover:underline focus-visible:underline dark:text-stone-100">{{ pw(post).h1|raw }}</a>
+      </h2>
+
       {% if post.publishedAt is not null %}
-        <time datetime="{{ post.publishedAt|date('Y-m-d') }}" class="block mb-2 text-sm text-stone-500 dark:text-stone-400">
+        <time datetime="{{ post.publishedAt|date('Y-m-d') }}" class="block mt-1 text-sm text-stone-600 dark:text-stone-400">
           {{ post.publishedAt|format_date('long') }}
         </time>
       {% endif %}
-
-      <h2 class="text-xl font-semibold tracking-tight leading-snug">
-        <a href="{{ page(post) }}" class="text-stone-900 hover:text-[oklch(45%_0.13_35)] dark:text-stone-100 dark:hover:text-[oklch(70%_0.13_35)]">{{ pw(post).h1|raw }}</a>
-      </h2>
 
       {# getParagraphs(true) reaches above the TOC split: on a post with a table of
          contents, firstParagraph would quote the first paragraph *after* the intro. #}

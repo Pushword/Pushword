@@ -540,6 +540,24 @@ body[data-newsletter] .pw-newsletter-sequence .accordion-body .form-fieldset {
   clip-path: inset(50%);
 }
 
+.pw-newsletter-preview-recipients {
+  margin-block: 0.75rem 0;
+  color: var(--bs-body-color);
+  font-size: var(--pw-text-sm);
+  font-weight: 600;
+}
+
+.pw-newsletter-preview-recipients:not([hidden]) + .pw-newsletter-preview-sender {
+  margin-block-start: 0.25rem;
+}
+
+.pw-newsletter-composer .pw-newsletter-design-feedback:has([data-state='empty']) {
+  margin-block-start: 0.75rem;
+  padding: 1rem;
+  border-radius: var(--pw-radius-md);
+  background: var(--bs-tertiary-bg);
+}
+
 .pw-newsletter-preview-sender {
   margin-block: 0.5rem 0;
   color: var(--bs-secondary-color);

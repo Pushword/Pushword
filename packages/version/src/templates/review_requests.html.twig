@@ -1,6 +1,6 @@
 {% extends '@EasyAdmin/page/content.html.twig' %}
 
-{% block content_title %}{{ 'versionReviewRequest'|trans }} <span class="d-block small fw-normal text-body-secondary mt-1">{{ page.h1 ?: page.slug }}</span>{% endblock %}
+{% block content_title %}{{ 'versionReviewRequest'|trans }} <span class="d-block fs-6 fw-normal text-body-secondary text-break mt-2">{{ page.h1 ?: page.slug }}</span>{% endblock %}
 
 {% block page_actions %}
   <a class="btn btn-secondary" href="{{ path('admin_page_edit', {entityId: page.id}) }}">{{ 'versionReviewBackToEditor'|trans }}</a>
@@ -8,33 +8,33 @@
 
 {% block main %}
   {% if reviewers is empty %}
-    <p>{{ 'versionReviewNoReviewers'|trans }}</p>
+    <p class="rounded bg-body-tertiary p-3" style="max-inline-size: 40rem">{{ 'versionReviewNoReviewers'|trans }}</p>
   {% else %}
-    <form method="post" class="mb-4">
+    <form method="post" class="mb-5" style="max-inline-size: 40rem">
       <input type="hidden" name="_token" value="{{ csrf_token('page-review-' ~ page.id) }}">
       <input type="hidden" name="revision" value="{{ revision }}">
       <label class="form-label" for="page-reviewer">{{ 'versionReviewReviewer'|trans }}</label>
-      <div class="d-flex flex-wrap align-items-center gap-2">
-        <select class="form-select w-auto" name="reviewer" id="page-reviewer" required>
+      <div class="d-grid d-sm-flex align-items-sm-start gap-2">
+        <select class="form-select" name="reviewer" id="page-reviewer" aria-describedby="reviewer-help" required>
           <option value="">{{ 'versionReviewChooseReviewer'|trans }}</option>
           {% for reviewer in reviewers %}
             <option value="{{ reviewer.id }}">{{ reviewer.username ? reviewer.username ~ ' (' ~ reviewer.email ~ ')' : reviewer.email }}</option>
           {% endfor %}
         </select>
-        <button type="submit" class="btn btn-primary">{{ 'versionReviewSendRequest'|trans }}</button>
+        <button type="submit" class="btn btn-primary flex-shrink-0 justify-content-center">{{ 'versionReviewSendRequest'|trans }}</button>
       </div>
-      <p class="form-text">{{ 'versionReviewSavedRevision'|trans }}</p>
+      <p id="reviewer-help" class="form-text mb-0">{{ 'versionReviewSavedRevision'|trans }}</p>
     </form>
   {% endif %}
 
   {% if reviews is not empty %}
-    <h2 class="h5">{{ 'versionReviewHistory'|trans }}</h2>
-    <ul class="list-group list-group-flush">
+    <h2 class="h5 mb-2">{{ 'versionReviewHistory'|trans }}</h2>
+    <ul class="list-group list-group-flush" style="max-inline-size: 40rem">
       {% for review in reviews %}
-        <li class="list-group-item px-0 d-flex flex-wrap align-items-center gap-2">
-          <a href="{{ path('admin_page_review', {id: review.id}) }}">{{ review.reviewer ? review.reviewer.username ?: review.reviewer.email : 'versionReviewDeletedReviewer'|trans }}</a>
-          <span class="text-body-secondary small">{{ review.requestedAt|format_datetime('medium', 'short') }}</span>
-          <span class="badge text-bg-light">{{ ('versionReviewStatus' ~ review.status|capitalize)|trans }}</span>
+        <li class="list-group-item px-0 py-3 d-flex flex-wrap align-items-baseline gap-2">
+          <a class="fw-semibold text-break" href="{{ path('admin_page_review', {id: review.id}) }}">{{ review.reviewer ? review.reviewer.username ?: review.reviewer.email : 'versionReviewDeletedReviewer'|trans }}</a>
+          <time class="text-body-secondary small" datetime="{{ review.requestedAt|date('c') }}">{{ review.requestedAt|format_datetime('medium', 'short') }}</time>
+          {{ include('@PushwordVersion/review_status.html.twig', {status: review.status}, with_context: false) }}
           {% if review.revision != revision %}
             <span class="text-body-secondary small">{{ 'versionReviewEarlierRevision'|trans }}</span>
           {% endif %}

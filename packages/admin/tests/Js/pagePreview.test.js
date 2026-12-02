@@ -16,7 +16,7 @@ describe('page preview', () => {
       </form>
       <aside data-pw-page-preview data-url="/preview" data-base="https://site.test/article" data-token="csrf" data-loading="Loading" data-error="Failed">
         <p role="status" hidden></p>
-        <button data-pw-preview-width="24rem" aria-pressed="false">Mobile</button>
+        <button data-pw-preview-width="24rem" data-pw-preview-mobile aria-pressed="false">Mobile</button>
         <button data-pw-preview-width="64rem" aria-pressed="true">Desktop</button>
         <div><iframe sandbox></iframe></div>
       </aside>`
@@ -85,7 +85,9 @@ describe('page preview', () => {
     expect(frame.style.height).toBe('450px')
     expect(mobile.getAttribute('aria-pressed')).toBe('true')
     expect(mobile.classList.contains('active')).toBe(true)
+    expect(mobile.classList.contains('fw-semibold')).toBe(true)
     expect(desktop.classList.contains('active')).toBe(false)
+    expect(desktop.classList.contains('fw-semibold')).toBe(false)
     expect(desktop.getAttribute('aria-pressed')).toBe('false')
     desktop.click()
     expect(frame.style.width).toBe('64rem')
@@ -93,6 +95,35 @@ describe('page preview', () => {
     await vi.advanceTimersByTimeAsync(500)
     expect(fetcher).toHaveBeenCalledTimes(1)
     expect(panel.querySelector('[role="status"]').hidden).toBe(true)
+  })
+
+  it('starts on mobile on a narrow screen and preserves an explicit desktop choice', async () => {
+    vi.stubGlobal('innerWidth', 390)
+    const narrowPanel = panel.cloneNode(true)
+    panel.replaceWith(narrowPanel)
+    bindPagePreview(narrowPanel, field.form)
+
+    const [mobile, desktop] = narrowPanel.querySelectorAll('button')
+    const narrowFrame = narrowPanel.querySelector('iframe')
+    expect(narrowFrame.style.width).toBe('24rem')
+    expect(mobile.getAttribute('aria-pressed')).toBe('true')
+    desktop.click()
+    fetcher.mockResolvedValue(response('<p>Desktop preview</p>'))
+    narrowPanel.dispatchEvent(new Event('show.bs.offcanvas'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(narrowFrame.style.width).toBe('64rem')
+    expect(desktop.getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('uses the desktop viewport starting at 768 pixels', () => {
+    vi.stubGlobal('innerWidth', 768)
+    const widePanel = panel.cloneNode(true)
+    panel.replaceWith(widePanel)
+    bindPagePreview(widePanel, field.form)
+
+    const [mobile, desktop] = widePanel.querySelectorAll('button')
+    expect(mobile.getAttribute('aria-pressed')).toBe('false')
+    expect(desktop.getAttribute('aria-pressed')).toBe('true')
   })
 
   it('coalesces edits and ignores an older response after cancellation', async () => {

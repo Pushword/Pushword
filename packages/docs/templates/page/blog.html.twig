@@ -10,19 +10,19 @@
 {% block content %}
 {% set mainContent = mainContentSplit(page) %}
 
-<article class="mx-auto w-full max-w-3xl min-h-[80vh] px-6 pb-16">
+<article class="mx-auto w-full max-w-3xl min-h-[80vh] px-5 pb-16 sm:px-6">
 
-  <header class="pt-14 pb-8 {{ isArticle ? 'border-b border-stone-200 dark:border-stone-800' : '' }}">
+  <header class="pt-8 pb-6 sm:pt-12 {{ isArticle ? 'border-b border-stone-200 dark:border-stone-800' : '' }}">
     {% if isArticle %}
-      <a href="{{ page('blog') }}" class="inline-block mb-6 text-sm text-stone-500 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-100">
+      <a href="{{ page('blog') }}" class="inline-block mb-4 text-sm text-stone-600 hover:underline focus-visible:underline dark:text-stone-300 sm:mb-6">
         <span aria-hidden="true">←</span> Blog
       </a>
     {% endif %}
 
-    <h1 class="text-3xl md:text-4xl font-semibold tracking-tight leading-tight text-stone-900 dark:text-stone-100">{{ pw(page).h1|raw }}</h1>
+    <h1 class="text-3xl md:text-4xl font-semibold tracking-tight leading-tight text-balance text-stone-900 dark:text-stone-100">{{ pw(page).h1|raw }}</h1>
 
     {% if isArticle and page.publishedAt is not null %}
-      <time datetime="{{ page.publishedAt|date('Y-m-d') }}" class="block mt-4 text-sm text-stone-500 dark:text-stone-400">
+      <time datetime="{{ page.publishedAt|date('Y-m-d') }}" class="block mt-3 text-sm text-stone-600 dark:text-stone-400">
         {{ page.publishedAt|format_date('long') }}
       </time>
     {% endif %}
@@ -30,30 +30,28 @@
 
   {% set toc = mainContent.toc %}
 
-  <div class="prose dark:prose-light max-w-none">
+  <div class="prose pw-blog-prose dark:prose-invert max-w-none {{ isArticle ? 'mt-6' : '' }}">
     {{ mainContent.chapeau|raw }}
     {{ mainContent.intro|raw }}
     {% if toc is empty %}{{ mainContent.content|raw }}{% endif %}
   </div>
 
   {% if toc is not empty %}
-    <nav aria-label="Contents" class="my-10 py-6 border-y border-stone-200 dark:border-stone-800">
-      <h2 class="mb-3 text-[11px] font-semibold tracking-wider uppercase text-stone-500 dark:text-stone-400">Contents</h2>
-      {# The TOC is a bare ul/li/a tree, so it is styled here rather than left to prose:
-         a long article's contents read as a list to skim, not as body copy. #}
-      <div class="text-sm sm:columns-2 sm:gap-8 [&_ul]:list-none [&_ul]:m-0 [&_ul]:p-0 [&_li]:my-1 [&_li]:break-inside-avoid [&_ul_ul]:mt-1 [&_ul_ul]:ml-4 [&_a]:text-stone-600 [&_a:hover]:text-[oklch(45%_0.13_35)] dark:[&_a]:text-stone-400 dark:[&_a:hover]:text-[oklch(70%_0.13_35)]">
+    <details class="my-7 rounded-lg bg-stone-100 px-4 dark:bg-stone-900 sm:my-9 sm:px-5">
+      <summary class="cursor-pointer py-3 text-sm font-semibold text-stone-900 dark:text-stone-100">Contents</summary>
+      <nav aria-label="Contents" class="pb-4 text-sm sm:columns-2 sm:gap-8 [&_ul]:list-none [&_ul]:m-0 [&_ul]:p-0 [&_li]:break-inside-avoid [&_ul_ul]:ml-4 [&_a]:inline-block [&_a]:py-1 [&_a]:text-stone-700 [&_a:hover]:underline [&_a:focus-visible]:underline dark:[&_a]:text-stone-300">
         {{ toc|raw }}
-      </div>
-    </nav>
+      </nav>
+    </details>
 
-    <div class="prose dark:prose-light max-w-none">
+    <div class="prose pw-blog-prose dark:prose-invert max-w-none">
       {{ mainContent.content|raw }}
     </div>
   {% endif %}
 
   {% if isArticle %}
-    <div class="mt-12 text-sm font-light text-center text-stone-500">
-      {{ link(svg('edit', {class: 'fill-current w-3 inline-block -mt-1'}) ~ '<span class="hidden ml-2 lg:inline-block">Edit via github</span>', 'https://github.com/Pushword/Pushword/edit/main/packages/docs/content/' ~ page.slug ~ '.md', {class: 'hover:text-stone-900 dark:hover:text-stone-100'}) }}
+    <div class="mt-12 border-t border-stone-200 pt-5 text-sm text-stone-600 dark:border-stone-800 dark:text-stone-400">
+      {{ link(svg('edit', {class: 'fill-current w-3 inline-block -mt-1'}) ~ '<span class="ml-2">Edit on GitHub</span>', 'https://github.com/Pushword/Pushword/edit/main/packages/docs/content/' ~ page.slug ~ '.md', {class: 'hover:underline focus-visible:underline'}) }}
     </div>
   {% endif %}
 
