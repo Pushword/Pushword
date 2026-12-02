@@ -26,10 +26,13 @@ final class StaticOutputLinter
     public static function lint(string $staticDir, array $hosts): array
     {
         $needles = [];
+        $hostAlternatives = [];
         foreach ($hosts as $host) {
             if ('' === $host) {
                 continue;
             }
+
+            $hostAlternatives[] = preg_quote($host, '~');
 
             // Exact-segment match only: href="/{host}" or href="/{host}/…" —
             // never href="/assets/{host}/…" or a slug merely starting with it.
@@ -40,6 +43,10 @@ final class StaticOutputLinter
         if (! is_dir($staticDir)) {
             return [];
         }
+
+        $hostHrefPattern = [] === $hostAlternatives
+            ? null
+            : '~href="/(?:'.implode('|', $hostAlternatives).')[/"]~';
 
         $errors = [];
         $overflow = 0;
@@ -66,16 +73,22 @@ final class StaticOutputLinter
                 ? 'Invalid UTF-8 in '.$relativePath
                 : null;
 
-            if (null === $error) {
-                foreach ($needles as $needle) {
-                    if (str_contains($content, $needle)) {
-                        $error = \sprintf(
-                            'Host-prefixed internal link (%s…) in %s — static output must be host-less',
-                            $needle,
-                            $relativePath,
-                        );
+            // Avoid scanning a clean document once per host. A regex failure
+            // also takes the literal path, which preserves diagnostic priority.
+            if (null === $error && null !== $hostHrefPattern) {
+                $prefilterResult = @preg_match($hostHrefPattern, $content);
 
-                        break;
+                if (0 !== $prefilterResult) {
+                    foreach ($needles as $needle) {
+                        if (str_contains($content, $needle)) {
+                            $error = \sprintf(
+                                'Host-prefixed internal link (%s…) in %s — static output must be host-less',
+                                $needle,
+                                $relativePath,
+                            );
+
+                            break;
+                        }
                     }
                 }
             }
