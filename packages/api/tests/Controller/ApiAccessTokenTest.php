@@ -19,6 +19,7 @@ use Pushword\Version\Entity\VersionLog;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\Clock;
+use Symfony\Component\DomCrawler\Crawler;
 
 #[Group('integration')]
 final class ApiAccessTokenTest extends WebTestCase
@@ -249,7 +250,7 @@ final class ApiAccessTokenTest extends WebTestCase
 
         $this->issue([ApiAccessToken::READ], expires: '-1 day');
         $crawler = $this->client->request('GET', '/admin/api-access');
-        $expired = $crawler->filter('li')->reduce(static fn ($row): bool => str_starts_with($row->text(), 'Codex'));
+        $expired = $crawler->filter('li')->reduce(static fn (Crawler $row): bool => str_starts_with($row->text(), 'Codex'));
         self::assertCount(1, $expired);
         self::assertStringContainsString('Expired', $expired->text());
         self::assertCount(0, $expired->filter('form'));
