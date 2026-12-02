@@ -30,7 +30,9 @@ final class PageReviewControllerTest extends AbstractAdminTestClass
         $em->persist($page);
         $em->flush();
 
+        $page->setHoldPublication(true);
         $page->mainContent = 'Draft for review.';
+
         $em->flush();
         $id = $page->id;
         $reviewerId = $reviewer->id;
@@ -38,7 +40,17 @@ final class PageReviewControllerTest extends AbstractAdminTestClass
         self::assertNotNull($reviewerId);
 
         try {
-            $view = $client->request(Request::METHOD_GET, '/admin/version/page-reviews/'.$id);
+            $requestUrl = '/admin/version/page-reviews/'.$id;
+            $view = $client->request(Request::METHOD_GET, $requestUrl);
+            $author = self::getContainer()->get('doctrine.orm.default_entity_manager')
+                ->getRepository(EntityClassRegistry::getUserClass())->findOneBy(['email' => 'admin@example.tld']);
+            self::assertInstanceOf(User::class, $author);
+            self::assertSelectorNotExists('#page-reviewer option[value="'.$author->id.'"]');
+            $values = $view->filter('form[method="post"]')->form()->getPhpValues();
+            $client->request(Request::METHOD_POST, $requestUrl, ['reviewer' => (string) $author->id] + $values);
+            self::assertResponseStatusCodeSame(403);
+
+            $view = $client->request(Request::METHOD_GET, $requestUrl);
             $client->submit($view->filter('form[method="post"]')->form(['reviewer' => (string) $reviewerId]));
             self::assertResponseRedirects();
             $client->followRedirect();
