@@ -1,5 +1,5 @@
 ---
-title: 'the newsletter cron checks SMS delivery reports and editorial API writes need revisions; page reviews, named API tokens, reusable email blocks, snippets and conversations need a schema update; the optional page scanner worker needs rebuilding and incremental static exports need staging space'
+title: 'the newsletter cron checks SMS delivery reports and editorial API writes need revisions; page reviews, named API tokens, reusable email blocks, snippets and conversations need a schema update; the optional page scanner worker needs rebuilding, page scan results need regenerating after rollback and incremental static exports need staging space'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -85,3 +85,7 @@ For older core schemas, the same command adds the page and live-editing revision
 ## Static Brotli compression
 
 New Brotli sidecars use quality 10. Existing quality 11 sidecars stay compatible and can be reused without any configuration change.
+
+## Compressed page scan results
+
+**Sites using Page Scanner.** PHP needs the zlib extension. If you roll back after a scan on this release, run `php bin/console pw:page-scan` again with the same host scope to regenerate its results for the older release.

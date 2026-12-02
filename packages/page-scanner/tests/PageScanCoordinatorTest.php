@@ -11,6 +11,9 @@ use Pushword\Core\Service\ProcessOutputStorage;
 use Pushword\Core\Site\SiteRegistry;
 use Pushword\PageScanner\Service\PageScanCoordinator;
 use RuntimeException;
+
+use function Safe\gzencode;
+
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Filesystem\Filesystem;
 
@@ -113,13 +116,13 @@ final class PageScanCoordinatorTest extends KernelTestCase
         self::assertSame('404 <a href="/x">/x</a>', $results['errorsByPages'][42][0]['message']);
     }
 
-    public function testReadResultsFiltersOnTheErrorCode(): void
+    public function testReadCompressedResultsFiltersOnTheErrorCode(): void
     {
         $errors = [42 => [
             ['code' => 'link-not-found', 'page' => ['host' => 'localhost.dev', 'slug' => 'a'], 'message' => '404 <a href="/x">/x</a>'],
             ['code' => 'image-alt-missing', 'page' => ['host' => 'localhost.dev', 'slug' => 'a'], 'message' => 'image without alternative text'],
         ]];
-        new Filesystem()->dumpFile($this->varDir.'/page-scan', serialize($errors));
+        new Filesystem()->dumpFile($this->varDir.'/page-scan', gzencode(serialize($errors), 1));
 
         $results = $this->coordinator(
             self::createStub(BackgroundTaskDispatcherInterface::class),
