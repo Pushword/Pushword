@@ -67,7 +67,7 @@ class TagsField extends AbstractField
                     .($isPageAdmin ? '' : ' tagsFieldMedia'),
                 'placeholder' => 'adminPageTagsLabel',
                 'data-tags' => json_encode($allTags),
-                'autofocus' => '',
+                'autofocus' => $isPageAdmin || null === $subject->id,
             ],
             'row_attr' => [
                 'class' => 'tagsFieldWrapper '

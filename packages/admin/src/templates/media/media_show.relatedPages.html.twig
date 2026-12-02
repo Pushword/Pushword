@@ -4,7 +4,7 @@
     main_image: 'adminMediaUsageSourceMainImage',
     property: 'adminMediaUsageSourceProperty',
 } %}
-<ul>
+<ul class="list-unstyled d-grid gap-2 mb-0">
     {% for related_page in related_pages %}
         {% block item3 %}
             <li>
@@ -12,7 +12,7 @@
                     {{ pw(related_page).h1|raw }}
                 </a>
                 {% for source in usage_sources[related_page.id]|default([]) %}
-                    <span class="badge badge-secondary">{{ sourceLabels[source]|default(source)|trans }}</span>
+                    <span class="badge badge-secondary ms-1">{{ sourceLabels[source]|default(source)|trans }}</span>
                 {% endfor %}
             </li>
         {% endblock %}
@@ -20,7 +20,7 @@
 </ul>
 
 {% if page_tags|default([]) is not empty %}
-    <p class="text-muted mb-0">
+    <p class="text-body-secondary mt-3 mb-0">
         {{ 'adminMediaPageTagsLabel'|trans }} : {{ page_tags|join(' ') }}
     </p>
 {% endif %}

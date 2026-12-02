@@ -338,8 +338,14 @@ class MediaCrudController extends AbstractAdminCrudController
             ]);
         }
 
+        $hash = $media->getHash();
+        if (\is_resource($hash)) {
+            $hash = stream_get_contents($hash, offset: 0);
+        }
+
         return $this->renderView('@pwAdmin/media/media_show.preview_image.html.twig', [
             'media' => $media,
+            'preview_version' => \is_string($hash) ? bin2hex($hash) : '',
             'rotate_left_url' => $this->rotateUrl($media, 'rotateLeft'),
             'rotate_right_url' => $this->rotateUrl($media, 'rotateRight'),
         ]);

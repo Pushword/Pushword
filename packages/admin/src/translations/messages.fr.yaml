@@ -112,6 +112,7 @@ adminMediaDigitalSourceTypeHelp: "Mode de production du fichier (NewsCode IPTC).
 adminMediaDigitalSourceTypeLabel: 'Type de source numérique'
 adminMediaDimensionsIntFilterLabel: 'Largeur/hauteur (px)'
 adminMediaDimensionsLabel: Dimensions
+adminMediaEditSlug: "Modifier l’identifiant URL"
 adminMediaFileNameLabel: 'Nom du fichier'
 adminMediaFiletypeLabel: 'Type de fichiers'
 adminMediaHiddenFromAdminLabel: "Masqué de l'admin"
@@ -155,7 +156,7 @@ adminMediaRotateLeftLabel: 'Pivoter à gauche'
 adminMediaRotateRightLabel: 'Pivoter à droite'
 adminMediaRotateSuccess: "Image pivotée. Le cache est en cours de régénération."
 adminMediaSizeLabel: 'Taille du fichier'
-adminMediaSlugWarning: "Changer le slug change l'URL de l'image et peut créer des erreurs."
+adminMediaSlugWarning: "Modifier cet identifiant change l’URL du fichier et peut casser les liens existants."
 adminMediaTagsLabel: Tags
 adminMediaUsageLabel: 'Référencé par une page'
 adminMediaUsageNotReferencedChoice: 'Référencé par aucune page'

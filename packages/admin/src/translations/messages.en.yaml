@@ -112,6 +112,7 @@ adminMediaDigitalSourceTypeHelp: "How the file was produced (IPTC NewsCode). Sto
 adminMediaDigitalSourceTypeLabel: "Digital source type"
 adminMediaDimensionsIntFilterLabel: "Width/height (px)"
 adminMediaDimensionsLabel: Dimensions
+adminMediaEditSlug: "Edit URL identifier"
 adminMediaFileNameLabel: Filename
 adminMediaFiletypeLabel: Filetype
 adminMediaHiddenFromAdminLabel: "Hidden from admin"
@@ -143,7 +144,7 @@ adminMediaRotateLeftLabel: "Rotate left"
 adminMediaRotateRightLabel: "Rotate right"
 adminMediaRotateSuccess: "Image rotated. The cache is being regenerated."
 adminMediaSizeLabel: "File size"
-adminMediaSlugWarning: "Changing the slug changes the image URL and may cause errors."
+adminMediaSlugWarning: "Changing this identifier changes the file URL and may break existing links."
 adminMediaTagsLabel: Tags
 adminMediaUsageLabel: "Referenced by a page"
 adminMediaUsageNotReferencedChoice: "Referenced by no page"

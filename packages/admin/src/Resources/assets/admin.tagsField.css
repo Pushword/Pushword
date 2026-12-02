@@ -1,19 +1,14 @@
-.tagsFieldWrapperMedia::before {
-  display: none;
-}
-.tagsFieldWrapperMedia {
-  margin-top: 0 !important;
-  margin-bottom: 20px !important;
-}
-
 .tagsFieldWrapper {
   margin-left: 0px !important;
   position: relative;
   width: 100%;
+}
+
+.tagsFieldWrapper:not(:where(.tagsFieldWrapperMedia)) {
   margin-top: -30px;
   font-style: italic;
 }
-.tagsFieldWrapper::before {
+.tagsFieldWrapper:not(:where(.tagsFieldWrapperMedia))::before {
   content: '#';
   position: absolute;
   left: 5px;
@@ -23,13 +18,13 @@
   font-size: var(--pw-text-xl);
 }
 
-.tagsFieldWrapper input.form-control {
+.tagsFieldWrapper:not(:where(.tagsFieldWrapperMedia)) input.form-control {
   padding-left: 35px; /*  width of the hashtag icon */
   padding-top: 20px;
   padding-bottom: 20px;
   border: 0;
   border-bottom: 1px solid #f3f4f6;
 }
-.tagsFieldWrapper input.form-control::placeholder {
+.tagsFieldWrapper:not(:where(.tagsFieldWrapperMedia)) input.form-control::placeholder {
   color: #6b7280; /* WCAG AA: gray-500 for adequate contrast */
 }

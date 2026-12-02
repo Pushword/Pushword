@@ -1,7 +1,16 @@
 {% extends '@EasyAdmin/crud/edit.html.twig' %}
 
-{% block main %}
+{% block content_header %}
+  <div class="content-header-title">
+    <h1 class="title">{{ block('content_title') }}</h1>
+    {% if entity.instance.fileName is not empty %}
+      <div class="text-body-secondary">{{ entity.instance.fileName }}</div>
+    {% endif %}
+  </div>
+  {{ block('page_actions_wrapper') }}
+{% endblock %}
 
+{% block main %}
   {{ parent() }}
 
   {# Button labels for admin.mediaLicense.js, which builds the clear / apply-the-site
@@ -15,21 +24,20 @@
   {% set mediaRelatedPagesHtml = media_related_pages_html ?? null %}
 
   {% if mediaPreviewHtml %}
-    <section class="card col-12 mb-4" style="background: var(--sidebar-bg);">
+    <section class="pw-media-edit-section card border-0 mt-3" aria-labelledby="media-preview-title">
       <div class="card-body">
+        <h2 class="h5 mb-3" id="media-preview-title">{{ 'adminMediaPreviewLabel'|trans }}</h2>
         {{ mediaPreviewHtml|raw }}
       </div>
     </section>
+  {% endif %}
 
-    {% if mediaRelatedPagesHtml %}
-    <section class="card col-12 mb-4" style="background: var(--sidebar-bg);">
+  {% if mediaRelatedPagesHtml %}
+    <section class="pw-media-edit-section card border-0 mt-3" aria-labelledby="media-related-pages-title">
       <div class="card-body">
-        <h4 class="content-title mt-2 mb-3">
-          {{ 'adminMediaRelatedLabel'|trans }}
-        </h4>
+        <h2 class="h5 mb-3" id="media-related-pages-title">{{ 'adminMediaRelatedLabel'|trans }}</h2>
         {{ mediaRelatedPagesHtml|raw }}
       </div>
     </section>
-    {% endif %}
   {% endif %}
 {% endblock %}

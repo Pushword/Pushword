@@ -22,15 +22,20 @@ class MediaSlugField extends AbstractField
             'help_html' => true,
             'required' => false,
             'help' => $hasSlug
-                ? '<span class="btn btn-link" onclick="toggleDisabled()" id="disabledLinkSlug">
-                    <i class="fa fa-unlock"></i></span>
+                ? sprintf(
+                    <<<'HTML'
+                    <button type="button" class="btn btn-link px-0 text-decoration-underline" onclick="toggleDisabled()" id="disabledLinkSlug">%s</button>
                     <script>function toggleDisabled() {
                         const slugField = document.querySelector(".slug_disabled");
                         slugField.removeAttribute("disabled");
                         slugField.focus();
                         document.getElementById("disabledLinkSlug").remove();
-                    }</script>'
-                    .'<small>'.$this->admin->getTranslator()->trans('adminMediaSlugWarning').'</small>'
+                    }</script>
+                    <small class="d-block">%s</small>
+                    HTML,
+                    $this->admin->getTranslator()->trans('adminMediaEditSlug'),
+                    $this->admin->getTranslator()->trans('adminMediaSlugWarning'),
+                )
                 : 'adminPageSlugHelp',
             'attr' => [
                 'class' => 'slug_disabled',
