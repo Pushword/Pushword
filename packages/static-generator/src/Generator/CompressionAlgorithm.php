@@ -10,6 +10,8 @@ enum CompressionAlgorithm: string
     case Brotli = 'brotli';
     case Gzip = 'gzip';
 
+    public const int BROTLI_QUALITY = 10;
+
     public function getExtension(): string
     {
         return match ($this) {
@@ -35,7 +37,7 @@ enum CompressionAlgorithm: string
     {
         return match ($this) {
             self::Gzip => \function_exists('gzencode') ? (gzencode($content, 9) ?: null) : null,
-            self::Brotli => \function_exists('brotli_compress') ? (brotli_compress($content) ?: null) : null,
+            self::Brotli => \function_exists('brotli_compress') ? (brotli_compress($content, self::BROTLI_QUALITY) ?: null) : null,
             self::Zstd => null, // PHP ext doesn't support window size control; browsers reject default 128MB window
         };
     }

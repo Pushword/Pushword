@@ -81,3 +81,7 @@ For older core schemas, the same command adds the page and live-editing revision
 ## Staged incremental export
 
 **Sites using `pw:static --incremental`.** Allow disk space for a second export tree on filesystems without copy-on-write. The first run rebuilds a fresh tree. [Incremental generation](../../extension/static-generator#incremental-generation)
+
+## Static Brotli compression
+
+New Brotli sidecars use quality 10. Existing quality 11 sidecars stay compatible and can be reused without any configuration change.

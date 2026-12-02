@@ -111,6 +111,10 @@ When the bytes match the previous export, existing non-empty gzip, Brotli and
 Zstandard files are reused. Changed pages and missing compressed files are
 compressed normally, in both sequential and parallel builds.
 
+New Brotli sidecars use quality 10. Compression takes less CPU time than at
+quality 11, with a small increase in sidecar size. Existing sidecars are reused
+as long as the original content matches.
+
 HTML minification is cached by the rendered HTML and minifier identity, including
 the native binary's contents when enabled. Content, template or minifier changes
 invalidate the result. Minified documents share the persistent
