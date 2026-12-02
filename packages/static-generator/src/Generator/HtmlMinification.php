@@ -158,6 +158,7 @@ final class HtmlMinification implements ResetInterface
                 if (! $this->parityChecked) {
                     $expected = HtmlMinifier::compress(self::PARITY_PROBE);
                     $this->operation = match (true) {
+                        str_contains($expected, 'href="/?x=%22%5B') => 'minify_html4_with_escaped_uris',
                         ! str_contains($expected, 'href="') => 'minify_html',
                         str_contains($expected, 'xml:space=') => 'minify_html5_with_xml_prefixes',
                         default => 'minify_html5',
