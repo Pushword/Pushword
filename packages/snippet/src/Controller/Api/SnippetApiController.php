@@ -6,7 +6,10 @@ namespace Pushword\Snippet\Controller\Api;
 
 use DateTimeInterface;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\OptimisticLockException;
+use Doctrine\Persistence\ManagerRegistry;
 use Pushword\Api\Controller\AbstractApiController;
+use Pushword\Api\Service\VersionedRemoval;
 use Pushword\Snippet\Entity\Snippet;
 use Pushword\Snippet\Repository\SnippetRepository;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -23,6 +26,8 @@ final class SnippetApiController extends AbstractApiController
         private readonly SnippetRepository $repository,
         private readonly EntityManagerInterface $entityManager,
         private readonly ValidatorInterface $validator,
+        private readonly VersionedRemoval $removal,
+        private readonly ManagerRegistry $doctrine,
     ) {
     }
 
@@ -78,7 +83,7 @@ final class SnippetApiController extends AbstractApiController
         $this->entityManager->persist($snippet);
         $this->entityManager->flush();
 
-        return $this->respond($this->toArray($snippet), Response::HTTP_CREATED);
+        return $this->snippetResponse($snippet, Response::HTTP_CREATED);
     }
 
     #[Route('/api/snippet/{host}/{slug}', name: 'pushword_api_snippet_item', methods: ['GET', 'PUT', 'DELETE'])]
@@ -89,12 +94,24 @@ final class SnippetApiController extends AbstractApiController
             return $this->notFound('Snippet not found');
         }
 
-        return match ($request->getMethod()) {
-            'GET' => $this->respond($this->toArray($snippet)),
-            'PUT' => $this->doUpdate($snippet, $request),
-            'DELETE' => $this->doDelete($snippet),
-            default => $this->respond(['error' => 'Method not allowed'], Response::HTTP_METHOD_NOT_ALLOWED),
-        };
+        if ($request->isMethodSafe()) {
+            return $this->snippetResponse($snippet);
+        }
+
+        $conflict = $this->checkIfMatch($request, $snippet->revision(), fn (): array => $this->toArray($snippet));
+        if ($conflict instanceof JsonResponse) {
+            return $conflict;
+        }
+
+        try {
+            return $request->isMethod(Request::METHOD_DELETE) ? $this->doDelete($snippet) : $this->doUpdate($snippet, $request);
+        } catch (OptimisticLockException) {
+            $current = $this->doctrine->resetManager()->find(Snippet::class, $snippet->id);
+
+            return $current instanceof Snippet
+                ? $this->revisionConflict($request, $current->revision(), $this->toArray($current))
+                : $this->notFound('Snippet not found');
+        }
     }
 
     private function doUpdate(Snippet $snippet, Request $request): JsonResponse
@@ -107,15 +124,19 @@ final class SnippetApiController extends AbstractApiController
 
         $this->entityManager->flush();
 
-        return $this->respond($this->toArray($snippet));
+        return $this->snippetResponse($snippet);
     }
 
     private function doDelete(Snippet $snippet): JsonResponse
     {
-        $this->entityManager->remove($snippet);
-        $this->entityManager->flush();
+        $this->removal->remove($snippet, $snippet->writeVersion);
 
         return $this->noContent();
+    }
+
+    private function snippetResponse(Snippet $snippet, int $status = Response::HTTP_OK): JsonResponse
+    {
+        return $this->respond($this->toArray($snippet), $status, ['ETag' => $snippet->revision()]);
     }
 
     /**
@@ -146,6 +167,7 @@ final class SnippetApiController extends AbstractApiController
         return [
             'host' => $snippet->host,
             'slug' => $snippet->slug,
+            'revision' => $snippet->revision(),
             'name' => $snippet->name,
             'content' => $snippet->content,
             'tags' => $snippet->getTagList(),
@@ -159,11 +181,17 @@ final class SnippetApiController extends AbstractApiController
      */
     public static function describe(): array
     {
+        $writeParameters = [['name' => 'If-Match', 'in' => 'header', 'required' => true, 'schema' => ['type' => 'string']]];
+        $writeConflicts = [
+            '409' => ['description' => 'Revision mismatch, includes the current snippet'],
+            '428' => ['description' => 'Missing If-Match header'],
+        ];
         $schema = [
             'type' => 'object',
             'properties' => [
                 'host' => ['type' => 'string'],
                 'slug' => ['type' => 'string'],
+                'revision' => ['type' => 'string', 'readOnly' => true],
                 'name' => ['type' => 'string'],
                 'content' => ['type' => 'string'],
                 'tags' => ['type' => 'array', 'items' => ['type' => 'string']],
@@ -185,8 +213,8 @@ final class SnippetApiController extends AbstractApiController
                         ['name' => 'slug', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string']],
                     ],
                     'get' => ['summary' => 'Get a snippet', 'responses' => ['200' => ['description' => 'OK']]],
-                    'put' => ['summary' => 'Update a snippet', 'responses' => ['200' => ['description' => 'OK']]],
-                    'delete' => ['summary' => 'Delete a snippet', 'responses' => ['204' => ['description' => 'Deleted']]],
+                    'put' => ['summary' => 'Update a snippet', 'parameters' => $writeParameters, 'responses' => ['200' => ['description' => 'OK']] + $writeConflicts],
+                    'delete' => ['summary' => 'Delete a snippet', 'parameters' => $writeParameters, 'responses' => ['204' => ['description' => 'Deleted']] + $writeConflicts],
                 ],
             ],
             'components' => ['schemas' => ['Snippet' => $schema]],

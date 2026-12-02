@@ -137,8 +137,8 @@ final class ConversationExporter
         // Colonnes calculées ou avec logique spéciale
         $computedColumns = ['tags', 'mediaList', 'authorIp'];
 
-        // Combine toutes les colonnes
-        $allColumns = array_merge($specialColumns, $properties, $computedColumns);
+        // The write version belongs to the local database, not the shared CSV.
+        $allColumns = array_merge($specialColumns, array_diff($properties, ['writeVersion']), $computedColumns);
 
         // Retire les doublons
         $allColumns = array_unique($allColumns);

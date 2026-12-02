@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Pushword\Api\Tests\Controller;
 
+use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Events;
 use Override;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\TestWith;
 use Pushword\Core\Entity\Page;
 use Pushword\Core\Entity\User;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -132,10 +135,26 @@ final class PageRedirectionApiControllerTest extends WebTestCase
     public function testDeleteRemovesPage(): void
     {
         [$host, $slug] = $this->seedRedirection();
-        $response = $this->request('DELETE', '/api/redirection/'.$host.'/'.$slug);
+        $url = '/api/redirection/'.$host.'/'.$slug;
+        $revision = $this->request('GET', $url)->headers->get('ETag');
+        self::assertNotNull($revision);
+
+        self::assertSame(428, $this->request('DELETE', $url)->getStatusCode());
+        $updated = $this->request('PUT', $url, ['redirectTo' => '/new-destination'], ['HTTP_IF_MATCH' => $revision]);
+        self::assertSame(200, $updated->getStatusCode());
+        $currentRevision = $updated->headers->get('ETag');
+        self::assertNotNull($currentRevision);
+
+        self::assertSame(409, $this->request('DELETE', $url, extraHeaders: ['HTTP_IF_MATCH' => $revision])->getStatusCode());
+        $conflict = $this->decode();
+        self::assertSame($currentRevision, $conflict['current_revision']);
+        self::assertIsArray($conflict['current']);
+        self::assertSame('/new-destination', $conflict['current']['redirectTo']);
+
+        $response = $this->request('DELETE', $url, extraHeaders: ['HTTP_IF_MATCH' => $currentRevision]);
         self::assertSame(204, $response->getStatusCode());
 
-        $response = $this->request('GET', '/api/redirection/'.$host.'/'.$slug);
+        $response = $this->request('GET', $url);
         self::assertSame(404, $response->getStatusCode());
     }
 
@@ -154,6 +173,46 @@ final class PageRedirectionApiControllerTest extends WebTestCase
 
         $response = $this->request('GET', '/api/redirection/'.$host.'/regular-page');
         self::assertSame(404, $response->getStatusCode());
+    }
+
+    #[TestWith(['Location: /saved', 409])]
+    #[TestWith(['Now a content page', 404])]
+    public function testUpdateConflictsWhenTheRowChangesBeforeFlush(string $content, int $status): void
+    {
+        [$host, $slug] = $this->seedRedirection();
+        $id = $this->lookupPageId($host, $slug);
+        $url = '/api/redirection/'.$host.'/'.$slug;
+        $revision = $this->request('GET', $url)->headers->get('ETag');
+        self::assertNotNull($revision);
+
+        $listener = new readonly class($this->em->getConnection(), $id, $content) {
+            public function __construct(private Connection $connection, private int $id, private string $content)
+            {
+            }
+
+            public function preFlush(): void
+            {
+                $this->connection->executeStatement(
+                    'UPDATE page SET main_content = ?, write_version = write_version + 1 WHERE id = ?',
+                    [$this->content, $this->id],
+                );
+            }
+        };
+        $events = $this->em->getEventManager();
+        $events->addEventListener([Events::preFlush], $listener);
+
+        try {
+            $response = $this->request('PUT', $url, ['redirectTo' => '/agent'], ['HTTP_IF_MATCH' => $revision]);
+        } finally {
+            $events->removeEventListener([Events::preFlush], $listener);
+        }
+
+        self::assertSame($status, $response->getStatusCode());
+        if (409 === $status) {
+            $current = $this->decode()['current'];
+            self::assertIsArray($current);
+            self::assertSame('/saved', $current['redirectTo']);
+        }
     }
 
     public function testListReturnsOnlyRedirections(): void

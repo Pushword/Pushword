@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Pushword\Conversation\Tests\Controller\Api;
 
 use DateTime;
+use Doctrine\DBAL\Connection;
+use Doctrine\ORM\Events;
 use Override;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\TestWith;
 use Pushword\Conversation\Entity\Message;
 use Pushword\Conversation\Entity\Review;
 use Pushword\Core\Entity\User;
@@ -112,7 +115,7 @@ final class ConversationApiControllerTest extends WebTestCase
     {
         $id = $this->seed();
 
-        $response = $this->request('PATCH', '/api/conversation/'.$id, ['authorName' => 'Updated']);
+        $response = $this->write('PATCH', '/api/conversation/'.$id, ['authorName' => 'Updated']);
         self::assertSame(200, $response->getStatusCode());
         self::assertSame('Updated', $this->decode()['authorName']);
     }
@@ -122,7 +125,7 @@ final class ConversationApiControllerTest extends WebTestCase
         $id = $this->seed();
 
         // The column is DATETIME_MUTABLE: an immutable date made the flush throw.
-        $response = $this->request('PATCH', '/api/conversation/'.$id, ['publishedAt' => '2026-09-15T10:00:00+00:00']);
+        $response = $this->write('PATCH', '/api/conversation/'.$id, ['publishedAt' => '2026-09-15T10:00:00+00:00']);
         self::assertSame(200, $response->getStatusCode());
         self::assertSame('2026-09-15T10:00:00+00:00', $this->decode()['publishedAt']);
 
@@ -139,7 +142,7 @@ final class ConversationApiControllerTest extends WebTestCase
         $id = $this->seed();
 
         // Doctrine writes the wall clock and drops the offset: 12:00+02:00 used to land at 12:00 server time.
-        $this->request('PATCH', '/api/conversation/'.$id, ['publishedAt' => '2026-09-15T12:00:00+02:00']);
+        $this->write('PATCH', '/api/conversation/'.$id, ['publishedAt' => '2026-09-15T12:00:00+02:00']);
         self::assertSame(200, $this->client->getResponse()->getStatusCode());
 
         $em = self::getContainer()->get('doctrine.orm.default_entity_manager');
@@ -168,7 +171,7 @@ final class ConversationApiControllerTest extends WebTestCase
     {
         $id = $this->seed();
 
-        $response = $this->request('PATCH', '/api/conversation/'.$id, ['authorName' => 'Never written', 'publishedAt' => 'pas une date']);
+        $response = $this->write('PATCH', '/api/conversation/'.$id, ['authorName' => 'Never written', 'publishedAt' => 'pas une date']);
         self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $response->getStatusCode());
         $body = $this->decode();
         self::assertSame('validation', $body['error']);
@@ -204,7 +207,7 @@ final class ConversationApiControllerTest extends WebTestCase
     {
         $id = $this->seed();
 
-        $response = $this->request('PATCH', '/api/conversation/'.$id, ['content' => '', 'publishedAt' => 'pas une date']);
+        $response = $this->write('PATCH', '/api/conversation/'.$id, ['content' => '', 'publishedAt' => 'pas une date']);
         self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $response->getStatusCode());
         $violations = $this->decode()['violations'];
         self::assertIsArray($violations);
@@ -224,7 +227,7 @@ final class ConversationApiControllerTest extends WebTestCase
     {
         $id = $this->seed(['publishedAt' => '2026-09-15T10:00:00+00:00']);
 
-        $this->request('PATCH', '/api/conversation/'.$id, ['publishedAt' => null]);
+        $this->write('PATCH', '/api/conversation/'.$id, ['publishedAt' => null]);
         self::assertResponseIsSuccessful();
         self::assertSame('2026-09-15T10:00:00+00:00', $this->decode()['publishedAt']);
     }
@@ -234,7 +237,7 @@ final class ConversationApiControllerTest extends WebTestCase
         $id = $this->seed(['publishedAt' => '2026-09-15T10:00:00+00:00']);
 
         // PHP reads a blank string as "now".
-        $response = $this->request('PATCH', '/api/conversation/'.$id, ['publishedAt' => ' ']);
+        $response = $this->write('PATCH', '/api/conversation/'.$id, ['publishedAt' => ' ']);
         self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $response->getStatusCode());
 
         $this->request('GET', '/api/conversation/'.$id);
@@ -244,7 +247,7 @@ final class ConversationApiControllerTest extends WebTestCase
     public function testDeleteRemovesMessage(): void
     {
         $id = $this->seed();
-        $response = $this->request('DELETE', '/api/conversation/'.$id);
+        $response = $this->write('DELETE', '/api/conversation/'.$id);
         self::assertSame(204, $response->getStatusCode());
 
         $response = $this->request('GET', '/api/conversation/'.$id);
@@ -258,6 +261,83 @@ final class ConversationApiControllerTest extends WebTestCase
         $message = $em->getRepository(Message::class)->find($id);
         self::assertInstanceOf(Message::class, $message);
         self::assertNotNull($message->deletedAt);
+    }
+
+    public function testStaleWritesReturnTheCurrentConversationContent(): void
+    {
+        $id = $this->seed();
+        $url = '/api/conversation/'.$id;
+        $revision = $this->request('GET', $url)->headers->get('ETag');
+        self::assertNotNull($revision);
+        $updated = $this->request('PATCH', $url, ['content' => 'Saved text'], $revision);
+        self::assertSame(200, $updated->getStatusCode());
+
+        foreach (['PATCH', 'DELETE'] as $method) {
+            $response = $this->request($method, $url, ['content' => 'Old copy']);
+            self::assertSame(428, $response->getStatusCode());
+
+            $response = $this->request($method, $url, ['content' => 'Old copy'], $revision);
+            self::assertSame(409, $response->getStatusCode());
+            $conflict = $this->decode();
+            self::assertSame('revision_mismatch', $conflict['error']);
+            self::assertSame($updated->headers->get('ETag'), $conflict['current_revision']);
+            self::assertIsArray($conflict['current']);
+            self::assertSame('Saved text', $conflict['current']['content']);
+            self::assertSame($conflict['current_revision'], $conflict['current']['revision']);
+        }
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testPatchDetectsAnotherWriterAfterLoading(bool $deleted): void
+    {
+        $id = $this->seed();
+        $url = '/api/conversation/'.$id;
+        $revision = $this->request('GET', $url)->headers->get('ETag');
+        self::assertNotNull($revision);
+        $em = self::getContainer()->get('doctrine.orm.default_entity_manager');
+
+        $listener = new readonly class($em->getConnection(), $id, $deleted) {
+            public function __construct(private Connection $connection, private int $id, private bool $deleted)
+            {
+            }
+
+            public function preFlush(): void
+            {
+                if ($this->deleted) {
+                    $this->connection->executeStatement(
+                        'UPDATE message SET deleted_at = ?, write_version = write_version + 1 WHERE id = ?',
+                        ['2025-01-15 10:00:00', $this->id],
+                    );
+
+                    return;
+                }
+
+                $this->connection->executeStatement(
+                    'UPDATE message SET content = ?, write_version = write_version + 1 WHERE id = ?',
+                    ['Saved concurrently', $this->id],
+                );
+            }
+        };
+        $events = $em->getEventManager();
+        $events->addEventListener([Events::preFlush], $listener);
+
+        try {
+            $response = $this->request('PATCH', $url, ['content' => 'Agent edit'], $revision);
+        } finally {
+            $events->removeEventListener([Events::preFlush], $listener);
+        }
+
+        if ($deleted) {
+            self::assertSame(404, $response->getStatusCode());
+
+            return;
+        }
+
+        self::assertSame(409, $response->getStatusCode());
+        $current = $this->decode()['current'];
+        self::assertIsArray($current);
+        self::assertSame('Saved concurrently', $current['content']);
     }
 
     public function testListFiltersByHost(): void
@@ -415,9 +495,21 @@ final class ConversationApiControllerTest extends WebTestCase
     /**
      * @param array<string, mixed> $body
      */
-    private function request(string $method, string $url, array $body = []): Response
+    private function write(string $method, string $url, array $body = []): Response
+    {
+        $revision = $this->request('GET', $url)->headers->get('ETag');
+        self::assertNotNull($revision);
+
+        return $this->request($method, $url, $body, $revision);
+    }
+
+    /** @param array<string, mixed> $body */
+    private function request(string $method, string $url, array $body = [], ?string $revision = null): Response
     {
         $server = ['HTTP_AUTHORIZATION' => 'Bearer '.$this->testToken, 'CONTENT_TYPE' => 'application/json'];
+        if (null !== $revision) {
+            $server['HTTP_IF_MATCH'] = $revision;
+        }
         $this->client->request($method, $url, [], [], $server, [] === $body ? '' : (string) json_encode($body));
 
         return $this->client->getResponse();

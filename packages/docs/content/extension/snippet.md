@@ -192,6 +192,13 @@ With [`pushword/version`](/extension/version), content snippets get the page his
 a **Versions** action in the Snippet admin, snapshots under
 `var/log/version/snippet/{id}/`.
 
+## API
+
+Read `GET /api/snippet/{host}/{slug}` and send its `ETag` as `If-Match`,
+including the quotes, on `PUT` and `DELETE`. A missing header returns `428`.
+A stale revision returns `409` with the current snippet in `current` and its
+revision in `current_revision`.
+
 ## Migration guide — from custom Twig functions to component snippets
 
 A bespoke Twig function (`ctaBlock()`, `valueProps()`…) rendering a template becomes a

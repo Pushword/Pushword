@@ -193,6 +193,8 @@ final class ConversationFlatTest extends KernelTestCase
         $lines = explode("\n", $csvContent);
         $headerLine = $lines[0];
         self::assertStringContainsString('mediaList', $headerLine);
+        self::assertContains('type', str_getcsv($headerLine, escape: '\\'));
+        self::assertStringNotContainsString('writeVersion', $headerLine);
 
         // Trouve la ligne du message1
         foreach ($lines as $line) {

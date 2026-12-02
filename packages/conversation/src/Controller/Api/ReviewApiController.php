@@ -6,6 +6,8 @@ namespace Pushword\Conversation\Controller\Api;
 
 use DateTimeInterface;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\OptimisticLockException;
+use Doctrine\Persistence\ManagerRegistry;
 use Pushword\Api\Controller\AbstractApiController;
 use Pushword\Conversation\Entity\Review;
 use Pushword\Conversation\Repository\ReviewRepository;
@@ -27,6 +29,7 @@ final class ReviewApiController extends AbstractApiController
         private readonly ReviewRepository $reviewRepository,
         private readonly EntityManagerInterface $entityManager,
         private readonly ValidatorInterface $validator,
+        private readonly ManagerRegistry $doctrine,
         private readonly EditorialTimezone $editorialTimezone,
     ) {
     }
@@ -68,7 +71,7 @@ final class ReviewApiController extends AbstractApiController
         $this->entityManager->persist($review);
         $this->entityManager->flush();
 
-        return $this->respond($this->toArray($review), Response::HTTP_CREATED);
+        return $this->reviewResponse($review, Response::HTTP_CREATED);
     }
 
     #[Route('/api/review/{id}', name: 'pushword_api_review_item', requirements: ['id' => '\d+'], methods: ['GET', 'PATCH', 'DELETE'])]
@@ -80,12 +83,25 @@ final class ReviewApiController extends AbstractApiController
             return $this->notFound('Review not found');
         }
 
-        return match ($request->getMethod()) {
-            'GET' => $this->respond($this->toArray($review)),
-            'PATCH' => $this->doUpdate($review, $request),
-            'DELETE' => $this->doDelete($review),
-            default => $this->respond(['error' => 'Method not allowed'], Response::HTTP_METHOD_NOT_ALLOWED),
-        };
+        if ($request->isMethodSafe()) {
+            return $this->reviewResponse($review);
+        }
+
+        $conflict = $this->checkIfMatch($request, $review->revision(), fn (): array => $this->toArray($review));
+        if ($conflict instanceof JsonResponse) {
+            return $conflict;
+        }
+
+        try {
+            return $request->isMethod(Request::METHOD_DELETE) ? $this->doDelete($review) : $this->doUpdate($review, $request);
+        } catch (OptimisticLockException) {
+            $current = $this->doctrine->resetManager()->find(Review::class, $id);
+            if (! $current instanceof Review || $current->deletedAt instanceof DateTimeInterface) {
+                return $this->notFound('Review not found');
+            }
+
+            return $this->revisionConflict($request, $current->revision(), $this->toArray($current));
+        }
     }
 
     private function doUpdate(Review $review, Request $request): JsonResponse
@@ -98,7 +114,7 @@ final class ReviewApiController extends AbstractApiController
 
         $this->entityManager->flush();
 
-        return $this->respond($this->toArray($review));
+        return $this->reviewResponse($review);
     }
 
     private function doDelete(Review $review): JsonResponse
@@ -109,6 +125,11 @@ final class ReviewApiController extends AbstractApiController
         $this->entityManager->flush();
 
         return $this->noContent();
+    }
+
+    private function reviewResponse(Review $review, int $status = Response::HTTP_OK): JsonResponse
+    {
+        return $this->respond($this->toArray($review), $status, ['ETag' => $review->revision()]);
     }
 
     /**
@@ -209,6 +230,7 @@ final class ReviewApiController extends AbstractApiController
     {
         return [
             'id' => $review->id,
+            'revision' => $review->revision(),
             'host' => $review->host,
             'locale' => $review->locale,
             'authorName' => $review->authorName,
@@ -231,10 +253,16 @@ final class ReviewApiController extends AbstractApiController
      */
     public static function describe(): array
     {
+        $writeParameters = [['name' => 'If-Match', 'in' => 'header', 'required' => true, 'schema' => ['type' => 'string']]];
+        $writeConflicts = [
+            '409' => ['description' => 'Revision mismatch, includes the current review'],
+            '428' => ['description' => 'Missing If-Match header'],
+        ];
         $schema = [
             'type' => 'object',
             'properties' => [
                 'id' => ['type' => 'integer'],
+                'revision' => ['type' => 'string', 'readOnly' => true],
                 'host' => ['type' => 'string'],
                 'title' => ['type' => 'string'],
                 'content' => ['type' => 'string'],
@@ -280,8 +308,8 @@ final class ReviewApiController extends AbstractApiController
                 '/api/review/{id}' => [
                     'parameters' => [['name' => 'id', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']]],
                     'get' => ['summary' => 'Get a review', 'responses' => ['200' => ['description' => 'OK']]],
-                    'patch' => ['summary' => 'Update a review', 'responses' => ['200' => ['description' => 'OK'], '422' => ['description' => 'Validation failed']]],
-                    'delete' => ['summary' => 'Delete a review', 'responses' => ['204' => ['description' => 'Deleted']]],
+                    'patch' => ['summary' => 'Update a review', 'parameters' => $writeParameters, 'responses' => ['200' => ['description' => 'OK'], '422' => ['description' => 'Validation failed']] + $writeConflicts],
+                    'delete' => ['summary' => 'Delete a review', 'parameters' => $writeParameters, 'responses' => ['204' => ['description' => 'Deleted']] + $writeConflicts],
                 ],
             ],
             'components' => ['schemas' => ['Review' => $schema]],

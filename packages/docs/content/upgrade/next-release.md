@@ -1,5 +1,5 @@
 ---
-title: 'the newsletter cron checks SMS delivery reports and campaign API writes need a revision; page reviews, named API tokens and reusable email blocks need a schema update; the optional page scanner worker needs rebuilding'
+title: 'the newsletter cron checks SMS delivery reports and editorial API writes need revisions; page reviews, named API tokens, reusable email blocks, snippets and conversations need a schema update; the optional page scanner worker needs rebuilding'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -35,7 +35,7 @@ belongs in the feature doc, which you link to instead.
 Several changes land here between two tags: append to the file, do not replace it.
 -->
 
-**Concerns:** `pushword/admin`, `pushword/api`, `pushword/core`, `pushword/flat`, `pushword/newsletter`, `pushword/page-scanner`, `pushword/version`
+**Concerns:** `pushword/admin`, `pushword/api`, `pushword/conversation`, `pushword/core`, `pushword/flat`, `pushword/newsletter`, `pushword/page-scanner`, `pushword/snippet`, `pushword/version`
 
 ## Automatic SMS delivery tracking
 
@@ -71,3 +71,8 @@ send its `ETag` as `If-Match` on `PATCH` and `DELETE`. See the
 **Sites using `native_page_facts`.** Rebuild and redeploy `pushword-page-facts`
 to use the same whitespace and attribute matching rules as the PHP scanner.
 See [native acceleration](../../native-acceleration).
+
+## Editorial API revisions
+
+**Sites using Snippet or Conversation.** Run `php bin/console doctrine:schema:update --force` to add the revision columns.
+**API clients.** Send the current `ETag` as `If-Match` to delete pages and redirections or to edit and delete snippets, messages and reviews.

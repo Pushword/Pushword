@@ -151,6 +151,27 @@ final class NewsletterApiTest extends AbstractNewsletterTestCase
         self::assertSame(Response::HTTP_UNAUTHORIZED, $this->client->getResponse()->getStatusCode());
     }
 
+    public function testHeadDoesNotDeleteNewsletterResources(): void
+    {
+        $emptyAudience = $this->createAudience();
+        $audience = $this->createAudience();
+        $contact = $this->createContact($audience, 'head-reader@example.tld');
+        $automation = $this->createAutomation($audience, [['delay' => 0, 'subject' => 'Welcome']]);
+
+        foreach ([
+            '/api/newsletter/audience/'.$emptyAudience->slug,
+            '/api/newsletter/contact/'.$contact->id,
+            '/api/newsletter/automation/'.$automation->id,
+        ] as $url) {
+            $this->request('HEAD', $url);
+            self::assertResponseStatusCodeSame(200);
+            $this->request('GET', $url);
+            self::assertResponseStatusCodeSame(200);
+            $this->request('DELETE', $url);
+            self::assertResponseStatusCodeSame(204);
+        }
+    }
+
     public function testDuplicateCreatesAnIndependentDraftFromASentCampaign(): void
     {
         $audience = $this->createAudience();

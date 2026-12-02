@@ -16,6 +16,7 @@ use Pushword\Core\Entity\SharedTrait\TagsTrait;
 use Pushword\Core\Entity\SharedTrait\TimestampableTrait;
 use Pushword\Snippet\Repository\SnippetRepository;
 use Stringable;
+use Symfony\Component\Serializer\Attribute\Ignore;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
@@ -38,6 +39,11 @@ class Snippet implements IdInterface, Taggable, Stringable, CustomPropertiesInte
     use IdTrait;
     use TagsTrait;
     use TimestampableTrait;
+
+    #[Ignore]
+    #[ORM\Version]
+    #[ORM\Column(type: Types::INTEGER, options: ['default' => 1])]
+    public private(set) int $writeVersion = 1;
 
     #[Assert\Regex(pattern: '/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/', message: 'snippet.slug.invalid')]
     #[ORM\Column(type: Types::STRING, length: 255)]
@@ -65,6 +71,11 @@ class Snippet implements IdInterface, Taggable, Stringable, CustomPropertiesInte
     public function __toString(): string
     {
         return $this->name;
+    }
+
+    public function revision(): string
+    {
+        return sprintf('"%d-%d"', $this->id, $this->writeVersion);
     }
 
     public static function normalizeSlug(string $slug): string

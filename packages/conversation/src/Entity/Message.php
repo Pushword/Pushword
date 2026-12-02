@@ -22,6 +22,7 @@ use Pushword\Core\Entity\SharedTrait\UuidTrait;
 use Pushword\Core\Entity\SharedTrait\WeightTrait;
 use Stringable;
 use Symfony\Component\HttpFoundation\IpUtils;
+use Symfony\Component\Serializer\Attribute\Ignore;
 use Symfony\Component\Validator\Constraints as Assert;
 
 #[ORM\Entity(repositoryClass: MessageRepository::class)]
@@ -49,6 +50,11 @@ class Message implements Stringable, Taggable, IdInterface
     use ExtensiblePropertiesTrait;
 
     use UuidTrait;
+
+    #[Ignore]
+    #[ORM\Version]
+    #[ORM\Column(type: Types::INTEGER, options: ['default' => 1])]
+    public private(set) int $writeVersion = 1;
 
     #[ORM\Column(type: Types::STRING, length: 180, nullable: true)]
     public ?string $authorName = '';
@@ -112,6 +118,11 @@ class Message implements Stringable, Taggable, IdInterface
         $this->deletedAt = new DateTime();
         // Bump updatedAt so the sync sees the row as changed and exports it.
         $this->updatedAt = new DateTime();
+    }
+
+    public function revision(): string
+    {
+        return sprintf('"%d-%d"', $this->id, $this->writeVersion);
     }
 
     /**

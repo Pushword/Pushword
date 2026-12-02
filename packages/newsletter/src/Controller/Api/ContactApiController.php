@@ -216,9 +216,10 @@ final class ContactApiController extends AbstractApiController
         }
 
         return match ($request->getMethod()) {
-            'GET' => $this->respond($this->toArray($contact)),
+            'GET', 'HEAD' => $this->respond($this->toArray($contact)),
             'PATCH' => $this->doUpdate($contact, $request),
-            default => $this->doDelete($contact),
+            'DELETE' => $this->doDelete($contact),
+            default => $this->respond(['error' => 'Method not allowed'], Response::HTTP_METHOD_NOT_ALLOWED),
         };
     }
 

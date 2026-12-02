@@ -124,9 +124,10 @@ final class AutomationApiController extends AbstractApiController
         }
 
         return match ($request->getMethod()) {
-            'GET' => $this->respond($this->toArray($automation, withProgress: true)),
+            'GET', 'HEAD' => $this->respond($this->toArray($automation, withProgress: true)),
             'PATCH' => $this->doUpdate($automation, $request),
-            default => $this->doDelete($automation),
+            'DELETE' => $this->doDelete($automation),
+            default => $this->respond(['error' => 'Method not allowed'], Response::HTTP_METHOD_NOT_ALLOWED),
         };
     }
 

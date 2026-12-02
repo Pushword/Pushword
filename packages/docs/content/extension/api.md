@@ -101,7 +101,7 @@ curl https://example.com/api/docs | jq '.paths | keys'
 | `POST`   | `/api/page/{host}`             | Create (slug comes from the frontmatter)            |
 | `PUT`    | `/api/page/{host}/{slug}`      | Replace body/frontmatter (`If-Match` required)      |
 | `PATCH`  | `/api/page/{host}/{slug}`      | Partial edit — find/replace on the body (`If-Match`)|
-| `DELETE` | `/api/page/{host}/{slug}`      | Delete — a `redirectTo` is required (see below)      |
+| `DELETE` | `/api/page/{host}/{slug}`      | Delete with `If-Match` and a `redirectTo` target     |
 | `POST`   | `/api/page/preview`            | Render Markdown to HTML without persisting          |
 
 ### Read a page
@@ -307,9 +307,11 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "If-Match: $REV" \
 A deleted URL that answers `404` loses its inbound links and its search ranking, so the API
 refuses to delete without knowing where the slug goes next: `redirectTo` is **required**
 (`400` otherwise), in the JSON body or as a query parameter.
+Send the current page revision as `If-Match`. A stale revision returns `409`
+with the current page before anything is removed or redirected.
 
 ```bash
-curl -X DELETE -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+curl -X DELETE -H "Authorization: Bearer $TOKEN" -H "If-Match: $REV" -H 'Content-Type: application/json' \
      -d '{"redirectTo":"/pricing"}' \
      https://example.com/api/page/example.com/old-pricing
 ```
@@ -414,8 +416,10 @@ extension to see diffs between revisions.
 ## Redirections
 
 `GET/POST/PUT/DELETE /api/redirection/{host}/{slug}` and `GET /api/redirection` manage
-redirections, addressed by `(host, slug)` like pages. Shape:
-`{ host, slug, redirectTo, code, revision, updatedAt }`. Same `If-Match` concurrency rules.
+redirections, addressed by `(host, slug)` like pages. Responses include
+`{ host, slug, redirectTo, code, revision, updatedAt }`. Send the current
+`ETag` as `If-Match` for `PUT` and `DELETE`. A stale revision returns `409`
+with the current redirection.
 
 {id=page-scan}
 ## Page scan (dead links, 404, 301)

@@ -98,9 +98,10 @@ final class AudienceApiController extends AbstractApiController
         }
 
         return match ($request->getMethod()) {
-            'GET' => $this->respond($this->toArray($audience, withContacts: true)),
+            'GET', 'HEAD' => $this->respond($this->toArray($audience, withContacts: true)),
             'PATCH' => $this->doUpdate($audience, $request),
-            default => $this->doDelete($audience),
+            'DELETE' => $this->doDelete($audience),
+            default => $this->respond(['error' => 'Method not allowed'], Response::HTTP_METHOD_NOT_ALLOWED),
         };
     }
 

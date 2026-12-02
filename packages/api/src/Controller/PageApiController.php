@@ -14,6 +14,7 @@ use Pushword\Api\Service\BodyPatchException;
 use Pushword\Api\Service\InvalidFrontmatterException;
 use Pushword\Api\Service\PageFrontmatterMapper;
 use Pushword\Api\Service\PageWriter;
+use Pushword\Api\Service\VersionedRemoval;
 use Pushword\Core\Collaboration\DraftExchange;
 use Pushword\Core\Collaboration\LivePresence;
 use Pushword\Core\Entity\ApiAccessToken;
@@ -48,6 +49,7 @@ final class PageApiController extends AbstractApiController
         private readonly LivePresence $presence,
         private readonly DraftExchange $drafts,
         private readonly PageTokenAccess $tokenAccess,
+        private readonly VersionedRemoval $removal,
         private readonly string $deleteStrategy = 'hard',
     ) {
     }
@@ -228,7 +230,7 @@ final class PageApiController extends AbstractApiController
         }
 
         return match ($request->getMethod()) {
-            'GET' => $this->doGet($page, $request),
+            'GET', 'HEAD' => $this->doGet($page, $request),
             'PUT' => $this->presence->guardPageWrite($request, $page, fn (): JsonResponse => $this->doUpdate($page, $request)),
             'PATCH' => $this->doPatch($page, $request),
             'DELETE' => $this->doDelete($page, $request),
@@ -347,12 +349,7 @@ final class PageApiController extends AbstractApiController
             return $this->notFound('Page not found');
         }
 
-        return $this->respond([
-            'error' => 'revision_mismatch',
-            'your_revision' => $request->headers->get('If-Match'),
-            'current_revision' => $this->revisions->compute($current),
-            'current' => $this->buildPagePayload($current),
-        ], Response::HTTP_CONFLICT);
+        return $this->revisionConflict($request, $this->revisions->compute($current), $this->buildPagePayload($current));
     }
 
     private function pageUpdated(Page $page, Request $request): JsonResponse
@@ -375,6 +372,11 @@ final class PageApiController extends AbstractApiController
      */
     private function doDelete(Page $page, Request $request): JsonResponse
     {
+        $conflict = $this->checkIfMatch($request, $this->revisions->compute($page), fn (): array => $this->buildPagePayload($page));
+        if ($conflict instanceof JsonResponse) {
+            return $conflict;
+        }
+
         $data = $this->decodeJson($request);
         $target = trim(\is_string($data['redirectTo'] ?? null) ? $data['redirectTo'] : $request->query->getString('redirectTo'));
         $code = \is_int($data['code'] ?? null) ? $data['code'] : $request->query->getInt('code', 301);
@@ -399,19 +401,23 @@ final class PageApiController extends AbstractApiController
         $destination = null !== $internalSlug ? $this->findPage($page->host, $internalSlug) : null;
 
         // A dangling or chained target cannot own the old path (cf. RedirectFromResolver).
-        if ('hard' === $this->deleteStrategy && $destination instanceof Page && ! $destination->hasRedirection()) {
-            $destination->addRedirectFrom($page->slug, $code);
-            $this->entityManager->remove($page);
-        } else {
-            $page->mainContent = new PageRedirection($target, $code)->toContent();
-            $page->editedBy = $this->getApiUser();
+        try {
+            if ('hard' === $this->deleteStrategy && $destination instanceof Page && ! $destination->hasRedirection()) {
+                $destination->addRedirectFrom($page->slug, $code);
+                $this->removal->remove($page, $page->writeVersion);
+            } else {
+                $page->mainContent = new PageRedirection($target, $code)->toContent();
+                $page->editedBy = $this->getApiUser();
 
-            if ('hard' !== $this->deleteStrategy) {
-                $page->publishedAt = null;
+                if ('hard' !== $this->deleteStrategy) {
+                    $page->publishedAt = null;
+                }
+
+                $this->entityManager->flush();
             }
+        } catch (OptimisticLockException) {
+            return $this->pageWriteConflict($page, $request);
         }
-
-        $this->entityManager->flush();
 
         return $this->noContent();
     }
@@ -652,6 +658,7 @@ final class PageApiController extends AbstractApiController
                     ],
                     'delete' => [
                         'summary' => 'Delete a page (soft/hard via config) — a redirection target is required',
+                        'parameters' => [['name' => 'If-Match', 'in' => 'header', 'required' => true, 'schema' => ['type' => 'string']]],
                         'requestBody' => [
                             'required' => true,
                             'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/PageDelete']]],
@@ -659,6 +666,8 @@ final class PageApiController extends AbstractApiController
                         'responses' => [
                             '204' => ['description' => 'Deleted, the slug now redirects to redirectTo'],
                             '400' => ['description' => 'Missing or invalid redirectTo/code'],
+                            '409' => ['description' => 'Revision mismatch, includes fresh page'],
+                            '428' => ['description' => 'Missing If-Match header'],
                         ],
                     ],
                 ],
