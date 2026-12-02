@@ -579,6 +579,7 @@ final class StaticGeneratorTest extends KernelTestCase
         $indexFile = $staticDir.'/index.html';
         self::assertFileExists($indexFile);
         $publishedContent = (string) file_get_contents($indexFile);
+        file_put_contents($indexFile.'.br', 'previous Brotli sidecar');
 
         $homepage = $pageRepository->findOneBy(['host' => 'localhost.dev', 'slug' => 'homepage']);
         self::assertNotNull($homepage);
@@ -611,11 +612,19 @@ final class StaticGeneratorTest extends KernelTestCase
             clearstatcache();
             self::assertFileExists($indexFile, 'Held page must survive a full (temp + swap) rebuild');
             self::assertFileExists($indexFile.'.gz', 'Held page compressed sidecars must be carried over');
+            self::assertSame('previous Brotli sidecar', file_get_contents($indexFile.'.br'));
             self::assertSame(
                 $publishedContent,
                 (string) file_get_contents($indexFile),
                 'Held page must keep serving its previously published version',
             );
+
+            $commandTester = $this->rebootStaticCommandTester();
+            self::getContainer()->get(SiteRegistry::class)->get('localhost.dev')->setCustomProperty('static_brotli_quality', 7);
+            self::assertSame(0, $commandTester->execute(['host' => 'localhost.dev', '--workers' => 1, '--format' => 'text']), $commandTester->getDisplay());
+            self::assertFileDoesNotExist($indexFile.'.br');
+            self::assertFileExists($indexFile.'.gz');
+            self::assertSame($publishedContent, file_get_contents($indexFile));
 
             // The carried-over files become part of the candidate tree, so they
             // must be linted before that tree replaces the published one.
