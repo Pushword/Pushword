@@ -306,6 +306,25 @@ adminStaticPleaseWait: "Please wait, generation is in progress. This page will r
 adminStaticStartedAt: "Started at"
 adminStaticStarting: "Starting generation..."
 adminStaticUpdated: "Site updated successfully."
+adminTranslationReviewChanged: 'Source changed'
+adminTranslationReviewChooseTargets: 'Choose the target sites and languages to check.'
+adminTranslationReviewCurrent: 'Up to date'
+adminTranslationReviewDraft: 'Draft'
+adminTranslationReviewEmpty: 'No source pages match.'
+adminTranslationReviewMark: 'Mark reviewed'
+adminTranslationReviewMarkPage: 'Mark %page% reviewed'
+adminTranslationReviewMarked: 'Translation marked reviewed.'
+adminTranslationReviewMissing: 'Missing'
+adminTranslationReviewNext: 'Next page'
+adminTranslationReviewPrevious: 'Previous page'
+adminTranslationReviewRefresh: 'The review changed while this page was open. Check the latest version.'
+adminTranslationReviewScheduled: 'Scheduled'
+adminTranslationReviewSearch: 'Search source pages'
+adminTranslationReviewShow: 'Show translations'
+adminTranslationReviewSource: 'Source'
+adminTranslationReviewTargets: 'Target sites and languages'
+adminTranslationReviewTitle: 'Translation review'
+adminTranslationReviewUnreviewed: 'Review needed'
 adminUserApiTokenCopied: "Copied"
 adminUserApiTokenCopy: "Copy"
 adminUserApiTokenGenerate: Generate Token

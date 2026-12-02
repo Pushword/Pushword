@@ -1,0 +1,119 @@
+{% extends '@EasyAdmin/page/content.html.twig' %}
+
+{% block content_title %}{{ 'adminTranslationReviewTitle'|trans }}{% endblock %}
+
+{% block head_stylesheets %}
+    {{ parent() }}
+    <style>
+        #translation-review-results { scroll-margin-block-start: 1rem; }
+        #translation-review-results .datagrid td[data-label]::before {
+            white-space: normal;
+            overflow-wrap: anywhere;
+        }
+    </style>
+{% endblock %}
+
+{% block main %}
+    <form method="get" action="{{ path('admin_translation_review') }}#translation-review-results" class="row g-3 mb-4 align-items-start">
+        <div class="col-lg-4">
+            <label for="translation-review-source" class="form-label">{{ 'adminTranslationReviewSource'|trans }}</label>
+            <select id="translation-review-source" name="source" class="form-select" required>
+                {% for key, option in options %}
+                    <option value="{{ key }}" {{ key == sourceKey ? 'selected' : '' }}>{{ option.host }} ({{ option.locale }})</option>
+                {% endfor %}
+            </select>
+            <div class="mt-3">
+                <label for="translation-review-search" class="form-label">{{ 'adminTranslationReviewSearch'|trans }}</label>
+                <input id="translation-review-search" class="form-control" type="search" name="q" value="{{ filters.q }}">
+            </div>
+        </div>
+        <fieldset class="col-lg-8">
+            <legend class="col-form-label pt-0 fw-semibold">{{ 'adminTranslationReviewTargets'|trans }}</legend>
+            <div class="row gx-3">
+                {% for key, option in options %}
+                    <div class="col-md-6">
+                        <label class="d-flex align-items-center gap-2 py-2 text-break">
+                            <input type="checkbox" class="form-check-input m-0 flex-shrink-0" name="targets[]" value="{{ key }}" {{ targets[key] is defined ? 'checked' : '' }}>
+                            <span>{{ option.host }} <span class="text-body-secondary">({{ option.locale }})</span></span>
+                        </label>
+                    </div>
+                {% endfor %}
+            </div>
+        </fieldset>
+        <div class="col-12">
+            <button type="submit" class="btn btn-primary">{{ 'adminTranslationReviewShow'|trans }}</button>
+        </div>
+    </form>
+
+    <section id="translation-review-results" tabindex="-1" aria-label="{{ 'adminTranslationReviewTitle'|trans }}">
+        {% if targets is empty %}
+            <p class="rounded bg-body-tertiary p-3" style="max-inline-size: 40rem">{{ 'adminTranslationReviewChooseTargets'|trans }}</p>
+        {% elseif rows is empty %}
+            <p class="rounded bg-body-tertiary p-3" style="max-inline-size: 40rem">{{ 'adminTranslationReviewEmpty'|trans }}</p>
+        {% else %}
+            {% set statuses = {
+                unreviewed: {label: 'adminTranslationReviewUnreviewed', class: 'badge-info'},
+                changed: {label: 'adminTranslationReviewChanged', class: 'badge-warning'},
+                current: {label: 'adminTranslationReviewCurrent', class: 'badge-success'},
+            } %}
+            <div class="table-responsive">
+                <table class="table datagrid">
+                    <caption class="visually-hidden">{{ 'adminTranslationReviewTitle'|trans }}</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">{{ 'adminTranslationReviewSource'|trans }}</th>
+                            {% for option in targets %}
+                                <th scope="col"><span class="text-uppercase">{{ option.locale }}</span><span class="d-block fw-normal text-body-secondary text-break">{{ option.host }}</span></th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in rows %}
+                            <tr>
+                                <th scope="row">
+                                    <a class="fw-semibold text-break" href="{{ path('admin_page_edit', {entityId: row.source.id}) }}">{{ row.source.h1 ?: row.source.slug }}</a>
+                                    <span class="d-block fw-normal text-body-secondary text-break">/{{ row.source.slug }}</span>
+                                </th>
+                                {% for key, option in targets %}
+                                    <td data-label="{{ option.locale }} ({{ option.host }})">
+                                        {% for translation in row.translations[key]|default([]) %}
+                                            <div class="mb-2 text-break">
+                                                <a href="{{ path('admin_page_edit', {entityId: translation.page.id}) }}">{{ translation.page.h1 ?: translation.page.slug }}</a>
+                                                <div class="d-flex flex-wrap gap-1 my-1">
+                                                    {% if not translation.page.published %}
+                                                        <span class="badge badge-secondary">{{ (translation.page.publishedAt ? 'adminTranslationReviewScheduled' : 'adminTranslationReviewDraft')|trans }}</span>
+                                                    {% endif %}
+                                                    <span class="badge {{ statuses[translation.status].class }}">{{ statuses[translation.status].label|trans }}</span>
+                                                </div>
+                                                {% if translation.status != 'current' %}
+                                                    <form method="post" class="mt-2" action="{{ path('admin_translation_review_mark', filters|merge({sourceId: row.source.id, translationId: translation.page.id, page: page})) }}#translation-review-results">
+                                                        <input type="hidden" name="_token" value="{{ csrf_token('translation-review-' ~ row.source.id ~ '-' ~ translation.page.id) }}">
+                                                        <input type="hidden" name="fingerprint" value="{{ row.fingerprint }}">
+                                                        <button type="submit" class="btn btn-sm btn-secondary" aria-label="{{ 'adminTranslationReviewMarkPage'|trans({'%page%': translation.page.h1 ?: translation.page.slug}) }}">{{ 'adminTranslationReviewMark'|trans }}</button>
+                                                    </form>
+                                                {% endif %}
+                                            </div>
+                                        {% else %}
+                                            <span class="badge badge-secondary">{{ 'adminTranslationReviewMissing'|trans }}</span>
+                                        {% endfor %}
+                                    </td>
+                                {% endfor %}
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+
+        {% if page > 1 or hasNext %}
+            <nav class="mt-3 d-flex gap-2" aria-label="{{ 'adminTranslationReviewTitle'|trans }}">
+                {% if page > 1 %}
+                    <a class="btn btn-secondary" href="{{ path('admin_translation_review', filters|merge({page: page - 1})) }}#translation-review-results" rel="prev">{{ 'adminTranslationReviewPrevious'|trans }}</a>
+                {% endif %}
+                {% if hasNext %}
+                    <a class="btn btn-secondary" href="{{ path('admin_translation_review', filters|merge({page: page + 1})) }}#translation-review-results" rel="next">{{ 'adminTranslationReviewNext'|trans }}</a>
+                {% endif %}
+            </nav>
+        {% endif %}
+    </section>
+{% endblock %}

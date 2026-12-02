@@ -184,6 +184,12 @@ final readonly class AdminMenu
             ];
         }
 
+        $subItems[] = MenuItem::linkToRoute(
+            'adminTranslationReviewTitle',
+            'fas fa-language',
+            'admin_translation_review',
+        );
+
         return MenuItem::subMenu('adminLabelContent', 'fas fa-file')->setSubItems($subItems);
     }
 

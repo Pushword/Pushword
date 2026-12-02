@@ -124,6 +124,21 @@ If a request reaches the 4 MiB limit, switch to classic mode to save manually.
 If a classic or API save ends the session, use the recovery prompt to review
 your local changes against the latest revision.
 
+## Reviewing translations
+
+Open **Pages → Translation review** to choose a source site and language, then
+the sites and languages you expect for those pages. For a multilingual site such
+as Kelifos, select French as the source and English, German, Dutch and Italian
+as targets. The view uses the existing **Translations** links between pages,
+including links across domains. A missing cell means no linked page matches
+that target. Drafts and scheduled pages are identified separately.
+
+Open the source and its translation to review them, then choose **Mark reviewed**.
+Pushword saves a fingerprint of the source's heading, search title, navigation
+label, body and search description in the database. Edits to those fields flag
+the translation for review. A translation with no recorded review starts as
+**Review needed**.
+
 ## Uploading media
 
 On a new or existing media form, choose a file or drop it anywhere on the page.

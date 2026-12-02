@@ -1,5 +1,5 @@
 ---
-title: 'editorial API writes need revisions; page reviews, named API tokens, reusable email blocks, snippets and conversations need a schema update; optional native workers need rebuilding, page scan results need regenerating after rollback and incremental static exports need staging space'
+title: 'editorial API writes need revisions; page reviews, translation reviews, named API tokens, reusable email blocks, snippets and conversations need a schema update; optional native workers need rebuilding, page scan results need regenerating after rollback and incremental static exports need staging space'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -85,3 +85,8 @@ Set `static_brotli_quality` under `static_generator` or on a site under `pushwor
 ## Compressed page scan results
 
 **Sites using Page Scanner.** PHP needs the zlib extension. If you roll back after a scan on this release, run `php bin/console pw:page-scan` again with the same host scope to regenerate its results for the older release.
+
+## Translation review
+
+**Sites with the admin.** Run `php bin/console doctrine:schema:update --force` to store
+[translation reviews](/extension/admin#reviewing-translations).
