@@ -62,8 +62,10 @@ final class NewsletterCampaignFromPageTest extends AbstractAdminTestClass
             self::assertSame(CampaignStatus::Draft, $draft->status);
             self::assertSame(0, $draft->recipientCount);
 
-            $client->request(Request::METHOD_GET, '/admin/newsletter/campaign/new?fromPage='.\PHP_INT_MAX);
-            self::assertResponseStatusCodeSame(404);
+            foreach ([2_147_483_647, \PHP_INT_MAX, \PHP_INT_MIN] as $missingPageId) {
+                $client->request(Request::METHOD_GET, '/admin/newsletter/campaign/new?fromPage='.$missingPageId);
+                self::assertResponseStatusCodeSame(404);
+            }
         } finally {
             $em = self::getContainer()->get('doctrine.orm.default_entity_manager');
             $draft = null === $draftId ? null : $em->find(Campaign::class, $draftId);

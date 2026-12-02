@@ -111,6 +111,10 @@ class CampaignCrudController extends RevisionedNewsletterCrudController
             $pageId = $request?->query->getInt('fromPage') ?? 0;
             if (0 !== $pageId) {
                 $this->denyAccessUnlessGranted('ROLE_EDITOR');
+                if ($pageId < -2_147_483_648 || $pageId > 2_147_483_647) {
+                    throw $this->createNotFoundException();
+                }
+
                 $page = $this->entityManager->find(Page::class, $pageId);
                 if (! $page instanceof Page || $page->hasRedirection()) {
                     throw $this->createNotFoundException();
