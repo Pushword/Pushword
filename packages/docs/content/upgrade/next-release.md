@@ -1,5 +1,5 @@
 ---
-title: 'the newsletter cron checks SMS delivery reports; page reviews, named API tokens and reusable email blocks need a schema update'
+title: 'the newsletter cron checks SMS delivery reports; page reviews, named API tokens and reusable email blocks need a schema update; the optional page scanner worker needs rebuilding'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -35,7 +35,7 @@ belongs in the feature doc, which you link to instead.
 Several changes land here between two tags: append to the file, do not replace it.
 -->
 
-**Concerns:** `pushword/admin`, `pushword/api`, `pushword/core`, `pushword/flat`, `pushword/newsletter`, `pushword/version`
+**Concerns:** `pushword/admin`, `pushword/api`, `pushword/core`, `pushword/flat`, `pushword/newsletter`, `pushword/page-scanner`, `pushword/version`
 
 ## Automatic SMS delivery tracking
 
@@ -59,3 +59,9 @@ activity attribution. See [named API tokens](../../extension/api#named-tokens).
 
 **Sites using Newsletter.** Run `php bin/console doctrine:schema:update --force`
 to add the revision column to reusable email blocks.
+
+## Optional native page scanner
+
+**Sites using `native_page_facts`.** Rebuild and redeploy `pushword-page-facts`
+to use the same whitespace and attribute matching rules as the PHP scanner.
+See [native acceleration](../../native-acceleration).
