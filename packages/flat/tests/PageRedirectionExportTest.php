@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Pushword\Flat\Tests;
 
+use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\Group;
+use Pushword\Core\Tests\Perf\QueryCountingTrait;
 use Pushword\Flat\Exporter\PageExporter;
 use Pushword\Flat\Exporter\RedirectionExporter;
 use Pushword\Flat\FlatFileContentDirFinder;
@@ -15,6 +17,8 @@ use Symfony\Component\Filesystem\Filesystem;
 #[Group('integration')]
 final class PageRedirectionExportTest extends KernelTestCase
 {
+    use QueryCountingTrait;
+
     private Filesystem $filesystem;
 
     private string $testContentDir;
@@ -83,6 +87,35 @@ final class PageRedirectionExportTest extends KernelTestCase
         self::assertStringContainsString('pushword', $csvContent);
         self::assertStringContainsString('https://pushword.piedweb.com', $csvContent);
         self::assertStringContainsString('301', $csvContent);
+    }
+
+    public function testPageAndRedirectionExportsShareOneCorpusQuery(): void
+    {
+        $container = self::getContainer();
+        $sync = $container->get(PageSync::class);
+        $catalog = $this->testContentDir.'/index.csv';
+        $redirections = $this->testContentDir.'/redirection.csv';
+        $otherPage = $this->testContentDir.'/kitchen-sink.md';
+        $this->startCountingQueries($container->get(Connection::class));
+
+        try {
+            foreach ([[], ['homepage']] as $slugs) {
+                $this->filesystem->remove([$catalog, $redirections, $otherPage]);
+                $queryOffset = \count($this->queryCounter->queries);
+                $sync->export('localhost.dev', false, $this->testContentDir, $slugs);
+                $corpusQueries = array_filter(
+                    \array_slice($this->queryCounter->queries, $queryOffset),
+                    static fn (string $sql): bool => str_contains($sql, 'FROM page ') && str_contains($sql, 'LEFT JOIN page ') && str_contains($sql, 'LEFT JOIN media '),
+                );
+
+                self::assertCount(1, $corpusQueries);
+                self::assertFileExists($catalog);
+                self::assertFileExists($redirections);
+                self::assertSame([] === $slugs, is_file($otherPage));
+            }
+        } finally {
+            $this->stopCountingQueries();
+        }
     }
 
     public function testRedirectionCsvHasNoLocaleColumn(): void

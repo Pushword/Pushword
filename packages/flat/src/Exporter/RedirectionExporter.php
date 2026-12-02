@@ -49,9 +49,10 @@ final class RedirectionExporter
         return is_file($csvFilePath) && (int) filemtime($csvFilePath) > $latest;
     }
 
-    public function exportRedirections(): void
+    /** @param Page[]|null $pages */
+    public function exportRedirections(?array $pages = null): void
     {
-        $pages = $this->pageRepo->findByHost($this->apps->get()->getMainHost());
+        $pages ??= $this->pageRepo->findByHost($this->apps->get()->getMainHost());
 
         $redirections = array_filter($pages, static fn (Page $page): bool => $page->hasRedirection());
 

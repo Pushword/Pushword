@@ -248,15 +248,13 @@ final class PageSync
 
         // Export pages (.md files + index.csv + index.draft.csv)
         $this->pageExporter->exportDir = $targetDir;
-        if ([] !== $pageSlugs) {
-            $this->pageExporter->exportPagesSubset($pageSlugs);
-        } else {
-            $this->pageExporter->exportPages($force);
-        }
+        $pages = [] !== $pageSlugs
+            ? $this->pageExporter->exportPagesSubset($pageSlugs)
+            : $this->pageExporter->exportPages($force);
 
         // Export redirections (redirection.csv)
         $this->redirectionExporter->exportDir = $targetDir;
-        $this->redirectionExporter->exportRedirections();
+        $this->redirectionExporter->exportRedirections($pages);
 
         // Record export in sync state
         $this->stateManager->recordExport('page', $app->getMainHost());
