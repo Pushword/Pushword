@@ -427,6 +427,7 @@ final class SmsCampaignSenderTest extends AbstractNewsletterTestCase
         $outage->checkedAt = null;
 
         $gatewayError = $this->trackedSend($campaign, 'Sent', '-30 minutes');
+        $malformed = $this->trackedSend($campaign, 'Sent', '-25 minutes');
         $missing = $this->trackedSend($campaign, 'Pending', '-20 minutes', isTest: true);
         $delivered = $this->trackedSend($campaign, 'Sent', '-10 minutes');
         $tooRecent = $this->trackedSend($campaign, 'Pending', '-1 minute');
@@ -439,6 +440,7 @@ final class SmsCampaignSenderTest extends AbstractNewsletterTestCase
         $responses = [
             $outage->reference => new TransportException('Gateway unavailable'),
             $gatewayError->reference => new MockResponse('{}', ['http_code' => 500]),
+            $malformed->reference => new MockResponse('invalid JSON'),
             $missing->reference => new MockResponse('{}', ['http_code' => 404]),
             $delivered->reference => new MockResponse('{"state":"Delivered"}'),
         ];
@@ -463,12 +465,13 @@ final class SmsCampaignSenderTest extends AbstractNewsletterTestCase
         $report = json_decode($command->getDisplay(), true, flags: \JSON_THROW_ON_ERROR);
         self::assertIsArray($report);
         self::assertSame(2, $report['smsTrackingChecked']);
-        self::assertSame(2, $report['smsTrackingErrors']);
+        self::assertSame(3, $report['smsTrackingErrors']);
         self::assertSame(0, $report['smsAttempts']);
         self::assertSame([], $responses);
         self::assertSame(SmsState::Delivered, $delivered->state);
         self::assertSame(SmsState::Accepted, $outage->state);
         self::assertSame(SmsState::Sent, $gatewayError->state);
+        self::assertSame(SmsState::Sent, $malformed->state);
         self::assertSame(SmsState::Accepted, $missing->state);
         self::assertSame(SmsState::Accepted, $tooRecent->state);
         self::assertSame(SmsState::Sent, $tooOld->state);
