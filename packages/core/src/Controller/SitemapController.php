@@ -31,14 +31,23 @@ final class SitemapController extends AbstractPushwordController
     #[Route('/{host}/{_locale}sitemap.{_format}', name: 'custom_host_pushword_page_sitemap', requirements: ['_locale' => RoutePatterns::LOCALE, '_format' => 'xml|txt', 'host' => RoutePatterns::HOST], methods: ['GET', 'HEAD'], priority: -11)]
     public function show(Request $request, string $_format): Response
     {
-        $pages = $this->getPages($request);
+        $template = '/page/sitemap.'.$_format.'.twig';
+        $view = $this->getView($template);
+        $bundled = '@Pushword'.$template === $view
+            && realpath($this->twig->getLoader()->getSourceContext($view)->getPath()) === realpath(__DIR__.'/../templates'.$template);
+        $pages = $this->getPages($request, $bundled);
 
         if ([] === $pages) {
             throw $this->createNotFoundException();
         }
 
+        // The bundled text template only writes URLs. Site templates can read translations.
+        if (! $bundled || 'xml' === $_format) {
+            $this->pageRepository->preloadTranslations($pages);
+        }
+
         return $this->render(
-            $this->getView('/page/sitemap.'.$_format.'.twig'),
+            $view,
             [
                 'pages' => $pages,
                 'app_base_url' => $this->apps->getApp()->baseUrl,
@@ -49,22 +58,21 @@ final class SitemapController extends AbstractPushwordController
     /**
      * @return list<Page>
      */
-    private function getPages(Request $request, ?int $limit = null): array
+    private function getPages(Request $request, bool $bundled): array
     {
         $requestedLocale = rtrim($request->attributes->getString('_locale'), '/');
 
-        /** @var list<Page> $pages */
-        $pages = $this->pageRepository->getIndexablePagesQuery(
+        $query = $this->pageRepository->getIndexablePagesQuery(
             $this->apps->getMainHost(),
             '' !== $requestedLocale ? $requestedLocale : $this->requestContext->currentSite->locale,
-            $limit
-        )
-        ->orderBy('p.publishedAt', 'DESC')
-        ->getQuery()->getResult();
+        )->orderBy('p.publishedAt', 'DESC');
 
-        // sitemap.xml.twig reads every page's translations (hreflang).
-        $this->pageRepository->preloadTranslations($pages);
+        // The bundled sitemap views do not access the page's parent or main image.
+        if ($bundled) {
+            $query->select('p')->resetDQLPart('join');
+        }
 
-        return $pages;
+        /** @var list<Page> */
+        return $query->getQuery()->getResult();
     }
 }
