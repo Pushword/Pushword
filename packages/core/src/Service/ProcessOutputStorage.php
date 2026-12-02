@@ -30,26 +30,31 @@ final readonly class ProcessOutputStorage
      */
     public function read(string $processType, int $offset = 0): array
     {
-        $filePath = $this->getOutputFilePath($processType);
-
-        if (! $this->filesystem->exists($filePath)) {
+        $stream = @fopen($this->getOutputFilePath($processType), 'r');
+        if (false === $stream) {
             return ['content' => '', 'offset' => 0];
         }
 
-        $content = file_get_contents($filePath);
-        if (false === $content) {
-            return ['content' => '', 'offset' => 0];
-        }
+        try {
+            $stat = fstat($stream);
+            if (false === $stat) {
+                return ['content' => '', 'offset' => 0];
+            }
 
-        $length = \strlen($content);
-        if ($offset >= $length) {
-            return ['content' => '', 'offset' => $length];
-        }
+            $length = $stat['size'];
+            $start = $offset < 0 ? max(0, $length + $offset) : min($offset, $length);
+            if ($start === $length) {
+                return ['content' => '', 'offset' => $length];
+            }
 
-        return [
-            'content' => substr($content, $offset),
-            'offset' => $length,
-        ];
+            $content = stream_get_contents($stream, $length - $start, $start);
+
+            return false === $content
+                ? ['content' => '', 'offset' => 0]
+                : ['content' => $content, 'offset' => $start + \strlen($content)];
+        } finally {
+            fclose($stream);
+        }
     }
 
     public function clear(string $processType): void
