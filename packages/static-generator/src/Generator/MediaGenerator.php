@@ -374,7 +374,7 @@ class MediaGenerator extends AbstractGenerator implements IncrementalGeneratorIn
             $target = $staticMediaDir.'/'.$path;
             if ($this->incremental && $this->targetExists($target)) {
                 $targetTime = filemtime($target);
-                if (false !== $targetTime && $storage->lastModified($path) <= $targetTime) {
+                if (false !== $targetTime && ($item->lastModified() ?? $storage->lastModified($path)) <= $targetTime) {
                     continue;
                 }
             }

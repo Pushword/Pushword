@@ -100,6 +100,63 @@ final class MediaGeneratorTest extends KernelTestCase
         }
     }
 
+    public function testIncrementalRemoteCacheUsesListingTimestampsWhenAvailable(): void
+    {
+        $filesystem = new Filesystem();
+        $staticDir = sys_get_temp_dir().'/pushword-remote-cache-'.uniqid();
+        $date = 1700000000;
+        $storage = $this->createMock(FilesystemOperator::class);
+        $storage->expects(self::exactly(2))->method('listContents')->willReturnMap([
+            ['', false, new DirectoryListing([])],
+            ['', true, new DirectoryListing([
+                new FileAttributes('md/current.webp', lastModified: $date),
+                new FileAttributes('md/updated.webp', lastModified: $date + 1),
+                new FileAttributes('md/current-without-timestamp.webp'),
+                new FileAttributes('md/updated-without-timestamp.webp'),
+                new FileAttributes('md/missing.webp'),
+            ])],
+        ]);
+        $storage->expects(self::exactly(2))->method('lastModified')->willReturnMap([
+            ['md/current.webp', $date],
+            ['md/updated.webp', $date + 1],
+            ['md/current-without-timestamp.webp', $date],
+            ['md/updated-without-timestamp.webp', $date + 1],
+        ]);
+        $storage->expects(self::exactly(3))->method('readStream')->willReturnCallback(static function (string $path) {
+            $stream = fopen('php://temp', 'w+');
+            self::assertIsResource($stream);
+            fwrite($stream, 'downloaded '.$path);
+            rewind($stream);
+
+            return $stream;
+        });
+
+        $generator = $this->getGenerator($staticDir);
+        $generator->setMediaStorage(new MediaStorageAdapter($storage, '', isLocal: false));
+        $generator->setMediaCacheStorage(new MediaCacheStorageAdapter($storage, isLocal: false));
+        $generator->setIncremental(true);
+
+        try {
+            foreach (['current', 'updated', 'current-without-timestamp', 'updated-without-timestamp'] as $name) {
+                $file = $staticDir.'/media/md/'.$name.'.webp';
+                $filesystem->dumpFile($file, 'already published');
+                $filesystem->touch($file, $date);
+            }
+
+            $generator->generate('localhost.dev');
+
+            foreach (['current', 'current-without-timestamp'] as $name) {
+                self::assertSame('already published', file_get_contents($staticDir.'/media/md/'.$name.'.webp'));
+            }
+
+            foreach (['updated', 'updated-without-timestamp', 'missing'] as $name) {
+                self::assertSame('downloaded md/'.$name.'.webp', file_get_contents($staticDir.'/media/md/'.$name.'.webp'));
+            }
+        } finally {
+            $filesystem->remove($staticDir);
+        }
+    }
+
     private function getGenerator(string $staticDir): MediaGenerator
     {
         self::bootKernel();
