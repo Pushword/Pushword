@@ -16,8 +16,10 @@
     <div class="offcanvas-body d-flex flex-column bg-body-tertiary p-2 p-sm-3">
         <p class="small text-body-secondary mb-2" role="status" hidden></p>
         <div class="flex-grow-1 overflow-hidden" data-pw-preview-viewport>
-            <iframe class="border rounded bg-body mx-auto d-block" style="width: 64rem; height: 100%"
-                    sandbox title="{{ 'adminPagePreview'|trans }}"></iframe>
+            <template>
+                <iframe class="border rounded bg-body mx-auto d-block" style="width: 64rem; height: 100%"
+                        sandbox title="{{ 'adminPagePreview'|trans }}"></iframe>
+            </template>
         </div>
     </div>
 </aside>

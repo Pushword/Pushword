@@ -1,6 +1,6 @@
 export function bindPagePreview(panel, form) {
-  const frame = panel.querySelector('iframe')
-  const viewport = frame.parentElement
+  const viewport = panel.querySelector('[data-pw-preview-viewport]')
+  const frame = viewport.querySelector('template').content.querySelector('iframe')
   const status = panel.querySelector('[role="status"]')
   const widths = panel.querySelectorAll('[data-pw-preview-width]')
   const fields = ['h1', 'title', 'mainContent']
@@ -42,6 +42,10 @@ export function bindPagePreview(panel, form) {
       base.href = new URL(panel.dataset.base, document.baseURI).href
       preview.head.prepend(base)
       frame.srcdoc = '<!doctype html>' + preview.documentElement.outerHTML
+      if (!frame.isConnected) {
+        viewport.append(frame)
+        fitFrame()
+      }
       rendered = body
       showStatus('')
     } catch {

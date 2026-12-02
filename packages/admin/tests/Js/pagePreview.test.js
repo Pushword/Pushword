@@ -18,10 +18,10 @@ describe('page preview', () => {
         <p role="status" hidden></p>
         <button data-pw-preview-width="24rem" data-pw-preview-mobile aria-pressed="false">Mobile</button>
         <button data-pw-preview-width="64rem" aria-pressed="true">Desktop</button>
-        <div><iframe sandbox></iframe></div>
+        <div data-pw-preview-viewport><template><iframe sandbox></iframe></template></div>
       </aside>`
     panel = document.querySelector('aside')
-    frame = panel.querySelector('iframe')
+    frame = panel.querySelector('template').content.querySelector('iframe')
     field = document.querySelector('textarea')
     fetcher = vi.fn()
     observe = vi.fn()
@@ -32,7 +32,7 @@ describe('page preview', () => {
       observe = observe
       disconnect = disconnect
     })
-    Object.defineProperties(frame.parentElement, {
+    Object.defineProperties(panel.querySelector('[data-pw-preview-viewport]'), {
       clientWidth: { value: 512, configurable: true },
       clientHeight: { value: 450 },
     })
@@ -61,9 +61,12 @@ describe('page preview', () => {
     edit('Unsaved Markdown')
     await vi.advanceTimersByTimeAsync(500)
     expect(fetcher).not.toHaveBeenCalled()
+    expect(panel.querySelector('iframe')).toBeNull()
     panel.dispatchEvent(new Event('show.bs.offcanvas'))
     expect(panel.querySelector('[role="status"]').textContent).toBe('Loading')
+    expect(panel.querySelector('iframe')).toBeNull()
     await vi.advanceTimersByTimeAsync(0)
+    expect(panel.querySelector('iframe[sandbox]')).toBe(frame)
     expect(fetcher).toHaveBeenCalledWith('/preview', expect.objectContaining({
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': 'csrf' },
@@ -74,7 +77,6 @@ describe('page preview', () => {
     expect(frame.srcdoc).toContain('<p>Unsaved markup</p>')
     expect(panel.querySelector('[role="status"]').hidden).toBe(true)
     expect(observe).toHaveBeenCalledWith(frame.parentElement)
-    fitFrame()
     expect(frame.style.zoom).toBe('0.5')
     expect(frame.style.height).toBe('900px')
 
@@ -95,6 +97,13 @@ describe('page preview', () => {
     await vi.advanceTimersByTimeAsync(500)
     expect(fetcher).toHaveBeenCalledTimes(1)
     expect(panel.querySelector('[role="status"]').hidden).toBe(true)
+
+    const append = vi.spyOn(frame.parentElement, 'append')
+    fetcher.mockResolvedValue(response('<p>Updated markup</p>'))
+    edit('Updated Markdown')
+    await vi.advanceTimersByTimeAsync(300)
+    expect(frame.srcdoc).toContain('<p>Updated markup</p>')
+    expect(append).not.toHaveBeenCalled()
   })
 
   it('starts on mobile on a narrow screen and preserves an explicit desktop choice', async () => {
@@ -104,7 +113,7 @@ describe('page preview', () => {
     bindPagePreview(narrowPanel, field.form)
 
     const [mobile, desktop] = narrowPanel.querySelectorAll('button')
-    const narrowFrame = narrowPanel.querySelector('iframe')
+    const narrowFrame = narrowPanel.querySelector('template').content.querySelector('iframe')
     expect(narrowFrame.style.width).toBe('24rem')
     expect(mobile.getAttribute('aria-pressed')).toBe('true')
     desktop.click()
