@@ -216,6 +216,11 @@ adminPageRelatedPageLabel: "Associated Pages"
 adminPageRevisionConflict: 'This page changed since you opened it. Open the latest version before saving your edits.'
 adminPageRevisionDeleted: 'This page was deleted. Your unsaved edits are still in this tab.'
 adminPageRevisionReload: 'Open latest version'
+adminPagePreview: Preview
+adminPagePreviewDesktop: Desktop
+adminPagePreviewError: Could not preview this page.
+adminPagePreviewLoading: Updating preview…
+adminPagePreviewMobile: Mobile
 adminPageRevisions: Revisions
 adminPageSave: Save
 adminSchedule: Schedule

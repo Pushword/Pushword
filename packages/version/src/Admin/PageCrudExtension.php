@@ -36,6 +36,9 @@ final readonly class PageCrudExtension implements PageCrudExtensionInterface
             ));
 
         $actions->add(Crud::PAGE_INDEX, $action);
+        $actions->add(Crud::PAGE_EDIT, Action::new('requestPageReview', 'versionReviewRequest', 'fa fa-user-check')
+            ->displayIf(static fn (Page $page): bool => ! $page->hasRedirection())
+            ->linkToUrl(fn (Page $page): string => $this->urlGenerator->generate('admin_page_reviews', ['id' => $page->id])));
     }
 
     public function configureFilters(Filters $filters): void

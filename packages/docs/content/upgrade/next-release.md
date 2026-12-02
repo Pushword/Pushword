@@ -1,5 +1,5 @@
 ---
-title: 'the newsletter cron checks SMS delivery reports'
+title: 'the newsletter cron checks SMS delivery reports; page review requests need a schema update'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -35,9 +35,17 @@ belongs in the feature doc, which you link to instead.
 Several changes land here between two tags: append to the file, do not replace it.
 -->
 
-**Concerns:** `pushword/newsletter`
+**Concerns:** `pushword/admin`, `pushword/newsletter`, `pushword/version`
 
 ## Automatic SMS delivery tracking
 
 The existing newsletter tick checks SMS delivery reports automatically. Sites
 already running the newsletter cron need no configuration changes.
+
+## Page review requests
+
+**Sites using Version.** Run `php bin/console doctrine:schema:update --force` to
+create the review table. See [page reviews](../../extension/version#request-a-page-review).
+
+**Sites overriding `@pwAdmin/page/edit.html.twig`.** Merge the preview panel and
+the new page actions from the default template.

@@ -15,6 +15,10 @@
     <button type="button" class="btn btn-link" data-preview-retry hidden>{{ 'newsletter.design.retry'|trans }}</button>
   </div>
   {% if kind|default('') == 'campaign' or preview_sender is defined %}<p class="pw-newsletter-preview-sender" data-preview-sender>{{ preview_sender|default('') }}</p>{% endif %}
+  {% if kind|default('') == 'campaign' %}
+    <p class="pw-newsletter-preview-sender" data-preview-recipients
+       data-template="{{ 'newsletter.campaign.estimatedRecipients'|trans({'%count%': '__count__'}) }}" aria-live="polite" hidden></p>
+  {% endif %}
   <div class="pw-newsletter-design-canvas" tabindex="0" role="region" aria-label="{{ 'newsletter.design.canvas'|trans }}">
     <iframe title="{{ preview_label }}" sandbox="{{ preview_sandbox|default('') }}" srcdoc="{{ preview_html|default('') }}"></iframe>
   </div>

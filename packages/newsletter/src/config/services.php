@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use EasyCorp\Bundle\EasyAdminBundle\Controller\AbstractCrudController;
+use Pushword\Admin\Crud\PageCrudExtensionInterface;
 use Pushword\Api\Controller\ApiControllerInterface;
 use Pushword\Core\PushwordCoreBundle;
 use Pushword\Newsletter\Controller\Api\AudienceApiController;
@@ -56,7 +57,8 @@ return static function (ContainerConfigurator $containerConfigurator): void {
 
     // Admin integration is optional: only wire it when EasyAdmin is installed.
     if (class_exists(AbstractCrudController::class)) {
-        $services->load('Pushword\Newsletter\Admin\\', __DIR__.'/../Admin');
+        $services->load('Pushword\Newsletter\Admin\\', __DIR__.'/../Admin')
+            ->exclude(interface_exists(PageCrudExtensionInterface::class) ? [] : [__DIR__.'/../Admin/PageCrudExtension.php']);
     }
 
     if ($apiAvailable) {

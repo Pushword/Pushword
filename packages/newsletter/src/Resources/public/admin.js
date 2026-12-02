@@ -228,13 +228,14 @@ export function initEmailPreview(root = document) {
     if (!form) return
     const disclosure = kind === 'automation' ? panel.closest('details') : null
     let previewFields
-    if (kind === 'campaign') previewFields = ['audience', 'emailLayout', 'senderProfile', 'subject', 'preheader', 'bodyMarkdown', 'transactional'].map((name) => `Campaign[${name}]`)
+    if (kind === 'campaign') previewFields = ['audience', 'emailLayout', 'senderProfile', 'subject', 'preheader', 'bodyMarkdown', 'transactional', 'segmentAsJson'].map((name) => `Campaign[${name}]`)
     if (kind === 'automation') {
       const step = `Automation[steps][${panel.dataset.previewStep}]`
       previewFields = ['Automation[audience]', 'Automation[transactional]', 'Automation[omitPostalAddress]', `${step}[subject]`, `${step}[bodyMarkdown]`]
     }
     const frame = panel.querySelector('iframe')
     const status = panel.querySelector('[data-preview-status]')
+    const recipients = panel.querySelector('[data-preview-recipients]')
     const retry = panel.querySelector('[data-preview-retry]')
     const saveState = panel.querySelector('[data-save-state]')
     const canvas = panel.querySelector('.pw-newsletter-design-canvas')
@@ -289,6 +290,10 @@ export function initEmailPreview(root = document) {
         frame.srcdoc = result.html
         const sender = panel.querySelector('[data-preview-sender]')
         if (sender) sender.textContent = result.sender || ''
+        if (recipients && Number.isInteger(result.estimatedRecipients)) {
+          recipients.textContent = recipients.dataset.template.replace('__count__', result.estimatedRecipients)
+          recipients.hidden = false
+        }
         status.textContent = status.dataset.ready
         status.dataset.state = 'ready'
       } catch (error) {
@@ -308,6 +313,7 @@ export function initEmailPreview(root = document) {
       clearTimeout(timer)
       request?.abort()
       const version = ++revision
+      if (recipients) recipients.hidden = true
       const audienceField = kind === 'automation' ? 'Automation[audience]' : 'Campaign[audience]'
       const empty = ['campaign', 'automation'].includes(kind) && !form.elements.namedItem(audienceField).value
       if (canvas) canvas.hidden = empty

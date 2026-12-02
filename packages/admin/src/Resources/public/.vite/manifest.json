@@ -45,6 +45,12 @@
       "src/Resources/assets/admin.draftSession.js"
     ]
   },
+  "src/Resources/assets/admin.pagePreview.js": {
+    "file": "pagePreview.js",
+    "name": "pagePreview",
+    "src": "src/Resources/assets/admin.pagePreview.js",
+    "isEntry": true
+  },
   "src/Resources/assets/calendar.js": {
     "file": "calendar.js",
     "name": "calendar",
