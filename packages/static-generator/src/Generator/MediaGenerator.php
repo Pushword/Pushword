@@ -343,13 +343,14 @@ class MediaGenerator extends AbstractGenerator implements IncrementalGeneratorIn
                 continue;
             }
 
-            $this->writeRemoteStream($storage->readStream($fileName), $targetPath);
+            $this->copyRemoteFile($storage, $fileName, $targetPath);
         }
     }
 
-    /** @param resource $stream */
-    private function writeRemoteStream($stream, string $targetPath): void
+    private function copyRemoteFile(MediaStorageAdapter|MediaCacheStorageAdapter $storage, string $sourcePath, string $targetPath): void
     {
+        $stream = $storage->readStream($sourcePath);
+
         try {
             $this->filesystem->dumpFile($targetPath, $stream);
         } finally {
@@ -378,7 +379,7 @@ class MediaGenerator extends AbstractGenerator implements IncrementalGeneratorIn
                 }
             }
 
-            $this->writeRemoteStream($storage->readStream($path), $target);
+            $this->copyRemoteFile($storage, $path, $target);
         }
     }
 }
