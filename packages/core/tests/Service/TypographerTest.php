@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Pushword\Core\Tests\Service;
 
+use Exception;
 use PHPUnit\Framework\TestCase;
 use Pushword\Core\Service\Typographer;
 
@@ -100,6 +101,10 @@ final class TypographerTest extends TestCase
     {
         // Raw template text is not entity-encoded
         self::assertSame('Titre'.self::NBSP.': l’ete «'.self::NBSP.'guide'.self::NBSP.'»'.self::NNBSP.'!', $this->typographer->fix('Titre : l\'ete "guide" !', 'fr'));
+        self::assertSame(
+            '<p>«'.self::NBSP.'one'.self::NBSP.'» and «'.self::NBSP.'two'.self::NBSP.'» in l’été</p>',
+            $this->typographer->fix('<p>&quot;one&quot; and "two" in l\'été</p>', 'fr')
+        );
     }
 
     /** The flat export straightens `« desert »` into `" desert "`: its spaces must not double the locale's own. */
@@ -296,6 +301,7 @@ final class TypographerTest extends TestCase
             '<p>l’<em>ete</em> a l’«'.self::NBSP.'ile'.self::NBSP.'»</p>',
             $this->typographer->fix("<p>l'<em>ete</em> a l'« ile »</p>", 'fr')
         );
+        self::assertSame("<p>l'</p>", $this->typographer->fix("<p>l'</p>", 'fr'));
     }
 
     public function testNumberNeverBreaksFromItsUnit(): void
@@ -391,5 +397,27 @@ final class TypographerTest extends TestCase
             '<p>je <3 les «'.self::NBSP.'chats'.self::NBSP.'»</p>',
             $this->typographer->fix('<p>je <3 les "chats"</p>', 'fr')
         );
+    }
+
+    public function testQuotePlaceholdersDoNotReplacePrivateUseCharacters(): void
+    {
+        self::assertSame(
+            "<p>Je cite \u{E100} «".self::NBSP."<em>\u{E101}</em>".self::NBSP.'».</p>',
+            $this->typographer->fix("<p>Je cite \u{E100} \"<em>\u{E101}</em>\".</p>", 'fr')
+        );
+    }
+
+    public function testNormalizationCanRevealMarkupInARun(): void
+    {
+        self::assertSame(
+            '<p>l’<K title="l\'ami">fini</p>',
+            $this->typographer->fix('<p>l\'<K title="l\'ami">fini</p>', 'fr')
+        );
+    }
+
+    public function testInvalidUtf8StillFailsInAPlainTextRun(): void
+    {
+        $this->expectException(Exception::class);
+        $this->typographer->fix("<p>\xC3\xFF</p>", 'fr');
     }
 }

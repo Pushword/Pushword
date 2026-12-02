@@ -192,6 +192,22 @@ final class Typographer
             return '';
         }
 
+        // A text-only run needs neither markup placeholders nor a second tokenization.
+        if (1 === \count($parts) && ! $parts[0][0] && ! str_contains($parts[0][1], '<')) {
+            $text = $parts[0][1];
+            if ('' === trim($text)) {
+                return $text;
+            }
+
+            $marker = $this->unusedPrivateCharacter($text);
+            $text = $this->smartQuotes($this->applyPreQuoteRules($text), $locale, $marker);
+            if (! mb_check_encoding($text, 'UTF-8')) {
+                throw new Exception();
+            }
+
+            return $this->applyPostQuoteRules($text, $locale, false);
+        }
+
         $marker = $this->unusedPrivateCharacter(implode('', array_column($parts, 1)));
 
         $logicalText = '';
@@ -266,6 +282,10 @@ final class Typographer
 
     private function smartQuotes(string $text, string $locale, string $markupMarker): string
     {
+        if (! str_contains($text, "'") && ! str_contains($text, '"') && ! str_contains($text, '&quot;')) {
+            return $text;
+        }
+
         $language = explode('-', $locale)[0];
         $style = self::LOCALE_QUOTE_STYLE[$locale] ?? self::LOCALE_QUOTE_STYLE[$language] ?? 'double';
 
@@ -328,7 +348,11 @@ final class Typographer
 
     private function unusedPrivateCharacter(string $text): string
     {
-        for ($codepoint = 0xE100; $codepoint <= 0xF8FF; ++$codepoint) {
+        if (! str_contains($text, "\u{E100}")) {
+            return "\u{E100}";
+        }
+
+        for ($codepoint = 0xE101; $codepoint <= 0xF8FF; ++$codepoint) {
             $candidate = html_entity_decode('&#'.$codepoint.';', \ENT_NOQUOTES, 'UTF-8');
             if (! str_contains($text, $candidate)) {
                 return $candidate;
