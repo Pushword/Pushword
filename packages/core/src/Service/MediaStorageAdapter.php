@@ -183,15 +183,24 @@ final readonly class MediaStorageAdapter
             return $this->mediaDir.'/'.$path;
         }
 
-        // Download to temp for remote storage
+        // Stream remote originals to disk without buffering the whole file.
         $tempPath = sys_get_temp_dir().'/'.sha1($path).'_'.basename($path);
 
-        if (! $this->filesystem->exists($tempPath)) {
-            try {
-                $this->filesystem->dumpFile($tempPath, $this->storage->read($path));
-            } catch (FilesystemException) {
-                // Return path without file, same as local storage for missing files
-            }
+        if ($this->filesystem->exists($tempPath)) {
+            return $tempPath;
+        }
+
+        try {
+            $stream = $this->readStream($path);
+        } catch (FilesystemException) {
+            // Return the expected path even if the source cannot be opened.
+            return $tempPath;
+        }
+
+        try {
+            $this->filesystem->dumpFile($tempPath, $stream);
+        } finally {
+            fclose($stream);
         }
 
         return $tempPath;
