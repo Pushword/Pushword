@@ -12,6 +12,12 @@ on:
       - 'packages/*/src/**/*.php'
       - '.scripts/test-mutation'
       - '.github/workflows/mutation-tests.yml'
+  workflow_dispatch:
+    inputs:
+      base_sha:
+        description: Full commit SHA to compare against
+        required: true
+        type: string
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -26,14 +32,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      DIFF_BASE: ${{ inputs.base_sha || github.event.pull_request.base.sha || github.event.before }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
       - name: Fetch comparison base
-        run: git fetch --no-tags --depth=1 origin "$DIFF_BASE"
+        run: |
+          if [[ ! "$DIFF_BASE" =~ ^[0-9a-f]{40}$ ]]; then
+            echo 'The comparison base must be a full Git commit SHA.' >&2
+            exit 1
+          fi
+          git fetch --no-tags --depth=1 origin "$DIFF_BASE"
 
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
