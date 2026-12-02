@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // node_modules/@codexteam/icons/dist/index.mjs
-var l$1 = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" fill=\"none\" viewBox=\"0 0 24 24\"><path stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"2\" d=\"M18 7L6 7\"/><path stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"2\" d=\"M18 17H6\"/><path stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"2\" d=\"M16 12L8 12\"/></svg>";
+var l = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" fill=\"none\" viewBox=\"0 0 24 24\"><path stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"2\" d=\"M18 7L6 7\"/><path stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"2\" d=\"M18 17H6\"/><path stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"2\" d=\"M16 12L8 12\"/></svg>";
 var d = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" fill=\"none\" viewBox=\"0 0 24 24\"><path stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"2\" d=\"M17 7L5 7\"/><path stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"2\" d=\"M17 17H5\"/><path stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"2\" d=\"M13 12L5 12\"/></svg>";
 var k$2 = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" fill=\"none\" viewBox=\"0 0 24 24\"><path stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"2\" d=\"M19 7L7 7\"/><path stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"2\" d=\"M19 17H7\"/><path stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"2\" d=\"M19 12L11 12\"/></svg>";
 var a$1 = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" fill=\"none\" viewBox=\"0 0 24 24\"><path stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"2\" d=\"M7 10L11.8586 14.8586C11.9367 14.9367 12.0633 14.9367 12.1414 14.8586L17 10\"/></svg>";
@@ -3931,8 +3931,8 @@ var invalidReferenceCodePoints = /* @__PURE__ */ new Set([
 	917503,
 	983038,
 	983039,
-	1048574,
-	1048575,
+	0xffffe,
+	0xfffff,
 	1114110,
 	1114111
 ]);
@@ -5700,9 +5700,9 @@ var Header = class {
 	}
 })();
 var a = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" fill=\"none\" viewBox=\"0 0 24 24\"><path stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"2\" d=\"M8 9V7.2C8 7.08954 8.08954 7 8.2 7L12 7M16 9V7.2C16 7.08954 15.9105 7 15.8 7L12 7M12 7L12 17M12 17H10M12 17H14\"/></svg>";
-function l(r) {
+function o$1(i) {
 	const t = globalThis.document.createElement("div");
-	t.innerHTML = r.trim();
+	t.innerHTML = i.trim();
 	const e = globalThis.document.createDocumentFragment();
 	return e.append(...Array.from(t.childNodes)), e;
 }
@@ -5714,7 +5714,7 @@ function l(r) {
 * @copyright CodeX 2018
 * @license The MIT License (MIT)
 */
-var n$1 = class n$1 {
+var r$1 = class r$1 {
 	/**
 	* Default placeholder for Paragraph Tool
 	*
@@ -5733,11 +5733,11 @@ var n$1 = class n$1 {
 	* @param {object} params.api - editor.js api
 	* @param {boolean} readOnly - read only mode flag
 	*/
-	constructor({ data: t, config: e, api: i, readOnly: s }) {
-		this.api = i, this.readOnly = s, this._CSS = {
+	constructor({ data: t, config: e, api: n, readOnly: s }) {
+		this.api = n, this.readOnly = s, this._CSS = {
 			block: this.api.styles.block,
 			wrapper: "ce-paragraph"
-		}, this.readOnly || (this.onKeyUp = this.onKeyUp.bind(this)), this._placeholder = e.placeholder ? e.placeholder : n$1.DEFAULT_PLACEHOLDER, this._data = t ?? {}, this._element = null, this._preserveBlank = e.preserveBlank ?? !1;
+		}, this.readOnly || (this.onKeyUp = this.onKeyUp.bind(this)), this._placeholder = e.placeholder ? e.placeholder : r$1.DEFAULT_PLACEHOLDER, this._data = t ?? {}, this._element = null, this._preserveBlank = e.preserveBlank ?? !1;
 	}
 	/**
 	* Check if text content is empty and set empty string to inner html.
@@ -5778,7 +5778,7 @@ var n$1 = class n$1 {
 	merge(t) {
 		if (!this._element) return;
 		this._data.text += t.text;
-		const e = l(t.text);
+		const e = o$1(t.text);
 		this._element.appendChild(e), this._element.normalize();
 	}
 	/**
@@ -5806,11 +5806,14 @@ var n$1 = class n$1 {
 	* On paste callback fired from Editor.
 	*
 	* @param {HTMLPasteEvent} event - event with pasted data
+	* @returns {Promise<void>} resolves when the pasted content is rendered
 	*/
 	onPaste(t) {
 		const e = { text: t.detail.data.innerHTML };
-		this._data = e, globalThis.window.requestAnimationFrame(() => {
-			this._element && (this._element.innerHTML = this._data.text || "");
+		return this._data = e, new Promise((n) => {
+			globalThis.window.requestAnimationFrame(() => {
+				this._element && (this._element.innerHTML = this._data.text || ""), n();
+			});
 		});
 	}
 	/**
@@ -5860,7 +5863,7 @@ var n$1 = class n$1 {
 	}
 };
 // src/assets/tools/Paragraph/Paragraph.ts
-var Paragraph = class extends n$1 {
+var Paragraph = class extends r$1 {
 	save(content) {
 		const data = super.save(content);
 		if (data.text === "<br>") data.text = "";
@@ -7446,6 +7449,9 @@ var z$1 = class {
 				case "Backspace":
 					this.backspace(t);
 					break;
+				case "Delete":
+					this.deleteForward(t);
+					break;
 				case "Tab": t.shiftKey ? this.shiftTab(t) : this.addTab(t);
 			}
 		}, !1), "start" in this.data.meta && this.data.meta.start !== void 0 && this.changeStartWith(this.data.meta.start), "counterType" in this.data.meta && this.data.meta.counterType !== void 0 && this.changeCounters(this.data.meta.counterType), this.listWrapper;
@@ -7499,8 +7505,7 @@ var z$1 = class {
 		if (r === null || i === null || (i.insertAdjacentHTML("beforeend", t.items[0].content), this.listWrapper === void 0)) return;
 		const a = y$1(this.listWrapper);
 		if (a.length === 0) return;
-		const l = a[a.length - 1];
-		let s = C$1(l);
+		let s = C$1(a[a.length - 1]);
 		const o = t.items.shift();
 		o !== void 0 && (o.items.length !== 0 && (s === null && (s = this.renderer.renderWrapper(!1)), this.appendItems(o.items, s)), t.items.length > 0 && this.appendItems(t.items, this.listWrapper));
 	}
@@ -7596,6 +7601,28 @@ var z$1 = class {
 			t.preventDefault(), this.mergeItemWithPrevious(n);
 		}
 	}
+	deleteForward(event) {
+		if (event.defaultPrevented || event.isComposing || event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return;
+		const currentItem = this.currentItem;
+		const wrapper = this.listWrapper;
+		const selection = globalThis.window.getSelection();
+		if (currentItem === null || wrapper === void 0 || !wrapper.contains(currentItem) || selection === null || !selection.isCollapsed) return;
+		const content = N$1(currentItem);
+		if (!content || event.target !== content || !content.contains(selection.anchorNode)) return;
+		const range = selection.getRangeAt(0).cloneRange();
+		range.setEnd(content, content.childNodes.length);
+		const remainder = range.cloneContents();
+		remainder.querySelectorAll("br").forEach((lineBreak) => lineBreak.replaceWith("\n"));
+		const trailingText = remainder.textContent ?? "";
+		if (trailingText !== "\n" && /[^\t\r ]/.test(trailingText) || remainder.querySelector("img") !== null) return;
+		const items = y$1(wrapper, !1);
+		const nextItem = items[items.indexOf(currentItem) + 1];
+		if (nextItem === void 0) return;
+		event.preventDefault();
+		event.stopPropagation();
+		if (trailingText === "\n") range.deleteContents();
+		this.mergeItemWithPrevious(nextItem);
+	}
 	/**
 	* Reduce indentation for current item
 	* @param event - keydown
@@ -7684,9 +7711,7 @@ var z$1 = class {
 		const d = n || i, u = C$1(d) ?? this.renderer.renderWrapper(!1);
 		n ? o.forEach((p) => {
 			u.appendChild(p);
-		}) : o.forEach((p) => {
-			u.prepend(p);
-		}), C$1(d) === null && a.appendChild(u), t.remove();
+		}) : u.prepend(...o), C$1(d) === null && a.appendChild(u), t.remove();
 	}
 	/**
 	* Add indentation to current item
@@ -8398,49 +8423,9 @@ function placeCaret(field, offset) {
 	selection.removeAllRanges();
 	selection.addRange(range);
 }
-/** Whether only collapsible whitespace follows the caret in the field, as Editor.js measures it. */
-function caretAtEnd(field) {
-	const selection = globalThis.window.getSelection();
-	if (!selection?.isCollapsed || !selection.rangeCount) return false;
-	const range = selection.getRangeAt(0).cloneRange();
-	if (!field.contains(range.endContainer)) return false;
-	range.setEnd(field, field.childNodes.length);
-	const rest = range.cloneContents();
-	return !/[^\t\n\r ]/.test(rest.textContent ?? "") && !rest.querySelector("img");
-}
 var List = class List extends G$1 {
-	constructor(params) {
-		super(params);
-		this.blockApi = params.block;
-		this.isReadOnly = params.readOnly;
-	}
 	get tabulator() {
 		return this.list;
-	}
-	render() {
-		const element = super.render();
-		if (this.isReadOnly) return element;
-		queueMicrotask(() => {
-			this.blockApi.holder.addEventListener("keydown", (event) => this.deleteForward(event), true);
-		});
-		return element;
-	}
-	/**
-	* Delete at the end of an item brings the next one up, as a word processor
-	* does: @editorjs/list only handles Backspace, and Editor.js merges from the
-	* end of the last item only. Bringing item N+1 up is the Backspace at its
-	* start, so the package's own merge does it, children included.
-	*/
-	deleteForward(event) {
-		if (event.key !== "Delete" || event.defaultPrevented || event.isComposing || event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return;
-		const field = event.target.closest?.(ITEM_CONTENT);
-		if (!field || !caretAtEnd(field)) return;
-		const items = Array.from(this.tabulator.listWrapper.querySelectorAll(ITEM));
-		const next = items[items.indexOf(field.closest(ITEM)) + 1];
-		if (next === void 0) return;
-		event.preventDefault();
-		event.stopPropagation();
-		this.tabulator.mergeItemWithPrevious(next);
 	}
 	/**
 	* Insert pasted items at the caret, the way a word processor pastes
@@ -8481,8 +8466,7 @@ var List = class List extends G$1 {
 		const caretOffset = textLength(last.content);
 		last.content += html(after.cloneContents());
 		flat.splice(index, 1, ...pasted);
-		const target = this.renderItems(flat).querySelectorAll(ITEM)[index + pasted.length - 1];
-		placeCaret(target.querySelector(ITEM_CONTENT), caretOffset);
+		placeCaret(this.renderItems(flat).querySelectorAll(ITEM)[index + pasted.length - 1].querySelector(ITEM_CONTENT), caretOffset);
 	}
 	/** Render the list anew with these items in place of its own. */
 	renderItems(flat) {
@@ -11527,7 +11511,7 @@ var Table = class {
 				},
 				{
 					label: this.api.i18n.t("Align center"),
-					icon: l$1,
+					icon: l,
 					isActive: () => this.columnAlignments[this.hoveredColumn - 1] === "center",
 					onClick: () => {
 						this.setColumnAlignment(this.selectedColumn, "center");
@@ -11835,8 +11819,8 @@ var Table = class {
 		}
 		this.table.appendChild(fragment);
 		this.columnAlignments = Array(columnCount).fill("");
-		this.wrapper.querySelector(`.${CSS.addRow}`)?.classList.toggle(CSS.addRowDisabled, rowCount >= (this.config.maxRows || Infinity));
-		this.wrapper.querySelector(`.${CSS.addColumn}`)?.classList.toggle(CSS.addColumnDisabled, columnCount >= (this.config.maxCols || Infinity));
+		this.wrapper.querySelector(`.${CSS.addRow}`)?.classList.toggle(CSS.addRowDisabled, rowCount >= (this.config.maxRows || 1e400));
+		this.wrapper.querySelector(`.${CSS.addColumn}`)?.classList.toggle(CSS.addColumnDisabled, columnCount >= (this.config.maxCols || 1e400));
 	}
 	/**
 	* Fills the table with data passed to the constructor
@@ -13140,8 +13124,8 @@ var Attaches = class Attaches extends AbstractMediaTool {
 			[1, "octets"],
 			[1024, "ko"],
 			[1048576, "Mo"],
-			[1073741824, "Go"],
-			[1099511627776, "To"]
+			[0x40000000, "Go"],
+			[0x10000000000, "To"]
 		];
 		for (let n = 0; n < units.length; n++) {
 			const currentUnit = units[n];
