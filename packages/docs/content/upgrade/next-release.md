@@ -42,8 +42,8 @@ Several changes land here between two tags: append to the file, do not replace i
 **Sites using Version.** Run `php bin/console doctrine:schema:update --force` to
 create the review table. See [page reviews](../../extension/version#request-a-page-review).
 
-**Sites overriding `@pwAdmin/page/edit.html.twig`.** Merge the preview panel and
-the new page actions from the default template.
+**Sites overriding `@pwAdmin/page/edit.html.twig`.** Merge the preview panel,
+page actions, and `data-pw-revision-snapshot` form attribute from the default template.
 
 ## Named API tokens
 

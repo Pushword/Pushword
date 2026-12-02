@@ -77,8 +77,10 @@ whole input falls back to PHP — partial native output is never published. Fall
 not prove parity: differential tests compare successful outputs too.
 
 The integrated service lazily starts one child process of PHP, reuses it across pages and
-accepts batches. A Symfony service reset stops it. A failed request logs one warning,
-returns the PHP result for the whole batch and disables native retries until reset.
+accepts batches. A Symfony service reset stops the HTML, content analysis, and page
+scanner workers. The Markdown worker stays open across resets and receives fresh site
+context with each batch. A failed request logs one warning, returns the PHP result for
+the whole batch, and disables native retries until reset.
 
 ## HTML minification
 
