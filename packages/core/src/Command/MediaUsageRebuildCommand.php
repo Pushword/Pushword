@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Pushword\Core\Command;
 
+use Doctrine\DBAL\Connection;
 use Pushword\Core\Repository\MediaRepository;
 use Pushword\Core\Repository\MediaUsageRepository;
 use Pushword\Core\Repository\PageRepository;
@@ -23,7 +24,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  *
  * Pages are read in keyset batches of scalar rows, so the peak memory is one batch
  * rather than the corpus, and the rows are written a chunk at a time instead of one
- * statement per edge.
+ * statement per edge. A single transaction publishes the complete index and its
+ * inherited tags together, amortizing database journal writes across the batches.
  */
 #[AsCommand(
     name: 'pw:media:usage:rebuild',
@@ -36,6 +38,7 @@ final readonly class MediaUsageRebuildCommand
     private const int PAGE_BATCH = 200;
 
     public function __construct(
+        private Connection $connection,
         private PageRepository $pageRepository,
         private MediaRepository $mediaRepository,
         private MediaUsageRepository $mediaUsageRepository,
@@ -53,6 +56,43 @@ final readonly class MediaUsageRebuildCommand
         $agentMode = $this->isAgentFormat($format);
         $io = new SymfonyStyle($input, $output);
 
+        [$pageCount, $usageCount, $mediaUsedCount, $unusedCount] = $this->connection->transactional(
+            fn (): array => $this->rebuild($agentMode ? null : $io),
+        );
+
+        if ($agentMode) {
+            $this->writeAgentJson($output, [
+                'tool' => 'pw:media:usage:rebuild',
+                'result' => 'done',
+                'pages' => $pageCount,
+                'usages' => $usageCount,
+                'media_used' => $mediaUsedCount,
+                'media_not_referenced_by_a_page' => $unusedCount,
+            ]);
+
+            return Command::SUCCESS;
+        }
+
+        $io->success(\sprintf(
+            '%d page(s) scanned, %d usage(s) recorded for %d media.',
+            $pageCount,
+            $usageCount,
+            $mediaUsedCount,
+        ));
+
+        $io->note(\sprintf(
+            '%d media are referenced by no page. That is not the same as unused: nothing scans Twig templates.',
+            $unusedCount,
+        ));
+
+        $output->writeln(\sprintf('<comment>:: peak memory: %.1f MB</comment>', memory_get_peak_usage(true) / 1024 / 1024));
+
+        return Command::SUCCESS;
+    }
+
+    /** @return array{int, int, int, int} Pages, usages, media used, media unused */
+    private function rebuild(?SymfonyStyle $progress): array
+    {
         $this->mediaUsageRepository->deleteAll();
 
         $pageCount = 0;
@@ -76,44 +116,18 @@ final readonly class MediaUsageRebuildCommand
             $this->mediaUsageRepository->insert($rows);
             $usageCount += \count($rows);
 
-            if (! $agentMode) {
-                $io->writeln(\sprintf('  %d pages scanned, %d usage(s) recorded', $pageCount, $usageCount));
-            }
+            $progress?->writeln(\sprintf('  %d pages scanned, %d usage(s) recorded', $pageCount, $usageCount));
         }
 
         // Every media, not only the ones just found used: a media that lost its last
         // usage has inherited tags to drop.
         $this->mediaUsageTracker->refreshPageTags($this->mediaRepository->getAllIds());
 
-        $unusedCount = $this->mediaRepository->countNotReferencedByAPage();
-
-        if ($agentMode) {
-            $this->writeAgentJson($output, [
-                'tool' => 'pw:media:usage:rebuild',
-                'result' => 'done',
-                'pages' => $pageCount,
-                'usages' => $usageCount,
-                'media_used' => \count($mediaUsed),
-                'media_not_referenced_by_a_page' => $unusedCount,
-            ]);
-
-            return Command::SUCCESS;
-        }
-
-        $io->success(\sprintf(
-            '%d page(s) scanned, %d usage(s) recorded for %d media.',
+        return [
             $pageCount,
             $usageCount,
             \count($mediaUsed),
-        ));
-
-        $io->note(\sprintf(
-            '%d media are referenced by no page. That is not the same as unused: nothing scans Twig templates.',
-            $unusedCount,
-        ));
-
-        $output->writeln(\sprintf('<comment>:: peak memory: %.1f MB</comment>', memory_get_peak_usage(true) / 1024 / 1024));
-
-        return Command::SUCCESS;
+            $this->mediaRepository->countNotReferencedByAPage(),
+        ];
     }
 }

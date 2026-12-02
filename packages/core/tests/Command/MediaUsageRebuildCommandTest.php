@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Pushword\Core\Tests\Command;
 
+use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\Group;
 use Pushword\Core\Entity\Media;
@@ -74,9 +75,36 @@ final class MediaUsageRebuildCommandTest extends KernelTestCase
 
         self::assertSame('pw:media:usage:rebuild', $decoded['tool']);
         self::assertSame('done', $decoded['result']);
-        self::assertIsInt($decoded['pages']);
+        self::assertSame($this->entityManager->getRepository(Page::class)->count([]), $decoded['pages']);
         self::assertGreaterThan(0, $decoded['usages']);
         self::assertArrayHasKey('media_not_referenced_by_a_page', $decoded);
+    }
+
+    #[Group('sqlite')]
+    public function testItKeepsThePreviousIndexWhenAWriteFails(): void
+    {
+        $pageId = (int) $this->persistPage(['rebuild-probe'])->id;
+        $mediaId = $this->getMediaId('1.jpg');
+        self::assertSame([$mediaId], $this->mediaUsageRepository->findMediaIdsForPage($pageId));
+
+        $connection = $this->entityManager->getConnection();
+        $connection->update('page', ['main_content' => 'No more references'], ['id' => $pageId]);
+        $connection->executeStatement(
+            'CREATE TRIGGER reject_media_page_tags BEFORE UPDATE OF page_tags ON media
+             WHEN OLD.id = '.$mediaId."
+             BEGIN SELECT RAISE(ABORT, 'fixture media tag write failure'); END",
+        );
+
+        try {
+            $this->executeRebuild(['--format' => 'agent']);
+            self::fail('The failed write must be reported.');
+        } catch (DriverException $driverException) {
+            self::assertStringContainsString('fixture media tag write failure', $driverException->getMessage());
+        } finally {
+            $connection->executeStatement('DROP TRIGGER reject_media_page_tags');
+        }
+
+        self::assertSame([$mediaId], $this->mediaUsageRepository->findMediaIdsForPage($pageId));
     }
 
     /** @param array<string, mixed> $options */
@@ -89,13 +117,15 @@ final class MediaUsageRebuildCommandTest extends KernelTestCase
         return $commandTester;
     }
 
-    private function persistPage(): Page
+    /** @param list<string> $tags */
+    private function persistPage(array $tags = []): Page
     {
         $page = new Page();
         $page->slug = self::SLUG;
         $page->host = self::HOST;
         $page->h1 = 'Media usage rebuild fixture';
         $page->mainContent = 'Look ![](/media/default/1.jpg)';
+        $page->setTags($tags);
 
         $this->entityManager->persist($page);
         $this->entityManager->flush();
