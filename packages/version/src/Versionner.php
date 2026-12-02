@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pushword\Version;
 
 use DateTimeImmutable;
+use DateTimeInterface;
 use Doctrine\Bundle\DoctrineBundle\Attribute\AsDoctrineListener;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
@@ -17,12 +18,14 @@ use Pushword\Core\Collaboration\LiveWrite;
 use Pushword\Core\Entity\Page;
 use Pushword\Core\Entity\SharedTrait\IdInterface;
 use Pushword\Core\EventListener\PageListener;
+use Pushword\Core\Security\ApiTokenCredentials;
 use Pushword\Core\Service\RevisionCalculator;
 use Pushword\Core\Utils\Entity;
 use Pushword\Snippet\Entity\Snippet;
 use Pushword\Version\Entity\VersionLog;
 use Stringable;
 use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Serializer\Normalizer\AbstractNormalizer;
 use Symfony\Component\Serializer\Normalizer\ObjectNormalizer;
 use Symfony\Component\Serializer\SerializerInterface;
@@ -45,6 +48,7 @@ class Versionner
         private readonly SerializerInterface $serializer,
         private readonly RevisionCalculator $revisions,
         private readonly ?LiveWrite $liveWrite = null,
+        private readonly ?RequestStack $requests = null,
     ) {
         $this->fileSystem = new Filesystem();
     }
@@ -73,7 +77,16 @@ class Versionner
 
     public function postUpdate(PostUpdateEventArgs $lifecycleEventArgs): void
     {
-        $this->handle($lifecycleEventArgs->getObject(), VersionLog::ACTION_UPDATED);
+        $entity = $lifecycleEventArgs->getObject();
+        $published = false;
+        if ($entity instanceof Page && $entity->isPublished() && ! $entity->isHoldPublication()) {
+            $changes = $this->entityManager->getUnitOfWork()->getEntityChangeSet($entity);
+            $previous = $changes['publishedAt'][0] ?? null;
+            $published = isset($changes['holdPublicationAt'][0])
+                || (\array_key_exists('publishedAt', $changes) && (! $previous instanceof DateTimeInterface || $previous > new DateTimeImmutable()));
+        }
+
+        $this->handle($entity, $published ? VersionLog::ACTION_PUBLISHED : VersionLog::ACTION_UPDATED);
     }
 
     private function handle(object $entity, string $action): void
@@ -89,6 +102,7 @@ class Versionner
         }
 
         \assert($entity instanceof IdInterface); // every versionable type uses IdTrait
+        $credentials = ApiTokenCredentials::fromRequest($this->requests?->getMainRequest());
         if (true === $this->liveWrite?->isActive($entity)) {
             $previous = $this->liveWrite->previousPage();
             if (null !== $previous) {
@@ -96,11 +110,15 @@ class Versionner
                 $this->createVersion($type, $entity, $action, $content, $editor);
             }
 
+            if ($credentials instanceof ApiTokenCredentials) {
+                $this->logActivity($type, $entity, null, $action, $credentials->user->getUserIdentifier(), $credentials);
+            }
+
             return;
         }
 
         $editor = $entity instanceof Page ? $entity->editedBy?->getUserIdentifier() : null;
-        $this->createVersion($type, $entity, $action, $this->revisions->serialize($entity), $editor);
+        $this->createVersion($type, $entity, $action, $this->revisions->serialize($entity), $credentials?->user->getUserIdentifier() ?? $editor, $credentials);
     }
 
     private function typeOf(object $entity): ?string
@@ -114,7 +132,7 @@ class Versionner
         return null;
     }
 
-    private function createVersion(string $type, IdInterface $entity, string $action, string $jsonContent, ?string $editor): void
+    private function createVersion(string $type, IdInterface $entity, string $action, string $jsonContent, ?string $editor, ?ApiTokenCredentials $credentials = null): void
     {
         $id = (int) $entity->id;
         $hash = sha1($jsonContent);
@@ -129,7 +147,7 @@ class Versionner
         }
 
         $filename = $this->buildVersionFilename($hash);
-        $snapshot = $this->snapshotWithEditor($jsonContent, $editor);
+        $snapshot = $this->snapshotWithEditor($jsonContent, $credentials?->actorLabel() ?? $editor);
         $this->fileSystem->dumpFile(
             $this->getVersionFile($type, $id, $filename),
             gzencode($snapshot, 1) ?: $snapshot,
@@ -137,7 +155,7 @@ class Versionner
 
         $this->pruneOldVersions($type, $id);
 
-        $this->logActivity($type, $entity, $filename, $action, $editor);
+        $this->logActivity($type, $entity, $filename, $action, $editor, $credentials);
     }
 
     /**
@@ -147,7 +165,7 @@ class Versionner
      * UnitOfWork. Title/host are denormalized so the admin journal renders
      * without reopening snapshot files or hydrating the entity.
      */
-    public function logActivity(string $type, IdInterface $entity, ?string $version, string $action, ?string $editor): void
+    public function logActivity(string $type, IdInterface $entity, ?string $version, string $action, ?string $editor, ?ApiTokenCredentials $credentials = null): void
     {
         $this->entityManager->getConnection()->insert('version_log', [
             'type' => $type,
@@ -155,6 +173,8 @@ class Versionner
             'version' => $version,
             'action' => $action,
             'editor' => $editor,
+            'api_actor' => $credentials?->actorLabel(),
+            'api_token_id' => $credentials?->token?->id,
             // Cut: a page's label falls back to its TEXT title, and MySQL refuses an
             // over-long row rather than truncating it — taking the page write with it.
             'title' => mb_substr($this->labelOf($entity), 0, VersionLog::TITLE_MAX_LENGTH),
