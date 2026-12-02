@@ -193,9 +193,7 @@ class PageRepository extends ServiceEntityRepository implements ObjectRepository
 
     /**
      * Populate the lightweight URI cache for a host with a single scalar query.
-     * Builds two structures: a slug-existence set (used to detect internal
-     * redirect targets) and a redirect map keyed by slug. The redirect map is
-     * typically a handful of entries even on large sites.
+     * Keeps the slug set and the direct and reverse redirect maps in memory.
      */
     public function warmupSlugCacheLight(string $host): void
     {
@@ -214,58 +212,38 @@ class PageRepository extends ServiceEntityRepository implements ObjectRepository
             .sprintf(" CASE WHEN %s LIKE 'Location:%%' THEN %s ELSE NULL END AS redirect_content", $contentCol, $contentCol)
             .sprintf(' FROM %s WHERE %s = ?', $table, $hostCol);
 
-        /** @var list<array{slug: string, redirect_from: ?string, redirect_content: ?string}> $rows */
-        $rows = $this->getEntityManager()->getConnection()->fetchAllAssociative($sql, [$host]);
+        /** @var iterable<array{slug: string, redirect_from: ?string, redirect_content: ?string}> $rows */
+        $rows = $this->getEntityManager()->getConnection()->iterateAssociative($sql, [$host]);
 
         $slugSet = [];
         $redirects = [];
+        $redirectFrom = [];
         foreach ($rows as $row) {
             $slug = $row['slug'];
             $slugSet[$slug] = true;
 
             $redirectContent = $row['redirect_content'];
-            if (null === $redirectContent) {
-                continue;
+            $redirection = null === $redirectContent ? null : PageRedirection::fromContent($redirectContent);
+            if ($redirection instanceof PageRedirection) {
+                $redirects[$slug] = ['url' => $redirection->url, 'code' => $redirection->code];
             }
 
-            $redirection = PageRedirection::fromContent($redirectContent);
-            if (! $redirection instanceof PageRedirection) {
-                continue;
-            }
-
-            $redirects[$slug] = ['url' => $redirection->url, 'code' => $redirection->code];
-        }
-
-        // Second pass: a redirectFrom path only resolves when no real/phantom page owns it.
-        $redirectFrom = [];
-        foreach ($rows as $row) {
             $redirectFromJson = $row['redirect_from'];
-            if (null === $redirectFromJson) {
-                continue;
-            }
-
-            if ('' === $redirectFromJson) {
+            if (null === $redirectFromJson || '' === $redirectFromJson) {
                 continue;
             }
 
             /** @var array<string, mixed> $map */
             $map = json_decode($redirectFromJson, true) ?: [];
             foreach ($map as $from => $code) {
-                if (isset($slugSet[$from])) {
-                    continue;
-                }
-
-                if (isset($redirectFrom[$from])) {
-                    continue;
-                }
-
-                $redirectFrom[$from] = ['slug' => $row['slug'], 'code' => is_numeric($code) ? (int) $code : 301];
+                $redirectFrom[$from] ??= ['slug' => $slug, 'code' => is_numeric($code) ? (int) $code : 301];
             }
         }
 
         $this->slugSets[$host] = $slugSet;
         $this->redirectMaps[$host] = $redirects;
-        $this->redirectFromMaps[$host] = $redirectFrom;
+        // A live or phantom page wins over an alias, wherever it appeared in the result.
+        $this->redirectFromMaps[$host] = array_diff_key($redirectFrom, $slugSet);
         $this->warmedLightHosts[$host] = true;
     }
 
