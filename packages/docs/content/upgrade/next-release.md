@@ -1,5 +1,6 @@
 ---
-title: 'the newsletter cron checks SMS delivery reports'
+title: 'the newsletter cron checks SMS delivery reports and the admin tracks translation reviews'
+run: 'doctrine:schema:update --force'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -35,9 +36,14 @@ belongs in the feature doc, which you link to instead.
 Several changes land here between two tags: append to the file, do not replace it.
 -->
 
-**Concerns:** `pushword/newsletter`
+**Concerns:** `pushword/admin` `pushword/newsletter`
 
 ## Automatic SMS delivery tracking
 
 The existing newsletter tick checks SMS delivery reports automatically. Sites
 already running the newsletter cron need no configuration changes.
+
+## Translation review
+
+**Sites with the admin.** Run `php bin/console doctrine:schema:update --force` to store
+[translation reviews](/extension/admin#reviewing-translations).

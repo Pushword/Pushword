@@ -1,0 +1,100 @@
+{% extends '@EasyAdmin/page/content.html.twig' %}
+
+{% block content_title %}{{ 'adminTranslationReviewTitle'|trans }}{% endblock %}
+
+{% block main %}
+    <form method="get" action="{{ path('admin_translation_review') }}" class="row g-3 mb-4 align-items-start">
+        <div class="col-lg-4">
+            <label for="translation-review-source" class="form-label">{{ 'adminTranslationReviewSource'|trans }}</label>
+            <select id="translation-review-source" name="source" class="form-select" required>
+                {% for key, option in options %}
+                    <option value="{{ key }}" {{ key == sourceKey ? 'selected' : '' }}>{{ option.host }} ({{ option.locale }})</option>
+                {% endfor %}
+            </select>
+        </div>
+        <fieldset class="col-lg-5">
+            <legend class="col-form-label pt-0 fw-semibold">{{ 'adminTranslationReviewTargets'|trans }}</legend>
+            {% for key, option in options %}
+                <label class="form-check">
+                    <input type="checkbox" class="form-check-input" name="targets[]" value="{{ key }}" {{ targets[key] is defined ? 'checked' : '' }}>
+                    <span class="form-check-label">{{ option.host }} ({{ option.locale }})</span>
+                </label>
+            {% endfor %}
+        </fieldset>
+        <div class="col-lg-3">
+            <label for="translation-review-search" class="form-label">{{ 'adminTranslationReviewSearch'|trans }}</label>
+            <input id="translation-review-search" class="form-control" type="search" name="q" value="{{ filters.q }}">
+            <button type="submit" class="btn btn-primary mt-2">{{ 'adminTranslationReviewShow'|trans }}</button>
+        </div>
+    </form>
+
+    {% if targets is empty %}
+        <p>{{ 'adminTranslationReviewChooseTargets'|trans }}</p>
+    {% elseif rows is empty %}
+        <p>{{ 'adminTranslationReviewEmpty'|trans }}</p>
+    {% else %}
+        {% set statuses = {
+            unreviewed: {label: 'adminTranslationReviewUnreviewed', class: 'badge-secondary'},
+            changed: {label: 'adminTranslationReviewChanged', class: 'badge-warning'},
+            current: {label: 'adminTranslationReviewCurrent', class: 'badge-success'},
+        } %}
+        <div class="table-responsive">
+            <table class="table datagrid">
+                <caption class="visually-hidden">{{ 'adminTranslationReviewTitle'|trans }}</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">{{ 'adminTranslationReviewSource'|trans }}</th>
+                        {% for option in targets %}
+                            <th scope="col">{{ option.locale }} <span class="d-block fw-normal text-muted">{{ option.host }}</span></th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in rows %}
+                        <tr>
+                            <th scope="row">
+                                <a href="{{ path('admin_page_edit', {entityId: row.source.id}) }}">{{ row.source.h1 ?: row.source.slug }}</a>
+                                <span class="d-block fw-normal text-muted">/{{ row.source.slug }}</span>
+                            </th>
+                            {% for key, option in targets %}
+                                <td data-label="{{ option.locale }} ({{ option.host }})">
+                                    {% for translation in row.translations[key]|default([]) %}
+                                        <div class="mb-2">
+                                            <a href="{{ path('admin_page_edit', {entityId: translation.page.id}) }}">{{ translation.page.h1 ?: translation.page.slug }}</a>
+                                            <div>
+                                                {% if not translation.page.published %}
+                                                    <span class="badge badge-secondary">{{ (translation.page.publishedAt ? 'adminTranslationReviewScheduled' : 'adminTranslationReviewDraft')|trans }}</span>
+                                                {% endif %}
+                                                <span class="badge {{ statuses[translation.status].class }}">{{ statuses[translation.status].label|trans }}</span>
+                                            </div>
+                                            {% if translation.status != 'current' %}
+                                                <form method="post" class="mt-1" action="{{ path('admin_translation_review_mark', filters|merge({sourceId: row.source.id, translationId: translation.page.id, page: page})) }}">
+                                                    <input type="hidden" name="_token" value="{{ csrf_token('translation-review-' ~ row.source.id ~ '-' ~ translation.page.id) }}">
+                                                    <input type="hidden" name="fingerprint" value="{{ row.fingerprint }}">
+                                                    <button type="submit" class="btn btn-sm btn-secondary" aria-label="{{ 'adminTranslationReviewMarkPage'|trans({'%page%': translation.page.h1 ?: translation.page.slug}) }}">{{ 'adminTranslationReviewMark'|trans }}</button>
+                                                </form>
+                                            {% endif %}
+                                        </div>
+                                    {% else %}
+                                        <span class="badge badge-secondary">{{ 'adminTranslationReviewMissing'|trans }}</span>
+                                    {% endfor %}
+                                </td>
+                            {% endfor %}
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+
+    {% if page > 1 or hasNext %}
+        <nav class="mt-3 d-flex gap-2" aria-label="{{ 'adminTranslationReviewTitle'|trans }}">
+            {% if page > 1 %}
+                <a class="btn btn-secondary" href="{{ path('admin_translation_review', filters|merge({page: page - 1})) }}" rel="prev">{{ 'adminTranslationReviewPrevious'|trans }}</a>
+            {% endif %}
+            {% if hasNext %}
+                <a class="btn btn-secondary" href="{{ path('admin_translation_review', filters|merge({page: page + 1})) }}" rel="next">{{ 'adminTranslationReviewNext'|trans }}</a>
+            {% endif %}
+        </nav>
+    {% endif %}
+{% endblock %}
