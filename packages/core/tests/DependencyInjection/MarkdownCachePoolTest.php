@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pushword\Core\Tests\DependencyInjection;
 
 use PHPUnit\Framework\Attributes\Group;
+use Pushword\Core\Cache\CompressedCacheMarshaller;
 use Pushword\Core\Cache\SelfCleaningCachePool;
 use ReflectionProperty;
 
@@ -44,6 +45,7 @@ final class MarkdownCachePoolTest extends KernelTestCase
 
         self::assertTrue($selfCleaning);
         self::assertInstanceOf(FilesystemAdapter::class, $adapter);
+        self::assertInstanceOf(CompressedCacheMarshaller::class, new ReflectionProperty(FilesystemAdapter::class, 'marshaller')->getValue($adapter));
         $directory = new ReflectionProperty(FilesystemAdapter::class, 'directory')->getValue($adapter);
         self::assertIsString($directory);
         self::assertSame(2592000, new ReflectionProperty(AbstractAdapter::class, 'defaultLifetime')->getValue($adapter));

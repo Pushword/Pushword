@@ -6,6 +6,7 @@ use KnpU\OAuth2ClientBundle\Client\ClientRegistry;
 use PiedWeb\RenderAttributes\TwigExtension;
 use Pushword\Core\BackgroundTask\MessengerBackgroundTaskDispatcher;
 use Pushword\Core\BackgroundTask\RunCommandHandler;
+use Pushword\Core\Cache\CompressedCacheMarshaller;
 use Pushword\Core\Cache\SelfCleaningCachePool;
 use Pushword\Core\Command\SchemaDumpCommand;
 use Pushword\Core\Component\EntityFilter\Filter\FilterInterface;
@@ -118,6 +119,9 @@ return static function (ContainerConfigurator $containerConfigurator): void {
 
     $services->set(ContentPipelineFactory::class)
         ->public();
+
+    $services->set(CompressedCacheMarshaller::class)
+        ->arg('$inner', service('cache.default_marshaller'));
 
     $services->set(SelfCleaningCachePool::class)
         ->decorate('cache.pushword_markdown')
