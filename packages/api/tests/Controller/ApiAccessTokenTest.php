@@ -207,6 +207,8 @@ final class ApiAccessTokenTest extends WebTestCase
         ]);
         $created = $this->client->submit($form, serverParameters: $headers);
         self::assertResponseIsSuccessful();
+        self::assertResponseHeaderSame('Cache-Control', 'no-store, private');
+        self::assertSelectorExists('a[href="/admin/api-access"]');
         $generated = $created->filter('#api-access-secret')->attr('value');
         self::assertNotNull($generated);
         self::assertStringStartsWith(ApiAccessToken::PREFIX, $generated);
@@ -229,6 +231,47 @@ final class ApiAccessTokenTest extends WebTestCase
         self::assertResponseStatusCodeSame(401);
         $this->client->request('GET', '/admin/api-access');
         self::assertResponseRedirects();
+    }
+
+    public function testTokenManagementShowsStatesAndConfirmsRevocation(): void
+    {
+        $this->client->loginUser($this->owner);
+        $crawler = $this->client->request('GET', '/admin/api-access');
+        $legacy = $crawler->filter('li:has(form[action="/admin/api-access/0/revoke"])');
+        self::assertStringContainsString('Active', $legacy->text());
+        self::assertCount(1, $legacy->filter('details:not([open]) summary'));
+
+        $this->client->submit($legacy->selectButton('Revoke token')->form());
+        self::assertResponseRedirects('/admin/api-access', 303);
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('p', 'Create a token to give an integration access to Pushword.');
+        self::assertSelectorExists('details[open] form[name="form"]');
+
+        $this->issue([ApiAccessToken::READ], expires: '-1 day');
+        $crawler = $this->client->request('GET', '/admin/api-access');
+        $expired = $crawler->filter('li')->reduce(static fn ($row): bool => str_starts_with($row->text(), 'Codex'));
+        self::assertCount(1, $expired);
+        self::assertStringContainsString('Expired', $expired->text());
+        self::assertCount(0, $expired->filter('form'));
+        self::assertSelectorExists('details:not([open]) form[name="form"]');
+    }
+
+    public function testTokenManagementKeepsInvalidScopeVisible(): void
+    {
+        $this->client->loginUser($this->owner);
+        $crawler = $this->client->request('GET', '/admin/api-access');
+        $form = $crawler->selectButton('Generate Token')->form([
+            'form[name]' => 'Invalid site scope',
+            'form[host]' => 'localhost.dev',
+        ]);
+        $values = $form->getPhpValues();
+        self::assertIsArray($values['form']);
+        $values['form']['sections'] = ['section:media'];
+        $this->client->request($form->getMethod(), $form->getUri(), $values);
+
+        self::assertSelectorExists('details[open] form[name="form"] details[open] input[value="section:media"][checked]');
+        self::assertSelectorTextContains('.invalid-feedback', 'Select All sites');
+        self::assertSelectorNotExists('#api-access-secret');
     }
 
     public function testAdminImpersonationIsBoundToTheSpecificBearerToken(): void
@@ -309,6 +352,8 @@ final class ApiAccessTokenTest extends WebTestCase
         $this->send('GET', '/api/whoami', $secret);
         self::assertResponseStatusCodeSame(401);
 
+        $this->owner->username = 'Robin <Editorial>';
+        $this->entities->flush();
         self::assertNotNull($this->owner->apiToken);
         $this->send('POST', '/api/page/localhost.dev', $this->owner->apiToken, ['frontmatter' => ['slug' => $this->slug, 'h1' => 'Legacy']]);
         self::assertResponseStatusCodeSame(201);
@@ -316,8 +361,17 @@ final class ApiAccessTokenTest extends WebTestCase
         self::assertInstanceOf(Page::class, $page);
         $log = $this->entities->getRepository(VersionLog::class)->findOneBy(['entityId' => $page->id, 'type' => 'page']);
         self::assertInstanceOf(VersionLog::class, $log);
-        self::assertSame('Robin (Global API)', $log->apiActor);
+        self::assertSame('Robin <Editorial> (Global API)', $log->apiActor);
         self::assertNull($log->apiTokenId);
+
+        $this->client->loginUser($this->owner);
+        $this->client->request('GET', '/admin/version-log');
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('td[data-column="editor"]', 'Robin <Editorial> (Global API)');
+
+        $this->client->request('GET', '/admin/version/page/'.$page->id.'/list');
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('tbody', 'Robin <Editorial> (Global API)');
     }
 
     /** @param list<string> $permissions */

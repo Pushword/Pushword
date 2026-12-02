@@ -3,24 +3,37 @@
 'Page List': 'Liste des pages'
 admin.planified: Planifié
 adminAction: Action
+adminApiAccessActive: Actif
+adminApiAccessAdminPermissions: Droits d’administration sur tous les sites
 adminApiAccessAllSites: Tous les sites
 adminApiAccessApplication: Application
+adminApiAccessBack: Retour aux jetons API
 adminApiAccessChoosePermission: Sélectionnez au moins un droit.
 adminApiAccessChooseSite: Choisissez un site pour les droits sur les pages. Sélectionnez Tous les sites pour les rubriques ou l’accès complet.
-adminApiAccessCopySecret: Copiez ce secret maintenant. Il sert à authentifier les requêtes.
+adminApiAccessConfirmRevoke: Révoquer le jeton
+adminApiAccessCopySecret: Copiez et conservez ce secret dès maintenant. Il est visible uniquement sur cet écran.
+adminApiAccessCreated: Jeton créé
 adminApiAccessDraft: Modifier des brouillons
+adminApiAccessEmpty: Créez un jeton pour donner à une intégration l’accès à Pushword.
+adminApiAccessExpired: Expiré
 adminApiAccessExpiry: Expire le
+adminApiAccessExpiryHelp: Fuseau horaire %timezone%
 adminApiAccessFull: Accès admin complet
 adminApiAccessFullHelp: Un jeton avec accès complet peut effectuer toutes les actions disponibles pour votre compte dans l’administration.
 adminApiAccessLastUsed: Dernière utilisation
 adminApiAccessLegacy: Jeton historique
 adminApiAccessName: Nom du jeton
-adminApiAccessPagePermissions: Droits sur les pages et accès complet
+adminApiAccessNeverUsed: Jamais
+adminApiAccessNew: Nouveau jeton
+adminApiAccessNoExpiry: Sans expiration
+adminApiAccessPageHelp: Choisissez un seul site pour accorder ces droits.
+adminApiAccessPagePermissions: Droits sur les pages d’un site
 adminApiAccessPermissions: Droits
 adminApiAccessPublish: Publier
 adminApiAccessRead: Lire les pages
+adminApiAccessRevokeHelp: La révocation de « %name% » coupe immédiatement l’accès des intégrations qui utilisent ce jeton.
 adminApiAccessRevoked: Révoqué
-adminApiAccessSectionHelp: Valable pour tous les sites. Sélectionnez les rubriques accessibles avec les droits de votre compte.
+adminApiAccessSectionHelp: Choisissez Tous les sites ci-dessus pour obtenir un accès complet ou limité à certaines rubriques.
 adminApiAccessSections: Rubriques de l’administration
 adminApiAccessSelectSite: Sélectionner un site
 adminApiAccessSite: Site
