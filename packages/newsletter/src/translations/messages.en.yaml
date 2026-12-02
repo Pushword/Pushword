@@ -117,6 +117,7 @@ newsletter:
       cancelSchedule: Cancel schedule
       create: Create newsletter
       duplicate: Duplicate as draft
+      fromPage: Prepare a newsletter
       previewSegment: Count audience
       recipients: Recipients
       review: Review and send
@@ -138,6 +139,7 @@ newsletter:
       shared: 'Header and footer from “%audience%”.'
       warning: Changing the audience design also affects campaigns and automations that use it.
     editor: Write newsletter
+    estimatedRecipients: "Estimated email recipients · %count%"
     fieldset:
       advanced: Advanced options
       audience: Refine recipients
@@ -190,6 +192,7 @@ newsletter:
       sms: "SMS · %count% of %total% delivered"
       title: "Delivery progress"
       unconfirmed: "%count% sent, awaiting delivery confirmation"
+    readArticle: Read the article
     review:
       allContacts: All subscribed contacts
       emptyAudienceHelp: Choose an audience to prepare the preview and recipients.

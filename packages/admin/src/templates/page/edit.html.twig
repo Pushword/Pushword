@@ -1,8 +1,24 @@
 {% extends '@EasyAdmin/crud/edit.html.twig' %}
 
+{% block head_stylesheets %}
+    {{ parent() }}
+    <style>
+        #pw-page-preview { --bs-offcanvas-width: min(68rem, 100vw); }
+        @media (min-width: 75rem) {
+            #pw-page-preview { --bs-offcanvas-width: min(36rem, 43vw); }
+            body:has(#pw-page-preview:is(.show, .showing)) #main { margin-inline-end: min(36rem, 43vw); }
+        }
+    </style>
+{% endblock %}
+
 {% block page_actions_wrapper %}
     <div class="page-actions">
         {{ block('page_actions') }}
+        {% if entity.instance.id is defined and entity.instance.id %}
+            <button type="button" class="btn btn-secondary btn-outline" data-bs-toggle="offcanvas" data-bs-target="#pw-page-preview" aria-controls="pw-page-preview">
+                {{ 'adminPagePreview'|trans }}
+            </button>
+        {% endif %}
         {% if entity.instance.id is defined and entity.instance.id and liveEditingAvailable() %}
             <div class="pw-page-draft" data-pw-page-draft
                  data-url="{{ path('pushword_page_draft', {id: entity.instance.id}) }}"
@@ -37,7 +53,7 @@
 
 {% block page_actions %}
     {% set actions = entity.actions|reverse %}
-    {% set more_action_names = ['linkImproverAutoLinks', 'repurpose'] %}
+    {% set more_action_names = ['linkImproverAutoLinks', 'newsletterFromPage', 'repurpose', 'requestPageReview'] %}
     {% for item in actions|filter(item => item.name != 'saveAndContinue' and item.name not in more_action_names) %}
         {% if item.isActionGroup %}
             {{ include(item.templatePath, {group: item, entity: entity}, with_context: false) }}
@@ -87,6 +103,7 @@
             <button type="button" class="btn btn-sm btn-primary" id="pw-page-sync-reload">{{ 'adminPageRevisionReload'|trans }}</button>
         </div>
         {% include '@pwAdmin/components/unsaved_changes_banner.html.twig' %}
+        {% include '@pwAdmin/components/page_preview.html.twig' with {page: entity.instance} only %}
     {% endif %}
     {% include '@pwAdmin/components/broken_image_banner.html.twig' %}
     {{ parent() }}
@@ -123,6 +140,7 @@
 {% block body_javascript %}
     {{ parent() }}
     <script type="module" src="{{ versionedAsset('/bundles/pushwordadmin/pageDraft.js') }}"></script>
+    <script type="module" src="{{ versionedAsset('/bundles/pushwordadmin/pagePreview.js') }}"></script>
     <script>
         window.pwEditLockTranslations = {
             warning: "{{ 'adminPageEditLockWarning'|trans|e('js') }}",

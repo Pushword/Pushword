@@ -114,6 +114,7 @@ newsletter:
       cancelSchedule: "Planung aufheben"
       create: "Newsletter erstellen"
       duplicate: Als Entwurf duplizieren
+      fromPage: Newsletter vorbereiten
       previewSegment: "Empfänger zählen"
       recipients: "Empfänger"
       review: "Prüfen und senden"
@@ -135,6 +136,7 @@ newsletter:
       shared: "Kopf- und Fußzeile von „%audience%“."
       warning: "Änderungen am Design der Zielgruppe wirken sich auch auf Kampagnen und Automationen aus, die es verwenden."
     editor: "Newsletter verfassen"
+    estimatedRecipients: "Voraussichtliche E-Mail-Empfänger · %count%"
     field:
       audience: "Zielgruppe"
       body: "Inhalt"
@@ -190,6 +192,7 @@ newsletter:
       sms: "SMS · %count% von %total% zugestellt"
       title: "Versandfortschritt"
       unconfirmed: "%count% gesendet, Zustellung offen"
+    readArticle: Artikel lesen
     review:
       allContacts: Alle abonnierten Kontakte
       emptyAudienceHelp: Wählen Sie eine Zielgruppe, um die Vorschau und die Empfänger vorzubereiten.

@@ -114,6 +114,7 @@ newsletter:
       cancelSchedule: "Planning annuleren"
       create: "Nieuwsbrief maken"
       duplicate: Dupliceren als concept
+      fromPage: Nieuwsbrief voorbereiden
       previewSegment: "Doelgroep tellen"
       recipients: "Ontvangers"
       review: "Controleren en verzenden"
@@ -135,6 +136,7 @@ newsletter:
       shared: "Koptekst en voettekst van “%audience%”."
       warning: "Een wijziging van de opmaak van de doelgroep geldt ook voor de campagnes en automatiseringen die deze opmaak gebruiken."
     editor: "Nieuwsbrief schrijven"
+    estimatedRecipients: "Geschat aantal e-mailontvangers · %count%"
     field:
       audience: "Doelgroep"
       body: "Inhoud"
@@ -190,6 +192,7 @@ newsletter:
       sms: "Sms · %count% van %total% afgeleverd"
       title: "Verzendvoortgang"
       unconfirmed: "%count% verzonden, bezorging nog onbevestigd"
+    readArticle: Lees het artikel
     review:
       allContacts: Alle geabonneerde contacten
       emptyAudienceHelp: Kies een doelgroep om het voorbeeld en de ontvangers voor te bereiden.

@@ -479,6 +479,12 @@ saved rows; the API returns `estimatedRecipients` on any draft campaign.
 
 ## Campaigns
 
+On a saved article, **More actions → Prepare a newsletter** opens the campaign
+editor with the heading as the subject, the article opening as the body and
+a link to the public URL. Choose an audience to see the live preview and
+estimated recipients. Save to create a draft, then use **Review and send**
+when the campaign is ready.
+
 Under **Write the newsletter**, choose an audience and write the subject, preview
 text and Markdown body. Install `pushword/admin-block-editor` to use the block
 editor. Use **Refine recipients** to add a segment. Open **Review and send** to

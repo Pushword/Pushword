@@ -80,6 +80,11 @@ final readonly class PagePlaceholders
         return $this->base($page).'/'.$page->getRealSlug();
     }
 
+    public function opening(Page $page): string
+    {
+        return $this->excerpt($this->split($page));
+    }
+
     /**
      * The article's own opening, never `searchExcerpt`: that property is written
      * for a search result page, and a meta description read in an inbox sounds

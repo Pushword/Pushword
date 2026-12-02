@@ -46,6 +46,15 @@
         "/build/yjs.js"
       ]
     },
+    "pagePreview": {
+      "css": [],
+      "dynamic": [],
+      "js": [
+        "/build/pagePreview.js"
+      ],
+      "legacy": false,
+      "preload": []
+    },
     "draftSession": {
       "css": [],
       "dynamic": [],

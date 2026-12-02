@@ -1,0 +1,45 @@
+{% extends '@EasyAdmin/page/content.html.twig' %}
+
+{% block content_title %}{{ 'versionReviewRequest'|trans }} <span class="d-block small fw-normal text-body-secondary mt-1">{{ page.h1 ?: page.slug }}</span>{% endblock %}
+
+{% block page_actions %}
+  <a class="btn btn-secondary" href="{{ path('admin_page_edit', {entityId: page.id}) }}">{{ 'versionReviewBackToEditor'|trans }}</a>
+{% endblock %}
+
+{% block main %}
+  {% if reviewers is empty %}
+    <p>{{ 'versionReviewNoReviewers'|trans }}</p>
+  {% else %}
+    <form method="post" class="mb-4">
+      <input type="hidden" name="_token" value="{{ csrf_token('page-review-' ~ page.id) }}">
+      <input type="hidden" name="revision" value="{{ revision }}">
+      <label class="form-label" for="page-reviewer">{{ 'versionReviewReviewer'|trans }}</label>
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <select class="form-select w-auto" name="reviewer" id="page-reviewer" required>
+          <option value="">{{ 'versionReviewChooseReviewer'|trans }}</option>
+          {% for reviewer in reviewers %}
+            <option value="{{ reviewer.id }}">{{ reviewer.username ? reviewer.username ~ ' (' ~ reviewer.email ~ ')' : reviewer.email }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit" class="btn btn-primary">{{ 'versionReviewSendRequest'|trans }}</button>
+      </div>
+      <p class="form-text">{{ 'versionReviewSavedRevision'|trans }}</p>
+    </form>
+  {% endif %}
+
+  {% if reviews is not empty %}
+    <h2 class="h5">{{ 'versionReviewHistory'|trans }}</h2>
+    <ul class="list-group list-group-flush">
+      {% for review in reviews %}
+        <li class="list-group-item px-0 d-flex flex-wrap align-items-center gap-2">
+          <a href="{{ path('admin_page_review', {id: review.id}) }}">{{ review.reviewer ? review.reviewer.username ?: review.reviewer.email : 'versionReviewDeletedReviewer'|trans }}</a>
+          <span class="text-body-secondary small">{{ review.requestedAt|format_datetime('medium', 'short') }}</span>
+          <span class="badge text-bg-light">{{ ('versionReviewStatus' ~ review.status|capitalize)|trans }}</span>
+          {% if review.revision != revision %}
+            <span class="text-body-secondary small">{{ 'versionReviewEarlierRevision'|trans }}</span>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+{% endblock %}

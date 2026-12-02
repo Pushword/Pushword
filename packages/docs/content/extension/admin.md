@@ -48,6 +48,11 @@ last two buttons open the editor fullscreen and the [markdown cheatsheet](/edito
 The same editor, toolbar included, backs the markdown mode of
 [admin-block-editor](/extension/admin-block-editor).
 
+On a saved page, **Preview** opens the site's layout inside the editor.
+Switch between **Mobile** and **Desktop** to check the layout. The heading,
+title and body update while you edit. Save changes to the site, page template
+or media settings before previewing their effect.
+
 ### Diagnosing slow edit-lock pings
 
 The editor posts to `/admin/page/{pageId}/lock/ping` every three seconds. Edit locks

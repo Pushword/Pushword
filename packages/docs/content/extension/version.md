@@ -39,6 +39,23 @@ version younger than 30 days is kept, then one per day up to 90 days, then one p
 When [`pushword/snippet`](/extension/snippet) is installed, snippets are versioned too
 (a **Versions** action in the Snippet admin).
 
+### Request a page review
+
+Save the page, then open **More actions → Request a review** and choose another
+editor. They receive a link to a read-only comparison. With publication on
+hold, the reference is the last recorded live revision when available.
+Otherwise a published page is compared with its previous saved revision.
+A new draft can be submitted without a reference.
+
+A review keeps its own copy of both revisions. The assigned editor can mark the
+submission as reviewed or request changes, with an optional note. Find the
+response in the page's **Review requests**. After further edits, the older
+review stays in the history and a new request can cover the new revision.
+Publish the page through the normal page controls.
+
+If mail delivery is unavailable, share the saved review link with the assigned
+editor. Use a configured mail transport to send review links automatically.
+
 ### Activity log
 
 Every create, update and restore is also recorded, with its author, in the

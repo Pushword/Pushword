@@ -114,6 +114,7 @@ newsletter:
       cancelSchedule: "Annulla la programmazione"
       create: "Crea newsletter"
       duplicate: Duplica come bozza
+      fromPage: Prepara una newsletter
       previewSegment: "Conta il pubblico"
       recipients: "Destinatari"
       review: "Verifica e invia"
@@ -135,6 +136,7 @@ newsletter:
       shared: "Intestazione e piè di pagina di «%audience%»."
       warning: "Modificare la grafica del pubblico cambia anche le campagne e le automazioni che la usano."
     editor: "Scrivi la newsletter"
+    estimatedRecipients: "Destinatari email stimati · %count%"
     field:
       audience: "Pubblico"
       body: "Contenuto"
@@ -190,6 +192,7 @@ newsletter:
       sms: "{1} SMS · %count% consegnato su %total%|[0,Inf] SMS · %count% consegnati su %total%"
       title: "Avanzamento invio"
       unconfirmed: "{1} %count% inviato, consegna da confermare|[0,Inf] %count% inviati, consegna da confermare"
+    readArticle: Leggi l’articolo
     review:
       allContacts: Tutti i contatti iscritti
       emptyAudienceHelp: Scegli un pubblico per preparare l’anteprima e i destinatari.

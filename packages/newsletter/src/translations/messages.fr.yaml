@@ -117,6 +117,7 @@ newsletter:
       cancelSchedule: Annuler la programmation
       create: Créer une newsletter
       duplicate: Dupliquer en brouillon
+      fromPage: Préparer une newsletter
       previewSegment: Compter l'audience
       recipients: Destinataires
       review: Vérifier et envoyer
@@ -138,6 +139,7 @@ newsletter:
       shared: 'En-tête et pied de page de « %audience% ».'
       warning: Modifier l'habillage de l'audience affecte aussi les campagnes et automatisations qui l'utilisent.
     editor: Rédiger la newsletter
+    estimatedRecipients: "Destinataires joignables estimés · %count%"
     fieldset:
       advanced: Options avancées
       audience: Affiner les destinataires
@@ -190,6 +192,7 @@ newsletter:
       sms: "{1} SMS · %count% livré sur %total%|[0,Inf] SMS · %count% livrés sur %total%"
       title: "Suivi de l’envoi"
       unconfirmed: "{1} %count% envoyé, livraison à confirmer|[0,Inf] %count% envoyés, livraison à confirmer"
+    readArticle: Lire l’article
     review:
       allContacts: Tous les contacts abonnés
       emptyAudienceHelp: Choisissez une audience pour préparer l’aperçu et les destinataires.
