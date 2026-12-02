@@ -38,6 +38,7 @@ use RuntimeException;
  * @method Page[] findAll()
  *
  * @phpstan-type CorpusState array{pages: int, lastEditAt: int|null}
+ * @phpstan-type StaticPageMetadata array{slug: string, updatedAt: DateTimeInterface, holdPublicationAt: ?DateTimeInterface, redirectFrom: array<string, int>, redirectContent: string}
  */
 #[AsDoctrineListener(event: Events::onClear)]
 class PageRepository extends ServiceEntityRepository implements ObjectRepository, Selectable
@@ -691,6 +692,27 @@ class PageRepository extends ServiceEntityRepository implements ObjectRepository
             ->getSingleColumnResult();
 
         return $slugs;
+    }
+
+    /**
+     * The static planner only needs publication metadata and redirect declarations.
+     *
+     * @return list<StaticPageMetadata>
+     */
+    public function findPublishedStaticMetadata(string $host): array
+    {
+        /** @var list<StaticPageMetadata> $pages */
+        $pages = $this->buildPublishedPageQuery('p')
+            ->resetDQLPart('join')
+            ->select('p.slug AS slug', 'p.updatedAt AS updatedAt', 'p.holdPublicationAt AS holdPublicationAt', 'p.redirectFrom AS redirectFrom')
+            ->addSelect("CASE WHEN p.mainContent LIKE 'Location:%' THEN p.mainContent ELSE '' END AS redirectContent")
+            ->andWhere('p.host = :host')
+            ->setParameter('host', $host)
+            ->orderBy('p.id', 'ASC')
+            ->getQuery()
+            ->getArrayResult();
+
+        return $pages;
     }
 
     /**

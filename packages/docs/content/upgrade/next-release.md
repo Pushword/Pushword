@@ -1,5 +1,5 @@
 ---
-title: 'the newsletter cron checks SMS delivery reports and editorial API writes need revisions; page reviews, named API tokens, reusable email blocks, snippets and conversations need a schema update; the optional page scanner worker needs rebuilding'
+title: 'the newsletter cron checks SMS delivery reports and editorial API writes need revisions; page reviews, named API tokens, reusable email blocks, snippets and conversations need a schema update; the optional page scanner worker needs rebuilding and incremental static exports need staging space'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -35,7 +35,7 @@ belongs in the feature doc, which you link to instead.
 Several changes land here between two tags: append to the file, do not replace it.
 -->
 
-**Concerns:** `pushword/admin`, `pushword/api`, `pushword/conversation`, `pushword/core`, `pushword/flat`, `pushword/newsletter`, `pushword/page-scanner`, `pushword/snippet`, `pushword/version`
+**Concerns:** `pushword/admin`, `pushword/api`, `pushword/conversation`, `pushword/core`, `pushword/flat`, `pushword/newsletter`, `pushword/page-scanner`, `pushword/snippet`, `pushword/static-generator`, `pushword/version`
 
 ## Automatic SMS delivery tracking
 
@@ -76,3 +76,7 @@ See [native acceleration](../../native-acceleration).
 
 **Sites using Snippet or Conversation.** Run `php bin/console doctrine:schema:update --force` to add the revision columns.
 **API clients.** Send the current `ETag` as `If-Match` to delete pages and redirections or to edit and delete snippets, messages and reviews.
+
+## Staged incremental export
+
+**Sites using `pw:static --incremental`.** Allow disk space for a second export tree on filesystems without copy-on-write. The first run rebuilds a fresh tree. [Incremental generation](../../extension/static-generator#incremental-generation)

@@ -9,6 +9,7 @@ use DateTimeInterface;
 use Override;
 use Pushword\Core\Entity\Page;
 use Pushword\Core\Twig\MediaExtension;
+use Pushword\StaticGenerator\GenerationStateManager;
 use Pushword\StaticGenerator\IncrementalGeneratorInterface;
 use Symfony\Component\Stopwatch\StopwatchEvent;
 use Throwable;
@@ -25,11 +26,27 @@ class PagesGenerator extends PageGenerator implements IncrementalGeneratorInterf
     #[Override]
     public function generate(?string $host = null): void
     {
+        $this->generateSelection($host, null);
+    }
+
+    /** @param list<string> $slugs */
+    public function generateSelectedSlugs(array $slugs): void
+    {
+        $this->generateSelection(null, $slugs);
+    }
+
+    /** @param list<string>|null $slugs */
+    private function generateSelection(?string $host, ?array $slugs): void
+    {
         parent::generate($host);
+
+        $pages = $this->loadPublishedPages($slugs);
+        if (null === $pages) {
+            return;
+        }
 
         $this->preloadMediaCache();
         $this->pinRenderLightCache();
-        $pages = $this->getPageRepository()->getPublishedPages($this->app->getMainHost());
         $this->getPageRepository()->preloadTranslations($pages);
         $this->preloadParentPageIdsWithChildren();
 
@@ -44,7 +61,7 @@ class PagesGenerator extends PageGenerator implements IncrementalGeneratorInterf
             ++$currentPage;
 
             // In incremental mode, skip pages that haven't changed
-            if ($this->incremental && ! $this->needsRegeneration($page, $hostName, $epoch)) {
+            if (null === $slugs && $this->incremental && ! $this->needsRegeneration($page, $hostName, $epoch)) {
                 $this->staticAppGenerator->writeln(\sprintf(
                     '[%d/%d] <comment>Skipped</comment> %s/%s (unchanged)',
                     $currentPage,
@@ -83,7 +100,7 @@ class PagesGenerator extends PageGenerator implements IncrementalGeneratorInterf
             try {
                 $stopwatch?->start('generatePage');
                 $stopwatch?->start('page:'.$slug);
-                $this->generatePage($page);
+                $redirects = $this->renderPage($page, null !== $slugs);
                 $event = $stopwatch?->stop('page:'.$slug);
                 $stopwatch?->stop('generatePage');
 
@@ -95,7 +112,7 @@ class PagesGenerator extends PageGenerator implements IncrementalGeneratorInterf
                 }
 
                 // Update state for this page
-                $stateManager->setPageState($hostName, $page->slug, $this->toImmutable($page->updatedAt), $epoch); // @phpstan-ignore argument.type
+                $stateManager->setPageState($hostName, $page->slug, $this->toImmutable($page->updatedAt), $epoch, $redirects); // @phpstan-ignore argument.type
             } catch (Throwable $e) {
                 if (true === $stopwatch?->isStarted('page:'.$slug)) {
                     $stopwatch->stop('page:'.$slug);
@@ -173,34 +190,23 @@ class PagesGenerator extends PageGenerator implements IncrementalGeneratorInterf
      *
      * @param string[] $slugs
      */
-    public function generateSlugs(array $slugs, string $workerStateFile, string $workerRedirectionsFile, ?string $host = null): void
+    public function generateSlugs(array $slugs, string $workerStateFile, string $workerRedirectionsFile, ?string $host = null, ?string $sampledEpoch = null, bool $planned = false): void
     {
         parent::generate($host);
+
+        $pages = $this->loadPublishedPages($slugs, worker: true);
+        if (null === $pages) {
+            return;
+        }
 
         $this->preloadMediaCache();
         $this->pinRenderLightCache();
         $hostName = $this->app->getMainHost();
-        $pages = $this->getPageRepository()->getPublishedPages($hostName);
-
-        $requestedSlugs = array_flip($slugs);
-        $pages = array_filter($pages, static fn (Page $page): bool => isset($requestedSlugs[$page->slug]));
-        $loadedSlugs = array_flip(array_map(static fn (Page $page): string => $page->slug, $pages));
-        $missingSlugs = array_keys(array_diff_key($requestedSlugs, $loadedSlugs));
-        if ([] !== $missingSlugs) {
-            $this->setError(\sprintf(
-                'Worker could not load %d published page(s) of %s, including %s; refusing an incomplete static export.',
-                \count($missingSlugs),
-                $hostName,
-                implode(', ', \array_slice($missingSlugs, 0, 3)),
-            ));
-
-            return;
-        }
 
         $this->getPageRepository()->preloadTranslations($pages);
         $this->preloadParentPageIdsWithChildren();
 
-        $epoch = $this->staticAppGenerator->getSampledRenderEpoch($hostName);
+        $epoch = $sampledEpoch ?? $this->staticAppGenerator->getSampledRenderEpoch($hostName);
         $totalPages = \count($pages);
         $currentPage = 0;
         $pageStates = [];
@@ -224,13 +230,12 @@ class PagesGenerator extends PageGenerator implements IncrementalGeneratorInterf
             echo \sprintf("[%d/%d] Generating %s/%s\n", $currentPage, $totalPages, $hostName, $slug);
 
             try {
-                $this->generatePage($page);
-
-                $pageStates[$page->slug] = [
-                    'generatedAt' => new DateTimeImmutable()->format(DateTimeInterface::ATOM),
-                    'pageUpdatedAt' => $this->toImmutable($page->updatedAt)->format(DateTimeInterface::ATOM), // @phpstan-ignore argument.type
-                    'epoch' => $epoch,
-                ];
+                $redirects = $this->renderPage($page, $planned);
+                $pageStates[$page->slug] = GenerationStateManager::pageState(
+                    $this->toImmutable($page->updatedAt), // @phpstan-ignore argument.type
+                    $epoch,
+                    $redirects,
+                );
             } catch (Throwable $e) {
                 $this->setError(\sprintf('Failed to generate %s/%s: %s', $hostName, $slug, $e->getMessage()));
             }
@@ -255,6 +260,56 @@ class PagesGenerator extends PageGenerator implements IncrementalGeneratorInterf
 
         // Write worker redirections
         $this->redirectionManager->exportToFile($workerRedirectionsFile);
+    }
+
+    /**
+     * @param string[]|null $slugs
+     *
+     * @return Page[]|null
+     */
+    private function loadPublishedPages(?array $slugs, bool $worker = false): ?array
+    {
+        $host = $this->app->getMainHost();
+        $repository = $this->getPageRepository();
+        if (null === $slugs) {
+            return $repository->getPublishedPages($host);
+        }
+
+        $pages = [];
+        foreach (array_chunk($slugs, 500) as $chunk) {
+            array_push($pages, ...$repository->getPublishedPages($host, ['slug', 'IN', $chunk], ['id ASC']));
+        }
+
+        $loadedSlugs = array_map(static fn (Page $page): string => $page->slug, $pages);
+        $missingSlugs = array_diff($slugs, $loadedSlugs);
+        if ([] !== $missingSlugs) {
+            $this->setError(\sprintf(
+                '%s could not load %d published page(s) of %s, including %s; refusing an incomplete static export.',
+                $worker ? 'Worker' : 'Static planner',
+                \count($missingSlugs),
+                $host,
+                implode(', ', \array_slice($missingSlugs, 0, 3)),
+            ));
+
+            return null;
+        }
+
+        return $pages;
+    }
+
+    /** @return list<array{string, string, int}> */
+    private function renderPage(Page $page, bool $planned): array
+    {
+        if (! $planned) {
+            $this->generatePage($page);
+
+            return [];
+        }
+
+        $offset = $this->redirectionManager->count();
+        $this->generatePageOutput($page, collectDeclarations: false);
+
+        return $this->redirectionManager->drainSince($offset);
     }
 
     public function generatePageBySlug(string $slug, ?string $host = null): void
