@@ -17,7 +17,9 @@ export function initCtrlSAutoSave() {
   const saveButton = buttonSelector ? document.querySelector(buttonSelector) : null
   const indicatorDefaultText = indicator ? indicator.textContent.trim() : ''
   const shortcut = form.querySelector('[data-pw-ctrl-s-submit]')
-  const revision = form.querySelector('[data-pw-page-revision]')
+  const draftRevision = form.querySelector('[data-pw-draft-revision]')
+  const revisionHeader = draftRevision?.dataset.pwDraftRevision ??
+    (form.querySelector('[data-pw-page-revision]') ? 'X-Pushword-Page-Revision' : null)
 
   if (indicator) {
     indicator.dataset.pwCtrlSDefault =
@@ -112,10 +114,12 @@ export function initCtrlSAutoSave() {
     resetState()
     const response = event.detail?.ctx?.response
     const status = response?.status ?? 0
-    const saved = revision
-      ? status === 204 && response.headers?.has('X-Pushword-Page-Revision')
+    const revision = revisionHeader && response?.headers?.get(revisionHeader)
+    const saved = revisionHeader
+      ? status === 204 && typeof revision === 'string'
       : status >= 200 && status < 400
     if (saved) {
+      if (draftRevision) draftRevision.value = revision
       handleSuccess()
     } else {
       handleError()

@@ -209,6 +209,7 @@ newsletter:
         sending: Invio in corso
         sent: Inviata
       summary: Destinatari e invio
+    revisionConflict: "Questa campagna è cambiata da quando l’hai aperta. Apri la versione più recente prima di salvare le modifiche."
     status:
       draft: "Bozze"
       scheduled: "Programmate"

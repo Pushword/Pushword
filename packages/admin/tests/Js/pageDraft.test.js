@@ -8,6 +8,7 @@ afterEach(() => {
   window.dispatchEvent(new Event('pagehide'))
   document.body.replaceChildren()
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 function pageDraftForm() {
@@ -46,6 +47,67 @@ function confirmSave(form, revision, current) {
 function reportPresence(form, collaborative, participants = []) {
   form.dispatchEvent(new CustomEvent('pw:collaboration-presence', { detail: { collaborative, participants } }))
 }
+
+it('uses the campaign body and its revision when joining a discovered agent', async () => {
+  const { controls, form, body, revision, button, status } = pageDraftForm()
+  controls.dataset.formId = form.id = 'edit-Campaign-form'
+  controls.dataset.bodyField = 'bodyMarkdown'
+  controls.dataset.join = 'Join live editing'
+  controls.setAttribute('data-poll-presence', '')
+  controls.insertAdjacentHTML('beforeend', '<span data-pw-collaboration-notice hidden>Someone is editing</span>')
+  form.removeAttribute('data-pw-page-revision-form')
+  body.name = 'Campaign[bodyMarkdown]'
+  revision.removeAttribute('data-pw-page-revision')
+  revision.dataset.pwDraftRevision = 'X-Pushword-Campaign-Revision'
+  const fetch = vi.fn(async (_url, { method, headers }) => {
+    if (method === 'DELETE') return new Response(null, { status: 204 })
+    if (!method) return Response.json({ collaborative: true, participants: [{ id: 8, name: 'Agent', api: true }] })
+    expect(headers['If-Match']).toBe('2')
+    return Response.json({
+      room: 'room', baseline: 'Saved campaign body', after: 0, revision: '2', snapshot: null, accepted: false,
+    })
+  })
+  vi.stubGlobal('fetch', fetch)
+  bindPageDraft(controls)
+
+  await vi.waitFor(() => expect(button.textContent).toBe('Join live editing'))
+  body.value = 'Saved campaign body'
+  form.dispatchEvent(new Event('htmx:before:request'))
+  revision.value = '2'
+  form.dispatchEvent(new CustomEvent('htmx:after:request', {
+    detail: { ctx: { response: new Response(null, { headers: { 'X-Pushword-Campaign-Revision': '2' } }) } },
+  }))
+  button.click()
+  await vi.waitFor(() => expect(status.textContent).toBe('Saved'))
+  expect(controls.querySelector('li').title).toBe('Agent via API')
+})
+
+it('retries campaign presence on failure and stops polling after navigation', async () => {
+  vi.useFakeTimers()
+  const { controls, button } = pageDraftForm()
+  controls.dataset.join = 'Join live editing'
+  controls.setAttribute('data-poll-presence', '')
+  controls.insertAdjacentHTML('beforeend', '<span data-pw-collaboration-notice hidden>Someone is editing</span>')
+  const presence = { collaborative: true, participants: [] }
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(Response.json(presence, { status: 403 }))
+    .mockRejectedValueOnce(new Error('Offline'))
+    .mockResolvedValue(Response.json(presence))
+  vi.stubGlobal('fetch', fetch)
+  bindPageDraft(controls)
+
+  await vi.advanceTimersByTimeAsync(3000)
+  expect(button.textContent).toBe('Join')
+  expect(fetch).toHaveBeenNthCalledWith(1, '/draft', { redirect: 'error', signal: expect.any(AbortSignal) })
+
+  window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
+  await vi.advanceTimersByTimeAsync(3000)
+  expect(button.textContent).toBe('Join live editing')
+
+  window.dispatchEvent(new PageTransitionEvent('pagehide'))
+  await vi.advanceTimersByTimeAsync(6000)
+  expect(fetch).toHaveBeenCalledTimes(3)
+})
 
 it('brings a body edit undone during a classic save into collaborative mode', async () => {
   const { controls, form, body, revision, button } = pageDraftForm()

@@ -11,6 +11,7 @@ use Exception;
 use InvalidArgumentException;
 use LogicException;
 use Pushword\Api\Controller\AbstractApiController;
+use Pushword\Core\Collaboration\LivePresence;
 use Pushword\Core\Service\EditorialTimezone;
 use Pushword\Newsletter\Entity\Audience;
 use Pushword\Newsletter\Entity\Campaign;
@@ -22,6 +23,7 @@ use Pushword\Newsletter\Repository\ClickEventRepository;
 use Pushword\Newsletter\Segment\SegmentCriteria;
 use Pushword\Newsletter\Segment\SegmentException;
 use Pushword\Newsletter\Segment\SegmentResolver;
+use Pushword\Newsletter\Service\CampaignLiveEditing;
 use Pushword\Newsletter\Service\CampaignSender;
 use Pushword\Newsletter\Service\NewsletterMailer;
 use Pushword\Newsletter\Service\SenderProfileRegistry;
@@ -132,6 +134,12 @@ final class CampaignApiController extends AbstractApiController
             'PATCH' => $this->doUpdate($campaign, $request),
             default => $this->doDelete($campaign),
         };
+    }
+
+    #[Route('/api/newsletter/campaign/{id}/draft', name: 'pushword_api_newsletter_campaign_draft', requirements: ['id' => '\d+'], methods: ['POST'])]
+    public function syncDraft(Campaign $campaign, Request $request, CampaignLiveEditing $editing, LivePresence $presence): JsonResponse
+    {
+        return $presence->syncApi(CampaignLiveEditing::document($campaign), $this->getApiUser(), static fn (): JsonResponse => $editing->sync($request, $campaign));
     }
 
     #[Route('/api/newsletter/campaign/{id}/duplicate', name: 'pushword_api_newsletter_campaign_duplicate', requirements: ['id' => '\d+'], methods: ['POST'])]
@@ -505,6 +513,26 @@ final class CampaignApiController extends AbstractApiController
                     'get' => ['summary' => 'Get a campaign, with the size of its segment while it is a draft and its clicks per link (clicksByUrl) once click tracking recorded any', 'responses' => ['200' => ['description' => 'OK']]],
                     'patch' => ['summary' => 'Update a draft campaign', 'responses' => ['200' => ['description' => 'OK']]],
                     'delete' => ['summary' => 'Delete a campaign', 'responses' => ['204' => ['description' => 'Deleted']]],
+                ],
+                '/api/newsletter/campaign/{id}/draft' => [
+                    'parameters' => [['name' => 'id', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']]],
+                    'post' => [
+                        'summary' => 'Join or synchronize the collaborative Markdown body of a draft campaign',
+                        'requestBody' => ['required' => true, 'content' => ['application/json' => ['schema' => [
+                            'type' => 'object',
+                            'required' => ['after'],
+                            'properties' => [
+                                'room' => ['type' => 'string', 'nullable' => true],
+                                'after' => ['type' => 'integer', 'minimum' => 0],
+                                'snapshot' => ['type' => 'string', 'description' => 'Base64-encoded Yjs state of the body'],
+                                'content' => ['type' => 'string', 'description' => 'Markdown projected from the snapshot'],
+                            ],
+                        ]]]],
+                        'responses' => [
+                            '200' => ['description' => 'Current draft room, cursor and revision, with the baseline or snapshot when needed'],
+                            '409' => ['description' => 'The campaign is no longer a draft or the revision has changed'],
+                        ],
+                    ],
                 ],
                 '/api/newsletter/campaign/{id}/duplicate' => [
                     'parameters' => [['name' => 'id', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']]],

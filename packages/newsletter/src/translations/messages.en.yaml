@@ -209,6 +209,7 @@ newsletter:
         sending: Sending
         sent: Sent
       summary: Recipients and delivery
+    revisionConflict: "This campaign changed since you opened it. Open the latest version before saving your edits."
     status:
       draft: Drafts
       scheduled: Scheduled

@@ -514,6 +514,20 @@ failure.
 touching no contact and no counter. Once the campaign carries translations, it
 asks which language to send.
 
+### Saving and co-editing
+
+On an existing campaign, press **Ctrl+S** (**Cmd+S** on macOS) to save the form
+and stay in the editor. On a saved draft, choose **Collaborative mode** to
+merge and save changes to the main Markdown body as you type. The subject,
+translations and other campaign settings are saved with the form. Co-editing
+uses the same Node.js requirement as [collaborative page editing](/extension/admin#collaborative-page-editing).
+
+Agents can join the same draft with an editor account's API token at
+`POST /api/newsletter/campaign/{id}/draft`. Send `{"after":0}` to join.
+Use the returned `room` and `after` cursor to poll and submit edits using the
+shared [Yjs draft client](https://github.com/Pushword/Pushword/blob/main/packages/admin/src/Resources/assets/admin.draftSession.js)
+with `markdownModel`. The client merges edits with the editor's live session.
+
 ### Editorial planning and calendar
 
 **Calendar** offers month, week, year and agenda views alongside the existing list.
@@ -1940,6 +1954,7 @@ POST   /api/newsletter/campaign
 GET    /api/newsletter/campaign/{id}/check  # structured preflight issues
 GET    /api/newsletter/campaign/{id}    # includes estimatedRecipients while draft, clicksByUrl once sent
 PATCH  /api/newsletter/campaign/{id}    # drafts only
+POST   /api/newsletter/campaign/{id}/draft  # shared Markdown editing
 DELETE /api/newsletter/campaign/{id}
 POST   /api/newsletter/campaign/{id}/duplicate  # creates a draft copy
 POST   /api/newsletter/campaign/{id}/schedule

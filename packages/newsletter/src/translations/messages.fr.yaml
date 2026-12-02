@@ -209,6 +209,7 @@ newsletter:
         sending: En cours d’envoi
         sent: Envoyée
       summary: Destinataires et envoi
+    revisionConflict: "Cette campagne a changé depuis son ouverture. Ouvrez la dernière version avant d’enregistrer vos retouches."
     status:
       draft: Brouillons
       scheduled: Programmées

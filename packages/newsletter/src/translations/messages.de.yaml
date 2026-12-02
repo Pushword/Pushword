@@ -209,6 +209,7 @@ newsletter:
         sending: Wird gesendet
         sent: Gesendet
       summary: Empfänger und Versand
+    revisionConflict: "Diese Kampagne wurde seit dem Öffnen geändert. Öffnen Sie die aktuelle Version, bevor Sie Ihre Änderungen speichern."
     status:
       draft: "Entwürfe"
       scheduled: "Geplant"

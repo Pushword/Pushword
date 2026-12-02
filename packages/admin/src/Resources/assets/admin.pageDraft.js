@@ -13,18 +13,22 @@ function isLegacyBlockContent(value) {
 }
 
 export function bindPageDraft(controls) {
-  const form = document.querySelector('form[data-pw-page-revision-form]')
+  const form = controls.dataset.formId
+    ? document.getElementById(controls.dataset.formId)
+    : document.querySelector('form[data-pw-page-revision-form]')
   const button = controls.querySelector('button')
   const status = controls.querySelector('[role="status"]')
   const invitation = controls.querySelector('[data-pw-collaboration-notice]')
   const roster = controls.querySelector('[data-pw-collaboration-participants]')
   const avatarTemplate = controls.querySelector('template')
-  const revision = form.querySelector('[data-pw-page-revision]')
-  const body = () => form.querySelector('[name$="[mainContent]"]')
+  const bodyField = controls.dataset.bodyField ?? 'mainContent'
+  const body = () => form.querySelector(`[name$="[${bodyField}]"]`)
   if (!body() || isLegacyBlockContent(body().value)) {
     controls.hidden = true
     return
   }
+  const revision = form.querySelector('[data-pw-draft-revision], [data-pw-page-revision]')
+  const revisionHeader = revision.dataset.pwDraftRevision ?? 'X-Pushword-Page-Revision'
   const publication = form.querySelector('[name$="[publishedAt]"]')
   let initialPublication = publication?.value
   const publicationPending = () => publication?.value !== initialPublication
@@ -124,11 +128,29 @@ export function bindPageDraft(controls) {
     renderedParticipants = current
   }
 
-  form.addEventListener('pw:collaboration-presence', (event) => {
-    collaborative = event.detail.collaborative
-    participants = event.detail.participants
+  function reportPresence(presence) {
+    collaborative = presence.collaborative
+    participants = presence.participants
     updatePresence()
+  }
+
+  form.addEventListener('pw:collaboration-presence', (event) => {
+    reportPresence(event.detail)
   })
+
+  let presenceTimer
+  if (controls.hasAttribute('data-poll-presence')) {
+    const pollPresence = async () => {
+      try {
+        const response = await fetch(controls.dataset.url, { redirect: 'error', signal: AbortSignal.timeout(2500) })
+        if (response.ok) reportPresence(await response.json())
+      } catch {
+        // The next presence poll retries independently of content synchronization.
+      }
+    }
+    void pollPresence()
+    presenceTimer = window.setInterval(pollPresence, 3000)
+  }
 
   function leave() {
     if (!session) return
@@ -206,7 +228,7 @@ export function bindPageDraft(controls) {
     submitted = { body: view.read(), publication: publication?.value }
   })
   form.addEventListener('htmx:after:request', (event) => {
-    const saved = event.detail?.ctx?.response?.headers?.get('X-Pushword-Page-Revision')
+    const saved = event.detail?.ctx?.response?.headers?.get(revisionHeader)
     if (saved && submitted) {
       initial = submitted.body ?? initial
       initialPublication = submitted.publication
@@ -216,6 +238,9 @@ export function bindPageDraft(controls) {
     approved = null
   })
   window.addEventListener('pagehide', (event) => {
-    if (!event.persisted) session?.close()
+    if (!event.persisted) {
+      window.clearInterval(presenceTimer)
+      session?.close()
+    }
   })
 }

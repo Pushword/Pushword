@@ -113,6 +113,37 @@ it('runs the guarded shortcut through the form and confirms only a revision-bear
   }
 })
 
+it('keeps the campaign revision current for repeated shortcuts', () => {
+  vi.useFakeTimers()
+  vi.stubGlobal('htmx', {})
+  try {
+    document.body.innerHTML = `
+      <span id="ind">Save</span>
+      <form data-pw-ctrl-s-form="1" data-pw-ctrl-s-indicator="#ind">
+        <input type="hidden" data-pw-draft-revision="X-Pushword-Campaign-Revision" value="1">
+      </form>`
+    const form = document.querySelector('form')
+    const revision = form.querySelector('input')
+    const indicator = document.querySelector('#ind')
+    initCtrlSAutoSave()
+
+    const respond = (response) => form.dispatchEvent(new CustomEvent('htmx:after:request', {
+      detail: { ctx: { response } },
+    }))
+    const headers = { 'X-Pushword-Campaign-Revision': '2' }
+    respond(new Response(null, { status: 204 }))
+    expect(indicator.dataset.state).toBe('error')
+    respond(new Response(null, { status: 409, headers }))
+    expect(revision.value).toBe('1')
+    respond(new Response(null, { status: 204, headers }))
+    expect(revision.value).toBe('2')
+    expect(indicator.dataset.state).toBe('success')
+  } finally {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  }
+})
+
 it('cancels shortcut submission before EasyAdmin can disable the save button', () => {
   vi.stubGlobal('htmx', {})
   try {

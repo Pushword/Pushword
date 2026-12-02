@@ -1,0 +1,165 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Pushword\Newsletter\Tests\Admin;
+
+use DateTimeImmutable;
+use PHPUnit\Framework\Attributes\Group;
+use Pushword\Core\Repository\UserRepository;
+use Pushword\Newsletter\Entity\Campaign;
+use Pushword\Newsletter\Service\CampaignLiveEditing;
+use Pushword\Newsletter\Tests\AbstractNewsletterTestCase;
+use Symfony\Component\HttpFoundation\Request;
+
+#[Group('integration')]
+final class CampaignEditingTest extends AbstractNewsletterTestCase
+{
+    public function testShortcutSavesAndRejectsAnOlderForm(): void
+    {
+        $this->loginEditor();
+        $campaign = $this->createCampaign($this->createAudience());
+        $id = $campaign->id;
+        $version = $campaign->version;
+        $url = '/admin/newsletter/campaign/'.$id.'/edit';
+        $page = $this->client->request(Request::METHOD_GET, $url);
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('form[data-pw-ctrl-s-form] [data-pw-ctrl-s-submit]');
+        self::assertSelectorExists('input[data-pw-draft-revision="X-Pushword-Campaign-Revision"]');
+        $form = $page->selectButton('Save changes')->form();
+        $form['Campaign[subject]'] = 'Saved with the shortcut';
+
+        $headers = ['HTTP_HX_REQUEST' => 'true'];
+        $this->client->submit($form, serverParameters: $headers);
+        self::assertResponseStatusCodeSame(204);
+        $revision = $this->client->getResponse()->headers->get('X-Pushword-Campaign-Revision');
+        self::assertSame((string) ($version + 1), $revision);
+
+        $form['Campaign[subject]'] = 'Stale subject';
+        $this->client->submit($form, serverParameters: $headers);
+        self::assertResponseStatusCodeSame(409);
+        $this->entityManager->clear();
+        $saved = $this->entityManager->find(Campaign::class, $id);
+        self::assertNotNull($saved);
+        self::assertSame('Saved with the shortcut', $saved->subject);
+
+        $form['Campaign[_pwRevision]'] = $revision;
+        $form['Campaign[subject]'] = '';
+        $form['Campaign[workingTitle]'] = '';
+        $this->client->submit($form, serverParameters: $headers);
+        self::assertResponseStatusCodeSame(422);
+
+        $this->client->submit($form);
+        self::assertSelectorExists('form[data-pw-ctrl-s-form]');
+
+        $form['Campaign[subject]'] = 'Saved with the button';
+        $this->client->submit($form);
+        self::assertResponseRedirects();
+        self::assertResponseNotHasHeader('X-Pushword-Campaign-Revision');
+        self::assertEmailCount(0);
+    }
+
+    public function testBrowserAndAgentShareOneDraftUntilTheCampaignIsScheduled(): void
+    {
+        $bearer = $this->loginEditor();
+        $audience = $this->createAudience();
+        $campaign = $this->createCampaign($audience);
+        $other = $this->createCampaign($audience);
+        $campaign->bodyMarkdown = 'Initial text';
+        $this->entityManager->flush();
+
+        $id = $campaign->id;
+        $page = $this->client->request(Request::METHOD_GET, '/admin/newsletter/campaign/'.$id.'/edit');
+        self::assertResponseIsSuccessful();
+        $controls = $page->filter('.page-actions [data-pw-page-draft]');
+        $url = $controls->attr('data-url');
+        $token = $controls->attr('data-token');
+        self::assertIsString($url);
+        self::assertIsString($token);
+        $browser = ['HTTP_X_COLLABORATION_TOKEN' => $token, 'HTTP_X_COLLABORATION_TAB' => bin2hex(random_bytes(16))];
+        $api = '/api/newsletter/campaign/'.$id.'/draft';
+        $agent = ['HTTP_AUTHORIZATION' => 'Bearer '.$bearer];
+
+        try {
+            $this->client->jsonRequest(Request::METHOD_POST, $url, ['after' => 0]);
+            self::assertResponseStatusCodeSame(403);
+            self::assertSame('invalid_token', $this->body()['error']);
+            $this->client->jsonRequest(Request::METHOD_POST, $url, ['after' => 0], $browser);
+            self::assertResponseIsSuccessful();
+            $room = $this->body();
+            self::assertSame('Initial text', $room['baseline']);
+            self::assertSame((string) $campaign->version, $room['revision']);
+
+            $this->client->jsonRequest(Request::METHOD_POST, $api, ['after' => 0], $agent);
+            self::assertResponseIsSuccessful();
+            self::assertSame($room['room'], $this->body()['room']);
+            $this->client->request(Request::METHOD_GET, $url);
+            self::assertResponseIsSuccessful();
+            self::assertStringContainsString('no-store', (string) $this->client->getResponse()->headers->get('Cache-Control'));
+            $presence = $this->body();
+            self::assertTrue($presence['collaborative']);
+            self::assertIsArray($presence['participants']);
+            self::assertSame([true], array_column($presence['participants'], 'api'));
+            $this->client->request(Request::METHOD_GET, '/admin/newsletter/campaign/'.$other->id.'/draft');
+            self::assertResponseIsSuccessful();
+            self::assertFalse($this->body()['collaborative']);
+
+            // A Markdown Yjs snapshot based on the deterministic seed "Initial text".
+            $edit = [
+                'room' => $room['room'],
+                'after' => 0,
+                'content' => 'First live edit',
+                'snapshot' => 'AgECAMQBCgELDkZpcnN0IGxpdmUgZWRpAgEAAQEEYm9keQuEAQoBdAEBAQAL',
+            ];
+            $this->client->jsonRequest(Request::METHOD_POST, $api, $edit, $agent);
+            self::assertResponseIsSuccessful();
+            self::assertTrue($this->body()['accepted']);
+            $this->entityManager->clear();
+            $saved = $this->entityManager->find(Campaign::class, $id);
+            self::assertNotNull($saved);
+            self::assertSame('First live edit', $saved->bodyMarkdown);
+            self::assertTrue($saved->isDraft());
+            self::assertSame('Hello', $saved->subject);
+
+            $this->client->jsonRequest(Request::METHOD_POST, $url, ['room' => $room['room'], 'after' => 0], $browser);
+            self::assertResponseIsSuccessful();
+            self::assertSame($edit['snapshot'], $this->body()['snapshot']);
+            self::assertSame((string) $saved->version, $this->body()['revision']);
+
+            $this->entityManager->clear();
+            $saved = $this->entityManager->find(Campaign::class, $id);
+            self::assertNotNull($saved);
+            $saved->schedule(new DateTimeImmutable('+1 day'));
+            $this->entityManager->flush();
+            $this->client->jsonRequest(Request::METHOD_POST, $api, ['after' => 0], $agent);
+            self::assertResponseStatusCodeSame(409);
+            self::assertSame('not_editable', $this->body()['error']);
+            $this->client->request(Request::METHOD_GET, '/admin/newsletter/campaign/'.$id.'/edit');
+            self::assertSelectorNotExists('[data-pw-page-draft]');
+        } finally {
+            $this->client->request(Request::METHOD_DELETE, $url, server: $browser);
+            $this->entityManager->getConnection()->delete('live_editing_state', ['document' => CampaignLiveEditing::document($campaign)]);
+        }
+
+        self::assertResponseStatusCodeSame(204);
+    }
+
+    private function loginEditor(): string
+    {
+        $user = self::getContainer()->get(UserRepository::class)->findOneBy(['email' => 'admin@example.tld']);
+        self::assertNotNull($user);
+        self::assertNotNull($user->apiToken);
+        $this->client->loginUser($user);
+
+        return $user->apiToken;
+    }
+
+    /** @return array<array-key, mixed> */
+    private function body(): array
+    {
+        $body = json_decode((string) $this->client->getResponse()->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsArray($body);
+
+        return $body;
+    }
+}

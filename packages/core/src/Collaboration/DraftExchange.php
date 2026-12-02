@@ -117,12 +117,15 @@ final readonly class DraftExchange
      * @param callable(int=): string                                       $revision
      * @param callable(): string                                           $baseline
      * @param callable(string): list<array{path: string, message: string}> $apply
+     * @param (callable(): bool)|null                                      $isEditable
      */
-    public function sync(Request $request, string $document, object $entity, callable $revision, callable $baseline, callable $apply): JsonResponse
+    public function sync(Request $request, string $document, object $entity, callable $revision, callable $baseline, callable $apply, ?bool $carousel = null, ?callable $isEditable = null): JsonResponse
     {
         if (! $this->projection->isAvailable()) {
             return $this->projection->unavailable();
         }
+
+        $carousel ??= ! $entity instanceof Page;
 
         $body = $request->getContent();
         if (\strlen($body) > self::MAX_SIZE) {
@@ -146,6 +149,10 @@ final readonly class DraftExchange
 
         try {
             $this->entities->refresh($entity);
+            if (null !== $isEditable && ! $isEditable()) {
+                return new JsonResponse(['error' => 'not_editable'], Response::HTTP_CONFLICT);
+            }
+
             $current = $revision();
             if (null !== $room && null === $snapshot && $this->isUpToDate($document, $room, $current, $after)) {
                 return $this->result($room, $current, $after);
@@ -175,7 +182,7 @@ final readonly class DraftExchange
                 $this->entities->flush();
 
                 $seed = null === $state->snapshot ? $baseline() : null;
-                $legacy = null === $seed ? [] : $this->legacyUpdates($state, ! $entity instanceof Page, $seed);
+                $legacy = null === $seed ? [] : $this->legacyUpdates($state, $carousel, $seed);
 
                 return $this->answer($state, -1, false, $seed, legacy: $legacy);
             }
@@ -189,7 +196,7 @@ final readonly class DraftExchange
                 return $this->answer($state, $after, false);
             }
 
-            return $this->commit($state, $entity, $revision, $baseline, $apply, $snapshot, $content);
+            return $this->commit($state, $entity, $revision, $baseline, $apply, $snapshot, $content, $carousel);
         } catch (OptimisticLockException|UniqueConstraintViolationException) {
             // Refresh on the next request. The losing transaction published neither its
             // document snapshot nor its content.
@@ -204,9 +211,9 @@ final readonly class DraftExchange
      * @param callable(): string                                           $baseline
      * @param callable(string): list<array{path: string, message: string}> $apply
      */
-    private function commit(LiveEditingState $state, object $entity, callable $revision, callable $baseline, callable $apply, string $snapshot, string $content): JsonResponse
+    private function commit(LiveEditingState $state, object $entity, callable $revision, callable $baseline, callable $apply, string $snapshot, string $content, bool $carousel): JsonResponse
     {
-        $projection = $this->projection->resolve(! $entity instanceof Page, $baseline(), $state->snapshot, $snapshot, $content);
+        $projection = $this->projection->resolve($carousel, $baseline(), $state->snapshot, $snapshot, $content);
         if ($projection instanceof JsonResponse) {
             return $projection;
         }
