@@ -201,7 +201,7 @@ class MarkdownParser implements ResetInterface
 
     public function reset(): void
     {
-        $this->nativeWorker?->reset();
+        // The worker gets the full site context in each batch and is closed on failure or destruction.
         $this->nativeFailed = false;
         $this->cacheVersion = null;
         $this->converter = null;

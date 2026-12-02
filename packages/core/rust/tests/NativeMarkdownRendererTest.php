@@ -18,6 +18,7 @@ use Pushword\Core\Tests\Support\MarkdownCacheVersion;
 use Pushword\Core\Twig\MediaExtension;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Process\Process;
 use Twig\Environment;
 
@@ -147,6 +148,44 @@ final class NativeMarkdownRendererTest extends KernelTestCase
         }
 
         $native->reset();
+    }
+
+    public function testResetKeepsTheWorkerAndUsesTheNextPageLocale(): void
+    {
+        self::bootKernel();
+        $sites = self::getContainer()->get(SiteRegistry::class);
+        $filesystem = new Filesystem();
+        $launcher = $filesystem->tempnam(sys_get_temp_dir(), 'pushword-markdown-');
+        $launches = $launcher.'.launches';
+
+        try {
+            $filesystem->dumpFile(
+                $launcher,
+                "#!/bin/sh\nprintf . >> ".escapeshellarg($launches)."\nexec ".escapeshellarg(self::BINARY)."\n",
+            );
+            $filesystem->chmod($launcher, 0o700);
+            $native = $this->parser($launcher);
+            $php = $this->parser();
+            $source = 'Call +33 1 23 45 67 89';
+
+            $page = new Page();
+            $page->host = 'localhost.dev';
+            $page->locale = 'fr';
+            $sites->switchSite($page);
+            $french = $native->renderNativeMany([$source]);
+            self::assertSame([$php->transform($source)], $french);
+
+            $native->reset();
+            $nextPage = clone $page;
+            $nextPage->locale = 'en';
+            $sites->switchSite($nextPage);
+            $english = $native->renderNativeMany([$source]);
+            self::assertSame([$php->transform($source)], $english);
+            self::assertNotSame($french, $english);
+            self::assertSame('.', file_get_contents($launches));
+        } finally {
+            $filesystem->remove([$launcher, $launches]);
+        }
     }
 
     public function testSharedMarkdownCorpusUsesNativeOnlyForExactResults(): void

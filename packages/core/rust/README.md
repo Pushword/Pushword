@@ -116,10 +116,12 @@ analysis and match PHP across every accessor. This is a test of that corpus,
 not a claim of universal HTML compatibility.
 
 Request and response frames, including their newline, are limited to 16 MiB.
-Oversized responses are rejected before writing. The worker is reused until
-Symfony resets the service. Missing executables, disabled `proc_open`, timeout
-or invalid responses cause whole-batch PHP fallback and one warning, with no
-retry until reset. A declined document alone does not disable the worker.
+Oversized responses are rejected before writing. The Markdown worker stays open
+across Symfony service resets because each batch includes its site context.
+Content analysis closes its worker at reset. Missing executables, disabled
+`proc_open`, timeout or invalid responses cause whole-batch PHP fallback and one
+warning, with no retry until reset. A declined document alone does not disable
+the worker.
 
 Validated aggregate results (including HTML TOC) and declines are cached in
 `cache.pushword_markdown`, keyed by HTML, TOC presence and protocol cache version.
