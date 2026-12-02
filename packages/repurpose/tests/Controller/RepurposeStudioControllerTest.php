@@ -7,7 +7,9 @@ namespace Pushword\Repurpose\Tests\Controller;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\OptimisticLockException;
+use Iterator;
 use Override;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Pushword\Core\Entity\Media;
 use Pushword\Core\Entity\Page;
@@ -324,7 +326,13 @@ final class RepurposeStudioControllerTest extends WebTestCase
         self::assertIsArray($conflict['current']);
         self::assertSame($editorSpec, $conflict['current']['spec']);
 
-        $merged = [...$editorSpec, 'caption' => 'Agent caption'];
+        $merged = [
+            ...$editorSpec,
+            'caption' => 'Agent caption',
+            'palette' => ['bg' => '#112233', 'text' => '#112233'],
+            'creator' => 'unknown-author',
+            'creatorOnSlides' => 'all',
+        ];
         $this->client->request(Request::METHOD_PUT, $api, server: [...$headers, 'HTTP_IF_MATCH' => $saved['revision']], content: (string) json_encode($merged));
         self::assertResponseIsSuccessful();
         $updated = $this->responseJson()['revision'];
@@ -332,6 +340,20 @@ final class RepurposeStudioControllerTest extends WebTestCase
 
         $this->client->request(Request::METHOD_GET, $studio.'/revision');
         self::assertSame($updated, $this->responseJson()['revision']);
+
+        $this->client->request(Request::METHOD_GET, $studio.'/preview');
+        self::assertResponseIsSuccessful();
+        self::assertTrue($this->client->getResponse()->headers->hasCacheControlDirective('no-store'));
+        $preview = $this->responseJson();
+        self::assertSame($updated, $preview['revision']);
+        self::assertSame($merged, $preview['spec']);
+        self::assertIsArray($preview['slides']);
+        self::assertIsString($preview['slides'][0]);
+        self::assertStringContainsString('Studio headline', $preview['slides'][0]);
+        self::assertNull($preview['video']);
+        self::assertIsArray($preview['warnings']);
+        self::assertSame(['slides[0].title', 'creator'], array_column($preview['warnings'], 'path'));
+
         $this->postJson($studio.'/save', $editorSpec, $saved['revision']);
         self::assertResponseStatusCodeSame(Response::HTTP_CONFLICT);
 
@@ -1015,7 +1037,8 @@ final class RepurposeStudioControllerTest extends WebTestCase
     /**
      * A spec synced from another machine reaches the studio before its fonts do.
      */
-    public function testOpeningTheStudioInstallsTheStoredPairing(): void
+    #[DataProvider('savedCarouselPaths')]
+    public function testLoadingTheSavedCarouselInstallsTheStoredPairing(string $suffix): void
     {
         $google = new GoogleFontsMock();
         self::getContainer()->set('http_client', $google->client());
@@ -1023,12 +1046,19 @@ final class RepurposeStudioControllerTest extends WebTestCase
         $post = $this->persistPost([...$this->validSpec(), 'fontPairing' => ['heading' => 'Gabarito', 'body' => 'Poppins']]);
 
         try {
-            $this->client->request(Request::METHOD_GET, '/admin/repurpose/studio/'.$post->id);
+            $this->client->request(Request::METHOD_GET, '/admin/repurpose/studio/'.$post->id.$suffix);
             self::assertResponseIsSuccessful();
             self::assertTrue($fonts->isInstalled(new FontPairing('Gabarito', 'Poppins')));
         } finally {
             new Filesystem()->remove($fonts->installDir());
         }
+    }
+
+    /** @return Iterator<string, array{string}> */
+    public static function savedCarouselPaths(): Iterator
+    {
+        yield 'editor' => [''];
+        yield 'saved preview' => ['/preview'];
     }
 
     /** @return array<array-key, mixed> */

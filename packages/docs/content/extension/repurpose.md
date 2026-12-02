@@ -38,9 +38,10 @@ Carousels without a date appear below the calendar.
 ### Save, collaborate and restore
 
 In classic mode, choose **Save** or press **Ctrl+S** (**⌘S** on Mac). Studio checks
-for newer saves every three seconds while the tab is visible. If someone else
-saves first, choose **Open latest version in a new tab** to review their version
-while keeping your edits in the original tab.
+for newer saves every three seconds while the tab is visible. In either editing
+mode, Studio applies newer revisions in place when you have no unsaved changes.
+If you have unsaved changes and another save conflicts with them, choose
+**Open latest version in a new tab** to keep your edits in the original tab.
 
 Choose **Collaborative mode** to save valid changes automatically and let other
 editors join. The first change, a pause of five minutes, or thirty minutes of

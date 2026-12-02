@@ -37,7 +37,7 @@ function studioWithRecovery(localStorage, config, fetch) {
     fetch, undefined, {localStorage, setInterval() {}, setTimeout() {}});
   state.$watch = (_, listener) => { specChanged = listener; };
   state.init();
-  return {state, editTitle(title) {
+  return {state, specChanged, editTitle(title) {
     state.spec.slides[0].title = title;
     specChanged();
   }};
@@ -63,6 +63,210 @@ test('a revision check detects another save while keeping the local draft intact
   assert.equal(state.dirty, true);
   await state.save();
   assert.deepEqual(requests, ['/revision', '/revision'], 'a stale tab cannot submit another save');
+});
+
+const savedPreview = {
+  revision: '"1-3"',
+  spec: {slides: [{title: 'Latest headline'}, {title: 'Second'}]},
+  slides: ['<svg>Latest headline</svg>', '<svg>Second</svg>'],
+  video: null,
+  warnings: [{path: 'slides[0]', message: 'Contrast warning'}],
+};
+const jsonResponse = (body) => ({ok: true, json: async () => body});
+
+for (const view of ['visual', 'source']) {
+  test(`an untouched ${view} editor adopts the saved revision and preview in place`, async () => {
+    const storage = recoveryStorage();
+    const requests = [];
+    const {state, specChanged, editTitle} = studioWithRecovery(storage, {
+      revision: '"1-1"', urls: {revision: '/revision', preview: '/preview'}, slides: ['<svg>Old</svg>'],
+    }, async (url, options) => {
+      requests.push(url);
+      assert.deepEqual(options, {cache: 'no-store'});
+      return jsonResponse(url === '/revision' ? {revision: '"1-2"'} : structuredClone(savedPreview));
+    });
+    state.view = view;
+    state.$refs = {source: {value: '{"slides":[{"title":"Test"}]}'}};
+    state.slidesOpen = [false];
+    state.zoom = 1.5;
+
+    await state.checkRevision();
+    specChanged();
+    assert.deepEqual(requests, ['/revision', '/preview']);
+    assert.equal(state.revision, savedPreview.revision);
+    assert.deepEqual(state.slides, savedPreview.slides);
+    assert.deepEqual(state.warnings, savedPreview.warnings);
+    assert.equal(state.spec.slides[0].title, 'Latest headline');
+    assert.equal(state.view, view);
+    assert.deepEqual(state.slidesOpen, [false, false]);
+    assert.equal(state.zoom, 1.5);
+    assert.equal(state.syncState, '');
+    assert.equal(state.dirty, false);
+    assert.equal(studioWithRecovery(storage).state.recovery, null);
+    if (view === 'source') {
+      assert.equal(JSON.parse(state.sourceText()).slides[0].title, 'Latest headline');
+    } else {
+      assert.equal(state.previewSlideIndex(1), 1);
+      editTitle('Local after refresh');
+      assert.equal(state.dirty, true);
+      assert.equal(studioWithRecovery(storage).state.recovery.revision, savedPreview.revision);
+    }
+  });
+}
+
+test('a local edit started during the saved preview request is preserved', async () => {
+  let acceptPreview;
+  const {state, editTitle} = studioWithRecovery(recoveryStorage(), {
+    revision: '"1-1"', urls: {revision: '/revision', preview: '/preview'},
+  }, url => url === '/revision'
+    ? jsonResponse({revision: '"1-2"'})
+    : new Promise(resolve => { acceptPreview = resolve; }));
+
+  const checking = state.checkRevision();
+  await new Promise(setImmediate);
+  editTitle('Typed while fetching');
+  acceptPreview(jsonResponse(savedPreview));
+  await checking;
+
+  assert.equal(state.spec.slides[0].title, 'Typed while fetching');
+  assert.equal(state.revision, '"1-1"');
+  assert.equal(state.syncState, 'changed');
+});
+
+test('a remote refresh waits for source composition and supersedes a pending render', async () => {
+  let acceptRender;
+  const requests = [];
+  const state = studio({
+    revision: '"1-1"', urls: {revision: '/revision', preview: '/preview'},
+  }, (url, options) => {
+    requests.push(url);
+    if (options.method === 'POST') return new Promise(resolve => { acceptRender = resolve; });
+    return jsonResponse(url === '/revision' ? {revision: savedPreview.revision} : structuredClone(savedPreview));
+  });
+  state.view = 'source';
+  state.$refs = {source: {value: '{"slides":[{"title":"Test"}]}'}};
+  const rendering = state.preview();
+  state.draftComposition(true);
+  await state.checkRevision();
+  assert.deepEqual(requests, ['/preview', '/revision']);
+  assert.equal(state.revision, '"1-1"');
+  state.draftComposition(false);
+
+  await state.checkRevision();
+  acceptRender(jsonResponse({slides: ['<svg>Stale</svg>']}));
+  await rendering;
+  assert.equal(state.revision, savedPreview.revision);
+  assert.deepEqual(state.slides, savedPreview.slides);
+});
+
+test('deletion between the revision check and the saved preview is reported', async () => {
+  const state = studio({revision: '"1-1"', urls: {revision: '/revision', preview: '/preview'}}, async url =>
+    url === '/revision' ? jsonResponse({revision: '"1-2"'}) : {ok: false, status: 404});
+  await state.checkRevision();
+  assert.equal(state.syncState, 'deleted');
+  assert.equal(state.revision, '"1-1"');
+});
+
+test('a saved preview received after a local save cannot roll back that save', async () => {
+  let acceptPreview;
+  const {state, editTitle} = studioWithRecovery(recoveryStorage(), {
+    revision: '"1-1"', urls: {revision: '/revision', preview: '/preview', save: '/save'},
+  }, (url) => {
+    if (url === '/preview') return new Promise(resolve => { acceptPreview = resolve; });
+    return jsonResponse({revision: '"1-2"'});
+  });
+  const checking = state.checkRevision();
+  await new Promise(setImmediate);
+  editTitle('Locally saved');
+  await state.save();
+  acceptPreview(jsonResponse(savedPreview));
+  await checking;
+
+  assert.equal(state.revision, '"1-2"');
+  assert.equal(state.spec.slides[0].title, 'Locally saved');
+  assert.equal(state.dirty, false);
+  assert.equal(state.syncState, '');
+});
+
+for (const dirty of [false, true]) {
+  test(`an invalidated collaboration session ${dirty ? 'protects local edits' : 'rejoins at the new revision'}`, async () => {
+    const draftModule = 'data:text/javascript,' + encodeURIComponent(`
+      export const carouselModel = {};
+      export const draftCarousel = spec => spec;
+      export const equalJson = () => true;
+      export const reconcileJson = Object.assign;
+      let joined = false;
+      export function openDraft({revision, status}) {
+        if (joined) throw new Error('The previous session is still open');
+        joined = true;
+        status(revision === '"1-1"' ? 'connected' : 'updated');
+        return {capture() {}, flush() { status('stale'); }, close() { joined = false; }};
+      }
+    `);
+    const requests = [];
+    const {state, editTitle} = studioWithRecovery(recoveryStorage(), {
+      revision: '"1-1"', draftModule: draftModule + '#' + dirty, urls: {revision: '/revision', preview: '/preview'},
+    }, async url => {
+      requests.push(url);
+      return jsonResponse(url === '/revision' ? {revision: savedPreview.revision} : structuredClone(savedPreview));
+    });
+    await state.toggleDraft();
+    await state.checkRevision();
+    assert.deepEqual(requests, [], 'an active draft already polls for updates');
+    if (dirty) editTitle('Unsaved headline');
+    await state.save();
+    await new Promise(setImmediate);
+
+    assert.equal(state.draftActive, true);
+    assert.equal(state.syncState, dirty ? 'changed' : '');
+    assert.equal(state.draftState, dirty ? 'stale' : 'updated');
+    assert.equal(state.spec.slides[0].title, dirty ? 'Unsaved headline' : 'Latest headline');
+    assert.deepEqual(requests, dirty ? [] : ['/revision', '/preview']);
+  });
+}
+
+test('an edit received through the live room schedules a preview without creating a local draft', async () => {
+  const draftModule = 'data:text/javascript,' + encodeURIComponent(`
+    export const carouselModel = {};
+    export const draftCarousel = spec => spec;
+    export const reconcileJson = Object.assign;
+    export function openDraft({view, status}) {
+      return {capture() {}, flush() {
+        view.apply({slides: [{title: 'Collaborator headline'}]});
+        view.saved('"1-2"', true);
+        status('updated');
+      }};
+    }
+  `);
+  const storage = recoveryStorage();
+  const {state, specChanged} = studioWithRecovery(storage, {revision: '"1-1"', draftModule});
+  state.slidesOpen = [false];
+  let previews = 0;
+  state.schedulePreview = () => ++previews;
+  await state.toggleDraft();
+  await state.save();
+  specChanged();
+
+  assert.equal(state.spec.slides[0].title, 'Collaborator headline');
+  assert.equal(state.revision, '"1-2"');
+  assert.equal(state.dirty, false);
+  assert.deepEqual(state.slidesOpen, [false]);
+  assert.equal(previews, 1);
+  assert.equal(studioWithRecovery(storage).state.recovery, null);
+});
+
+test('leaving the source view without editing does not create local changes', () => {
+  const {state, specChanged} = studioWithRecovery(recoveryStorage());
+  state.view = 'source';
+  state.$refs = {source: {value: JSON.stringify({slides: [{title: 'Test'}]})}};
+  let previews = 0;
+  state.schedulePreview = () => ++previews;
+
+  state.setView('visual');
+  specChanged();
+
+  assert.equal(state.dirty, false);
+  assert.equal(previews, 1);
 });
 
 test('a revision check retries after a network error and detects a deleted carousel', async () => {

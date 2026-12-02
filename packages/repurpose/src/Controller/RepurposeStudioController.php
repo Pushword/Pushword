@@ -241,16 +241,34 @@ final class RepurposeStudioController extends AbstractController
             return new JsonResponse(['violations' => $violations], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
-        $creator = $this->creatorResolver->resolve($carousel, $post->host);
+        return new JsonResponse($this->deckPreview($carousel, $post->host));
+    }
+
+    #[Route('/admin/repurpose/studio/{id}/preview', name: 'repurpose_studio_saved_preview', requirements: ['id' => '\\d+'], methods: ['GET'])]
+    public function savedPreview(int $id): JsonResponse
+    {
+        $post = $this->loadPost($id);
+        $carousel = $this->factory->fromArray($post->spec);
+        $this->fontInstaller->installPairing($carousel->fontPairing);
 
         return new JsonResponse([
-            'slides' => $this->renderer->renderDeck($carousel, $creator),
+            'revision' => $post->revision(),
+            'spec' => $post->spec,
+            ...$this->deckPreview($carousel, $post->host),
+        ], headers: ['Cache-Control' => 'no-store']);
+    }
+
+    /** @return array{slides: array<int, string>, video: array{url: string, name: string}|null, warnings: list<array{path: string, message: string}>} */
+    private function deckPreview(Carousel $carousel, string $host): array
+    {
+        return [
+            'slides' => $this->renderer->renderDeck($carousel, $this->creatorResolver->resolve($carousel, $host)),
             'video' => $this->renderedVideo($carousel->video),
             'warnings' => [
                 ...$this->contrastAdvisor->warnings($carousel),
-                ...$this->creatorAdvisor->warnings($carousel, $post->host),
+                ...$this->creatorAdvisor->warnings($carousel, $host),
             ],
-        ]);
+        ];
     }
 
     #[Route('/admin/repurpose/studio/{id}/revision', name: 'repurpose_studio_revision', requirements: ['id' => '\d+'], methods: ['GET'])]

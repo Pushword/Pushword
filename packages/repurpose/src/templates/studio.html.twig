@@ -479,7 +479,7 @@
       <span x-show="!draftActive && draftAvailable" x-cloak role="status">{{ 'repurposeDraftPresence'|trans }}</span>
       <span x-show="draftState" x-cloak role="status">
         {% for state in ['pending', 'connected', 'updated', 'offline', 'invalid', 'stale', 'tooLarge'] %}
-          <span x-show="draftState === '{{ state }}'">{{ ('repurposeDraft' ~ (state == 'tooLarge' ? 'TooLarge' : state|capitalize))|trans }}</span>
+          <span x-show="draftState === '{{ state }}'{% if state == 'stale' %} && dirty{% endif %}">{{ ('repurposeDraft' ~ (state == 'tooLarge' ? 'TooLarge' : state|capitalize))|trans }}</span>
         {% endfor %}
       </span>
       {% endif %}
@@ -499,7 +499,7 @@
         <span x-show="dirty">{{ 'repurposeSyncDraft'|trans }}</span>
       </span>
       <a class="btn" x-show="syncState === 'changed' && dirty" href="{{ path('repurpose_studio', {id: post.id}) }}" target="_blank" rel="noopener">{{ 'repurposeSyncOpenLatest'|trans }}</a>
-      <button class="btn" type="button" x-show="syncState === 'changed' && !dirty" x-on:click="window.location.reload()">{{ 'repurposeSyncReload'|trans }}</button>
+      <button class="btn" type="button" x-show="syncState === 'changed' && !dirty" x-on:click="checkRevision()">{{ 'repurposeSyncReload'|trans }}</button>
     </div>
   </header>
 
