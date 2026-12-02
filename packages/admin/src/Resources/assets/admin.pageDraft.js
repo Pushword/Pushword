@@ -1,4 +1,5 @@
 import { markdownModel, openDraft, textChange } from './admin.draftSession.js'
+import { applySettings, planSettings, readSettings } from './admin.formRefresh.js'
 
 const controls = document.querySelector('[data-pw-page-draft]')
 if (controls) bindPageDraft(controls)
@@ -37,6 +38,9 @@ export function bindPageDraft(controls) {
   const holderId = body().getAttribute('data-editorjs')
   const holder = holderId ? document.getElementById(holderId) : null
   let initial = body().value
+  let savedMarkdown = body().defaultValue
+  const settings = (candidate = form) => readSettings(candidate, body().name, revision.name)
+  let initialSettings = snapshots ? settings() : null
   let session = null
   let editedAt = -Infinity
   let preparedAt = -Infinity
@@ -56,14 +60,13 @@ export function bindPageDraft(controls) {
       revision.value = current
       if (complete) {
         initial = view.read()
+        savedMarkdown = initial
         form.dispatchEvent(new CustomEvent('pw:live-saved', { detail: body() }))
       }
     },
     read: () => body()?.getAttribute('data-editor') === 'json' ? undefined : body()?.value,
     equal: (left, right) => left === right,
-    wait: () => publicationPending() || composing || Boolean(form.querySelector('[data-pw-editor-switching]')) ||
-      body()?.hasAttribute('data-pw-baseline-pending') ||
-      view.read() === undefined,
+    wait: () => publicationPending() || editorUnavailable(),
     deferRemote: () => performance.now() - editedAt < 420,
     async prepare() {
       if (preparedAt >= editedAt) return
@@ -94,6 +97,12 @@ export function bindPageDraft(controls) {
     },
   }
 
+  function editorUnavailable() {
+    return composing || Boolean(form.querySelector('[data-pw-editor-switching]')) ||
+      body()?.hasAttribute('data-pw-baseline-pending') ||
+      view.read() === undefined
+  }
+
   function display(state) {
     if (state === 'stale') leave()
     if (state === 'pending' && publicationPending()) state = 'settingsPending'
@@ -103,7 +112,10 @@ export function bindPageDraft(controls) {
   }
 
   if (body().hasAttribute('data-pw-baseline-pending')) {
-    form.addEventListener('pw:baseline-ready', () => { initial = body().value }, { once: true })
+    form.addEventListener('pw:baseline-ready', () => {
+      initial = body().value
+      if (snapshots) initialSettings = settings()
+    }, { once: true })
   }
 
   function updatePresence() {
@@ -151,7 +163,7 @@ export function bindPageDraft(controls) {
         const presence = await response.json()
         reportPresence(presence)
         if (shouldRefresh(presence.revision)) {
-          await refreshSavedMarkdown(presence.revision, () => {
+          await refreshSavedForm(presence.revision, () => {
             if (status.textContent !== controls.dataset.stale) status.textContent = controls.dataset.revisionConflict
           })
         }
@@ -212,31 +224,24 @@ export function bindPageDraft(controls) {
     return snapshots && !session && typeof current === 'string' && Number(current) > Number(revision.value)
   }
 
-  // Compare submitted settings, including extension fields, before advancing
-  // the revision of the whole form after a Markdown-only refresh.
-  function formSettings(candidate, bodyName) {
-    return JSON.stringify([...new FormData(candidate)].filter(([name]) =>
-      name !== bodyName && name !== revision.name && !name.endsWith('[_token]')))
-  }
-
-  function hasLocalDraft() {
+  function hasUnappliedDraft() {
     const recovery = document.getElementById('pw-unsaved-banner')
-    return view.read() !== initial || (recovery && !recovery.hidden) ||
+    return (recovery && !recovery.hidden) ||
       [...form.querySelectorAll('input[type="file"]')].some((input) => input.files?.length)
   }
 
-  async function refreshSavedMarkdown(current, reportChange) {
-    if (renderedStale || publicationPending() || hasLocalDraft()) {
+  async function refreshSavedForm(current, reportChange) {
+    if (renderedStale || hasUnappliedDraft()) {
       reportChange(current)
       return
     }
     const field = body()
     const previousRevision = revision.value
     const canApply = () => form.isConnected && body() === field && revision.value === previousRevision &&
-      !session && !busy && !submitted && !document.hidden && !view.wait() &&
+      !session && !busy && !submitted && !document.hidden && !editorUnavailable() &&
       !holder?.contains(document.activeElement)
     if (refreshing || !canApply()) return
-    if (settingsConflict?.revision === current && settingsConflict.fields === formSettings(form, field.name)) return
+    if (settingsConflict?.revision === current && settingsConflict.fields === JSON.stringify([...settings()])) return
 
     refreshing = true
     try {
@@ -255,29 +260,55 @@ export function bindPageDraft(controls) {
       if (!canApply()) return
       await view.prepare()
       if (!canApply()) return
-      if (hasLocalDraft() || !(savedBody instanceof HTMLTextAreaElement) || savedBody.disabled ||
+      if (hasUnappliedDraft() || !(savedBody instanceof HTMLTextAreaElement) || savedBody.disabled ||
         !(Number(savedRevision) >= Number(current)) || isLegacyBlockContent(savedBody.value)) {
         reportChange(current)
         return
       }
-      const fields = formSettings(form, field.name)
-      if (fields !== formSettings(snapshot, field.name)) {
-        settingsConflict = { revision: current, fields }
+      const localBody = view.read()
+      const bodyChangedRemotely = savedBody.value !== savedMarkdown
+      if (bodyChangedRemotely && localBody !== initial && localBody !== savedBody.value) {
+        reportChange(current)
+        return
+      }
+      const remote = settings(snapshot)
+      const local = settings()
+      let plan = planSettings(form, snapshot, initialSettings, local, remote)
+      if (!plan) {
+        settingsConflict = { revision: current, fields: JSON.stringify([...local]) }
         reportChange(current)
         return
       }
 
-      const wasInert = holder?.inert
       busy = true
-      if (holder) holder.inert = true
       try {
-        await view.apply(savedBody.value)
+        if (bodyChangedRemotely) {
+          const wasInert = holder?.inert
+          if (holder) holder.inert = true
+          try {
+            await view.apply(savedBody.value)
+          } finally {
+            if (holder) holder.inert = wasInert
+          }
+          initial = view.read()
+          savedMarkdown = savedBody.value
+          plan = planSettings(form, snapshot, initialSettings, settings(), remote)
+          if (!plan) {
+            form.dispatchEvent(new CustomEvent('pw:revision-refreshed', { detail: [field.name] }))
+            reportChange(current)
+            return
+          }
+          plan.names.add(field.name)
+        }
+        applySettings(plan.updates)
+        initialSettings = remote
+        if (publication) initialPublication = snapshot.elements.namedItem(publication.name)?.value
+        revision.value = savedRevision
+        form.dispatchEvent(new CustomEvent('pw:revision-refreshed', { detail: [...plan.names] }))
       } finally {
-        if (holder) holder.inert = wasInert
         busy = false
       }
       const rejoin = status.textContent === controls.dataset.stale
-      view.saved(savedRevision, true)
       if (rejoin) void toggleDraft()
       else display('updated')
     } catch {
@@ -293,7 +324,7 @@ export function bindPageDraft(controls) {
       if (forwarding || !shouldRefresh(event.detail)) return
       // The recovery handler owns the warning and navigation for other changes.
       event.stopImmediatePropagation()
-      void refreshSavedMarkdown(event.detail, (current) => {
+      void refreshSavedForm(event.detail, (current) => {
         forwarding = true
         form.dispatchEvent(new CustomEvent('pw:page-revision', { detail: current }))
         forwarding = false
@@ -331,13 +362,15 @@ export function bindPageDraft(controls) {
   }, { capture: true })
 
   form.addEventListener('htmx:before:request', () => {
-    submitted = { body: view.read(), publication: publication?.value }
+    submitted = { body: view.read(), publication: publication?.value, settings: snapshots ? settings() : null }
   })
   form.addEventListener('htmx:after:request', (event) => {
     const saved = event.detail?.ctx?.response?.headers?.get(revisionHeader)
     if (saved && submitted) {
       initial = submitted.body ?? initial
+      savedMarkdown = initial
       initialPublication = submitted.publication
+      initialSettings = submitted.settings
     }
     if (session && saved && saved !== approved?.revision) leave()
     submitted = null
