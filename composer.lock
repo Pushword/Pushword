@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "cfa3f9ee382ead93a7b8c8858a70ba82",
+    "content-hash": "e7842800c635f8dbdebfc1f93ed7a4f1",
     "packages": [
         {
             "name": "babdev/pagerfanta-bundle",
@@ -4011,16 +4011,16 @@
         },
         {
             "name": "piedweb/linksimprover",
-            "version": "v0.2.2",
+            "version": "v0.2.3",
             "source": {
                 "type": "git",
                 "url": "https://github.com/PiedWeb/LinksImprover.git",
-                "reference": "20fa596935daa624f8919134ff082bb65baa53db"
+                "reference": "308b006990c645c914f03e2f069606e5b6cedfd6"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/PiedWeb/LinksImprover/zipball/20fa596935daa624f8919134ff082bb65baa53db",
-                "reference": "20fa596935daa624f8919134ff082bb65baa53db",
+                "url": "https://api.github.com/repos/PiedWeb/LinksImprover/zipball/308b006990c645c914f03e2f069606e5b6cedfd6",
+                "reference": "308b006990c645c914f03e2f069606e5b6cedfd6",
                 "shasum": ""
             },
             "require": {
@@ -4063,9 +4063,9 @@
             ],
             "support": {
                 "issues": "https://github.com/PiedWeb/LinksImprover/issues",
-                "source": "https://github.com/PiedWeb/LinksImprover/tree/v0.2.2"
+                "source": "https://github.com/PiedWeb/LinksImprover/tree/v0.2.3"
             },
-            "time": "2026-08-05T18:43:08+00:00"
+            "time": "2026-12-02T20:27:22+00:00"
         },
         {
             "name": "piedweb/render-html-attributes",

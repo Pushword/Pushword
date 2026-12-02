@@ -17,7 +17,7 @@
     }
   ],
   "require": {
-    "piedweb/linksimprover": "^0.2.2",
+    "piedweb/linksimprover": "^0.2.3",
     "pushword/core": "*"
   },
   "suggest": {
