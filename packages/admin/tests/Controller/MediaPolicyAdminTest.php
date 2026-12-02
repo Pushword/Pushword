@@ -333,6 +333,30 @@ final class MediaPolicyAdminTest extends AbstractAdminTestClass
         self::assertNotNull($this->reload($media));
     }
 
+    public function testMediaCanBeDeletedFromItsEditActions(): void
+    {
+        $media = $this->createMedia('edit-delete-'.uniqid().'.png');
+        $client = $this->loginUser();
+        $query = 'théâtre';
+        $crawler = $client->request(Request::METHOD_GET, '/admin/media/'.$media->id.'/edit?'.http_build_query(['query' => $query]));
+        self::assertResponseIsSuccessful();
+
+        $action = $crawler->filter('.page-actions .dropdown-menu [data-action-name="delete"][data-action-confirmation="true"]');
+        self::assertCount(1, $action);
+        $deleteUrl = $action->attr('formaction');
+        self::assertNotNull($deleteUrl);
+
+        $client->request(Request::METHOD_POST, $deleteUrl, [
+            'token' => $crawler->filter('#action-confirmation-form input[name="token"]')->attr('value'),
+        ]);
+        self::assertResponseRedirects();
+        $client->followRedirect();
+        self::assertResponseIsSuccessful();
+        self::assertSame('/admin/media', $client->getRequest()->getPathInfo());
+        self::assertSame($query, $client->getRequest()->query->get('query'));
+        self::assertNull($this->reload($media));
+    }
+
     /** One veto keeps one media: the rest of the batch still goes. */
     public function testABatchDeleteKeepsOnlyTheVetoedMedia(): void
     {

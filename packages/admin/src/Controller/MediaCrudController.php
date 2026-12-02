@@ -10,6 +10,8 @@ use EasyCorp\Bundle\EasyAdminBundle\Attribute\AdminRoute;
 use EasyCorp\Bundle\EasyAdminBundle\Collection\FieldCollection;
 use EasyCorp\Bundle\EasyAdminBundle\Collection\FilterCollection;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Action;
+use EasyCorp\Bundle\EasyAdminBundle\Config\ActionGroup;
+use EasyCorp\Bundle\EasyAdminBundle\Config\Actions;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Crud;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Filters;
 use EasyCorp\Bundle\EasyAdminBundle\Config\KeyValueStore;
@@ -40,6 +42,8 @@ use Pushword\Core\Utils\FlashBag;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+
+use function Symfony\Component\Translation\t;
 
 /** @extends AbstractAdminCrudController<Media> */
 class MediaCrudController extends AbstractAdminCrudController
@@ -128,6 +132,19 @@ class MediaCrudController extends AbstractAdminCrudController
                 'crud/edit' => '@pwAdmin/media/edit.html.twig',
             ])
             ->showEntityActionsInlined();
+    }
+
+    #[Override]
+    public function configureActions(Actions $actions): Actions
+    {
+        $deleteLabel = t('action.delete', domain: 'EasyAdminBundle');
+        $delete = Action::new(Action::DELETE, $deleteLabel, 'internal:delete')
+            ->linkToCrudAction(Action::DELETE)
+            ->asDangerAction()
+            ->askConfirmation(buttonLabel: $deleteLabel);
+
+        return $actions->add(Crud::PAGE_EDIT, ActionGroup::new('mediaActions', t('action.entity_actions', domain: 'EasyAdminBundle'))
+            ->addAction($delete));
     }
 
     /** @param AdminContext<Media> $context */
