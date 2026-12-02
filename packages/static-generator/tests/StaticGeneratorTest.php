@@ -320,6 +320,39 @@ final class StaticGeneratorTest extends KernelTestCase
         }
     }
 
+    public function testBrotliQualityChangeRebuildsExistingSidecars(): void
+    {
+        $tester = $this->rebootStaticCommandTester();
+        $arguments = ['host' => 'localhost.dev', '--workers' => 1, '--format' => 'text'];
+        self::assertSame(0, $tester->execute($arguments), $tester->getDisplay());
+
+        $index = $this->getStaticDir().'/index.html';
+        $html = file_get_contents($index);
+        self::assertIsString($html);
+        $previousGzip = gzencode($html, 0);
+        self::assertIsString($previousGzip);
+        file_put_contents($index.'.gz', $previousGzip);
+        file_put_contents($index.'.br', 'previous Brotli sidecar');
+
+        $tester = $this->rebootStaticCommandTester();
+        $site = self::getContainer()->get(SiteRegistry::class)->get('localhost.dev');
+        $site->setCustomProperty('static_brotli_quality', 7);
+        self::assertSame(0, $tester->execute($arguments + ['--incremental' => true]), $tester->getDisplay());
+        self::assertStringContainsString('Building a fresh staging tree', $tester->getDisplay());
+        self::assertSame(7, self::getContainer()->get(GenerationStateManager::class)->getBrotliQuality('localhost.dev'));
+        self::assertSame($html, file_get_contents($index));
+        self::assertSame($previousGzip, file_get_contents($index.'.gz'));
+
+        if (\in_array(CompressionAlgorithm::Brotli, new Compressor()->availableCompressors, true)) {
+            $expected = \function_exists('brotli_compress')
+                ? brotli_compress($html, 7)
+                : new Process(['brotli', '--quality=7', '--stdout', '--', $index])->mustRun()->getOutput();
+            self::assertSame($expected, file_get_contents($index.'.br'));
+        } else {
+            self::assertFileDoesNotExist($index.'.br');
+        }
+    }
+
     /** @return iterable<string, array{int}> */
     public static function fullBuildWorkerCounts(): iterable
     {

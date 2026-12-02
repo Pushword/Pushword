@@ -84,7 +84,8 @@ For older core schemas, the same command adds the page and live-editing revision
 
 ## Static Brotli compression
 
-New Brotli sidecars use quality 10. Existing quality 11 sidecars stay compatible and can be reused without any configuration change.
+New Brotli sidecars use quality 10. Existing quality 11 sidecars stay compatible and can be reused with the default configuration.
+Set `static_brotli_quality` under `static_generator` or on a site under `pushword.apps` to select a different quality.
 
 ## Compressed page scan results
 

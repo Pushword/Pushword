@@ -33,11 +33,11 @@ enum CompressionAlgorithm: string
         return ['', ...array_map(static fn (self $algorithm): string => $algorithm->getExtension(), self::cases())];
     }
 
-    public function nativeCompress(string $content): ?string
+    public function nativeCompress(string $content, int $brotliQuality = self::BROTLI_QUALITY): ?string
     {
         return match ($this) {
             self::Gzip => \function_exists('gzencode') ? (gzencode($content, 9) ?: null) : null,
-            self::Brotli => \function_exists('brotli_compress') ? (brotli_compress($content, self::BROTLI_QUALITY) ?: null) : null,
+            self::Brotli => \function_exists('brotli_compress') ? (brotli_compress($content, $brotliQuality) ?: null) : null,
             self::Zstd => null, // PHP ext doesn't support window size control; browsers reject default 128MB window
         };
     }

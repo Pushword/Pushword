@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Pushword\StaticGenerator\DependencyInjection;
 
+use InvalidArgumentException;
+use Pushword\Core\Site\SiteConfig;
 use Pushword\StaticGenerator\Generator\CaddyfileGenerator;
 use Pushword\StaticGenerator\Generator\CNAMEGenerator;
+use Pushword\StaticGenerator\Generator\CompressionAlgorithm;
 use Pushword\StaticGenerator\Generator\CopierGenerator;
 use Pushword\StaticGenerator\Generator\ErrorPageGenerator;
 use Pushword\StaticGenerator\Generator\GeneratorInterface;
@@ -23,6 +26,7 @@ class Configuration implements ConfigurationInterface
     final public const array DEFAULT_APP_FALLBACK = [
         'static_generators',
         'static_max_workers',
+        'static_brotli_quality',
         'static_symlink',
         'static_dir',
         'static_assets',
@@ -106,6 +110,16 @@ class Configuration implements ConfigurationInterface
      */
     final public const array DEFAULT_ASSETS = ['assets', 'bundles'];
 
+    public static function brotliQuality(SiteConfig $app): int
+    {
+        $quality = $app->get('static_brotli_quality') ?? CompressionAlgorithm::BROTLI_QUALITY;
+        if (! \is_int($quality) || $quality < 0 || $quality > 11) {
+            throw new InvalidArgumentException('static_brotli_quality must be an integer from 0 to 11.');
+        }
+
+        return $quality;
+    }
+
     public function getConfigTreeBuilder(): TreeBuilder
     {
         $treeBuilder = new TreeBuilder('static_generator');
@@ -114,6 +128,12 @@ class Configuration implements ConfigurationInterface
                 ->info('Maximum parallel page workers, including --workers. Zero keeps CPU and memory based auto-detection.')
                 ->min(0)
                 ->defaultValue(0)
+            ->end()
+            ->integerNode('static_brotli_quality')
+                ->info('Brotli compression quality for static HTML and XML sidecars.')
+                ->min(0)
+                ->max(11)
+                ->defaultValue(CompressionAlgorithm::BROTLI_QUALITY)
             ->end()
             ->stringNode('native_html_minifier')
                 ->info('Optional trusted executable path. Null keeps PHP HTML minification; never resolved from site content.')

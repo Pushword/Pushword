@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Pushword\StaticGenerator\Tests\Generator;
 
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Pushword\StaticGenerator\Generator\CompressionAlgorithm;
 use Pushword\StaticGenerator\Generator\Compressor;
@@ -126,9 +127,12 @@ final class CompressorTest extends TestCase
         );
     }
 
-    public function testBrotliSidecarUsesQualityTen(): void
+    #[TestWith([null])]
+    #[TestWith([7])]
+    public function testBrotliSidecarUsesConfiguredQuality(?int $configuredQuality): void
     {
-        $compressor = $this->compressorWithAvailableAlgorithm();
+        $compressor = null === $configuredQuality ? $this->compressorWithAvailableAlgorithm() : new Compressor(brotliQuality: $configuredQuality);
+        $quality = $configuredQuality ?? 10;
         $algorithm = CompressionAlgorithm::Brotli;
         if (! \in_array($algorithm, $compressor->availableCompressors, true)) {
             self::assertFalse($algorithm->hasNativeSupport());
@@ -140,10 +144,9 @@ final class CompressorTest extends TestCase
         if (\function_exists('brotli_compress')) {
             $content = file_get_contents($page);
             self::assertIsString($content);
-            $expected = brotli_compress($content, 10);
-            self::assertSame($expected, $algorithm->nativeCompress($content));
+            $expected = brotli_compress($content, $quality);
         } else {
-            $reference = new Process(['brotli', '--quality=10', '--stdout', '--', $page]);
+            $reference = new Process(['brotli', '--quality='.$quality, '--stdout', '--', $page]);
             $expected = $reference->mustRun()->getOutput();
         }
 

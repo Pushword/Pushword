@@ -12,6 +12,7 @@ use Pushword\Admin\PushwordAdminBundle;
 use Pushword\Core\Entity\Page;
 use Pushword\Core\Utils\PathGuard;
 use Pushword\StaticGenerator\Cache\PageCachePublication;
+use Pushword\StaticGenerator\DependencyInjection\Configuration;
 
 use function Safe\preg_match;
 
@@ -267,14 +268,23 @@ class PageGenerator extends AbstractGenerator
             return;
         }
 
-        $compressor = $this->compressor ??= new Compressor();
-
         $previousFilePath = null;
         if (null !== $this->previousStaticDir && $this->previousStaticDir !== Path::canonicalize($this->getStaticDir())) {
             $previousFilePath = PathGuard::joinUnder($this->previousStaticDir, Path::makeRelative($filePath, $this->getStaticDir()));
         }
 
-        $compressor->compressFile($filePath, $previousFilePath);
+        $quality = Configuration::brotliQuality($this->app);
+        $reuseBrotli = null === $previousFilePath
+            || $quality === $this->staticAppGenerator->getStateManager()->getBrotliQuality($this->app->getMainHost());
+        if (! $this->compressor instanceof Compressor
+            || $this->compressor->brotliQuality !== $quality
+            || $this->compressor->reuseBrotli !== $reuseBrotli
+        ) {
+            $this->finishCompression();
+            $this->compressor = new Compressor(brotliQuality: $quality, reuseBrotli: $reuseBrotli);
+        }
+
+        $this->compressor->compressFile($filePath, $previousFilePath);
     }
 
     private int $minificationSkippedReported = 0;

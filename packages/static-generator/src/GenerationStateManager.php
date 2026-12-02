@@ -6,6 +6,7 @@ namespace Pushword\StaticGenerator;
 
 use DateTimeImmutable;
 use DateTimeInterface;
+use Pushword\StaticGenerator\Generator\CompressionAlgorithm;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Contracts\Service\ResetInterface;
 
@@ -15,7 +16,7 @@ use Symfony\Contracts\Service\ResetInterface;
  *
  * @phpstan-type RedirectList list<array{string, string, int}>
  * @phpstan-type PageState array{generatedAt: string, pageUpdatedAt: string, epoch?: string, redirects?: RedirectList}
- * @phpstan-type HostState array{lastGeneration: string, sweptEpoch?: string, pagePlanSignature?: string, pages: array<array-key, PageState>}
+ * @phpstan-type HostState array{lastGeneration: string, sweptEpoch?: string, pagePlanSignature?: string, brotliQuality?: int, pages: array<array-key, PageState>}
  */
 final class GenerationStateManager implements ResetInterface
 {
@@ -180,6 +181,20 @@ final class GenerationStateManager implements ResetInterface
 
         $this->state[$host] ??= ['lastGeneration' => '', 'pages' => []];
         $this->state[$host]['pagePlanSignature'] = $signature;
+    }
+
+    public function getBrotliQuality(string $host): int
+    {
+        $this->load();
+
+        return $this->state[$host]['brotliQuality'] ?? CompressionAlgorithm::BROTLI_QUALITY;
+    }
+
+    public function setBrotliQuality(string $host, int $quality): void
+    {
+        $this->load();
+        $this->state[$host] ??= ['lastGeneration' => '', 'pages' => []];
+        $this->state[$host]['brotliQuality'] = $quality;
     }
 
     /**

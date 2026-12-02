@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pushword\StaticGenerator\Tests\Generator;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Pushword\StaticGenerator\Generator\CompressionAlgorithm;
 use Pushword\StaticGenerator\Generator\Compressor;
@@ -101,7 +102,10 @@ final class CompressorReuseTest extends TestCase
         self::assertFileDoesNotExist($current.'.br');
     }
 
-    public function testMissingFormatIsCompressedWhileAnotherFormatIsReused(): void
+    #[TestWith([false, true, 'fresh-brotli'])]
+    #[TestWith([true, false, 'fresh-brotli'])]
+    #[TestWith([true, true, 'previous-brotli'])]
+    public function testBrotliReuseDoesNotAffectOtherFormats(bool $hasBrotli, bool $reuseBrotli, string $expectedBrotli): void
     {
         $previous = $this->directory.'/previous.html';
         $current = $this->directory.'/current.html';
@@ -110,8 +114,12 @@ final class CompressorReuseTest extends TestCase
         $gzip = gzencode('same content', 0);
         self::assertNotFalse($gzip);
         file_put_contents($previous.'.gz', $gzip);
+        if ($hasBrotli) {
+            file_put_contents($previous.'.br', 'previous-brotli');
+        }
 
-        $compressor = new class([CompressionAlgorithm::Brotli, CompressionAlgorithm::Gzip]) extends Compressor {
+        $options = $reuseBrotli ? [] : ['reuseBrotli' => false];
+        $compressor = new class([CompressionAlgorithm::Brotli, CompressionAlgorithm::Gzip], ...$options) extends Compressor {
             /** @var list<CompressionAlgorithm> */
             public array $compressed = [];
 
@@ -124,8 +132,8 @@ final class CompressorReuseTest extends TestCase
 
         $compressor->compressFile($current, $previous);
 
-        self::assertSame([CompressionAlgorithm::Brotli], $compressor->compressed);
-        self::assertSame('fresh-brotli', file_get_contents($current.'.br'));
+        self::assertSame('fresh-brotli' === $expectedBrotli ? [CompressionAlgorithm::Brotli] : [], $compressor->compressed);
+        self::assertSame($expectedBrotli, file_get_contents($current.'.br'));
         self::assertSame($gzip, file_get_contents($current.'.gz'));
     }
 

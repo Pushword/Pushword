@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pushword\StaticGenerator\Tests\DependencyInjection;
 
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\TestWith;
 use Pushword\Core\Site\SiteRegistry;
 use Pushword\StaticGenerator\DependencyInjection\Configuration;
 use Pushword\StaticGenerator\Generator\CaddyfileGenerator;
@@ -43,6 +44,35 @@ final class ConfigurationTest extends KernelTestCase
         self::assertSame($minifier, $container->get(PageGenerator::class)->htmlMinification);
         self::assertSame($minifier, $container->get(PagesGenerator::class)->htmlMinification);
         self::assertSame($minifier, $container->get(ErrorPageGenerator::class)->htmlMinification);
+    }
+
+    #[TestWith([-1])]
+    #[TestWith([12])]
+    public function testBrotliQualityConfiguration(int $invalid): void
+    {
+        $tree = new Configuration()->getConfigTreeBuilder()->buildTree();
+        $defaults = $tree->finalize($tree->normalize([]));
+        self::assertIsArray($defaults);
+        self::assertSame(10, $defaults['static_brotli_quality']);
+        foreach ([0, 7, 11] as $quality) {
+            $configured = $tree->finalize($tree->normalize(['static_brotli_quality' => $quality]));
+            self::assertIsArray($configured);
+            self::assertSame($quality, $configured['static_brotli_quality']);
+        }
+
+        $this->expectException(InvalidConfigurationException::class);
+        $tree->finalize($tree->normalize(['static_brotli_quality' => $invalid]));
+    }
+
+    public function testBrotliQualityIsResolvedPerSite(): void
+    {
+        self::bootKernel();
+        $apps = self::getContainer()->get(SiteRegistry::class);
+        $app = $apps->get('localhost.dev');
+        self::assertSame(10, $app->get('static_brotli_quality'));
+        $app->setCustomProperty('static_brotli_quality', 7);
+        self::assertSame(7, Configuration::brotliQuality($app));
+        self::assertSame(10, Configuration::brotliQuality($apps->get('pushword.piedweb.com')));
     }
 
     public function testNativeMinifierConfiguration(): void

@@ -111,9 +111,20 @@ When the bytes match the previous export, existing non-empty gzip, Brotli and
 Zstandard files are reused. Changed pages and missing compressed files are
 compressed normally, in both sequential and parallel builds.
 
-New Brotli sidecars use quality 10. Compression takes less CPU time than at
-quality 11, with a small increase in sidecar size. Existing sidecars are reused
-as long as the original content matches.
+New Brotli sidecars use quality 10 by default. Choose a quality from 0 to 11
+for HTML and XML sidecars, for example:
+
+```yaml
+static_generator:
+  static_brotli_quality: 7
+```
+
+Set the same property on an app under `pushword.apps` to override the global
+value for that site. The next standalone export after a change rebuilds the
+staging tree and recompresses its Brotli sidecars. It can still reuse gzip and
+Zstandard sidecars for identical content. Pages on a publication hold keep their
+published content and can use the other encodings until release. In HTML cache
+mode, the setting applies whenever a page's files are written.
 
 HTML minification is cached by the rendered HTML and minifier identity, including
 the native binary's contents when enabled. Content, template or minifier changes

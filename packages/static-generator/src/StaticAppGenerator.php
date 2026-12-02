@@ -265,7 +265,9 @@ final class StaticAppGenerator implements PageCacheGeneratorInterface
             static fn (array $page): array => [$page['slug'], null !== $page['holdPublicationAt'], $page['redirectContent'], $page['redirectFrom']],
             $pages,
         )));
-        $incremental = $this->incremental && ! $missingHomePage && is_dir($originalStaticDir)
+        $brotliQuality = Configuration::brotliQuality($app);
+        $reuseBrotli = $brotliQuality === $this->stateManager->getBrotliQuality($host);
+        $incremental = $this->incremental && $reuseBrotli && ! $missingHomePage && is_dir($originalStaticDir)
             && $planSignature === $this->stateManager->getPagePlanSignature($host)
             && $sampledEpoch === $this->stateManager->getSweptEpoch($host);
         $tempDir = $originalStaticDir.'~';
@@ -288,7 +290,7 @@ final class StaticAppGenerator implements PageCacheGeneratorInterface
 
         if (! $this->abortGeneration) {
             if (! $incremental) {
-                $this->carryOverHeldPages($originalStaticDir, $tempDir, $app, $filesystem);
+                $this->carryOverHeldPages($originalStaticDir, $tempDir, $app, $filesystem, $reuseBrotli);
             }
 
             if ($hasExistingHomePage && ! is_file($tempDir.'/index.html')) {
@@ -305,6 +307,7 @@ final class StaticAppGenerator implements PageCacheGeneratorInterface
             $this->stateManager->setLastGenerationTime($host);
             $this->stateManager->setSweptEpoch($app->getMainHost(), $sampledEpoch);
             $this->stateManager->setPagePlanSignature($host, $planSignature);
+            $this->stateManager->setBrotliQuality($host, $brotliQuality);
             $this->stateManager->save();
         }
 
@@ -410,10 +413,15 @@ final class StaticAppGenerator implements PageCacheGeneratorInterface
      * Paginated feed pages keep only their primary files (extra pager files are
      * rebuilt on release).
      */
-    public function carryOverHeldPages(string $originalStaticDir, string $tempDir, SiteConfig $app, Filesystem $filesystem): void
+    public function carryOverHeldPages(string $originalStaticDir, string $tempDir, SiteConfig $app, Filesystem $filesystem, bool $reuseBrotli = true): void
     {
         if (! $filesystem->exists($originalStaticDir)) {
             return;
+        }
+
+        $suffixes = CompressionAlgorithm::fileSuffixes();
+        if (! $reuseBrotli) {
+            $suffixes = array_diff($suffixes, [CompressionAlgorithm::Brotli->getExtension()]);
         }
 
         $heldPages = $this->pageRepository->getPublishedPages($app->getMainHost(), [['holdPublicationAt', 'IS NOT', null]]);
@@ -425,7 +433,7 @@ final class StaticAppGenerator implements PageCacheGeneratorInterface
             }
 
             foreach ($bases as $base) {
-                foreach (CompressionAlgorithm::fileSuffixes() as $suffix) {
+                foreach ($suffixes as $suffix) {
                     $source = PathGuard::joinUnder($originalStaticDir, $base.$suffix);
                     if ($filesystem->exists($source)) {
                         $filesystem->copy($source, PathGuard::joinUnder($tempDir, $base.$suffix), true);
