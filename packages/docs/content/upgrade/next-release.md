@@ -74,7 +74,8 @@ See [native acceleration](../../native-acceleration).
 
 ## Editorial API revisions
 
-**Sites using Snippet or Conversation.** Run `php bin/console doctrine:schema:update --force` to add the revision columns.
+**Sites using Snippet or Conversation.** Run `php bin/console doctrine:schema:update --force` to add the revision columns for snippets and messages.
+For older core schemas, the same command adds the page and live-editing revision columns already required by 1.0.132.
 **API clients.** Send the current `ETag` as `If-Match` to delete pages and redirections or to edit and delete snippets, messages and reviews.
 
 ## Staged incremental export
