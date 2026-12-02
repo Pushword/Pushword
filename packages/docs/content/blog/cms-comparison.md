@@ -4,6 +4,7 @@ h1: 'Choosing the Right CMS: Pushword vs WordPress, Statamic & Sulu'
 publishedAt: '2025-12-28 17:25'
 parentPage: blog
 template: /page/blog.html.twig
+toc: true
 ---
 
 Pushword, WordPress, Statamic and Sulu solve different publishing problems. This comparison covers their editing workflows, hosting requirements, extensions and costs.

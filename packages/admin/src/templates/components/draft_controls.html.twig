@@ -1,0 +1,31 @@
+<div class="pw-page-draft" data-pw-page-draft
+     data-url="{{ url }}"
+     data-token="{{ token }}"
+     {% if form_id is defined %}data-form-id="{{ form_id }}"{% endif %}
+     {% if body_field is defined %}data-body-field="{{ body_field }}"{% endif %}
+     {% if show_presence|default(false) %}data-poll-presence{% endif %}
+     {% if revision_conflict is defined %}data-revision-conflict="{{ revision_conflict|trans }}"{% endif %}
+     data-settings-pending="{{ 'adminPageDraftSettingsPending'|trans }}"
+     data-join="{{ 'adminPageDraftJoinActive'|trans }}"
+     data-classic="{{ 'adminPageDraftClassic'|trans }}"
+     data-api-participant="{{ 'adminPageDraftApiParticipant'|trans }}"
+     data-too-large="{{ 'adminPageDraftTooLarge'|trans }}"
+     {% for state in ['pending', 'connected', 'updated', 'offline', 'stale', 'invalid'] %}
+         data-{{ state }}="{{ ('adminPageDraft' ~ state|capitalize)|trans }}"
+     {% endfor %}>
+    <div class="pw-page-draft-toggle d-flex flex-wrap align-items-center justify-content-end gap-2">
+        <button type="button" class="btn btn-secondary btn-outline" aria-pressed="false">{{ 'adminPageDraftJoin'|trans }}</button>
+        <ul class="pw-page-draft-participants list-unstyled mb-0" data-pw-collaboration-participants
+            aria-label="{{ 'adminPageDraftParticipants'|trans }}" hidden></ul>
+    </div>
+    <span class="pw-page-draft-message" role="status"></span>
+    <span class="pw-page-draft-message" role="status" data-pw-collaboration-notice hidden>{{ 'adminPageDraftPresence'|trans }}</span>
+    <template>
+        <li class="pw-page-draft-avatar">
+            <span role="img" data-pw-collaboration-initial></span>
+            <span class="pw-page-draft-api" data-pw-collaboration-api aria-hidden="true">
+                <twig:ea:Icon name="internal:code" />
+            </span>
+        </li>
+    </template>
+</div>

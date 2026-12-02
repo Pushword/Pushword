@@ -86,6 +86,7 @@ newsletter:
     plural: "Herbruikbare blokken"
     refresh: "Vernieuwen vanuit bron"
     replace: "Dit blok vervangen door de huidige bron? Uw aanpassingen aan deze kopie worden vervangen."
+    revisionConflict: "Dit blok is gewijzigd sinds je het hebt geopend. Open eerst de nieuwste versie."
     save: "Kopie opslaan in de bibliotheek"
     saved: "Kopie opgeslagen in de bibliotheek."
     search: "Zoeken"
@@ -114,6 +115,7 @@ newsletter:
       cancelSchedule: "Planning annuleren"
       create: "Nieuwsbrief maken"
       duplicate: Dupliceren als concept
+      fromPage: Nieuwsbrief voorbereiden
       previewSegment: "Doelgroep tellen"
       recipients: "Ontvangers"
       review: "Controleren en verzenden"
@@ -135,6 +137,7 @@ newsletter:
       shared: "Koptekst en voettekst van “%audience%”."
       warning: "Een wijziging van de opmaak van de doelgroep geldt ook voor de campagnes en automatiseringen die deze opmaak gebruiken."
     editor: "Nieuwsbrief schrijven"
+    estimatedRecipients: "Geschat aantal e-mailontvangers · %count%"
     field:
       audience: "Doelgroep"
       body: "Inhoud"
@@ -190,6 +193,7 @@ newsletter:
       sms: "Sms · %count% van %total% afgeleverd"
       title: "Verzendvoortgang"
       unconfirmed: "%count% verzonden, bezorging nog onbevestigd"
+    readArticle: Lees het artikel
     review:
       allContacts: Alle geabonneerde contacten
       emptyAudienceHelp: Kies een doelgroep om het voorbeeld en de ontvangers voor te bereiden.
@@ -206,6 +210,7 @@ newsletter:
         sending: Wordt verzonden
         sent: Verzonden
       summary: Ontvangers en verzending
+    revisionConflict: "Deze campagne is gewijzigd sinds je haar hebt geopend. Open de nieuwste versie voordat je je wijzigingen opslaat."
     status:
       draft: "Concepten"
       scheduled: "Gepland"

@@ -1,0 +1,98 @@
+{% extends '@EasyAdmin/page/content.html.twig' %}
+
+{% set referenceLabel = review.referenceIsLive ? 'versionReviewPublished' : (review.reference is empty ? 'versionReviewNoReference' : 'versionPrevious') %}
+
+{% block content_title %}{{ 'versionReviewTitle'|trans }} <span class="d-block fs-6 fw-normal text-body-secondary text-break mt-2">{{ review.submitted.h1 ?: review.page.slug }}</span>{% endblock %}
+
+{% block page_actions %}
+  <a class="btn btn-secondary" href="{{ path('admin_page_reviews', {id: review.page.id}) }}">{{ 'versionReviewHistory'|trans }}</a>
+{% endblock %}
+
+{% block head_javascript %}
+  {{ parent() }}
+  <script src="{{ versionedAsset('/bundles/pushwordadmin/monaco/app.js') }}" defer></script>
+{% endblock %}
+
+{% block main %}
+  <div class="d-flex flex-wrap align-items-baseline gap-2 mb-4">
+    {{ include('@PushwordVersion/review_status.html.twig', {status: review.status}, with_context: false) }}
+    <span class="text-break">{{ review.requestedBy }} → {{ review.reviewer ? review.reviewer.username ?: review.reviewer.email : 'versionReviewDeletedReviewer'|trans }}</span>
+    <time class="text-body-secondary small" datetime="{{ review.requestedAt|date('c') }}">{{ review.requestedAt|format_datetime('medium', 'short') }}</time>
+    {% if not current %}
+      <span class="text-body-secondary small">{{ 'versionReviewEarlierRevision'|trans }}</span>
+    {% endif %}
+  </div>
+
+  <section class="mb-4" aria-labelledby="review-body-heading">
+    <h2 id="review-body-heading" class="h5">{{ 'versionMainContent'|trans }}</h2>
+    <div class="row g-2 small mb-2">
+      <div class="col-12 col-md-6"><span class="badge bg-danger-subtle text-danger-emphasis me-1" aria-hidden="true">−</span> <span id="review-reference-label">{{ referenceLabel|trans }}</span></div>
+      <div class="col-12 col-md-6"><span class="badge bg-success-subtle text-success-emphasis me-1" aria-hidden="true">+</span> <span id="review-submitted-label">{{ 'versionReviewSubmitted'|trans }}</span></div>
+    </div>
+    {% set lines = max(review.reference.mainContent|default('')|split('\n')|length, review.submitted.mainContent|split('\n')|length) %}
+    <div id="review-diff" class="border rounded overflow-hidden" style="height: clamp(11rem, calc({{ min(lines, 30) }} * 1.25rem + 5rem), min(48dvh, 32rem))" hidden></div>
+    <div id="review-diff-fallback" class="row g-2">
+      <div class="col-sm-6">
+        <textarea id="review-original" class="form-control" rows="8" aria-labelledby="review-reference-label" readonly>{{ review.reference.mainContent|default('') }}</textarea>
+      </div>
+      <div class="col-sm-6">
+        <textarea id="review-submitted" class="form-control" rows="8" aria-labelledby="review-submitted-label" readonly>{{ review.submitted.mainContent }}</textarea>
+      </div>
+    </div>
+  </section>
+
+  {% for field, label in {h1: 'H1', title: 'versionTitle', slug: 'Slug', properties: 'versionCustomProperties'} %}
+    {% set previous = review.reference[field]|default('') %}
+    {% if previous != review.submitted[field] %}
+      <section class="mb-3">
+        <h3 class="fs-6">{{ label|trans }}</h3>
+        <div class="row g-2">
+          <div class="col-sm-6"><pre class="border rounded p-2 text-wrap mb-0">{{ previous }}</pre></div>
+          <div class="col-sm-6"><pre class="border rounded p-2 text-wrap mb-0">{{ review.submitted[field] }}</pre></div>
+        </div>
+      </section>
+    {% endif %}
+  {% endfor %}
+
+  {% if canRespond %}
+    <form method="post" class="border-top pt-3" style="max-inline-size: 40rem">
+      <input type="hidden" name="_token" value="{{ csrf_token('page-review-response-' ~ review.id) }}">
+      <label class="form-label" for="review-note">{{ 'versionReviewNote'|trans }}</label>
+      <textarea class="form-control mb-3" id="review-note" name="note" rows="3"></textarea>
+      <div class="d-flex flex-wrap gap-2">
+        <button type="submit" name="decision" value="reviewed" class="btn btn-primary">{{ 'versionReviewMarkReviewed'|trans }}</button>
+        <button type="submit" name="decision" value="changes" class="btn btn-secondary">{{ 'versionReviewRequestChanges'|trans }}</button>
+      </div>
+    </form>
+  {% elseif review.answeredAt %}
+    <p class="small text-body-secondary mb-1"><time datetime="{{ review.answeredAt|date('c') }}">{{ review.answeredAt|format_datetime('medium', 'short') }}</time></p>
+    {% if review.response is not empty %}<p class="text-break" style="max-inline-size: 70ch">{{ review.response|nl2br }}</p>{% endif %}
+  {% endif %}
+{% endblock %}
+
+{% block body_javascript %}
+  {{ parent() }}
+  <script>
+    window.addEventListener('load', () => {
+      if (!window.monaco) return
+      const container = document.getElementById('review-diff')
+      container.hidden = false
+      const diff = window.monaco.editor.createDiffEditor(container, {
+        automaticLayout: true,
+        readOnly: true,
+        renderSideBySide: true,
+        diffWordWrap: 'on',
+        lineNumbersMinChars: 2,
+        renderOverviewRuler: false,
+        scrollBeyondLastLine: false,
+        originalAriaLabel: document.getElementById('review-reference-label').textContent,
+        modifiedAriaLabel: document.getElementById('review-submitted-label').textContent,
+      })
+      diff.setModel({
+        original: window.monaco.editor.createModel(document.getElementById('review-original').value, 'markdown'),
+        modified: window.monaco.editor.createModel(document.getElementById('review-submitted').value, 'markdown'),
+      })
+      document.getElementById('review-diff-fallback').hidden = true
+    })
+  </script>
+{% endblock %}

@@ -39,10 +39,14 @@ and MIME sniffing disabled.
 
 ## API tokens
 
-API bearer tokens are stored in clear text, with no scope, expiry or last-use record.
-Treat the database and every backup as credential material, send tokens only over TLS,
-and rotate a token after suspected exposure. Flat lock, unlock and status calls also
-require the token owner to hold `ROLE_EDITOR`.
+Send API bearer tokens only over TLS and revoke them after suspected exposure. Named
+tokens have an expiry, a last-use record and explicit permissions. The database holds
+their SHA-256 hashes. A full-access named token can act through the admin with the
+owner's current permissions. See [named API tokens](/extension/api#named-tokens).
+
+Legacy tokens are stored in clear text and inherit the account's rights. Treat the
+database and backups that contain legacy tokens as credential material. Flat lock,
+unlock and status require the owner to hold `ROLE_EDITOR`.
 
 ## Production runtime
 

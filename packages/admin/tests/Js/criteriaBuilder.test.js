@@ -160,8 +160,9 @@ describe('live criteria audience counts', () => {
     document.body.innerHTML = ''
   })
 
-  async function mount() {
+  async function mount(rule = '') {
     document.body.innerHTML = '<form><select name="Campaign[audience]"><option value="">Choose</option><option value="1">First</option><option value="2">Second</option></select><textarea name="Campaign[segmentAsJson]" data-pw-criteria="contact" data-pw-criteria-vocabulary="/vocabulary" data-pw-criteria-preview="/preview"></textarea></form>'
+    document.querySelector('textarea').value = rule
     vi.stubGlobal('fetch', vi.fn(async (url, options) => {
       const result = String(url).includes('/vocabulary')
         ? { fields: {}, labels: { previewNeedsAudience: 'Choose audience', previewContacts: 'contacts' }, propertyPrefix: 'prop.' }
@@ -176,6 +177,43 @@ describe('live criteria audience counts', () => {
     input.value = value
     input.dispatchEvent(new Event('change'))
   }
+
+  it('keeps stored search criteria in the raw editor when it opens', async () => {
+    await mount('tag:Hiking')
+    expect(document.querySelector('textarea').classList.contains('pw-criteria-hidden')).toBe(false)
+    expect(document.querySelector('.pw-criteria-conjunction')).toBeNull()
+  })
+
+  it('updates the visible rules when the form receives new saved criteria', async () => {
+    await mount()
+    choose('1')
+    const textarea = document.querySelector('textarea')
+    textarea.value = '{"any":[]}'
+    textarea.dispatchEvent(new Event('change', { bubbles: true }))
+    const [all, any] = document.querySelectorAll('.pw-criteria-conjunction button')
+    expect(all.getAttribute('aria-pressed')).toBe('false')
+    expect(any.getAttribute('aria-pressed')).toBe('true')
+
+    textarea.value = 'tag:Hiking'
+    textarea.dispatchEvent(new Event('change', { bubbles: true }))
+    expect(textarea.classList.contains('pw-criteria-hidden')).toBe(false)
+    expect(textarea.value).toBe('tag:Hiking')
+  })
+
+  it('keeps the raw editor controls stable when its text changes', async () => {
+    await mount()
+    document.querySelector('.pw-criteria-foot button').click()
+    const showBuilder = document.querySelector('.pw-criteria-foot button')
+    const textarea = document.querySelector('textarea')
+    textarea.value = '{"any":[]}'
+    textarea.dispatchEvent(new Event('change', { bubbles: true }))
+    expect(document.querySelector('.pw-criteria-foot button')).toBe(showBuilder)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(JSON.parse(fetch.mock.lastCall[1].body).rule).toBe('{"any":[]}')
+    showBuilder.click()
+    expect(document.querySelector('.pw-criteria-conjunction button:last-child').getAttribute('aria-pressed')).toBe('true')
+  })
+
   it('recounts when the audience changes and when it is cleared', async () => {
     await mount()
     expect(document.querySelector('.pw-criteria-count').textContent).toBe('Choose audience')

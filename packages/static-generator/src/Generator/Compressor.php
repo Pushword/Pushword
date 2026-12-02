@@ -23,8 +23,11 @@ class Compressor
     /**
      * @param array<CompressionAlgorithm>|null $availableCompressors
      */
-    public function __construct(?array $availableCompressors = null)
-    {
+    public function __construct(
+        ?array $availableCompressors = null,
+        public readonly int $brotliQuality = CompressionAlgorithm::BROTLI_QUALITY,
+        public readonly bool $reuseBrotli = true,
+    ) {
         if (null !== $availableCompressors) {
             $this->availableCompressors = $availableCompressors;
         } else {
@@ -85,7 +88,8 @@ class Compressor
 
         foreach ($this->availableCompressors as $algorithm) {
             $extension = $algorithm->getExtension();
-            if ($unchanged && is_file($previousFilePath.$extension) && filesize($previousFilePath.$extension) > 0) {
+            if ($unchanged && ($this->reuseBrotli || CompressionAlgorithm::Brotli !== $algorithm)
+                && is_file($previousFilePath.$extension) && filesize($previousFilePath.$extension) > 0) {
                 copy($previousFilePath.$extension, $filePath.$extension);
             } else {
                 $this->compress($filePath, $algorithm);
@@ -102,7 +106,7 @@ class Compressor
         // Try native PHP compression first (no process spawn)
         $content = $algorithm->hasNativeSupport() ? file_get_contents($filePath) : false;
         if (false !== $content) {
-            $compressed = $algorithm->nativeCompress($content);
+            $compressed = $algorithm->nativeCompress($content, $this->brotliQuality);
             if (null !== $compressed) {
                 file_put_contents($filePath.$algorithm->getExtension(), $compressed);
 
@@ -115,7 +119,7 @@ class Compressor
         try {
             $cmd = match ($algorithm) {
                 CompressionAlgorithm::Zstd => 'zstd -f --zstd=wlog=23 --stdout '.escapeshellarg($filePath).' > '.escapeshellarg($filePath.'.zst'),
-                CompressionAlgorithm::Brotli => 'brotli --stdout '.escapeshellarg($filePath).' > '.escapeshellarg($filePath.'.br'),
+                CompressionAlgorithm::Brotli => 'brotli --quality='.$this->brotliQuality.' --stdout '.escapeshellarg($filePath).' > '.escapeshellarg($filePath.'.br'),
                 CompressionAlgorithm::Gzip => 'gzip -c '.escapeshellarg($filePath).' > '.escapeshellarg($filePath.'.gz'),
             };
 

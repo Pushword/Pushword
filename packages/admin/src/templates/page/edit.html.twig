@@ -1,43 +1,36 @@
-{% extends '@EasyAdmin/crud/edit.html.twig' %}
+{% extends app.request.query.get('_pw_form_snapshot') == '1' ? '@pwAdmin/components/edit_form_snapshot.html.twig' : '@EasyAdmin/crud/edit.html.twig' %}
+
+{% block head_stylesheets %}
+    {{ parent() }}
+    <style>
+        #pw-page-preview { --bs-offcanvas-width: min(68rem, 100vw); }
+        @media (min-width: 75rem) {
+            #pw-page-preview { --bs-offcanvas-width: min(36rem, 43vw); }
+            body:has(#pw-page-preview:is(.show, .showing)) #main { margin-inline-end: min(36rem, 43vw); }
+        }
+    </style>
+{% endblock %}
 
 {% block page_actions_wrapper %}
     <div class="page-actions">
         {{ block('page_actions') }}
+        {% if entity.instance.id is defined and entity.instance.id %}
+            <button type="button" class="btn btn-secondary btn-outline" data-bs-toggle="offcanvas" data-bs-target="#pw-page-preview" aria-controls="pw-page-preview">
+                {{ 'adminPagePreview'|trans }}
+            </button>
+        {% endif %}
         {% if entity.instance.id is defined and entity.instance.id and liveEditingAvailable() %}
-            <div class="pw-page-draft" data-pw-page-draft
-                 data-url="{{ path('pushword_page_draft', {id: entity.instance.id}) }}"
-                 data-token="{{ csrf_token('page-draft-' ~ entity.instance.id) }}"
-                 data-settings-pending="{{ 'adminPageDraftSettingsPending'|trans }}"
-                 data-join="{{ 'adminPageDraftJoinActive'|trans }}"
-                 data-classic="{{ 'adminPageDraftClassic'|trans }}"
-                 data-api-participant="{{ 'adminPageDraftApiParticipant'|trans }}"
-                 data-too-large="{{ 'adminPageDraftTooLarge'|trans }}"
-                 {% for state in ['pending', 'connected', 'updated', 'offline', 'stale', 'invalid'] %}
-                     data-{{ state }}="{{ ('adminPageDraft' ~ state|capitalize)|trans }}"
-                 {% endfor %}>
-                <div class="pw-page-draft-toggle d-flex flex-wrap align-items-center justify-content-end gap-2">
-                    <button type="button" class="btn btn-secondary btn-outline" aria-pressed="false">{{ 'adminPageDraftJoin'|trans }}</button>
-                    <ul class="pw-page-draft-participants list-unstyled mb-0" data-pw-collaboration-participants
-                        aria-label="{{ 'adminPageDraftParticipants'|trans }}" hidden></ul>
-                </div>
-                <span class="pw-page-draft-message" role="status"></span>
-                <span class="pw-page-draft-message" role="status" data-pw-collaboration-notice hidden>{{ 'adminPageDraftPresence'|trans }}</span>
-                <template>
-                    <li class="pw-page-draft-avatar">
-                        <span role="img" data-pw-collaboration-initial></span>
-                        <span class="pw-page-draft-api" data-pw-collaboration-api aria-hidden="true">
-                            <twig:ea:Icon name="internal:code" />
-                        </span>
-                    </li>
-                </template>
-            </div>
+            {{ include('@pwAdmin/components/draft_controls.html.twig', {
+                url: path('pushword_page_draft', {id: entity.instance.id}),
+                token: csrf_token('page-draft-' ~ entity.instance.id),
+            }, with_context: false) }}
         {% endif %}
     </div>
 {% endblock %}
 
 {% block page_actions %}
     {% set actions = entity.actions|reverse %}
-    {% set more_action_names = ['linkImproverAutoLinks', 'repurpose'] %}
+    {% set more_action_names = ['linkImproverAutoLinks', 'newsletterFromPage', 'repurpose', 'requestPageReview'] %}
     {% for item in actions|filter(item => item.name != 'saveAndContinue' and item.name not in more_action_names) %}
         {% if item.isActionGroup %}
             {{ include(item.templatePath, {group: item, entity: entity}, with_context: false) }}
@@ -87,13 +80,13 @@
             <button type="button" class="btn btn-sm btn-primary" id="pw-page-sync-reload">{{ 'adminPageRevisionReload'|trans }}</button>
         </div>
         {% include '@pwAdmin/components/unsaved_changes_banner.html.twig' %}
+        {% include '@pwAdmin/components/page_preview.html.twig' with {page: entity.instance} only %}
     {% endif %}
     {% include '@pwAdmin/components/broken_image_banner.html.twig' %}
     {{ parent() }}
 {% endblock %}
 
 {% block edit_form %}
-    {% set autosave_event = 'pw-ctrl-s-event' %}
     {# The lock and the local recovery copy are both keyed by id, so neither
        exists before the page has been saved once. The recovery key also carries
        the editor's id: it names a localStorage entry, which is per browser and
@@ -102,27 +95,16 @@
     {% set entity_attrs = entity.instance.id is defined and entity.instance.id ? {
         'data-pw-edit-lock-page-id': entity.instance.id,
         'data-pw-page-revision-form': '',
+        'data-pw-revision-snapshot': '',
         'data-pw-unsaved-key': 'pw:unsaved:' ~ app.user.id ~ ':page:' ~ entity.instance.id,
     } : {} %}
-    {% set autosave_attrs = edit_form.vars.attr|merge(entity_attrs)|merge({
-        'data-pw-ctrl-s-form': '1',
-        'data-pw-ctrl-s-event': autosave_event,
-        'data-pw-ctrl-s-indicator': '.action-saveAndReturn .action-label',
-        'data-pw-ctrl-s-button': '.action-saveAndReturn',
-        'hx-post': edit_form.vars.action,
-        'hx-trigger': autosave_event,
-        'hx-swap': 'none',
-    }) %}
-
-    {{ form_start(edit_form, {attr: autosave_attrs}) }}
-        {{ form_widget(edit_form) }}
-        <button type="submit" data-pw-ctrl-s-submit hidden formnovalidate></button>
-    {{ form_end(edit_form) }}
+    {{ include('@pwAdmin/components/autosave_form.html.twig', {edit_form: edit_form, entity_attrs: entity_attrs}, with_context: false) }}
 {% endblock %}
 
 {% block body_javascript %}
     {{ parent() }}
     <script type="module" src="{{ versionedAsset('/bundles/pushwordadmin/pageDraft.js') }}"></script>
+    <script type="module" src="{{ versionedAsset('/bundles/pushwordadmin/pagePreview.js') }}"></script>
     <script>
         window.pwEditLockTranslations = {
             warning: "{{ 'adminPageEditLockWarning'|trans|e('js') }}",

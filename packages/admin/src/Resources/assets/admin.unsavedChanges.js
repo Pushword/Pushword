@@ -313,6 +313,16 @@ const start = (form, key) => {
       save()
     })
 
+    form.addEventListener('pw:revision-refreshed', ({ detail: names }) => {
+      const current = serialize(form)
+      for (const name of names) {
+        if (Object.hasOwn(current, name)) baseline[name] = current[name]
+        else delete baseline[name]
+      }
+      syncBanner.hidden = true
+      save()
+    })
+
     form.addEventListener('pw:page-revision', ({ detail: current }) => {
       if (form.hasAttribute('data-pw-draft-active') && current !== null) return
       if (submitted !== null || (current !== null && Number(current) <= Number(revision.value))) return

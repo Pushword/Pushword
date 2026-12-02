@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Pushword\StaticGenerator\Tests\Generator;
 
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Pushword\StaticGenerator\Generator\CompressionAlgorithm;
 use Pushword\StaticGenerator\Generator\Compressor;
 use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\Process\Process;
 
 final class CompressorTest extends TestCase
 {
@@ -101,10 +103,8 @@ final class CompressorTest extends TestCase
     /**
      * The generated server configs offer brotli before zstd, which only pays off while
      * the brotli sidecar stays the smaller of the two. They are not written at comparable
-     * effort: brotli runs at its CLI default quality 11, zstd at its default level 3
-     * (`--zstd=wlog=23` only caps the window). Lowering the brotli quality or raising the
-     * zstd level inverts that premise, and the configs then serve the larger variant to
-     * every client advertising zstd.
+     * effort: Brotli runs at quality 10 and Zstandard at level 3
+     * (`--zstd=wlog=23` only caps the window).
      */
     public function testBrotliSidecarIsNotLargerThanTheZstdOne(): void
     {
@@ -125,6 +125,35 @@ final class CompressorTest extends TestCase
             $brotliSize,
             'Brotli is offered first (`encode br zstd gzip`), so its sidecar has to stay the smaller one.',
         );
+    }
+
+    #[TestWith([null])]
+    #[TestWith([7])]
+    public function testBrotliSidecarUsesConfiguredQuality(?int $configuredQuality): void
+    {
+        $compressor = null === $configuredQuality ? $this->compressorWithAvailableAlgorithm() : new Compressor(brotliQuality: $configuredQuality);
+        $quality = $configuredQuality ?? 10;
+        $algorithm = CompressionAlgorithm::Brotli;
+        if (! \in_array($algorithm, $compressor->availableCompressors, true)) {
+            self::assertFalse($algorithm->hasNativeSupport());
+
+            return;
+        }
+
+        $page = $this->dumpRepeatedHtmlPage('brotli-quality.html');
+        if (\function_exists('brotli_compress')) {
+            $content = file_get_contents($page);
+            self::assertIsString($content);
+            $expected = brotli_compress($content, $quality);
+        } else {
+            $reference = new Process(['brotli', '--quality='.$quality, '--stdout', '--', $page]);
+            $expected = $reference->mustRun()->getOutput();
+        }
+
+        $compressor->compress($page, $algorithm);
+        $compressor->waitForCompressionToFinish();
+
+        self::assertSame($expected, file_get_contents($page.$algorithm->getExtension()));
     }
 
     public function testMultipleCompressionProcessesRunInParallel(): void

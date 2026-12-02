@@ -49,6 +49,7 @@ use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface as ListenerDispatcher;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\KernelInterface;
@@ -319,6 +320,39 @@ final class StaticGeneratorTest extends KernelTestCase
         }
     }
 
+    public function testBrotliQualityChangeRebuildsExistingSidecars(): void
+    {
+        $tester = $this->rebootStaticCommandTester();
+        $arguments = ['host' => 'localhost.dev', '--workers' => 1, '--format' => 'text'];
+        self::assertSame(0, $tester->execute($arguments), $tester->getDisplay());
+
+        $index = $this->getStaticDir().'/index.html';
+        $html = file_get_contents($index);
+        self::assertIsString($html);
+        $previousGzip = gzencode($html, 0);
+        self::assertIsString($previousGzip);
+        file_put_contents($index.'.gz', $previousGzip);
+        file_put_contents($index.'.br', 'previous Brotli sidecar');
+
+        $tester = $this->rebootStaticCommandTester();
+        $site = self::getContainer()->get(SiteRegistry::class)->get('localhost.dev');
+        $site->setCustomProperty('static_brotli_quality', 7);
+        self::assertSame(0, $tester->execute($arguments + ['--incremental' => true]), $tester->getDisplay());
+        self::assertStringContainsString('Building a fresh staging tree', $tester->getDisplay());
+        self::assertSame(7, self::getContainer()->get(GenerationStateManager::class)->getBrotliQuality('localhost.dev'));
+        self::assertSame($html, file_get_contents($index));
+        self::assertSame($previousGzip, file_get_contents($index.'.gz'));
+
+        if (\in_array(CompressionAlgorithm::Brotli, new Compressor()->availableCompressors, true)) {
+            $expected = \function_exists('brotli_compress')
+                ? brotli_compress($html, 7)
+                : new Process(['brotli', '--quality=7', '--stdout', '--', $index])->mustRun()->getOutput();
+            self::assertSame($expected, file_get_contents($index.'.br'));
+        } else {
+            self::assertFileDoesNotExist($index.'.br');
+        }
+    }
+
     /** @return iterable<string, array{int}> */
     public static function fullBuildWorkerCounts(): iterable
     {
@@ -376,6 +410,68 @@ final class StaticGeneratorTest extends KernelTestCase
         clearstatcache();
         $newMtime = filemtime($indexFile);
         self::assertSame($originalMtime, $newMtime, 'File should not be regenerated in incremental mode when unchanged');
+
+        new Filesystem()->remove($indexFile);
+        $commandTester = $this->rebootStaticCommandTester();
+        $commandTester->execute(['host' => 'localhost.dev', '--workers' => 1, '--incremental' => true, '--format' => 'text']);
+        self::assertSame(0, $commandTester->getStatusCode(), $commandTester->getDisplay());
+        self::assertFileExists($indexFile, 'a previous export missing its expected homepage must be rebuilt');
+
+        $orphan = $staticDir.'/former-pager/2.html';
+        new Filesystem()->dumpFile($orphan, '<p>Outdated output</p>');
+        self::getContainer()->get(RenderEpoch::class)->bump('localhost.dev');
+        $commandTester = $this->rebootStaticCommandTester();
+        $commandTester->execute(['host' => 'localhost.dev', '--workers' => 1, '--incremental' => true, '--format' => 'text']);
+        self::assertSame(0, $commandTester->getStatusCode(), $commandTester->getDisplay());
+        self::assertFileDoesNotExist($orphan, 'an epoch change must start with an empty staging directory');
+    }
+
+    public function testIncrementalValidationKeepsPublishedOutputAndStateAndCanRetry(): void
+    {
+        self::bootKernel();
+        $this->overrideStaticDir();
+        $staticDir = $this->getStaticDir();
+        $filesystem = new Filesystem();
+        $options = ['host' => 'localhost.dev', '--workers' => 1, '--format' => 'text'];
+
+        $tester = $this->rebootStaticCommandTester();
+        self::assertSame(0, $tester->execute($options), $tester->getDisplay());
+        $stateManager = self::getContainer()->get(GenerationStateManager::class);
+        $stateManager->setLastGenerationTime('localhost.dev', new DateTimeImmutable('2000-01-01'));
+        $stateManager->save();
+
+        $state = file_get_contents($this->getStateFilePath());
+        $index = file_get_contents($staticDir.'/index.html');
+
+        $filesystem->dumpFile($staticDir.'/retained.html', '<a href="/localhost.dev/installation">Retained link</a>');
+        $filesystem->symlink('index.html', $staticDir.'/index-link');
+
+        $tester = $this->rebootStaticCommandTester();
+        $dispatcher = self::getContainer()->get(ListenerDispatcher::class);
+        $post = null;
+        $dispatcher->addListener(StaticPostGenerateEvent::class, static function (StaticPostGenerateEvent $event) use (&$post): void {
+            $post = $event;
+        });
+        $options['--incremental'] = true;
+
+        self::assertSame(1, $tester->execute($options), $tester->getDisplay());
+        self::assertStringContainsString('Host-prefixed internal link', $tester->getDisplay());
+        self::assertInstanceOf(StaticPostGenerateEvent::class, $post);
+        self::assertSame($staticDir, $post->staticDir);
+        self::assertCount(1, $post->errors);
+        self::assertFileExists($staticDir.'~/retained.html', 'validation must inspect the retained file in staging');
+        self::assertSame($state, file_get_contents($this->getStateFilePath()));
+        self::assertSame($index, file_get_contents($staticDir.'/index.html'));
+
+        $filesystem->remove($staticDir.'/retained.html');
+        $filesystem->rename($staticDir, $staticDir.'~~');
+
+        $tester = $this->rebootStaticCommandTester();
+        self::assertSame(0, $tester->execute($options), $tester->getDisplay());
+        self::assertSame('index.html', readlink($staticDir.'/index-link'));
+        self::assertSame($index, file_get_contents($staticDir.'/index.html'));
+        self::assertNotSame($state, file_get_contents($this->getStateFilePath()));
+        self::assertFileDoesNotExist($staticDir.'~~');
     }
 
     /**
@@ -417,6 +513,7 @@ final class StaticGeneratorTest extends KernelTestCase
             self::assertFileExists($staticDir.'/prune-deleted-probe.html');
             self::assertFileExists($staticDir.'/prune-deleted-probe.html.gz');
             self::assertFileExists($staticDir.'/prune-unpublished-probe.html');
+            new Filesystem()->dumpFile($staticDir.'/prune-unpublished-probe/2.html', '<p>Old paginator</p>');
 
             $em->remove($doomed);
             $retired->publishedAt = null;
@@ -429,12 +526,12 @@ final class StaticGeneratorTest extends KernelTestCase
             self::assertStringContainsString('Removed localhost.dev/prune-deleted-probe', $output);
             self::assertStringContainsString('Removed localhost.dev/prune-unpublished-probe', $output);
 
-            // The in-place incremental build must sweep the vanished pages' files
-            // (the full build gets this for free from its atomic dir swap)...
+            // A changed published list invalidates the incremental plan, including
+            // old output such as pager files that has no direct page-state entry.
             self::assertFileDoesNotExist($staticDir.'/prune-deleted-probe.html');
             self::assertFileDoesNotExist($staticDir.'/prune-deleted-probe.html.gz');
             self::assertFileDoesNotExist($staticDir.'/prune-unpublished-probe.html');
-            // ...without touching anything still published.
+            self::assertFileDoesNotExist($staticDir.'/prune-unpublished-probe/2.html');
             self::assertFileExists($staticDir.'/index.html');
         } finally {
             // Restore pristine state for the shared worker DB.
@@ -579,8 +676,14 @@ final class StaticGeneratorTest extends KernelTestCase
 
             // Test page state
             $pageUpdatedAt = new DateTimeImmutable('2024-01-15 10:00:00');
-            $stateManager2->setPageState('test.host', 'test-page', $pageUpdatedAt, 'epoch-1');
+            $redirects = [['/test-page', '/one', 301], ['/test-page/2', '/two', 302]];
+            $stateManager2->setPageState('test.host', 'test-page', $pageUpdatedAt, 'epoch-1', $redirects);
+            $stateManager2->setPagePlanSignature('test.host', 'published-plan');
             $stateManager2->save();
+            $stateManager2->reload();
+            self::assertSame($redirects, $stateManager2->getPageRedirects('test.host', 'test-page'));
+            self::assertSame([], $stateManager2->getPageRedirects('test.host', 'missing-page'));
+            self::assertSame('published-plan', $stateManager2->getPagePlanSignature('test.host'));
 
             // Verify page doesn't need regeneration with same timestamp and epoch
             self::assertFalse($stateManager2->needsRegeneration('test.host', 'test-page', $pageUpdatedAt, 'epoch-1'));
@@ -1334,6 +1437,13 @@ final class StaticGeneratorTest extends KernelTestCase
             $entityManager->clear();
             self::assertSame([], self::getContainer()->get(PageRepository::class)->findPublishedSlugs('pushword.piedweb.com'));
 
+            $postErrors = [];
+            self::getContainer()->get(ListenerDispatcher::class)->addListener(
+                StaticPostGenerateEvent::class,
+                static function (StaticPostGenerateEvent $event) use (&$postErrors): void {
+                    $postErrors[$event->app->getMainHost()] = $event->errors;
+                },
+            );
             $tester = new CommandTester(new Application(self::$kernel)->find('pw:static')); // @phpstan-ignore-line
             $tester->execute(['--workers' => 1, '--format' => 'text']);
 
@@ -1344,6 +1454,7 @@ final class StaticGeneratorTest extends KernelTestCase
             self::assertCount(1, new FilesystemIterator($emptyHostDir), 'the skipped host must be left as it was');
             self::assertFileExists($staticDir.'/index.html');
             self::assertFileExists($nextHostDir.'/index.html', 'the host after the skipped one must still be built');
+            self::assertSame([], $postErrors['admin-block-editor.test']);
         } finally {
             foreach ($publishedPages as $page) {
                 $connection->update('page', ['published_at' => $page['published_at']], ['id' => $page['id']]);
@@ -2208,17 +2319,21 @@ final class StaticGeneratorTest extends KernelTestCase
         try {
             $tester->execute(['host' => 'localhost.dev', '--workers' => 2, '--format' => 'text']);
             self::assertStringContainsString('success', $tester->getDisplay(), 'Parallel build failed: '.$tester->getDisplay());
+            $caddyfile = file_get_contents($parDir.'/.Caddyfile');
+            $htaccess = file_get_contents($parDir.'/.htaccess');
+            self::assertIsString($caddyfile);
+            self::assertIsString($htaccess);
 
             $this->cleanupPidFiles();
-            // Stays parallel: this is the one place an incremental run reads state that
-            // parallel workers wrote and merged.
             $tester->execute(['host' => 'localhost.dev', '--workers' => 2, '--incremental' => true, '--format' => 'text']);
 
             $output = $tester->getDisplay();
             self::assertStringContainsString('success', $output, 'Incremental run failed: '.$output);
-            // Not homepage/pushword: fixtures carrying redirections are always
-            // re-processed to rebuild the redirection map, epoch or not.
             self::assertStringContainsString('Skipped localhost.dev/kitchen-sink (unchanged)', $output);
+            self::assertStringNotContainsString('Generating localhost.dev/', $output);
+            self::assertStringNotContainsString('[W0]', $output);
+            self::assertSame($caddyfile, file_get_contents($parDir.'/.Caddyfile'));
+            self::assertSame($htaccess, file_get_contents($parDir.'/.htaccess'));
         } finally {
             new Filesystem()->remove($parDir);
         }

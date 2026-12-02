@@ -356,6 +356,21 @@ describe('page revision changes', () => {
     }),
   )
 
+  it('updates the recovery baseline for remote fields and keeps local edits recoverable', () => {
+    const body = document.createElement('textarea')
+    body.name = 'page[mainContent]'
+    body.value = 'Original'
+    form.append(body)
+    initUnsavedChangesRecovery()
+    type(body, 'My Markdown')
+    type(title, 'Remote title')
+    form.dispatchEvent(new CustomEvent('pw:revision-refreshed', { detail: [title.name] }))
+
+    expect(stored().baseline[title.name]).toEqual(['Remote title'])
+    expect(stored().baseline[body.name]).toEqual(['Original'])
+    expect(stored().values[body.name]).toEqual(['My Markdown'])
+  })
+
   it('keeps work in the original tab and stores it before opening the latest revision', () => {
     const open = vi.spyOn(window, 'open').mockImplementation(() => null)
     initUnsavedChangesRecovery()

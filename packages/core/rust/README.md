@@ -62,9 +62,10 @@ warning until the service is reset. PHP-only hosting needs no binary or new
 configuration.
 
 The eligibility check conservatively declines notices, Markdown images, date
-shortcodes without PHP-provided values and obfuscated e-mail links. It also
-declines inline code inside tables and a top-level fenced block immediately
-following a paragraph, where the current PHP and Rust renderers differ.
+shortcodes without PHP-provided values, and obfuscated links with titles or
+e-mail destinations. Rust emits compact HTML for supported pipe tables, as
+Tempest does. Ambiguous block layouts, delimiter runs, entities and code
+escaping fall back to the PHP renderer.
 Ordinary obfuscated links, e-mail autolinks and French phone numbers use the
 core markup; the worker receives the current locale and whether an admin is
 browsing a dynamic site. Conservative false positives cost PHP conversion;
@@ -115,10 +116,12 @@ analysis and match PHP across every accessor. This is a test of that corpus,
 not a claim of universal HTML compatibility.
 
 Request and response frames, including their newline, are limited to 16 MiB.
-Oversized responses are rejected before writing. The worker is reused until
-Symfony resets the service. Missing executables, disabled `proc_open`, timeout
-or invalid responses cause whole-batch PHP fallback and one warning, with no
-retry until reset. A declined document alone does not disable the worker.
+Oversized responses are rejected before writing. The Markdown worker stays open
+across Symfony service resets because each batch includes its site context.
+Content analysis closes its worker at reset. Missing executables, disabled
+`proc_open`, timeout or invalid responses cause whole-batch PHP fallback and one
+warning, with no retry until reset. A declined document alone does not disable
+the worker.
 
 Validated aggregate results (including HTML TOC) and declines are cached in
 `cache.pushword_markdown`, keyed by HTML, TOC presence and protocol cache version.

@@ -11,6 +11,9 @@ use Pushword\Core\Service\BackgroundProcessManager;
 use Pushword\Core\Service\ProcessOutputStorage;
 use Pushword\Core\Site\SiteRegistry;
 use Pushword\Core\Utils\LastTime;
+
+use function Safe\gzdecode;
+
 use Symfony\Component\Filesystem\Filesystem;
 
 /**
@@ -156,8 +159,13 @@ final readonly class PageScanCoordinator
             return ['lastEdit' => 0, 'errorsByPages' => []];
         }
 
+        $serialized = $this->filesystem->readFile($fileCache);
+        if (str_starts_with($serialized, "\x1f\x8b")) {
+            $serialized = gzdecode($serialized);
+        }
+
         /** @var array<int, array<int, array{code?: string, page: array{host: string, slug: string}, message: string}>> $errors */
-        $errors = unserialize($this->filesystem->readFile($fileCache));
+        $errors = unserialize($serialized);
 
         return [
             'lastEdit' => (int) filemtime($fileCache),

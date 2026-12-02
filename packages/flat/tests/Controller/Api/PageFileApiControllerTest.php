@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace Pushword\Flat\Tests\Controller\Api;
 
 use DateTime;
+use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Events;
 use Override;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\TestWith;
 use Pushword\Core\Collaboration\LivePresence;
 use Pushword\Core\Entity\Page;
 use Pushword\Core\Entity\User;
@@ -176,7 +179,9 @@ final class PageFileApiControllerTest extends WebTestCase
     {
         $page = $this->persistPage(static function (Page $page): void {
             $page->h1 = 'Original heading';
+            $page->createdBy = null;
         });
+        self::assertNull($page->createdBy);
 
         $exported = $this->serializer->serialize($page);
         $edited = str_replace('Original heading', 'Changed heading', $exported);
@@ -187,6 +192,7 @@ final class PageFileApiControllerTest extends WebTestCase
 
         $this->em->refresh($page);
         self::assertSame('Changed heading', $page->h1);
+        self::assertNull($page->createdBy);
     }
 
     public function testChangedHoldPublicationAtApplies(): void
@@ -330,6 +336,56 @@ final class PageFileApiControllerTest extends WebTestCase
         self::assertSame(Response::HTTP_CONFLICT, $response->getStatusCode());
         self::assertStringStartsWith('text/markdown', (string) $response->headers->get('Content-Type'));
         self::assertSame($exported, (string) $response->getContent(), '409 body is the current canonical file text');
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testSaveCompetingWithAnotherWriterReturnsTheCanonicalFile(bool $deleted): void
+    {
+        $page = $this->persistPage(static fn (Page $page): null => null);
+        $id = $page->id;
+        self::assertIsInt($id);
+        $exported = $this->serializer->serialize($page);
+        $listener = new readonly class($this->em->getConnection(), $id, $deleted) {
+            public function __construct(private Connection $connection, private int $id, private bool $deleted)
+            {
+            }
+
+            public function preFlush(): void
+            {
+                if ($this->deleted) {
+                    $this->connection->delete('page', ['id' => $this->id]);
+
+                    return;
+                }
+
+                $this->connection->executeStatement(
+                    'UPDATE page SET main_content = ?, write_version = write_version + 1 WHERE id = ?',
+                    ['Saved concurrently', $this->id],
+                );
+            }
+        };
+        $events = $this->em->getEventManager();
+        $events->addEventListener([Events::preFlush], $listener);
+
+        try {
+            $response = $this->putFile($page->host, $page->slug, str_replace('Default body.', 'Agent edit', $exported), $this->revisionOf($exported));
+        } finally {
+            $events->removeEventListener([Events::preFlush], $listener);
+        }
+
+        if ($deleted) {
+            self::assertSame(404, $response->getStatusCode());
+
+            return;
+        }
+
+        self::assertSame(409, $response->getStatusCode());
+        self::assertStringStartsWith('text/markdown', (string) $response->headers->get('Content-Type'));
+        $current = $response->getContent();
+        self::assertIsString($current);
+        self::assertStringContainsString('Saved concurrently', $current);
+        self::assertSame($this->revisionOf($current), $response->headers->get('ETag'));
     }
 
     public function testBodyWithoutFrontmatterIsRejected(): void

@@ -39,6 +39,10 @@ final readonly class StaticWorkerCommand
         string $staticDir = '',
         #[Option(description: 'Previous full export directory for unchanged compressed files', name: 'previous-static-dir')]
         string $previousStaticDir = '',
+        #[Option(description: 'Render epoch sampled by the parent', name: 'render-epoch')]
+        ?string $renderEpoch = null,
+        #[Option(description: 'The parent collects page redirect declarations', name: 'planned')]
+        bool $planned = false,
     ): int {
         if (in_array('', [$slugs, $stateFile, $redirectionsFile], true)) {
             $output->writeln('<error>Missing required options: --slugs, --state-file, --redirections-file</error>');
@@ -60,7 +64,7 @@ final readonly class StaticWorkerCommand
         }
 
         $pagesGenerator->setPreviousStaticDir('' !== $previousStaticDir ? $previousStaticDir : null);
-        $pagesGenerator->generateSlugs($slugList, $stateFile, $redirectionsFile, $host);
+        $pagesGenerator->generateSlugs($slugList, $stateFile, $redirectionsFile, $host, $renderEpoch, $planned);
 
         // The parent sees only this process's exit code and stderr: an error kept
         // in this process's generator would let the build report success.

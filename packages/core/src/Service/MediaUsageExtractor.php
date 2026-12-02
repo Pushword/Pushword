@@ -32,8 +32,10 @@ final readonly class MediaUsageExtractor
      * {@see \Pushword\Core\Utils\MediaFileName} has slugified it. Anchored on a
      * character a filename can start with and greedy, so `/media/md/photo.jpg`
      * yields `photo.jpg` while `myphoto.jpg` yields itself.
+     * If there is no extension in the run, skip it instead of retrying at
+     * every character (e.g. in a base64 token).
      */
-    private const string CANDIDATE_PATTERN = '/[A-Za-z0-9][A-Za-z0-9._-]*\.[A-Za-z0-9]{2,5}/';
+    private const string CANDIDATE_PATTERN = '/[A-Za-z0-9](?:[A-Za-z0-9._-]*\.[A-Za-z0-9]{2,5}|[A-Za-z0-9._-]*+(*SKIP)(*FAIL))/';
 
     public function __construct(private MediaRepository $mediaRepository)
     {

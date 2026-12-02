@@ -14,6 +14,23 @@ use Symfony\Component\HttpFoundation\Request;
 #[Group('integration')]
 final class PageDraftControllerTest extends AbstractAdminTestClass
 {
+    public function testTheEditorCanReadItsSavedFormWithoutRenderingThePage(): void
+    {
+        $client = $this->loginUser();
+        $url = $this->generateAdminUrl('admin_page_edit', ['id' => 1]);
+        $full = $client->request(Request::METHOD_GET, $url);
+        self::assertResponseIsSuccessful();
+        $body = $full->filter('textarea[name="Page[mainContent]"]')->text(normalizeWhitespace: false);
+        $revision = $full->filter('[data-pw-page-revision]')->attr('value');
+
+        $snapshot = $client->request(Request::METHOD_GET, $url, ['_pw_form_snapshot' => '1']);
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('form[data-pw-revision-snapshot]');
+        self::assertSelectorNotExists('[data-pw-page-draft], #pw-page-sync-banner');
+        self::assertSame($revision, $snapshot->filter('[data-pw-page-revision]')->attr('value'));
+        self::assertSame($body, $snapshot->filter('textarea[name="Page[mainContent]"]')->text(normalizeWhitespace: false));
+    }
+
     public function testSwitchToCollaborativeIsVisibleBeforeASave(): void
     {
         $client = $this->loginUser();

@@ -40,6 +40,8 @@ class SnippetCrudController extends AbstractCrudController
     #[Override]
     public function configureCrud(Crud $crud): Crud
     {
+        $crud->getAsDto()->getEditFormOptions()->set('attr.data-pw-ctrl-s-native', '.action-saveAndContinue');
+
         $crud = $crud
             ->setEntityLabelInSingular('snippet.label.singular')
             ->setEntityLabelInPlural('snippet.label.plural')
@@ -163,6 +165,7 @@ class SnippetCrudController extends AbstractCrudController
 
         return ChoiceField::new('host', 'snippet.field.host')
             ->setChoices(['snippet.field.host.all' => ''] + array_combine($hosts, $hosts))
+            ->setRequired(false)
             ->setHelp('snippet.field.host.help')
             ->setFormTypeOption('context_help', true)
             ->renderAsNativeWidget()

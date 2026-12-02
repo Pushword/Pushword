@@ -3,12 +3,14 @@
 declare(strict_types=1);
 
 use EasyCorp\Bundle\EasyAdminBundle\Controller\AbstractCrudController;
+use Pushword\Admin\Crud\PageCrudExtensionInterface;
 use Pushword\Api\Controller\ApiControllerInterface;
 use Pushword\Core\PushwordCoreBundle;
 use Pushword\Newsletter\Controller\Api\AudienceApiController;
 use Pushword\Newsletter\Controller\Api\AutomationApiController;
 use Pushword\Newsletter\Controller\Api\CampaignApiController;
 use Pushword\Newsletter\Controller\Api\ContactApiController;
+use Pushword\Newsletter\Controller\Api\EmailBlockApiController;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 
 return static function (ContainerConfigurator $containerConfigurator): void {
@@ -56,10 +58,15 @@ return static function (ContainerConfigurator $containerConfigurator): void {
 
     // Admin integration is optional: only wire it when EasyAdmin is installed.
     if (class_exists(AbstractCrudController::class)) {
-        $services->load('Pushword\Newsletter\Admin\\', __DIR__.'/../Admin');
+        $services->load('Pushword\Newsletter\Admin\\', __DIR__.'/../Admin')
+            ->exclude(interface_exists(PageCrudExtensionInterface::class) ? [] : [__DIR__.'/../Admin/PageCrudExtension.php']);
     }
 
     if ($apiAvailable) {
+        $services->set(EmailBlockApiController::class)
+            ->autowire()
+            ->tag('controller.service_arguments')
+            ->tag('pushword.api.controller');
         $services->set(AudienceApiController::class)
             ->autowire()
             ->tag('controller.service_arguments')

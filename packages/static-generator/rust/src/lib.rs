@@ -9,8 +9,15 @@ use std::{borrow::Cow, collections::HashMap, sync::LazyLock};
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Serialization {
     Legacy,
+    Html4WithEscapedUris,
     Html5,
     Html5WithXmlPrefixes,
+}
+
+impl Serialization {
+    fn is_html5(self) -> bool {
+        matches!(self, Self::Html5 | Self::Html5WithXmlPrefixes)
+    }
 }
 
 static COMMENTS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)<!--(.*?)-->").unwrap());
@@ -59,7 +66,8 @@ fn replace_whitespace(regex: &Regex, html: String, replacement: &str) -> String 
     }
 }
 
-fn escape_uri(value: &str, html5: bool) -> String {
+fn escape_uri(value: &str, profile: Serialization) -> String {
+    let html5 = profile.is_html5();
     let leading = value.len() - value.trim_start_matches([' ', '\t', '\r', '\n']).len();
     let mut output = String::new();
     if html5 {
@@ -70,7 +78,11 @@ fn escape_uri(value: &str, html5: bool) -> String {
             output.push_str("&amp;");
         } else if html5 && byte == b'"' {
             output.push_str("&quot;");
-        } else if (0x21..0x7f).contains(&byte) {
+        } else if (0x21..0x7f).contains(&byte)
+            && (profile != Serialization::Html4WithEscapedUris
+                || byte.is_ascii_alphanumeric()
+                || b"@/:=?;#%&,+'()*!-._~".contains(&byte))
+        {
             output.push(byte as char);
         } else {
             use std::fmt::Write;
@@ -139,23 +151,22 @@ fn serialize(
         let uri = name.prefix.is_none()
             && (matches!(name.local.as_ref(), "href" | "src" | "action")
                 || (tag == "a" && name.local.as_ref() == "name"));
-        let mut escaped = if profile != Serialization::Legacy && uri {
-            escape_uri(value, true)
+        let mut escaped = if profile.is_html5() && uri {
+            escape_uri(value, profile)
         } else {
             let escaped = escape_text(value);
             if uri {
-                escape_uri(&escaped, false)
+                escape_uri(&escaped, profile)
             } else {
                 escaped
             }
         };
         let has_double_quote = escaped.contains('"');
-        let quote =
-            if profile == Serialization::Legacy && has_double_quote && !escaped.contains('\'') {
-                '\''
-            } else {
-                '"'
-            };
+        let quote = if !profile.is_html5() && has_double_quote && !escaped.contains('\'') {
+            '\''
+        } else {
+            '"'
+        };
         output.push('=');
         output.push(quote);
         if quote == '"' && has_double_quote {
@@ -172,7 +183,7 @@ fn serialize(
         placeholders,
         profile,
     );
-    if !(profile != Serialization::Legacy && matches!(tag, "embed" | "source" | "track" | "wbr"))
+    if !(profile.is_html5() && matches!(tag, "embed" | "source" | "track" | "wbr"))
         && !matches!(
             tag,
             "area"
@@ -293,6 +304,10 @@ fn collapse_whitespace(mut output: String) -> String {
 
 pub fn minify(html: &str) -> String {
     minify_document(html, Serialization::Legacy)
+}
+
+pub fn minify_html4_with_escaped_uris(html: &str) -> String {
+    minify_document(html, Serialization::Html4WithEscapedUris)
 }
 
 pub fn minify_html5(html: &str) -> String {

@@ -86,6 +86,7 @@ newsletter:
     plural: "Wiederverwendbare Blöcke"
     refresh: "Aus Quelle aktualisieren"
     replace: "Diesen Block durch die aktuelle Quelle ersetzen? Ihre Änderungen an dieser Kopie werden ersetzt."
+    revisionConflict: "Dieser Block wurde seit dem Öffnen geändert. Öffnen Sie zuerst die aktuelle Version."
     save: "Kopie in der Bibliothek speichern"
     saved: "Kopie in der Bibliothek gespeichert."
     search: "Suchen"
@@ -114,6 +115,7 @@ newsletter:
       cancelSchedule: "Planung aufheben"
       create: "Newsletter erstellen"
       duplicate: Als Entwurf duplizieren
+      fromPage: Newsletter vorbereiten
       previewSegment: "Empfänger zählen"
       recipients: "Empfänger"
       review: "Prüfen und senden"
@@ -135,6 +137,7 @@ newsletter:
       shared: "Kopf- und Fußzeile von „%audience%“."
       warning: "Änderungen am Design der Zielgruppe wirken sich auch auf Kampagnen und Automationen aus, die es verwenden."
     editor: "Newsletter verfassen"
+    estimatedRecipients: "Voraussichtliche E-Mail-Empfänger · %count%"
     field:
       audience: "Zielgruppe"
       body: "Inhalt"
@@ -190,6 +193,7 @@ newsletter:
       sms: "SMS · %count% von %total% zugestellt"
       title: "Versandfortschritt"
       unconfirmed: "%count% gesendet, Zustellung offen"
+    readArticle: Artikel lesen
     review:
       allContacts: Alle abonnierten Kontakte
       emptyAudienceHelp: Wählen Sie eine Zielgruppe, um die Vorschau und die Empfänger vorzubereiten.
@@ -206,6 +210,7 @@ newsletter:
         sending: Wird gesendet
         sent: Gesendet
       summary: Empfänger und Versand
+    revisionConflict: "Diese Kampagne wurde seit dem Öffnen geändert. Öffnen Sie die aktuelle Version, bevor Sie Ihre Änderungen speichern."
     status:
       draft: "Entwürfe"
       scheduled: "Geplant"

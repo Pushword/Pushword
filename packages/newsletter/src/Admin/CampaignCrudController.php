@@ -15,7 +15,6 @@ use EasyCorp\Bundle\EasyAdminBundle\Config\Crud;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Filters;
 use EasyCorp\Bundle\EasyAdminBundle\Config\KeyValueStore;
 use EasyCorp\Bundle\EasyAdminBundle\Context\AdminContext;
-use EasyCorp\Bundle\EasyAdminBundle\Controller\AbstractCrudController;
 use EasyCorp\Bundle\EasyAdminBundle\Field\AssociationField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\BooleanField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\ChoiceField;
@@ -31,8 +30,10 @@ use InvalidArgumentException;
 use LogicException;
 use Override;
 use Pushword\AdminBlockEditor\Form\EditorjsType;
+use Pushword\Core\Entity\Page;
 use Pushword\Core\Service\EditorialTimezone;
 use Pushword\Core\Site\SiteRegistry;
+use Pushword\Newsletter\Content\PagePlaceholders;
 use Pushword\Newsletter\Controller\CriteriaController;
 use Pushword\Newsletter\Entity\Audience;
 use Pushword\Newsletter\Entity\Campaign;
@@ -50,6 +51,7 @@ use Pushword\Newsletter\Service\NewsletterMailer;
 use Pushword\Newsletter\Service\SenderProfileRegistry;
 use Pushword\Newsletter\Sms\SmsCampaignSender;
 use Pushword\Newsletter\Sms\SmsSettings;
+use Pushword\Newsletter\Trigger\PlaceholderRenderer;
 use Pushword\Newsletter\Utm\UtmTag;
 use Pushword\Newsletter\Validation\CampaignPreflight;
 use Pushword\Newsletter\Validation\CampaignValidationFailed;
@@ -60,13 +62,14 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Uid\Uuid;
+use Symfony\Contracts\Translation\TranslatorInterface;
 use Throwable;
 
 /**
- * @extends AbstractCrudController<Campaign>
+ * @extends RevisionedNewsletterCrudController<Campaign>
  */
 #[AdminRoute(path: '/newsletter/campaign', name: 'newsletter_campaign')]
-class CampaignCrudController extends AbstractCrudController
+class CampaignCrudController extends RevisionedNewsletterCrudController
 {
     public function __construct(
         private readonly CampaignSender $campaignSender,
@@ -86,7 +89,11 @@ class CampaignCrudController extends AbstractCrudController
         private readonly SmsSettings $smsSettings,
         private readonly SmsCampaignSender $smsSender,
         private readonly CampaignDeliveryProgress $deliveryProgress,
+        private readonly PagePlaceholders $pagePlaceholders,
+        private readonly PlaceholderRenderer $placeholders,
+        TranslatorInterface $translator,
     ) {
+        parent::__construct($translator, 'X-Pushword-Campaign-Revision', 'newsletter.campaign.revisionConflict');
     }
 
     public static function getEntityFqcn(): string
@@ -101,6 +108,20 @@ class CampaignCrudController extends AbstractCrudController
         $id = $request?->query->getInt('duplicate') ?? 0;
         if (0 === $id) {
             $campaign = new Campaign();
+            $pageId = $request?->query->getInt('fromPage') ?? 0;
+            if (0 !== $pageId) {
+                $this->denyAccessUnlessGranted('ROLE_EDITOR');
+                $page = $this->entityManager->find(Page::class, $pageId);
+                if (! $page instanceof Page || $page->hasRedirection()) {
+                    throw $this->createNotFoundException();
+                }
+
+                $campaign->subject = $this->placeholders->renderSubject('{{ page.h1 }}', ['page.h1' => $page->h1 ?: $page->title]);
+                $linkLabel = $this->translator->trans('newsletter.campaign.readArticle', locale: $page->locale ?: null);
+                $link = '['.$linkLabel.']('.$this->pagePlaceholders->url($page).')';
+                $campaign->bodyMarkdown = trim($this->pagePlaceholders->opening($page)."\n\n".$link);
+            }
+
             $value = $request?->query->getString('scheduledAt') ?? '';
             if ('' !== $value) {
                 $date = DateTimeImmutable::createFromFormat(10 === \strlen($value) ? '!Y-m-d' : DateTimeInterface::ATOM, $value, $this->timezone->timezone);
@@ -125,6 +146,7 @@ class CampaignCrudController extends AbstractCrudController
     protected function getRedirectResponseAfterSave(AdminContext $context, string $action): RedirectResponse
     {
         $context->getRequest()->query->remove('duplicate');
+        $context->getRequest()->query->remove('fromPage');
         $context->getRequest()->query->remove('scheduledAt');
 
         return parent::getRedirectResponseAfterSave($context, $action);

@@ -11,7 +11,7 @@ use Symfony\Contracts\EventDispatcher\Event;
 final class StaticPostGenerateEvent extends Event
 {
     /**
-     * @param array<string> $errors
+     * @param array<string> $errors errors for this site, emitted even when validation rejects the build
      */
     public function __construct(
         public readonly SiteConfig $app,

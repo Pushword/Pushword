@@ -1,0 +1,2 @@
+{% set statusStyles = {reviewed: 'bg-success-subtle text-success-emphasis', changes: 'bg-warning-subtle text-warning-emphasis'} %}
+<span class="badge {{ statusStyles[status]|default('bg-body-secondary text-body') }}">{{ ('versionReviewStatus' ~ status|capitalize)|trans }}</span>

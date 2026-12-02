@@ -6,6 +6,8 @@ namespace Pushword\Conversation\Controller\Api;
 
 use DateTimeInterface;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\OptimisticLockException;
+use Doctrine\Persistence\ManagerRegistry;
 use Pushword\Api\Controller\AbstractApiController;
 use Pushword\Conversation\Entity\Message;
 use Pushword\Conversation\Entity\Review;
@@ -28,6 +30,7 @@ final class ConversationApiController extends AbstractApiController
         private readonly MessageRepository $messageRepository,
         private readonly EntityManagerInterface $entityManager,
         private readonly ValidatorInterface $validator,
+        private readonly ManagerRegistry $doctrine,
         private readonly EditorialTimezone $editorialTimezone,
     ) {
     }
@@ -76,7 +79,7 @@ final class ConversationApiController extends AbstractApiController
         $this->entityManager->persist($message);
         $this->entityManager->flush();
 
-        return $this->respond($this->toArray($message), Response::HTTP_CREATED);
+        return $this->messageResponse($message, Response::HTTP_CREATED);
     }
 
     #[Route('/api/conversation/{id}', name: 'pushword_api_conversation_item', requirements: ['id' => '\d+'], methods: ['GET', 'PATCH', 'DELETE'])]
@@ -89,12 +92,25 @@ final class ConversationApiController extends AbstractApiController
             return $this->notFound('Message not found');
         }
 
-        return match ($request->getMethod()) {
-            'GET' => $this->respond($this->toArray($message)),
-            'PATCH' => $this->doUpdate($message, $request),
-            'DELETE' => $this->doDelete($message),
-            default => $this->respond(['error' => 'Method not allowed'], Response::HTTP_METHOD_NOT_ALLOWED),
-        };
+        if ($request->isMethodSafe()) {
+            return $this->messageResponse($message);
+        }
+
+        $conflict = $this->checkIfMatch($request, $message->revision(), fn (): array => $this->toArray($message));
+        if ($conflict instanceof JsonResponse) {
+            return $conflict;
+        }
+
+        try {
+            return $request->isMethod(Request::METHOD_DELETE) ? $this->doDelete($message) : $this->doUpdate($message, $request);
+        } catch (OptimisticLockException) {
+            $current = $this->doctrine->resetManager()->find(Message::class, $id);
+            if (! $current instanceof Message || $current instanceof Review || $current->deletedAt instanceof DateTimeInterface) {
+                return $this->notFound('Message not found');
+            }
+
+            return $this->revisionConflict($request, $current->revision(), $this->toArray($current));
+        }
     }
 
     private function doUpdate(Message $message, Request $request): JsonResponse
@@ -107,7 +123,7 @@ final class ConversationApiController extends AbstractApiController
 
         $this->entityManager->flush();
 
-        return $this->respond($this->toArray($message));
+        return $this->messageResponse($message);
     }
 
     private function doDelete(Message $message): JsonResponse
@@ -118,6 +134,11 @@ final class ConversationApiController extends AbstractApiController
         $this->entityManager->flush();
 
         return $this->noContent();
+    }
+
+    private function messageResponse(Message $message, int $status = Response::HTTP_OK): JsonResponse
+    {
+        return $this->respond($this->toArray($message), $status, ['ETag' => $message->revision()]);
     }
 
     /**
@@ -167,6 +188,7 @@ final class ConversationApiController extends AbstractApiController
     {
         return [
             'id' => $message->id,
+            'revision' => $message->revision(),
             'host' => $message->host,
             'locale' => $message->locale,
             'authorName' => $message->authorName,
@@ -185,10 +207,16 @@ final class ConversationApiController extends AbstractApiController
      */
     public static function describe(): array
     {
+        $writeParameters = [['name' => 'If-Match', 'in' => 'header', 'required' => true, 'schema' => ['type' => 'string']]];
+        $writeConflicts = [
+            '409' => ['description' => 'Revision mismatch, includes the current message'],
+            '428' => ['description' => 'Missing If-Match header'],
+        ];
         $schema = [
             'type' => 'object',
             'properties' => [
                 'id' => ['type' => 'integer'],
+                'revision' => ['type' => 'string', 'readOnly' => true],
                 'host' => ['type' => 'string'],
                 'locale' => ['type' => 'string', 'nullable' => true],
                 'authorName' => ['type' => 'string', 'nullable' => true],
@@ -216,8 +244,8 @@ final class ConversationApiController extends AbstractApiController
                 '/api/conversation/{id}' => [
                     'parameters' => [['name' => 'id', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']]],
                     'get' => ['summary' => 'Get a message', 'responses' => ['200' => ['description' => 'OK'], '404' => ['description' => 'Not found']]],
-                    'patch' => ['summary' => 'Update a message', 'responses' => ['200' => ['description' => 'OK'], '422' => ['description' => 'Validation failed']]],
-                    'delete' => ['summary' => 'Delete a message', 'responses' => ['204' => ['description' => 'Deleted']]],
+                    'patch' => ['summary' => 'Update a message', 'parameters' => $writeParameters, 'responses' => ['200' => ['description' => 'OK'], '422' => ['description' => 'Validation failed']] + $writeConflicts],
+                    'delete' => ['summary' => 'Delete a message', 'parameters' => $writeParameters, 'responses' => ['204' => ['description' => 'Deleted']] + $writeConflicts],
                 ],
             ],
             'components' => ['schemas' => ['Message' => $schema]],

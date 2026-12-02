@@ -1,7 +1,5 @@
-{# Brotli first: `pw:static` writes the brotli sidecar at quality 11 and the zstd one at
-   its default level, so brotli is consistently the smaller file, and the bytes it saves
-   outweigh zstd's faster decoding. Caddy negotiates on the order of `encode`, not on
-   the order of `precompressed`, so reordering the latter alone changes nothing. #}
+{# Prefer the Brotli sidecar. Caddy uses the order of `encode` to break ties
+   during negotiation. Keep that order aligned with `precompressed`. #}
 (performance_{{ domain_snake }}) {
 	encode br zstd gzip
 

@@ -1,14 +1,31 @@
-/**
- * Gestion de la sauvegarde automatique avec Ctrl+S
- */
+function bindSaveShortcut(form, save) {
+  form.dataset.pwCtrlSBound = ''
+  // Editor controls can stop key events during window capture.
+  window.addEventListener('keydown', (event) => {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey ||
+      event.key.toLowerCase() !== 's' || !form.isConnected) return
 
-/**
- * Initialise la sauvegarde automatique avec Ctrl+S
- * Utilise HTMX pour envoyer le formulaire
- */
+    event.preventDefault()
+    if (!event.repeat) save()
+  }, true)
+}
+
 export function initCtrlSAutoSave() {
-  const form = document.querySelector('form[data-pw-ctrl-s-form="1"]')
-  if (!form || !window.htmx) return
+  const form = document.querySelector('form[data-pw-ctrl-s-form="1"], form[data-pw-ctrl-s-native]')
+  if (!form || form.hasAttribute('data-pw-ctrl-s-bound')) return
+
+  const nativeSelector = form.dataset.pwCtrlSNative
+  if (nativeSelector) {
+    const submitter = document.querySelector(nativeSelector)
+    if (submitter?.form === form) {
+      bindSaveShortcut(form, () => {
+        if (!submitter.disabled) form.requestSubmit(submitter)
+      })
+    }
+    return
+  }
+
+  if (!window.htmx) return
 
   const ctrlEvent = form.getAttribute('data-pw-ctrl-s-event') || 'pw-ctrl-s-event'
   const indicatorSelector = form.getAttribute('data-pw-ctrl-s-indicator') || ''
@@ -17,7 +34,9 @@ export function initCtrlSAutoSave() {
   const saveButton = buttonSelector ? document.querySelector(buttonSelector) : null
   const indicatorDefaultText = indicator ? indicator.textContent.trim() : ''
   const shortcut = form.querySelector('[data-pw-ctrl-s-submit]')
-  const revision = form.querySelector('[data-pw-page-revision]')
+  const draftRevision = form.querySelector('[data-pw-draft-revision]')
+  const revisionHeader = draftRevision?.dataset.pwDraftRevision ??
+    (form.querySelector('[data-pw-page-revision]') ? 'X-Pushword-Page-Revision' : null)
 
   if (indicator) {
     indicator.dataset.pwCtrlSDefault =
@@ -85,24 +104,11 @@ export function initCtrlSAutoSave() {
     })
   }
 
-  // Editor controls can stop key events during window capture.
-  window.addEventListener(
-    'keydown',
-    (event) => {
-      if (
-        (event.ctrlKey || event.metaKey) &&
-        event.key &&
-        event.key.toLowerCase() === 's'
-      ) {
-        if (!form.isConnected) return
-        event.preventDefault()
-        // Let the block editor finish writing the current Markdown first.
-        if (shortcut) form.requestSubmit(shortcut)
-        else triggerAutosave()
-      }
-    },
-    true,
-  )
+  bindSaveShortcut(form, () => {
+    // Let the block editor finish writing the current Markdown first.
+    if (shortcut) form.requestSubmit(shortcut)
+    else triggerAutosave()
+  })
 
   form.addEventListener('htmx:before:request', () => {
     updateIndicator('saving', 'Saving...')
@@ -112,10 +118,12 @@ export function initCtrlSAutoSave() {
     resetState()
     const response = event.detail?.ctx?.response
     const status = response?.status ?? 0
-    const saved = revision
-      ? status === 204 && response.headers?.has('X-Pushword-Page-Revision')
+    const revision = revisionHeader && response?.headers?.get(revisionHeader)
+    const saved = revisionHeader
+      ? status === 204 && typeof revision === 'string'
       : status >= 200 && status < 400
     if (saved) {
+      if (draftRevision) draftRevision.value = revision
       handleSuccess()
     } else {
       handleError()

@@ -111,6 +111,21 @@ When the bytes match the previous export, existing non-empty gzip, Brotli and
 Zstandard files are reused. Changed pages and missing compressed files are
 compressed normally, in both sequential and parallel builds.
 
+New Brotli sidecars use quality 10 by default. Choose a quality from 0 to 11
+for HTML and XML sidecars, for example:
+
+```yaml
+static_generator:
+  static_brotli_quality: 7
+```
+
+Set the same property on an app under `pushword.apps` to override the global
+value for that site. The next standalone export after a change rebuilds the
+staging tree and recompresses its Brotli sidecars. It can still reuse gzip and
+Zstandard sidecars for identical content. Pages on a publication hold keep their
+published content and can use the other encodings until release. In HTML cache
+mode, the setting applies whenever a page's files are written.
+
 HTML minification is cached by the rendered HTML and minifier identity, including
 the native binary's contents when enabled. Content, template or minifier changes
 invalidate the result. Minified documents share the persistent
@@ -131,13 +146,18 @@ change rendered HTML without touching the page row: snippet, media and template
 edits, review publications, and edits of *other* pages that listings render —
 see [the render epoch](/extension/page-cache#staleness-beyond-page-saves-the-render-epoch).
 An incremental cron therefore converges even on changes no `updatedAt` reflects.
-Byte-identical re-renders skip the write, keeping deploy diffs and rsyncs quiet.
+The standalone export plans renders before starting workers and rebuilds the
+redirect map on every pass. It copies the previous export to a staging
+directory, using copy-on-write where available, then validates and publishes
+that tree. An invalid staging tree leaves the last export and its state in
+place. Byte-identical files retain their modification times when reused.
 
-Pages deleted or unpublished since the last run are pruned: the in-place build
-removes their generated files and compression sidecars along with their state
-entries (the full build gets this for free from its atomic dir swap). Only
-pager files (`slug/2.html`) wait for the next full build — their directory also
-holds child pages' output.
+The first build after upgrading validates a fresh tree. Later changes to the
+epoch, published pages, publication holds or redirect declarations also start
+from an empty staging directory. This removes obsolete files, including pager
+pages and compression sidecars. The fast path reuses files from an intact
+previous export. Run a full build to restore files deleted outside Pushword
+or after editing templates whose output depends on the order of renders.
 
 Bulk flat imports bump the epoch too — the `PageCacheSuppressor` mutes the
 per-page messages, never the bump — so `pw:flat:sync && pw:static --incremental`

@@ -86,6 +86,7 @@ newsletter:
     plural: "Reusable blocks"
     refresh: "Refresh from source"
     replace: "Replace this block with the current source? Your edits to this copy will be replaced."
+    revisionConflict: "This block changed since you opened it. Open the latest version before saving your edits."
     save: "Save a copy to the library"
     saved: "Copy saved to the library."
     search: "Search"
@@ -117,6 +118,7 @@ newsletter:
       cancelSchedule: Cancel schedule
       create: Create newsletter
       duplicate: Duplicate as draft
+      fromPage: Prepare a newsletter
       previewSegment: Count audience
       recipients: Recipients
       review: Review and send
@@ -138,6 +140,7 @@ newsletter:
       shared: 'Header and footer from “%audience%”.'
       warning: Changing the audience design also affects campaigns and automations that use it.
     editor: Write newsletter
+    estimatedRecipients: "Estimated email recipients · %count%"
     fieldset:
       advanced: Advanced options
       audience: Refine recipients
@@ -190,6 +193,7 @@ newsletter:
       sms: "SMS · %count% of %total% delivered"
       title: "Delivery progress"
       unconfirmed: "%count% sent, awaiting delivery confirmation"
+    readArticle: Read the article
     review:
       allContacts: All subscribed contacts
       emptyAudienceHelp: Choose an audience to prepare the preview and recipients.
@@ -206,6 +210,7 @@ newsletter:
         sending: Sending
         sent: Sent
       summary: Recipients and delivery
+    revisionConflict: "This campaign changed since you opened it. Open the latest version before saving your edits."
     status:
       draft: Drafts
       scheduled: Scheduled

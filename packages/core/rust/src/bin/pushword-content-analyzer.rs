@@ -2,8 +2,9 @@ use pushword_content_probe::{
     markdown_if_supported_with_dates,
     split::{Document, analyze, diagnose},
 };
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use serde_json::Value;
+use serde::{Deserialize, Serialize};
+use serde_json::value::RawValue;
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::io::{self, BufRead, Read, Write};
 
@@ -11,11 +12,13 @@ const MAX_FRAME_BYTES: u64 = 16 * 1024 * 1024;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Request {
+struct Request<'a> {
     version: u32,
     id: u64,
-    operation: String,
-    documents: Vec<Value>,
+    #[serde(borrow)]
+    operation: Cow<'a, str>,
+    #[serde(borrow)]
+    documents: &'a RawValue,
 }
 
 #[derive(Deserialize)]
@@ -35,37 +38,32 @@ struct Response<T: Serialize> {
     documents: Vec<T>,
 }
 
-fn parse_documents<T: DeserializeOwned>(
-    documents: Vec<Value>,
-) -> Result<Vec<T>, serde_json::Error> {
-    documents.into_iter().map(serde_json::from_value).collect()
-}
-
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut input = io::stdin().lock();
     let mut output = io::stdout().lock();
+    let mut request_frame = String::new();
     loop {
-        let mut frame = String::new();
+        request_frame.clear();
         if input
             .by_ref()
             .take(MAX_FRAME_BYTES + 1)
-            .read_line(&mut frame)?
+            .read_line(&mut request_frame)?
             == 0
         {
             return Ok(());
         }
-        if frame.len() as u64 > MAX_FRAME_BYTES || !frame.ends_with('\n') {
+        if request_frame.len() as u64 > MAX_FRAME_BYTES || !request_frame.ends_with('\n') {
             return Err("oversized or incomplete request".into());
         }
-        let request: Request = serde_json::from_str(&frame)?;
+        let request: Request<'_> = serde_json::from_str(&request_frame)?;
         if request.version != 1 {
             return Err("unsupported version or operation".into());
         }
-        let mut frame = match request.operation.as_str() {
+        let mut frame = match request.operation.as_ref() {
             "split_content" => serde_json::to_vec(&Response {
                 version: 1,
                 id: request.id,
-                documents: parse_documents::<Document>(request.documents)?
+                documents: serde_json::from_str::<Vec<Document>>(request.documents.get())?
                     .iter()
                     .map(analyze)
                     .collect(),
@@ -73,7 +71,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "diagnose_split" => serde_json::to_vec(&Response {
                 version: 1,
                 id: request.id,
-                documents: parse_documents::<Document>(request.documents)?
+                documents: serde_json::from_str::<Vec<Document>>(request.documents.get())?
                     .iter()
                     .map(|document| diagnose(document).err())
                     .collect(),
@@ -81,7 +79,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "render_markdown" => serde_json::to_vec(&Response {
                 version: 1,
                 id: request.id,
-                documents: parse_documents::<MarkdownDocument>(request.documents)?
+                documents: serde_json::from_str::<Vec<MarkdownDocument>>(request.documents.get())?
                     .iter()
                     .map(|document| {
                         if document.allow_obfuscated_links.is_none()

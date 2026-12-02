@@ -5,8 +5,13 @@ declare(strict_types=1);
 namespace Pushword\Newsletter\Tests\Controller\Api;
 
 use DateTimeImmutable;
+use Doctrine\DBAL\Connection;
+use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Event\PostLoadEventArgs;
+use Doctrine\ORM\Events;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\TestWith;
 use Pushword\Core\Entity\User;
 use Pushword\Core\Repository\UserRepository;
 use Pushword\Newsletter\Entity\Audience;
@@ -83,9 +88,11 @@ final class NewsletterApiTest extends AbstractNewsletterTestCase
         $blocked = $this->request('POST', $url.'/send');
         self::assertResponseStatusCodeSame(422);
         self::assertSame($report['issues'], $blocked['issues']);
-        $this->request('PATCH', $url, ['senderProfile' => 'unapproved@example.test']);
+        $this->request('GET', $url);
+        $revision = $this->responseRevision();
+        $this->request('PATCH', $url, ['senderProfile' => 'unapproved@example.test'], $revision);
         self::assertResponseStatusCodeSame(400);
-        $updated = $this->request('PATCH', $url, ['senderProfile' => 'editorial']);
+        $updated = $this->request('PATCH', $url, ['senderProfile' => 'editorial'], $revision);
         self::assertResponseIsSuccessful();
         self::assertSame('editorial', $updated['senderProfile']);
     }
@@ -93,7 +100,9 @@ final class NewsletterApiTest extends AbstractNewsletterTestCase
     public function testSmsContentCannotBeActivatedWithoutAConnector(): void
     {
         $campaign = $this->createCampaign($this->createAudience());
-        $this->request('PATCH', '/api/newsletter/campaign/'.$campaign->id, ['smsContent' => 'Hello']);
+        $url = '/api/newsletter/campaign/'.$campaign->id;
+        $this->request('GET', $url);
+        $this->request('PATCH', $url, ['smsContent' => 'Hello'], $this->responseRevision());
         self::assertResponseStatusCodeSame(400);
         self::assertNull($campaign->smsContent);
     }
@@ -111,7 +120,8 @@ final class NewsletterApiTest extends AbstractNewsletterTestCase
         self::assertFalse($updated['smsDoNotContact']);
         $campaign = $this->createCampaign($audience);
         $url = '/api/newsletter/campaign/'.$campaign->id;
-        $this->request('PATCH', $url, ['smsContent' => 'Hello SMS', 'translations' => ['fr' => ['smsContent' => 'Bonjour SMS']]]);
+        $this->request('GET', $url);
+        $this->request('PATCH', $url, ['smsContent' => 'Hello SMS', 'translations' => ['fr' => ['smsContent' => 'Bonjour SMS']]], $this->responseRevision());
         self::assertResponseIsSuccessful();
         $review = $this->request('GET', $url);
         self::assertSame(1, $review['estimatedSmsRecipients']);
@@ -139,6 +149,27 @@ final class NewsletterApiTest extends AbstractNewsletterTestCase
         $this->client->request(Request::METHOD_GET, '/api/newsletter/contact');
 
         self::assertSame(Response::HTTP_UNAUTHORIZED, $this->client->getResponse()->getStatusCode());
+    }
+
+    public function testHeadDoesNotDeleteNewsletterResources(): void
+    {
+        $emptyAudience = $this->createAudience();
+        $audience = $this->createAudience();
+        $contact = $this->createContact($audience, 'head-reader@example.tld');
+        $automation = $this->createAutomation($audience, [['delay' => 0, 'subject' => 'Welcome']]);
+
+        foreach ([
+            '/api/newsletter/audience/'.$emptyAudience->slug,
+            '/api/newsletter/contact/'.$contact->id,
+            '/api/newsletter/automation/'.$automation->id,
+        ] as $url) {
+            $this->request('HEAD', $url);
+            self::assertResponseStatusCodeSame(200);
+            $this->request('GET', $url);
+            self::assertResponseStatusCodeSame(200);
+            $this->request('DELETE', $url);
+            self::assertResponseStatusCodeSame(204);
+        }
     }
 
     public function testDuplicateCreatesAnIndependentDraftFromASentCampaign(): void
@@ -261,10 +292,10 @@ final class NewsletterApiTest extends AbstractNewsletterTestCase
         $body = $this->request(Request::METHOD_GET, $item);
         self::assertFalse($body['transactional'], 'a way off the list is what a mail carries unless somebody says otherwise');
 
-        $body = $this->request(Request::METHOD_PATCH, $item, ['transactional' => true]);
+        $body = $this->request(Request::METHOD_PATCH, $item, ['transactional' => true], $this->responseRevision());
         self::assertTrue($body['transactional']);
 
-        $body = $this->request(Request::METHOD_PATCH, $item, ['transactional' => false]);
+        $body = $this->request(Request::METHOD_PATCH, $item, ['transactional' => false], $this->responseRevision());
         self::assertFalse($body['transactional'], 'a campaign may be given its way out back');
 
         $body = $this->request(Request::METHOD_PATCH, '/api/newsletter/audience/'.$audience->slug, ['transactional' => true]);
@@ -1183,7 +1214,7 @@ final class NewsletterApiTest extends AbstractNewsletterTestCase
 
         $patched = $this->request(Request::METHOD_PATCH, '/api/newsletter/campaign/'.$id, [
             'translations' => ['it' => ['bodyMarkdown' => 'Leggi questo.']],
-        ]);
+        ], $this->responseRevision());
 
         self::assertSame([
             'de' => ['subject' => 'Hallo', 'bodyMarkdown' => 'Lies das.'],
@@ -1192,7 +1223,7 @@ final class NewsletterApiTest extends AbstractNewsletterTestCase
 
         $cleared = $this->request(Request::METHOD_PATCH, '/api/newsletter/campaign/'.$id, [
             'translations' => ['de' => ['bodyMarkdown' => '']],
-        ]);
+        ], $this->responseRevision());
 
         self::assertSame([
             'de' => ['subject' => 'Hallo'],
@@ -1201,7 +1232,7 @@ final class NewsletterApiTest extends AbstractNewsletterTestCase
 
         $dropped = $this->request(Request::METHOD_PATCH, '/api/newsletter/campaign/'.$id, [
             'translations' => ['DE' => null],
-        ]);
+        ], $this->responseRevision());
 
         self::assertSame(
             ['it' => ['subject' => 'Ciao', 'bodyMarkdown' => 'Leggi questo.']],
@@ -1217,9 +1248,75 @@ final class NewsletterApiTest extends AbstractNewsletterTestCase
         $campaign = $this->createCampaign($audience);
         $this->request(Request::METHOD_POST, '/api/newsletter/campaign/'.$campaign->id.'/send');
 
-        $this->request(Request::METHOD_PATCH, '/api/newsletter/campaign/'.$campaign->id, ['subject' => 'Changed']);
+        $this->request(Request::METHOD_PATCH, '/api/newsletter/campaign/'.$campaign->id, ['subject' => 'Changed'], $this->responseRevision());
 
         self::assertSame(Response::HTTP_BAD_REQUEST, $this->client->getResponse()->getStatusCode());
+    }
+
+    #[TestWith([Request::METHOD_PATCH, false])]
+    #[TestWith([Request::METHOD_PATCH, true])]
+    #[TestWith([Request::METHOD_DELETE, false])]
+    #[TestWith([Request::METHOD_DELETE, true])]
+    public function testCampaignWritesDetectAConcurrentChangeAfterLoading(string $method, bool $deleted): void
+    {
+        $campaign = $this->createCampaign($this->createAudience());
+        $id = $campaign->id;
+        self::assertIsInt($id);
+        $url = '/api/newsletter/campaign/'.$id;
+        $this->request('GET', $url);
+        $revision = $this->responseRevision();
+        $this->entityManager->clear();
+
+        $listener = new class($this->entityManager->getConnection(), $id, $deleted) {
+            private bool $pending = true;
+
+            public function __construct(private readonly Connection $connection, private readonly int $id, private readonly bool $deleted)
+            {
+            }
+
+            public function postLoad(PostLoadEventArgs $event): void
+            {
+                $campaign = $event->getObject();
+                if (! $this->pending || ! $campaign instanceof Campaign || $campaign->id !== $this->id) {
+                    return;
+                }
+
+                $this->pending = false;
+                if ($this->deleted) {
+                    $this->connection->delete('newsletter_campaign', ['id' => $this->id]);
+
+                    return;
+                }
+
+                $this->connection->executeStatement(
+                    'UPDATE newsletter_campaign SET subject = ?, version = version + 1 WHERE id = ?',
+                    ['Saved concurrently', $this->id],
+                );
+            }
+        };
+        $events = $this->entityManager->getEventManager();
+        $events->addEventListener([Events::postLoad], $listener);
+
+        try {
+            $conflict = $this->request($method, $url, ['subject' => 'Agent edit'], $revision);
+        } finally {
+            $events->removeEventListener([Events::postLoad], $listener);
+            $this->entityManager = self::getContainer()->get(EntityManagerInterface::class);
+        }
+
+        if ($deleted) {
+            self::assertResponseStatusCodeSame(404);
+
+            return;
+        }
+
+        self::assertResponseStatusCodeSame(409);
+        self::assertSame('revision_mismatch', $conflict['error']);
+        self::assertSame($revision, $conflict['your_revision']);
+        self::assertNotSame($revision, $conflict['current_revision']);
+        self::assertIsArray($conflict['current']);
+        self::assertSame($conflict['current_revision'], $conflict['current']['revision']);
+        self::assertSame('Saved concurrently', $conflict['current']['subject']);
     }
 
     public function testScheduling(): void
@@ -1694,6 +1791,7 @@ final class NewsletterApiTest extends AbstractNewsletterTestCase
         ]);
         self::assertResponseStatusCodeSame(201);
         $id = $this->id($data);
+        $url = '/api/newsletter/campaign/'.$id;
 
         try {
             self::assertNull($data['audience']);
@@ -1703,15 +1801,18 @@ final class NewsletterApiTest extends AbstractNewsletterTestCase
             self::assertResponseStatusCodeSame(422);
             $this->request('POST', '/api/newsletter/campaign/'.$id.'/schedule', ['scheduledAt' => '2030-03-31T09:30:00+02:00']);
             self::assertResponseStatusCodeSame(422);
-            $this->request('PATCH', '/api/newsletter/campaign/'.$id, ['editorialStage' => 'unknown']);
+            $this->request('GET', $url);
+            $revision = $this->responseRevision();
+            $this->request('PATCH', $url, ['editorialStage' => 'unknown'], $revision);
             self::assertResponseStatusCodeSame(400);
-            $this->request('PATCH', '/api/newsletter/campaign/'.$id, ['scheduledAt' => 'not a date']);
+            $this->request('PATCH', $url, ['scheduledAt' => 'not a date'], $revision);
             self::assertResponseStatusCodeSame(400);
             $data = $this->request('GET', '/api/newsletter/campaign/'.$id);
             self::assertSame('draft', $data['status']);
             self::assertSame('review', $data['editorialStage']);
         } finally {
-            $this->request('DELETE', '/api/newsletter/campaign/'.$id);
+            $this->request('GET', $url);
+            $this->request('DELETE', $url, revision: $this->responseRevision());
         }
     }
 
@@ -1735,13 +1836,21 @@ final class NewsletterApiTest extends AbstractNewsletterTestCase
         self::assertEmailCount(0);
         $data = $this->request('POST', '/api/newsletter/campaign/'.$id.'/send');
         self::assertSame('scheduled', $data['status']);
-        $this->request('PATCH', '/api/newsletter/campaign/'.$id, ['scheduledAt' => null]);
+        $this->request('PATCH', '/api/newsletter/campaign/'.$id, ['scheduledAt' => null], $this->responseRevision());
         self::assertResponseStatusCodeSame(400);
     }
 
     private function userRepository(): UserRepository
     {
         return self::getContainer()->get(UserRepository::class);
+    }
+
+    private function responseRevision(): string
+    {
+        $revision = $this->client->getResponse()->headers->get('ETag');
+        self::assertNotNull($revision);
+
+        return $revision;
     }
 
     /** @param array<mixed> $body */
@@ -1767,12 +1876,17 @@ final class NewsletterApiTest extends AbstractNewsletterTestCase
      *
      * @return array<mixed>
      */
-    private function request(string $method, string $url, array $body = []): array
+    private function request(string $method, string $url, array $body = [], ?string $revision = null): array
     {
-        $this->client->request($method, $url, [], [], [
+        $headers = [
             'HTTP_AUTHORIZATION' => 'Bearer '.$this->token,
             'CONTENT_TYPE' => 'application/json',
-        ], [] === $body ? '' : (string) json_encode($body));
+        ];
+        if (null !== $revision) {
+            $headers['HTTP_IF_MATCH'] = $revision;
+        }
+
+        $this->client->request($method, $url, [], [], $headers, [] === $body ? '' : (string) json_encode($body));
 
         $content = (string) $this->client->getResponse()->getContent();
         $decoded = '' === $content ? [] : json_decode($content, true);

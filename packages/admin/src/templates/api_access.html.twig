@@ -1,0 +1,117 @@
+{% extends '@EasyAdmin/page/content.html.twig' %}
+
+{% block content_title %}{{ 'adminApiAccessTitle'|trans }}{% endblock %}
+
+{% block main %}
+    {% set adminPermission = constant('Pushword\\Core\\Entity\\ApiAccessToken::ADMIN') %}
+    {% if secret %}
+        <div class="alert alert-success mb-4" style="max-inline-size: 42rem">
+            <label for="api-access-secret" class="form-label fw-semibold">{{ 'adminApiAccessCreated'|trans }}</label>
+            <p id="api-access-secret-help" class="mb-2">{{ 'adminApiAccessCopySecret'|trans }}</p>
+            <input id="api-access-secret" class="form-control font-monospace" value="{{ secret }}" aria-describedby="api-access-secret-help" readonly>
+            <a href="{{ path('admin_api_access') }}" class="btn btn-primary mt-3">{{ 'adminApiAccessBack'|trans }}</a>
+        </div>
+    {% else %}
+        {% if not tokens and not legacyName %}
+            <p class="text-body-secondary">{{ 'adminApiAccessEmpty'|trans }}</p>
+        {% endif %}
+        <details class="mb-4"{% if form.vars.submitted or (not tokens and not legacyName) %} open{% endif %}>
+            <summary class="btn btn-primary">
+                <i class="fa fa-chevron-down me-1" aria-hidden="true"></i> {{ 'adminApiAccessNew'|trans }}
+            </summary>
+            {{ form_start(form, {attr: {class: 'mt-3 pb-3', style: 'max-inline-size: 42rem'}}) }}
+                {{ form_errors(form) }}
+                <div class="row">
+                    <div class="col-md-6">{{ form_row(form.name) }}</div>
+                    <div class="col-md-6">
+                        {{ form_row(form.expiresAt, {
+                            help: 'adminApiAccessExpiryHelp',
+                            help_translation_parameters: {'%timezone%': now|date('e', false)},
+                        }) }}
+                    </div>
+                </div>
+                {{ form_row(form.host) }}
+                <fieldset class="mt-4 mb-3">
+                    <legend class="fs-6 fw-semibold mb-1">{{ 'adminApiAccessPagePermissions'|trans }}</legend>
+                    <p class="text-body-secondary small mb-2">{{ 'adminApiAccessPageHelp'|trans }}</p>
+                    {{ form_errors(form.permissions) }}
+                    {% for permission in form.permissions|filter(choice => choice.vars.value != adminPermission) %}
+                        {{ form_widget(permission) }}
+                    {% endfor %}
+                </fieldset>
+                <details class="mb-4"{% if form.vars.submitted %} open{% endif %}>
+                    <summary class="fw-semibold">{{ 'adminApiAccessAdminPermissions'|trans }}</summary>
+                    <fieldset class="mt-2">
+                        <legend class="visually-hidden">{{ 'adminApiAccessAdminPermissions'|trans }}</legend>
+                        <p class="text-body-secondary small mb-2">{{ 'adminApiAccessSectionHelp'|trans }}</p>
+                        {% for permission in form.permissions|filter(choice => choice.vars.value == adminPermission) %}
+                            {{ form_widget(permission) }}
+                        {% endfor %}
+                        <p class="text-body-secondary small mb-3">{{ 'adminApiAccessFullHelp'|trans }}</p>
+                        {{ form_row(form.sections) }}
+                    </fieldset>
+                </details>
+                {% do form.permissions.setRendered %}
+                <button type="submit" class="btn btn-primary">{{ 'adminUserApiTokenGenerate'|trans }}</button>
+            {{ form_end(form) }}
+        </details>
+    {% endif %}
+
+    {% if tokens or legacyName %}
+        <ul class="list-unstyled mb-0" role="list">
+            {% if legacyName %}
+                {{ _self.tokenRow(legacyName, 'adminApiAccessAllSites'|trans, 'adminApiAccessLegacy'|trans, 'adminApiAccessActive', 0) }}
+            {% endif %}
+            {% for token in tokens %}
+                {% set rights = token.permissions|map(permission => (permissions[permission] ?? permission)|trans)|join(', ') %}
+                {% set status = token.expiresAt <= now ? 'adminApiAccessExpired' : 'adminApiAccessActive' %}
+                {{ _self.tokenRow(token.name, token.host ?? 'adminApiAccessAllSites'|trans, rights, token.revokedAt ? 'adminApiAccessRevoked' : status, token.id, token.expiresAt, token.lastUsedAt) }}
+            {% endfor %}
+        </ul>
+    {% endif %}
+{% endblock %}
+
+{% macro tokenRow(name, site, rights, status, id, expiresAt = null, lastUsedAt = null) %}
+    <li class="border-top py-3" style="overflow-wrap: anywhere">
+        <div class="row gx-3 gy-2">
+            <div class="col-md-4">
+                <div class="fw-semibold">{{ name }}</div>
+                <div class="small text-body-secondary">{{ site }} · {{ status|trans }}</div>
+            </div>
+            <div class="col-md-4">
+                <div class="small text-body-secondary">{{ 'adminApiAccessPermissions'|trans }}</div>
+                <div>{{ rights }}</div>
+            </div>
+            <div class="col-md-4">
+                <dl class="row gx-3 mb-0">
+                    <div class="col-6">
+                        <dt class="small text-body-secondary fw-normal">{{ 'adminApiAccessExpiry'|trans }}</dt>
+                        <dd class="mb-0">{{ expiresAt ? _self.tokenDate(expiresAt) : 'adminApiAccessNoExpiry'|trans }}</dd>
+                    </div>
+                    <div class="col-6">
+                        <dt class="small text-body-secondary fw-normal">{{ 'adminApiAccessLastUsed'|trans }}</dt>
+                        <dd class="mb-0">{{ lastUsedAt ? _self.tokenDate(lastUsedAt) : 'adminApiAccessNeverUsed'|trans }}</dd>
+                    </div>
+                </dl>
+            </div>
+        </div>
+        {% if status == 'adminApiAccessActive' %}
+            <details class="mt-2">
+                <summary class="text-body-secondary">{{ 'adminUserApiTokenRevoke'|trans }}<span class="visually-hidden"> {{ name }}</span></summary>
+                <form method="post" action="{{ path('admin_api_access_revoke', {id: id}) }}" class="mt-2">
+                    <input type="hidden" name="_token" value="{{ csrf_token('api-access-revoke-' ~ id) }}">
+                    <p class="mb-2">{{ 'adminApiAccessRevokeHelp'|trans({'%name%': name}) }}</p>
+                    <button type="submit" class="btn btn-outline-danger">{{ 'adminApiAccessConfirmRevoke'|trans }}</button>
+                </form>
+            </details>
+        {% endif %}
+    </li>
+{% endmacro %}
+
+{% macro tokenDate(value) %}
+    {% set timezone = value|date('e', false) %}
+    <time datetime="{{ value|date('c', false) }}">
+        <span class="d-inline-block">{{ value|format_date('medium', timezone: timezone) }}</span>
+        <span class="d-inline-block">{{ value|format_time('short', timezone: timezone) }} {{ value|date('T', timezone) }}</span>
+    </time>
+{% endmacro %}

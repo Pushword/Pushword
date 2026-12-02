@@ -25,6 +25,21 @@ class CampaignRepository extends ServiceEntityRepository
         parent::__construct($registry, Campaign::class);
     }
 
+    public function deleteAtVersion(Campaign $campaign): bool
+    {
+        // Doctrine's entity DELETE does not check the version.
+        $deleted = $this->createQueryBuilder('c')
+            ->delete()
+            ->where('c.id = :id AND c.version = :version')
+            ->setParameter('id', $campaign->id)
+            ->setParameter('version', $campaign->version)
+            ->getQuery()
+            ->execute();
+        $this->getEntityManager()->detach($campaign);
+
+        return 1 === $deleted;
+    }
+
     /** @return list<array{id: int, subject: string, workingTitle: string, editorialStage: EditorialStage, version: int, automationId: int|null, status: CampaignStatus, scheduledAt: DateTimeImmutable|null, sentAt: DateTimeImmutable|null, audience: string|null, mainHost: string|null}> */
     public function indexRows(): array
     {

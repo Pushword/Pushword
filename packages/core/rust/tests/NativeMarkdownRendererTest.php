@@ -18,6 +18,7 @@ use Pushword\Core\Tests\Support\MarkdownCacheVersion;
 use Pushword\Core\Twig\MediaExtension;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Process\Process;
 use Twig\Environment;
 
@@ -143,10 +144,48 @@ final class NativeMarkdownRendererTest extends KernelTestCase
         self::assertSame([$php->transform($source)], $english);
         self::assertNotSame($french, $english);
         foreach (['fr', 'en'] as $locale) {
-            self::assertTrue($pool->getItem('pw_mdn3.'.hash('xxh3', MarkdownCacheVersion::get().'a1l'.$locale.'|'.$source))->isHit());
+            self::assertTrue($pool->getItem('pw_mdn4.'.hash('xxh3', MarkdownCacheVersion::get().'a1l'.$locale.'|'.$source))->isHit());
         }
 
         $native->reset();
+    }
+
+    public function testResetKeepsTheWorkerAndUsesTheNextPageLocale(): void
+    {
+        self::bootKernel();
+        $sites = self::getContainer()->get(SiteRegistry::class);
+        $filesystem = new Filesystem();
+        $launcher = $filesystem->tempnam(sys_get_temp_dir(), 'pushword-markdown-');
+        $launches = $launcher.'.launches';
+
+        try {
+            $filesystem->dumpFile(
+                $launcher,
+                "#!/bin/sh\nprintf . >> ".escapeshellarg($launches)."\nexec ".escapeshellarg(self::BINARY)."\n",
+            );
+            $filesystem->chmod($launcher, 0o700);
+            $native = $this->parser($launcher);
+            $php = $this->parser();
+            $source = 'Call +33 1 23 45 67 89';
+
+            $page = new Page();
+            $page->host = 'localhost.dev';
+            $page->locale = 'fr';
+            $sites->switchSite($page);
+            $french = $native->renderNativeMany([$source]);
+            self::assertSame([$php->transform($source)], $french);
+
+            $native->reset();
+            $nextPage = clone $page;
+            $nextPage->locale = 'en';
+            $sites->switchSite($nextPage);
+            $english = $native->renderNativeMany([$source]);
+            self::assertSame([$php->transform($source)], $english);
+            self::assertNotSame($french, $english);
+            self::assertSame('.', file_get_contents($launches));
+        } finally {
+            $filesystem->remove([$launcher, $launches]);
+        }
     }
 
     public function testSharedMarkdownCorpusUsesNativeOnlyForExactResults(): void
@@ -169,6 +208,7 @@ final class NativeMarkdownRendererTest extends KernelTestCase
         }
 
         $parser = $this->parser(self::BINARY);
+        $php = $this->parser();
         $accepted = 0;
         $declined = 0;
         $original = $sites->get()->getStr(SiteConfig::FENCED_CODE_PRE_CLASS);
@@ -183,7 +223,7 @@ final class NativeMarkdownRendererTest extends KernelTestCase
                     continue;
                 }
 
-                self::assertSame($case['php'], $result[$index], $case['name']);
+                self::assertSame($php->transform($sources[$index]), $result[$index], $case['name']);
                 ++$accepted;
             }
         }
@@ -271,6 +311,45 @@ final class NativeMarkdownRendererTest extends KernelTestCase
         $native->reset();
     }
 
+    public function testPipeTablesAndDashRuleMatchPhpBytes(): void
+    {
+        self::bootKernel();
+        self::getContainer()->get(SiteRegistry::class)->switchSite('localhost.dev');
+        $native = $this->parser(self::BINARY);
+        $php = $this->parser();
+        $sources = [
+            "| Name | Price |\n| --- | --- |\n| Map | 20 € |",
+            "| Name | Price |\n| --- | ---: |\n| Map | 20 € |",
+            "With transfers\n| Date | -> | Cost |\n| --- | --- | --- |\n| June | July | 160 € |",
+            '---',
+        ];
+
+        self::assertSame(array_map($php->transform(...), $sources), $native->renderNativeMany($sources));
+    }
+
+    public function testAmbiguousTempestSyntaxFallsBackToPhp(): void
+    {
+        self::bootKernel();
+        self::getContainer()->get(SiteRegistry::class)->switchSite('localhost.dev');
+        $native = $this->parser(self::BINARY);
+        $sources = [
+            '#[See the route](/route "Route description")',
+            "The climb*: 300 m per hour.  \n*Bring water.",
+            'Stay at a 3*- or 4*-hotel.',
+            "Equipment  \n    - A backpack",
+            '[See the map](/map?position=0.123456789,2)',
+            "| Two | columns |\n| --- |\n| A | B |",
+            "| Name | Price |\n| --- | --- |\n| Map | 20 €\n\n<table>\n<tr><td>Keep newlines</td></tr>\n</table>",
+            "*  One\n *  Indented\n*  Last",
+            '&copy; &amp; &#x1F980;',
+            '[Link](/docs){#docs target="_blank"}',
+            'A `class="notice"` example.',
+        ];
+
+        self::assertSame(array_fill(0, \count($sources), null), $native->renderNativeMany($sources));
+        self::assertTrue($native->hasNativeMarkdown());
+    }
+
     public function testNativeBatchUsesExistingMarkdownCache(): void
     {
         self::bootKernel();
@@ -278,22 +357,32 @@ final class NativeMarkdownRendererTest extends KernelTestCase
         $pool = new ArrayAdapter();
         $parser = $this->parser(self::BINARY, $pool);
         $source = 'A **cached** paragraph.';
-        self::assertSame([$this->parser()->transform($source)], $parser->renderNativeMany([$source]));
+        $expected = $this->parser()->transform($source);
+        self::assertSame([$expected], $parser->renderNativeMany([$source]));
 
         $declined = "| Key | Value |\n|---|---|\n| `source` | `{host}/{slug}` |";
-        $oldItem = $pool->getItem('pw_mdn2.'.hash('xxh3', MarkdownCacheVersion::get().'|'.$declined));
+        $declinedHash = hash('xxh3', MarkdownCacheVersion::get().'|'.$declined);
+        $oldItem = $pool->getItem('pw_mdn3.'.$declinedHash);
         $oldItem->set('OLD INCORRECT HTML');
 
         $pool->save($oldItem);
         self::assertSame([null], $parser->renderNativeMany([$declined]));
+        self::assertFalse($pool->getItem('pw_mdn4.'.$declinedHash)->isHit());
 
-        $key = 'pw_mdn3.'.hash('xxh3', MarkdownCacheVersion::get().'|'.$source);
+        $hash = hash('xxh3', MarkdownCacheVersion::get().'|'.$source);
+        $key = 'pw_mdn4.'.$hash;
         $item = $pool->getItem($key);
         self::assertTrue($item->isHit());
+        self::assertSame($expected, $item->get());
+        $pool->save($item->set(['Invalid cached value']));
+        self::assertSame([$expected], $parser->renderNativeMany([$source]));
+
         $item->set('FROM CACHE');
         $pool->save($item);
         self::assertSame(['FROM CACHE'], $parser->renderNativeMany([$source]));
-        self::assertSame($this->parser()->transform($source), $this->parser(cache: $pool)->transform($source));
+        self::assertSame($expected, $this->parser(cache: $pool)->transform($source));
+        $pool->save($pool->getItem('pw_md.'.$hash)->set('FROM PHP CACHE'));
+        self::assertSame(['FROM PHP CACHE'], $parser->renderNativeMany([$source]));
         $parser->reset();
     }
 
@@ -360,7 +449,7 @@ final class NativeMarkdownRendererTest extends KernelTestCase
         $native = new Markdown($nativeParser, $linkProvider);
 
         self::assertSame($php->apply($source, $page, $manager), $native->apply($source, $page, $manager));
-        self::assertTrue($pool->getItem('pw_mdn3.'.hash('xxh3', MarkdownCacheVersion::get().'|A **bold** paragraph.'))->isHit());
+        self::assertTrue($pool->getItem('pw_mdn4.'.hash('xxh3', MarkdownCacheVersion::get().'|A **bold** paragraph.'))->isHit());
         $nativeParser->reset();
     }
 
@@ -381,7 +470,7 @@ final class NativeMarkdownRendererTest extends KernelTestCase
         self::assertIsString($native);
         self::assertStringContainsString('<p class="note" id="more">Details.</p>', $native);
         self::assertStringContainsString('<p class="x a">Stacked.</p>', $native);
-        self::assertTrue($pool->getItem('pw_mdn3.'.hash('xxh3', MarkdownCacheVersion::get().'|{#more .note} Details.'))->isHit());
+        self::assertTrue($pool->getItem('pw_mdn4.'.hash('xxh3', MarkdownCacheVersion::get().'|{#more .note} Details.'))->isHit());
     }
 
     public function testFilterUsesPhpWhenWorkerIsUnavailable(): void

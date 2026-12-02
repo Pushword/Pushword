@@ -260,10 +260,12 @@ describe('campaign form previews', () => {
         <input name="Campaign[preheader]">
         <textarea name="Campaign[bodyMarkdown]"></textarea>
         <input name="Campaign[segmentAsJson]">
+        <input name="Campaign[internalName]">
       </form>
       <button type="button" data-design-panel="settings">Settings</button><button type="button" data-design-panel="preview">Preview</button>
       <button type="button" data-preview-width="mobile">Mobile</button><button type="button" data-preview-width="desktop">Desktop</button>
       <p data-save-state data-saved="Saved" data-unsaved="Unsaved"></p><p data-preview-status data-empty="Choose an audience" data-updating="Updating" data-ready="Ready" data-failed="Failed"></p>
+      <p data-preview-recipients data-template="__count__ eligible for email" hidden></p>
       <button type="button" data-preview-retry hidden>Retry</button>
       <div class="pw-newsletter-design-canvas"><iframe sandbox="" srcdoc="Initial preview"></iframe></div>
     </div>`
@@ -296,9 +298,20 @@ describe('campaign form previews', () => {
     expect(options.body.get('Campaign[emailLayout]')).toBe('twig:brand')
     expect(document.querySelector('iframe').srcdoc).toBe('Live campaign')
     expect(document.querySelector('.pw-newsletter-design-canvas').hidden).toBe(false)
-    edit('Campaign[segmentAsJson]', 'Recipient changes')
+    const recipients = document.querySelector('[data-preview-recipients]')
+    expect(recipients.hidden).toBe(true)
+    edit('Campaign[internalName]', 'Internal name')
     await vi.advanceTimersByTimeAsync(250)
     expect(fetch).toHaveBeenCalledTimes(1)
+    fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ html: 'Updated', estimatedRecipients: 0 }) })
+    edit('Campaign[segmentAsJson]', 'Recipient changes')
+    await vi.advanceTimersByTimeAsync(250)
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(fetch.mock.calls[1][1].body.get('Campaign[segmentAsJson]')).toBe('Recipient changes')
+    expect(recipients.hidden).toBe(false)
+    expect(recipients.textContent).toBe('0 eligible for email')
+    edit('Campaign[audience]', '', 'change')
+    expect(recipients.hidden).toBe(true)
   })
 
   it('updates an existing campaign on load and cancels a preview if its audience is cleared', async () => {

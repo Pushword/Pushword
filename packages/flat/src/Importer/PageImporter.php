@@ -125,10 +125,6 @@ final class PageImporter extends AbstractImporter
 
     public function getDocumentFromFile(string $filePath): ?Document
     {
-        if (! str_starts_with($this->getMimeTypeFromFile($filePath), 'text/') && ! str_ends_with($filePath, '.md')) {
-            return null;
-        }
-
         $filename = basename($filePath);
         if (str_ends_with($filePath, 'pages.csv')
           || str_ends_with($filePath, 'medias.csv')
@@ -138,6 +134,10 @@ final class PageImporter extends AbstractImporter
           || 1 === preg_match('/^index(\.[a-z]{2}(-[a-zA-Z]{2,})?)?\.csv$/', $filename)
           || 1 === preg_match('/^index\.draft(\.[a-z]{2}(-[a-zA-Z]{2,})?)?\.csv$/', $filename)
         ) {
+            return null;
+        }
+
+        if (! str_ends_with($filePath, '.md') && ! str_starts_with($this->getMimeTypeFromFile($filePath), 'text/')) {
             return null;
         }
 

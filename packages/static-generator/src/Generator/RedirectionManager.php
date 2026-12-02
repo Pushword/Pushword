@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pushword\StaticGenerator\Generator;
 
 use Pushword\Core\Entity\Page;
+use Pushword\Core\Entity\ValueObject\PageRedirection;
 
 class RedirectionManager extends AbstractGenerator
 {
@@ -25,11 +26,7 @@ class RedirectionManager extends AbstractGenerator
 
     public function addPage(Page $page): void
     {
-        $this->redirections[] = [
-            $this->router->generate($page->getRealSlug()),
-            $page->getRedirectionUrl(),
-            $page->getRedirectionCode(),
-        ];
+        $this->addDeclaration($page->getRealSlug(), new PageRedirection($page->getRedirectionUrl(), $page->getRedirectionCode()), []);
     }
 
     /**
@@ -37,10 +34,35 @@ class RedirectionManager extends AbstractGenerator
      */
     public function addRedirectFrom(Page $page): void
     {
-        $to = $this->router->generate($page->getRealSlug());
-        foreach ($page->redirectFrom as $from => $code) {
-            $this->redirections[] = [$this->router->generate($from), $to, $code];
+        $this->addDeclaration($page->getRealSlug(), null, $page->redirectFrom);
+    }
+
+    /** @param array<string, int> $redirectFrom */
+    public function addDeclaration(string $slug, ?PageRedirection $redirect, array $redirectFrom): void
+    {
+        if ($redirect instanceof PageRedirection) {
+            $this->add($this->router->generate($slug), $redirect->url, $redirect->code);
+
+            return;
         }
+
+        if ([] !== $redirectFrom) {
+            $to = $this->router->generate($slug);
+            foreach ($redirectFrom as $from => $code) {
+                $this->add($this->router->generate($from), $to, $code);
+            }
+        }
+    }
+
+    public function count(): int
+    {
+        return \count($this->redirections);
+    }
+
+    /** @return list<array{string, string, int}> */
+    public function drainSince(int $offset): array
+    {
+        return array_splice($this->redirections, $offset);
     }
 
     /**

@@ -18,6 +18,10 @@ class EmailBlock implements IdInterface, Stringable
 {
     use IdTrait;
 
+    #[ORM\Version]
+    #[ORM\Column(type: Types::INTEGER, options: ['default' => 1])]
+    public private(set) int $version = 1;
+
     #[Assert\NotBlank]
     #[Assert\Length(max: 255)]
     #[ORM\Column(type: Types::STRING, length: 255)]

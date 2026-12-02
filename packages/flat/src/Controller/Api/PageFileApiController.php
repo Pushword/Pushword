@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Pushword\Flat\Controller\Api;
 
+use Doctrine\ORM\OptimisticLockException;
+use Doctrine\Persistence\ManagerRegistry;
 use Pushword\Api\Controller\AbstractApiController;
 use Pushword\Api\Service\InvalidFrontmatterException;
 use Pushword\Api\Service\PageWriter;
@@ -40,6 +42,7 @@ final class PageFileApiController extends AbstractApiController
         private readonly PageWriter $pageWriter,
         private readonly RevisionCalculator $revisions,
         private readonly LivePresence $presence,
+        private readonly ManagerRegistry $doctrine,
     ) {
     }
 
@@ -75,7 +78,15 @@ final class PageFileApiController extends AbstractApiController
         [$frontmatter, $body] = $parsed;
         $frontmatter = $this->serializer->withMissingPropertyResets($page, $frontmatter);
 
-        return $this->write($page, $frontmatter, $body, Response::HTTP_OK, update: true);
+        try {
+            return $this->write($page, $frontmatter, $body, Response::HTTP_OK, update: true);
+        } catch (OptimisticLockException) {
+            $current = $this->doctrine->resetManager()->find($page::class, $page->id);
+
+            return $current instanceof Page
+                ? $this->markdownResponse($current, Response::HTTP_CONFLICT)
+                : $this->notFound('Page not found');
+        }
     }
 
     #[Route('/api/content/page/{host}/{slug}', name: 'pushword_api_content_page_file_create', requirements: ['slug' => Requirement::CATCH_ALL], methods: ['POST'])]

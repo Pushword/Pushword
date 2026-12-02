@@ -158,6 +158,28 @@ final class NativeHtmlMinificationTest extends TestCase
         self::assertSame(['version' => 1, 'id' => 42, 'documents' => []], json_decode($process->getOutput(), true, flags: \JSON_THROW_ON_ERROR));
     }
 
+    public function testHtml4ProfileEscapesUriBytesAndKeepsHtml4Markup(): void
+    {
+        $document = <<<'HTML'
+            <!DOCTYPE html><html><body><a href="/?x=&quot;[\]^`{|}$&amp;name=été" name="my [name]">x</a><p title="&quot;">y</p><svg xml:space="preserve" xml:lang="fr"></svg><source src="/image [2].jpg"></body></html>
+            HTML;
+        $expected = <<<'HTML'
+            <!DOCTYPE html><html><head></head><body><a href="/?x=%22%5B%5C%5D%5E%60%7B%7C%7D%24&amp;name=%C3%A9t%C3%A9" name="my%20%5Bname%5D">x</a><p title='"'>y</p><svg xml:space="preserve" xml:lang="fr"></svg><source src="/image%20%5B2%5D.jpg"></source></body></html>
+            HTML;
+        $worker = new NativeWorker($this->binary());
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::never())->method('warning');
+        $minifier = new HtmlMinification($this->binary(), logger: $logger);
+
+        try {
+            self::assertSame([$expected], $worker->request('minify_html4_with_escaped_uris', [$document]));
+            self::assertSame(HtmlMinifier::compress($document), $minifier->compress($document));
+        } finally {
+            $worker->reset();
+            $minifier->reset();
+        }
+    }
+
     public function testNoscriptAndAlpineAliasesMatchBothSerializationProfiles(): void
     {
         $documents = [

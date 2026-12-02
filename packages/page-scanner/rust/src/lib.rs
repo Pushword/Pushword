@@ -12,44 +12,50 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
+// PHP scanner patterns run without UTF mode. Restrict their case folding,
+// word boundaries and whitespace classes to ASCII while preserving UTF-8 values.
 static HREF: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?i)<a\s[^>]*?href=(?:"([^"']*)"|'([^"']*)')"#).expect("valid href regex")
+    Regex::new(r#"(?i-u:<a\s)[^>]*?(?i-u:href=)(?:"([^"']*)"|'([^"']*)')"#)
+        .expect("valid href regex")
 });
 static TEMPLATE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?is)<template\b[^>]*>.*?</template>").expect("valid template regex")
+    Regex::new(r"(?s)(?i-u:<template\b)[^>]*>.*?(?i-u:</template>)").expect("valid template regex")
 });
 static IMAGE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)<img\s[^>]*>").expect("valid image regex"));
+    LazyLock::new(|| Regex::new(r"(?i-u:<img\s)[^>]*>").expect("valid image regex"));
 static ALT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?i)\salt\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))"#).expect("valid alt regex")
+    Regex::new(r#"(?i-u:\salt\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\x09-\x0d\x20>]+))"#)
+        .expect("valid alt regex")
 });
 static SRC: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?i)\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))"#).expect("valid src regex")
+    Regex::new(r#"(?i-u:\ssrc\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\x09-\x0d\x20>]+))"#)
+        .expect("valid src regex")
 });
 static DECORATIVE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?i)\s(?:role\s*=\s*["']?presentation|aria-hidden\s*=\s*["']?true)"#)
+    Regex::new(r#"(?i-u:\s(?:role\s*=\s*["']?presentation|aria-hidden\s*=\s*["']?true))"#)
         .expect("valid decorative regex")
 });
 static ANCHORED: LazyLock<Selector> =
     LazyLock::new(|| Selector::parse("[id], [name]").expect("valid anchor selector"));
 static CODE_SAMPLE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?is)<code\b[^>]*>.*?</code>|<pre\b[^>]*>.*?</pre>")
+    Regex::new(r"(?s)(?i-u:<code\b)[^>]*>.*?(?i-u:</code>)|(?i-u:<pre\b)[^>]*>.*?(?i-u:</pre>)")
         .expect("valid code sample regex")
 });
+// PCRE reads the scanner's [^\3] as a class excluding byte 0x03.
 static LINKED_ATTRIBUTE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?is) (href|data-rot|src|data-img|data-bg)=(?:"(.+?)"|'(.+?)'|([^\s>]+)[\s>])"#)
+    Regex::new(r#" (?i-u:(href|data-rot|src|data-img|data-bg)=)(?:"([^\x03]+?)"|'([^\x03]+?)'|([^\x09-\x0d\x20>]+)(?-u:[\s>]))"#)
         .expect("valid linked attribute regex")
 });
 static SRCSET: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?i)\s(?:srcset|imagesrcset|data-srcset)=(?:"([^"\n]*)"|'([^'\n]*)')"#)
+    Regex::new(r#"(?i-u:\s(?:srcset|imagesrcset|data-srcset)=)(?:"([^"\n]*)"|'([^'\n]*)')"#)
         .expect("valid srcset regex")
 });
 static LITERAL_BLOCK: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?is)<code\b[^>]*>.*?</code>|<pre\b[^>]*>.*?</pre>|<script\b[^>]*>.*?</script>|<style\b[^>]*>.*?</style>")
+    Regex::new(r"(?s)(?i-u:<code\b)[^>]*>.*?(?i-u:</code>)|(?i-u:<pre\b)[^>]*>.*?(?i-u:</pre>)|(?i-u:<script\b)[^>]*>.*?(?i-u:</script>)|(?i-u:<style\b)[^>]*>.*?(?i-u:</style>)")
         .expect("valid literal block regex")
 });
 static DATE_SHORTCODE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?i)\bdate\(['"]?%?(?:Y[-+]1|[YSWBMAe])['"]?\)"#)
+    Regex::new(r#"(?i-u)\bdate\(['"]?%?(?:Y[-+]1|[YSWBMAe])['"]?\)"#)
         .expect("valid date shortcode regex")
 });
 // The PHP pattern runs without /u: its UTF-8 byte ranges admit U+0080–U+00FF.
@@ -251,6 +257,10 @@ fn is_web_link(uri: &str) -> bool {
     WEB_LINK.is_match(uri.strip_suffix('\n').unwrap_or(uri))
 }
 
+fn trim_php(value: &str) -> &str {
+    value.trim_matches(|c| matches!(c, ' ' | '\t' | '\n' | '\r' | '\0' | '\x0b'))
+}
+
 fn attribute(tag: &str, pattern: &Regex) -> String {
     let Some(captures) = pattern.captures(tag) else {
         return String::new();
@@ -258,7 +268,7 @@ fn attribute(tag: &str, pattern: &Regex) -> String {
 
     (1..=3)
         .find_map(|index| captures.get(index))
-        .map_or_else(String::new, |value| value.as_str().trim().to_owned())
+        .map_or_else(String::new, |value| trim_php(value.as_str()).to_owned())
 }
 
 pub fn extract(html: &str) -> Facts {
@@ -333,10 +343,8 @@ pub fn extract(html: &str) -> Facts {
             .expect("quoted srcset")
             .as_str();
         for entry in srcset.split(',') {
-            let entry =
-                entry.trim_matches(|c| matches!(c, ' ' | '\t' | '\n' | '\r' | '\0' | '\u{0b}'));
-            let uri = entry
-                .split(|c: char| c.is_ascii_whitespace())
+            let uri = trim_php(entry)
+                .split(|c| matches!(c, '\x09'..='\x0d' | ' '))
                 .next()
                 .unwrap_or("");
             if !uri.is_empty() && is_web_link(uri) {
@@ -633,5 +641,51 @@ mod tests {
             "date(Y) date(Y) DATE(Y) date(M) <code>date(S)</code><pre>date(W)</pre><script>date(B)</script><style>date(A)</style>",
         );
         assert_eq!(facts.date_shortcodes, vec!["date(Y)", "DATE(Y)", "date(M)"]);
+    }
+
+    #[test]
+    fn uses_php_whitespace_for_image_attributes() {
+        let facts = extract(
+            "<img src='/decorated.png' alt='\u{00a0}'><img src=' \0/nul.png\0 '><img src='/blank.png' alt='\t '>",
+        );
+        assert_eq!(facts.missing_alt, vec!["/nul.png", "/blank.png"]);
+        assert!(
+            extract("<img\u{00a0}src='/not-an-image.png'>")
+                .missing_alt
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn observes_ascii_link_and_srcset_boundaries() {
+        assert!(
+            extract("<a\u{00a0}href='/not-a-link'>x</a>")
+                .hrefs
+                .is_empty()
+        );
+        assert_eq!(
+            extract("<div src=/nonbreaking\u{00a0}next>").linked_docs,
+            vec!["/nonbreaking\u{00a0}next"]
+        );
+        assert_eq!(
+            extract("<source srcset='/vertical\u{000b}2x' ſrcset='/not-srcset.png 1x'>")
+                .linked_docs,
+            vec!["/vertical"]
+        );
+    }
+
+    #[test]
+    fn matches_php_control_character_handling_in_link_attributes() {
+        let facts = extract("<a href=\"/\x03tel:123\">");
+        assert_eq!(facts.mailto_links, vec!["\"/\x03tel:123\""]);
+    }
+
+    #[test]
+    fn uses_ascii_word_boundaries_for_date_shortcodes() {
+        assert_eq!(
+            extract("cafédate(Y) update(Y) date(ſ) date(M) <scripté>date(A)</script>")
+                .date_shortcodes,
+            vec!["date(Y)", "date(M)"]
+        );
     }
 }

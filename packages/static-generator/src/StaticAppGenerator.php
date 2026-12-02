@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Pushword\StaticGenerator;
 
+use DateTimeImmutable;
 use LogicException;
 use Psr\Log\LoggerInterface;
 use Pushword\Core\Cache\RenderEpoch;
 use Pushword\Core\Entity\Page;
+use Pushword\Core\Entity\ValueObject\PageRedirection;
 use Pushword\Core\Image\ImageCachePolicy;
 use Pushword\Core\Repository\PageRepository;
 use Pushword\Core\Service\EditorialTimezone;
@@ -31,9 +33,12 @@ use Symfony\Component\Lock\Store\FlockStore;
 use Symfony\Component\Process\Process;
 use Symfony\Component\Stopwatch\Stopwatch;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Throwable;
 
 /**
  * Generate 1 App.
+ *
+ * @phpstan-import-type StaticPageMetadata from PageRepository
  */
 final class StaticAppGenerator implements PageCacheGeneratorInterface
 {
@@ -120,6 +125,8 @@ final class StaticAppGenerator implements PageCacheGeneratorInterface
     public function generate(?string $hostToGenerate = null, bool $incremental = false): int
     {
         $this->incremental = $incremental;
+        $this->errors = [];
+        $this->abortGeneration = false;
         // A messenger worker reuses this service across messages: a sample kept
         // from a previous sweep would stamp post-bump renders with a pre-bump
         // epoch and the debounce would loop forever.
@@ -139,9 +146,11 @@ final class StaticAppGenerator implements PageCacheGeneratorInterface
             $lock->acquire(true);
 
             try {
+                $this->stateManager->reload();
                 $this->generateHost($host);
-                $this->redirectionManager->reset();
             } finally {
+                $this->redirectionManager->reset();
+                $this->stateManager->reset();
                 $lock->release();
             }
 
@@ -200,6 +209,7 @@ final class StaticAppGenerator implements PageCacheGeneratorInterface
      */
     private function generateHost(string $host): void
     {
+        $errorOffset = \count($this->errors);
         $app = $this->apps->switchSite($host)->get();
         $this->assertImageCacheCompatible($app);
 
@@ -210,15 +220,19 @@ final class StaticAppGenerator implements PageCacheGeneratorInterface
         $this->reportScheduledPages($app->getMainHost());
 
         if (self::isCacheMode($app)) {
-            $this->generateHostInCacheMode($app);
+            $this->generateHostInCacheMode($app, $errorOffset);
 
             return;
         }
 
         $originalStaticDir = $app->getStr('static_dir');
         $filesystem = new Filesystem();
-        $hasExistingHomePage = is_file($originalStaticDir.'/index.html');
+        $backupDir = $originalStaticDir.'~~';
+        if (! $filesystem->exists($originalStaticDir) && $filesystem->exists($backupDir)) {
+            $filesystem->rename($backupDir, $originalStaticDir);
+        }
 
+        $hasExistingHomePage = is_file($originalStaticDir.'/index.html');
         if ($hasExistingHomePage && [] === $this->pageRepository->findPublishedSlugs($host)) {
             $this->setError(\sprintf('No published pages found for %s; keeping the last published site.', $host));
             // The abort is per host: the next host must still build.
@@ -233,71 +247,107 @@ final class StaticAppGenerator implements PageCacheGeneratorInterface
             new StaticPreGenerateEvent($app, $originalStaticDir, $this->incremental),
         );
 
-        // In incremental mode, work directly in the static dir
-        // In full mode, use a temporary directory for atomic swap
-        if ($this->incremental && $this->stateManager->hasState($host) && $filesystem->exists($originalStaticDir)) {
-            // Incremental mode: update in place
-            $this->logger->info('Incremental generation for '.$host);
-            $currentSlugs = $this->runGenerators($app);
-            $this->lintGeneratedOutput($originalStaticDir);
-        } else {
-            // Full generation: use temp dir + atomic swap
-            $tempDir = $originalStaticDir.'~';
-            $app->setCustomProperty('static_dir', $tempDir);
+        $pages = $this->pageRepository->findPublishedStaticMetadata($host);
+        $missingHomePage = false;
+        if (! $hasExistingHomePage) {
+            foreach ($pages as $page) {
+                if ('homepage' === $page['slug'] && ! PageRedirection::fromContent($page['redirectContent']) instanceof PageRedirection) {
+                    $missingHomePage = true;
 
-            $filesystem->remove($tempDir);
-            $filesystem->mkdir($tempDir);
-
-            $currentSlugs = $this->runGenerators($app, $originalStaticDir);
-
-            // Restore original staticDir before atomic swap
-            $app->setCustomProperty('static_dir', $originalStaticDir);
-
-            // Held pages are skipped by the generators, so the temp dir lacks
-            // their output. Carry them over before linting so the guard checks
-            // the exact tree that would be published.
-            if (! $this->abortGeneration) {
-                $this->carryOverHeldPages($originalStaticDir, $tempDir, $app, $filesystem);
-            }
-
-            if (! $this->abortGeneration && $hasExistingHomePage && ! is_file($tempDir.'/index.html')) {
-                $this->setError(\sprintf('Generated site for %s is missing index.html; keeping the last published site.', $host));
-            }
-
-            // Lint before the swap: a poisoned export must never replace the
-            // last good one (a lint error aborts, so the site keeps serving it).
-            if (! $this->abortGeneration) {
-                $this->lintGeneratedOutput($tempDir);
-            }
-
-            if (! $this->abortGeneration) {
-                $backupDir = $originalStaticDir.'~~';
-                $filesystem->remove($backupDir);
-
-                if ($filesystem->exists($originalStaticDir)) {
-                    $filesystem->rename($originalStaticDir, $backupDir);
+                    break;
                 }
-
-                $filesystem->rename($tempDir, $originalStaticDir);
-                $filesystem->remove($backupDir);
             }
         }
 
-        // Save state after successful generation
+        // Changes to the published tree or its dependencies may leave old
+        // aliases, feeds and pagers behind in a copy of the previous export.
+        $planSignature = hash('sha256', serialize(array_map(
+            static fn (array $page): array => [$page['slug'], null !== $page['holdPublicationAt'], $page['redirectContent'], $page['redirectFrom']],
+            $pages,
+        )));
+        $brotliQuality = Configuration::brotliQuality($app);
+        $reuseBrotli = $brotliQuality === $this->stateManager->getBrotliQuality($host);
+        $incremental = $this->incremental && $reuseBrotli && ! $missingHomePage && is_dir($originalStaticDir)
+            && $planSignature === $this->stateManager->getPagePlanSignature($host)
+            && $sampledEpoch === $this->stateManager->getSweptEpoch($host);
+        $tempDir = $originalStaticDir.'~';
+        $filesystem->remove($tempDir);
+        $filesystem->mkdir($tempDir);
+        if ($incremental) {
+            $this->logger->info('Incremental generation for '.$host);
+            $this->seedIncrementalOutput($originalStaticDir, $tempDir, $filesystem);
+        } elseif ($this->incremental) {
+            $this->writeln('Building a fresh staging tree for '.$host.' (no compatible previous export)');
+        }
+
+        $app->setCustomProperty('static_dir', $tempDir);
+
+        try {
+            $this->runGenerators($app, $originalStaticDir, $incremental, $pages);
+        } finally {
+            $app->setCustomProperty('static_dir', $originalStaticDir);
+        }
+
         if (! $this->abortGeneration) {
-            // After the swap the pruning only trims state entries; in-place
-            // (incremental) builds also lose the files of vanished pages here.
-            $this->pruneDeletedPages($app, $originalStaticDir, $currentSlugs);
+            if (! $incremental) {
+                $this->carryOverHeldPages($originalStaticDir, $tempDir, $app, $filesystem, $reuseBrotli);
+            }
+
+            if ($hasExistingHomePage && ! is_file($tempDir.'/index.html')) {
+                $this->setError(\sprintf('Generated site for %s is missing index.html; keeping the last published site.', $host));
+            }
+        }
+
+        if (! $this->abortGeneration) {
+            $this->lintGeneratedOutput($tempDir);
+        }
+
+        if (! $this->abortGeneration) {
+            $this->publishOutput($originalStaticDir, $tempDir, $backupDir, $filesystem);
             $this->stateManager->setLastGenerationTime($host);
             $this->stateManager->setSweptEpoch($app->getMainHost(), $sampledEpoch);
+            $this->stateManager->setPagePlanSignature($host, $planSignature);
+            $this->stateManager->setBrotliQuality($host, $brotliQuality);
             $this->stateManager->save();
         }
 
         $this->eventDispatcher->dispatch(
-            new StaticPostGenerateEvent($app, $originalStaticDir, $this->incremental, $this->errors),
+            new StaticPostGenerateEvent($app, $originalStaticDir, $this->incremental, \array_slice($this->errors, $errorOffset)),
         );
 
         $this->abortGeneration = false;
+    }
+
+    private function seedIncrementalOutput(string $original, string $staging, Filesystem $filesystem): void
+    {
+        // A reflink keeps unchanged files cheap and isolates generators that write in-place.
+        // The staging directory is a sibling, so relative symlink targets stay valid.
+        $copy = new Process(['cp', '-a', '--reflink=auto', '--', $original.'/.', $staging]);
+        $copy->setTimeout(null);
+        if (0 !== $copy->run()) {
+            $filesystem->remove($staging);
+            $filesystem->mirror($original, $staging);
+        }
+    }
+
+    private function publishOutput(string $original, string $staging, string $backup, Filesystem $filesystem): void
+    {
+        $filesystem->remove($backup);
+        if ($filesystem->exists($original)) {
+            $filesystem->rename($original, $backup);
+        }
+
+        try {
+            $filesystem->rename($staging, $original);
+        } catch (Throwable $throwable) {
+            if ($filesystem->exists($backup)) {
+                $filesystem->rename($backup, $original);
+            }
+
+            throw $throwable;
+        }
+
+        $filesystem->remove($backup);
     }
 
     /**
@@ -324,7 +374,7 @@ final class StaticAppGenerator implements PageCacheGeneratorInterface
      * Cache mode writes directly into public/cache/{host}/ — no temp dir, no atomic swap.
      * Operators run `pw:cache:clear` for a hard reset; per-page refreshes land in place.
      */
-    private function generateHostInCacheMode(SiteConfig $app): void
+    private function generateHostInCacheMode(SiteConfig $app, int $errorOffset): void
     {
         $sampledEpoch = $this->getSampledRenderEpoch($app->getMainHost());
         $cacheDir = $this->getCacheDir($app);
@@ -336,7 +386,7 @@ final class StaticAppGenerator implements PageCacheGeneratorInterface
             new StaticPreGenerateEvent($app, $cacheDir, $this->incremental),
         );
 
-        $currentSlugs = $this->runGenerators($app);
+        $currentSlugs = $this->runGenerators($app, incremental: $this->incremental);
 
         if (! $this->abortGeneration) {
             // Cache mode always writes in place: deleted pages must be pruned
@@ -344,11 +394,12 @@ final class StaticAppGenerator implements PageCacheGeneratorInterface
             $this->pruneDeletedPages($app, $cacheDir, $currentSlugs);
             $this->stateManager->setLastGenerationTime($app->getMainHost());
             $this->stateManager->setSweptEpoch($app->getMainHost(), $sampledEpoch);
+            $this->stateManager->setPagePlanSignature($app->getMainHost(), null);
             $this->stateManager->save();
         }
 
         $this->eventDispatcher->dispatch(
-            new StaticPostGenerateEvent($app, $cacheDir, $this->incremental, $this->errors),
+            new StaticPostGenerateEvent($app, $cacheDir, $this->incremental, \array_slice($this->errors, $errorOffset)),
         );
 
         $this->abortGeneration = false;
@@ -362,10 +413,15 @@ final class StaticAppGenerator implements PageCacheGeneratorInterface
      * Paginated feed pages keep only their primary files (extra pager files are
      * rebuilt on release).
      */
-    public function carryOverHeldPages(string $originalStaticDir, string $tempDir, SiteConfig $app, Filesystem $filesystem): void
+    public function carryOverHeldPages(string $originalStaticDir, string $tempDir, SiteConfig $app, Filesystem $filesystem, bool $reuseBrotli = true): void
     {
         if (! $filesystem->exists($originalStaticDir)) {
             return;
+        }
+
+        $suffixes = CompressionAlgorithm::fileSuffixes();
+        if (! $reuseBrotli) {
+            $suffixes = array_diff($suffixes, [CompressionAlgorithm::Brotli->getExtension()]);
         }
 
         $heldPages = $this->pageRepository->getPublishedPages($app->getMainHost(), [['holdPublicationAt', 'IS NOT', null]]);
@@ -377,7 +433,7 @@ final class StaticAppGenerator implements PageCacheGeneratorInterface
             }
 
             foreach ($bases as $base) {
-                foreach (CompressionAlgorithm::fileSuffixes() as $suffix) {
+                foreach ($suffixes as $suffix) {
                     $source = PathGuard::joinUnder($originalStaticDir, $base.$suffix);
                     if ($filesystem->exists($source)) {
                         $filesystem->copy($source, PathGuard::joinUnder($tempDir, $base.$suffix), true);
@@ -417,23 +473,40 @@ final class StaticAppGenerator implements PageCacheGeneratorInterface
         }
     }
 
-    /** @return string[] the published slugs of the host — the witness list for pruning */
-    private function runGenerators(SiteConfig $app, ?string $previousStaticDir = null): array
+    /**
+     * @param list<StaticPageMetadata>|null $metadata
+     *
+     * @return string[] the published slugs of the host — the witness list for pruning
+     */
+    private function runGenerators(SiteConfig $app, ?string $previousStaticDir = null, bool $incremental = false, ?array $metadata = null): array
     {
-        $slugs = $this->pageRepository->findPublishedSlugs($app->getMainHost());
-        $workerCount = WorkerCountResolver::resolve($this->workers, \count($slugs), (int) $app->getStr('static_max_workers', '0'));
-
-        $generators = self::isCacheMode($app)
+        $host = $app->getMainHost();
+        $cacheMode = self::isCacheMode($app);
+        $generators = $cacheMode
             ? Configuration::DEFAULT_GENERATOR_CACHE
-            : $app->get('static_generators');
+            : $app->getArray('static_generators');
 
-        foreach ($generators as $generator) { // @phpstan-ignore-line
+        $slugs = null === $metadata ? $this->pageRepository->findPublishedSlugs($host) : array_column($metadata, 'slug');
+        $maxWorkers = (int) $app->getStr('static_max_workers', '0');
+        $workerCount = WorkerCountResolver::resolve($this->workers, \count($slugs), $maxWorkers);
+
+        if (! $cacheMode) {
+            $this->pruneDeletedPages($app, $app->getStr('static_dir'), $slugs);
+        }
+
+        foreach ($generators as $generator) {
             if (! \is_string($generator)) {
                 throw new LogicException();
             }
 
+            if (PagesGenerator::class === $generator && null !== $metadata) {
+                $this->generatePlannedPages($app, $metadata, $workerCount, $maxWorkers, $previousStaticDir, $incremental);
+
+                continue;
+            }
+
             if (PagesGenerator::class === $generator && $workerCount > 1) {
-                $this->generatePagesInParallel($app, $slugs, $workerCount, $previousStaticDir);
+                $this->generatePagesInParallel($app, $slugs, $workerCount, $previousStaticDir, $incremental);
 
                 continue;
             }
@@ -444,7 +517,7 @@ final class StaticAppGenerator implements PageCacheGeneratorInterface
             }
 
             if ($generatorInstance instanceof IncrementalGeneratorInterface) {
-                $generatorInstance->setIncremental($this->incremental);
+                $generatorInstance->setIncremental($incremental);
             }
 
             $generatorInstance->generate();
@@ -453,10 +526,78 @@ final class StaticAppGenerator implements PageCacheGeneratorInterface
         return $slugs;
     }
 
+    /** @param list<StaticPageMetadata> $pages */
+    private function generatePlannedPages(SiteConfig $app, array $pages, int $fullWorkers, int $maxWorkers, ?string $previousStaticDir, bool $incremental): void
+    {
+        $host = $app->getMainHost();
+        $epoch = $this->getSampledRenderEpoch($host);
+        $render = [];
+        $redirects = [];
+        foreach ($pages as $page) {
+            $slug = $page['slug'];
+            if (null !== $page['holdPublicationAt']) {
+                $this->writeln(\sprintf('<comment>Held</comment> %s/%s (publication on hold)', $host, $slug ?: 'index'));
+
+                continue;
+            }
+
+            $redirect = PageRedirection::fromContent($page['redirectContent']);
+            if ($redirect instanceof PageRedirection) {
+                $redirects[$slug] = $redirect;
+
+                continue;
+            }
+
+            if ($incremental && ! $this->stateManager->needsRegeneration($host, $slug, DateTimeImmutable::createFromInterface($page['updatedAt']), $epoch)) {
+                $this->writeln(\sprintf('<comment>Skipped</comment> %s/%s (unchanged)', $host, $slug ?: 'index'));
+
+                continue;
+            }
+
+            $render[] = $slug;
+        }
+
+        $workers = $incremental ? WorkerCountResolver::resolve($this->workers, \count($render), $maxWorkers) : $fullWorkers;
+        if ($workers > 1) {
+            $this->generatePagesInParallel(
+                $app,
+                $render,
+                $workers,
+                $previousStaticDir,
+                incremental: false,
+                planned: true,
+                partition: $incremental ? null : array_column($pages, 'slug'),
+            );
+        } elseif ([] !== $render) {
+            /** @var PagesGenerator $generator */
+            $generator = $this->getGenerator(PagesGenerator::class);
+            $generator->setPreviousStaticDir($previousStaticDir);
+            $generator->generateSelectedSlugs($render);
+        }
+
+        // Keep the precedence and bytes of the original full-corpus worker merge.
+        // Render workers can now use a smaller, different partition.
+        for ($worker = 0; $worker < $fullWorkers; ++$worker) {
+            for ($index = $worker; isset($pages[$index]); $index += $fullWorkers) {
+                $page = $pages[$index];
+                if (null !== $page['holdPublicationAt']) {
+                    continue;
+                }
+
+                $slug = $page['slug'];
+                $redirect = $redirects[$slug] ?? null;
+                $this->redirectionManager->addDeclaration('homepage' === $slug ? '' : $slug, $redirect, $page['redirectFrom']);
+                if (! $redirect instanceof PageRedirection) {
+                    foreach ($this->stateManager->getPageRedirects($host, $slug) as [$from, $to, $code]) {
+                        $this->redirectionManager->add($from, $to, $code);
+                    }
+                }
+            }
+        }
+    }
+
     /**
-     * In-place builds (incremental and cache mode) never sweep the output of
-     * pages deleted or unpublished since the last run — only the full build's
-     * atomic swap does. Drop their state entries and their generated files.
+     * Drop state and output of pages deleted or unpublished since the last run.
      * Pager files (`slug/2.html`) are left to the next full build: the pager
      * directory also holds child pages' output.
      *
@@ -465,38 +606,51 @@ final class StaticAppGenerator implements PageCacheGeneratorInterface
     private function pruneDeletedPages(SiteConfig $app, string $staticDir, array $currentSlugs): void
     {
         $host = $app->getMainHost();
-        $filesystem = new Filesystem();
-
         foreach ($this->stateManager->cleanupDeletedPages($host, $currentSlugs) as $slug) {
-            $relativePath = $this->staticRelativePathForSlug($slug);
-            $bases = [$relativePath];
-            if (str_ends_with($relativePath, '.html')) {
-                $bases[] = substr($relativePath, 0, -5).'.xml'; // children feed variant
-            }
-
-            foreach ($bases as $base) {
-                foreach (CompressionAlgorithm::fileSuffixes() as $suffix) {
-                    $filesystem->remove(PathGuard::joinUnder($staticDir, $base.$suffix));
-                }
-            }
-
+            $this->removePageFiles($staticDir, $slug);
             $this->writeln(\sprintf('<comment>Removed</comment> %s/%s (no longer published)', $host, '' === $slug ? 'index' : $slug));
         }
     }
 
-    /**
-     * @param string[] $slugs
-     */
-    private function generatePagesInParallel(SiteConfig $app, array $slugs, int $workerCount, ?string $previousStaticDir = null): void
+    private function removePageFiles(string $staticDir, string $slug): void
     {
+        $filesystem = new Filesystem();
+        $relativePath = $this->staticRelativePathForSlug($slug);
+        $bases = [$relativePath];
+        if (str_ends_with($relativePath, '.html')) {
+            $bases[] = substr($relativePath, 0, -5).'.xml'; // children feed variant
+        }
+
+        foreach ($bases as $base) {
+            foreach (CompressionAlgorithm::fileSuffixes() as $suffix) {
+                $filesystem->remove(PathGuard::joinUnder($staticDir, $base.$suffix));
+            }
+        }
+    }
+
+    /**
+     * @param string[]      $slugs
+     * @param string[]|null $partition full builds preserve the original worker assignment
+     */
+    private function generatePagesInParallel(
+        SiteConfig $app,
+        array $slugs,
+        int $workerCount,
+        ?string $previousStaticDir,
+        bool $incremental,
+        bool $planned = false,
+        ?array $partition = null,
+    ): void {
         $host = $app->getMainHost();
 
         $this->writeln(\sprintf('<info>Generating %d pages with %d workers</info>', \count($slugs), $workerCount));
 
-        // Round-robin distribution for balanced load
+        $render = array_flip($slugs);
         $chunks = array_fill(0, $workerCount, []);
-        foreach ($slugs as $i => $slug) {
-            $chunks[$i % $workerCount][] = $slug;
+        foreach ($partition ?? $slugs as $i => $slug) {
+            if (isset($render[$slug])) {
+                $chunks[$i % $workerCount][] = $slug;
+            }
         }
 
         // %pw.var_dir%, not projectDir/var: under ParaTest that is the per-worker dir, so
@@ -533,14 +687,19 @@ final class StaticAppGenerator implements PageCacheGeneratorInterface
                 '--state-file='.$stateFile,
                 '--redirections-file='.$redirectionsFile,
                 '--static-dir='.$app->getStr('static_dir'),
+                '--render-epoch='.$this->getSampledRenderEpoch($host),
                 // Workers must run in the parent's environment: without this they
                 // re-resolve APP_ENV from .env and would read another database.
                 '--env='.$this->environment,
                 '--no-debug',
             ];
 
-            if ($this->incremental) {
+            if ($incremental) {
                 $cmd[] = '--incremental';
+            }
+
+            if ($planned) {
+                $cmd[] = '--planned';
             }
 
             if (null !== $previousStaticDir) {

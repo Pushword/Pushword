@@ -6,6 +6,9 @@ namespace Pushword\Api\Controller;
 
 use DateTimeInterface;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\OptimisticLockException;
+use Doctrine\Persistence\ManagerRegistry;
+use Pushword\Api\Service\VersionedRemoval;
 use Pushword\Core\Entity\Page;
 use Pushword\Core\Entity\ValueObject\PageRedirection;
 use Pushword\Core\Repository\PageRepository;
@@ -24,6 +27,8 @@ final class PageRedirectionApiController extends AbstractApiController
         private readonly PageRepository $pageRepository,
         private readonly EntityManagerInterface $entityManager,
         private readonly RevisionCalculator $revisions,
+        private readonly VersionedRemoval $removal,
+        private readonly ManagerRegistry $doctrine,
     ) {
     }
 
@@ -82,7 +87,7 @@ final class PageRedirectionApiController extends AbstractApiController
         $this->entityManager->persist($page);
         $this->entityManager->flush();
 
-        return $this->respond($this->toArray($page), Response::HTTP_CREATED);
+        return $this->redirectionResponse($page, Response::HTTP_CREATED);
     }
 
     #[Route('/api/redirection/{host}/{slug}', name: 'pushword_api_redirection_item', requirements: ['slug' => Requirement::CATCH_ALL], methods: ['GET', 'PUT', 'DELETE'])]
@@ -93,16 +98,10 @@ final class PageRedirectionApiController extends AbstractApiController
             return $this->notFound('Redirection not found');
         }
 
-        return match ($request->getMethod()) {
-            'GET' => $this->respond($this->toArray($page)),
-            'PUT' => $this->doUpdate($page, $request),
-            'DELETE' => $this->doDelete($page),
-            default => $this->respond(['error' => 'Method not allowed'], Response::HTTP_METHOD_NOT_ALLOWED),
-        };
-    }
+        if ($request->isMethodSafe()) {
+            return $this->redirectionResponse($page);
+        }
 
-    private function doUpdate(Page $page, Request $request): JsonResponse
-    {
         $conflict = $this->checkIfMatch(
             $request,
             $this->revisions->compute($page),
@@ -112,6 +111,20 @@ final class PageRedirectionApiController extends AbstractApiController
             return $conflict;
         }
 
+        try {
+            return $request->isMethod(Request::METHOD_DELETE) ? $this->doDelete($page) : $this->doUpdate($page, $request);
+        } catch (OptimisticLockException) {
+            $current = $this->doctrine->resetManager()->find($page::class, $page->id);
+            if (! $current instanceof Page || null === ($payload = $this->toArray($current))) {
+                return $this->notFound('Redirection not found');
+            }
+
+            return $this->revisionConflict($request, $this->revisions->compute($current), $payload);
+        }
+    }
+
+    private function doUpdate(Page $page, Request $request): JsonResponse
+    {
         $data = $this->decodeJson($request);
         $target = \is_string($data['redirectTo'] ?? null) ? $data['redirectTo'] : null;
         $code = \is_int($data['code'] ?? null) ? $data['code'] : 301;
@@ -124,15 +137,19 @@ final class PageRedirectionApiController extends AbstractApiController
 
         $this->entityManager->flush();
 
-        return $this->respond($this->toArray($page));
+        return $this->redirectionResponse($page);
     }
 
     private function doDelete(Page $page): JsonResponse
     {
-        $this->entityManager->remove($page);
-        $this->entityManager->flush();
+        $this->removal->remove($page, $page->writeVersion);
 
         return $this->noContent();
+    }
+
+    private function redirectionResponse(Page $page, int $status = Response::HTTP_OK): JsonResponse
+    {
+        return $this->respond($this->toArray($page), $status, ['ETag' => $this->revisions->compute($page)]);
     }
 
     /**
@@ -160,6 +177,11 @@ final class PageRedirectionApiController extends AbstractApiController
      */
     public static function describe(): array
     {
+        $writeParameters = [['name' => 'If-Match', 'in' => 'header', 'required' => true, 'schema' => ['type' => 'string']]];
+        $writeConflicts = [
+            '409' => ['description' => 'Revision mismatch, includes the current redirection'],
+            '428' => ['description' => 'Missing If-Match header'],
+        ];
         $schema = [
             'type' => 'object',
             'properties' => [
@@ -201,10 +223,14 @@ final class PageRedirectionApiController extends AbstractApiController
                     'get' => ['summary' => 'Get redirection', 'responses' => ['200' => ['description' => 'OK'], '404' => ['description' => 'Not found']]],
                     'put' => [
                         'summary' => 'Update redirection',
-                        'parameters' => [['name' => 'If-Match', 'in' => 'header', 'required' => true, 'schema' => ['type' => 'string']]],
-                        'responses' => ['200' => ['description' => 'OK'], '409' => ['description' => 'Revision mismatch']],
+                        'parameters' => $writeParameters,
+                        'responses' => ['200' => ['description' => 'OK']] + $writeConflicts,
                     ],
-                    'delete' => ['summary' => 'Delete redirection', 'responses' => ['204' => ['description' => 'Deleted']]],
+                    'delete' => [
+                        'summary' => 'Delete redirection',
+                        'parameters' => $writeParameters,
+                        'responses' => ['204' => ['description' => 'Deleted']] + $writeConflicts,
+                    ],
                 ],
             ],
             'components' => ['schemas' => ['Redirection' => $schema]],

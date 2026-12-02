@@ -336,7 +336,12 @@ Fix a translation through the API — only the locales in the payload change, an
 `"fr": null` removes one:
 
 ```bash
-curl -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "If-Match: $REV" -H 'Content-Type: application/json' \
      -d '{"translations":{"fr":{"title":"Titre","content":"Contenu"}}}' \
      https://example.com/api/review/42
 ```
+
+For `PATCH` and `DELETE` on `/api/conversation/{id}` or `/api/review/{id}`,
+read the item first and send its `ETag` as `If-Match`, including the quotes.
+A missing header returns `428`. A stale revision returns `409` with the current
+message or review and its `current_revision`.

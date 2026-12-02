@@ -15,6 +15,7 @@ const input = {
   calendar: resolve(import.meta.dirname, 'src/Resources/assets/calendar.js'),
   collaborationPoc: resolve(import.meta.dirname, 'src/Resources/assets/admin.collaborationPoc.js'),
   pageDraft: resolve(import.meta.dirname, 'src/Resources/assets/admin.pageDraft.js'),
+  pagePreview: resolve(import.meta.dirname, 'src/Resources/assets/admin.pagePreview.js'),
   draftSession: resolve(import.meta.dirname, 'src/Resources/assets/admin.draftSession.js'),
   mediaFileDrop: resolve(import.meta.dirname, 'src/Resources/assets/admin.mediaFileDrop.js'),
 }

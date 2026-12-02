@@ -22,6 +22,8 @@ class RobotsGenerator extends PageGenerator
             $this->generateFeed($locale);
             $this->generateRobotsTxt($locale);
         }
+
+        $this->finishCompression();
     }
 
     protected function generateSitemap(string $locale, string $format): void

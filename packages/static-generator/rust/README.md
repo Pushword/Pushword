@@ -102,8 +102,10 @@ One UTF-8 JSON object per line on stdin, with a newline terminator:
 ```
 
 PHP probes its serializer before the first native request. It selects
-`minify_html` for legacy libxml, `minify_html5` for HTML5 serialization without
-XML attribute prefixes, or `minify_html5_with_xml_prefixes` when those prefixes
+`minify_html` for legacy libxml, `minify_html4_with_escaped_uris` for the
+HTML4 serializer that percent-encodes additional URI bytes, `minify_html5`
+for HTML5 serialization without XML attribute prefixes, or
+`minify_html5_with_xml_prefixes` when those prefixes
 are preserved. Control-character edge cases use PHP directly.
 
 One flushed response line, preserving document count and order:

@@ -6,18 +6,23 @@ namespace Pushword\StaticGenerator;
 
 use DateTimeImmutable;
 use DateTimeInterface;
+use Pushword\StaticGenerator\Generator\CompressionAlgorithm;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Manages generation state for incremental static site generation.
  * Tracks last generation timestamps per host to enable incremental updates.
+ *
+ * @phpstan-type RedirectList list<array{string, string, int}>
+ * @phpstan-type PageState array{generatedAt: string, pageUpdatedAt: string, epoch?: string, redirects?: RedirectList}
+ * @phpstan-type HostState array{lastGeneration: string, sweptEpoch?: string, pagePlanSignature?: string, brotliQuality?: int, pages: array<array-key, PageState>}
  */
 final class GenerationStateManager implements ResetInterface
 {
     private const string STATE_FILE = '.static-generation-state.json';
 
-    /** @var array<string, array{lastGeneration: string, sweptEpoch?: string, pages: array<string, array{generatedAt: string, pageUpdatedAt: string, epoch?: string}>}> */
+    /** @var array<string, HostState> */
     private array $state = [];
 
     private bool $loaded = false;
@@ -57,7 +62,7 @@ final class GenerationStateManager implements ResetInterface
 
         $content = $this->filesystem->readFile($path);
 
-        /** @var array<string, array{lastGeneration: string, sweptEpoch?: string, pages: array<string, array{generatedAt: string, pageUpdatedAt: string, epoch?: string}>}>|null $decoded */
+        /** @var array<string, HostState>|null $decoded */
         $decoded = json_decode($content, true);
         $this->state = $decoded ?? [];
     }
@@ -119,18 +124,77 @@ final class GenerationStateManager implements ResetInterface
         $this->state[$host]['lastGeneration'] = $time->format(DateTimeInterface::ATOM);
     }
 
-    public function setPageState(string $host, string $slug, DateTimeImmutable $pageUpdatedAt, string $epoch): void
+    /** @param RedirectList $redirects */
+    public function setPageState(string $host, string $slug, DateTimeImmutable $pageUpdatedAt, string $epoch, array $redirects = []): void
     {
         $this->load();
 
         $this->state[$host] ??= ['lastGeneration' => '', 'pages' => []];
 
-        $now = new DateTimeImmutable();
-        $this->state[$host]['pages'][$slug] = [
-            'generatedAt' => $now->format(DateTimeInterface::ATOM),
+        $this->state[$host]['pages'][$slug] = self::pageState($pageUpdatedAt, $epoch, $redirects);
+    }
+
+    /**
+     * @param RedirectList $redirects
+     *
+     * @return PageState
+     */
+    public static function pageState(DateTimeImmutable $pageUpdatedAt, string $epoch, array $redirects): array
+    {
+        $state = [
+            'generatedAt' => new DateTimeImmutable()->format(DateTimeInterface::ATOM),
             'pageUpdatedAt' => $pageUpdatedAt->format(DateTimeInterface::ATOM),
             'epoch' => $epoch,
         ];
+
+        if ([] !== $redirects) {
+            $state['redirects'] = $redirects;
+        }
+
+        return $state;
+    }
+
+    /** @return RedirectList */
+    public function getPageRedirects(string $host, string $slug): array
+    {
+        $this->load();
+
+        return $this->state[$host]['pages'][$slug]['redirects'] ?? [];
+    }
+
+    public function getPagePlanSignature(string $host): ?string
+    {
+        $this->load();
+
+        return $this->state[$host]['pagePlanSignature'] ?? null;
+    }
+
+    public function setPagePlanSignature(string $host, ?string $signature): void
+    {
+        $this->load();
+
+        if (null === $signature) {
+            unset($this->state[$host]['pagePlanSignature']);
+
+            return;
+        }
+
+        $this->state[$host] ??= ['lastGeneration' => '', 'pages' => []];
+        $this->state[$host]['pagePlanSignature'] = $signature;
+    }
+
+    public function getBrotliQuality(string $host): int
+    {
+        $this->load();
+
+        return $this->state[$host]['brotliQuality'] ?? CompressionAlgorithm::BROTLI_QUALITY;
+    }
+
+    public function setBrotliQuality(string $host, int $quality): void
+    {
+        $this->load();
+        $this->state[$host] ??= ['lastGeneration' => '', 'pages' => []];
+        $this->state[$host]['brotliQuality'] = $quality;
     }
 
     /**
@@ -195,7 +259,7 @@ final class GenerationStateManager implements ResetInterface
         foreach (array_keys($this->state[$host]['pages']) as $slug) {
             if (! isset($slugSet[$slug])) {
                 unset($this->state[$host]['pages'][$slug]);
-                $removedSlugs[] = $slug;
+                $removedSlugs[] = (string) $slug;
             }
         }
 
@@ -220,7 +284,7 @@ final class GenerationStateManager implements ResetInterface
 
         $this->load();
 
-        /** @var array<string, array{pages: array<string, array{generatedAt: string, pageUpdatedAt: string, epoch?: string}>}> $workerState */
+        /** @var array<string, array{pages: array<array-key, PageState>}> $workerState */
         $workerState = json_decode((string) file_get_contents($workerStateFile), true) ?? [];
 
         foreach ($workerState as $host => $hostData) {

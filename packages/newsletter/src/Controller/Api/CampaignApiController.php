@@ -7,10 +7,13 @@ namespace Pushword\Newsletter\Controller\Api;
 use DateTimeImmutable;
 use DateTimeInterface;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\OptimisticLockException;
+use Doctrine\Persistence\ManagerRegistry;
 use Exception;
 use InvalidArgumentException;
 use LogicException;
 use Pushword\Api\Controller\AbstractApiController;
+use Pushword\Core\Collaboration\LivePresence;
 use Pushword\Core\Service\EditorialTimezone;
 use Pushword\Newsletter\Entity\Audience;
 use Pushword\Newsletter\Entity\Campaign;
@@ -23,6 +26,7 @@ use Pushword\Newsletter\Segment\SegmentCriteria;
 use Pushword\Newsletter\Segment\SegmentException;
 use Pushword\Newsletter\Segment\SegmentResolver;
 use Pushword\Newsletter\Service\CampaignSender;
+use Pushword\Newsletter\Service\NewsletterLiveEditing;
 use Pushword\Newsletter\Service\NewsletterMailer;
 use Pushword\Newsletter\Service\SenderProfileRegistry;
 use Pushword\Newsletter\Sms\SmsCampaignSender;
@@ -63,6 +67,7 @@ final class CampaignApiController extends AbstractApiController
         private readonly SenderProfileRegistry $senderProfiles,
         private readonly SmsCampaignSender $smsSender,
         private readonly SmsSettings $smsSettings,
+        private readonly ManagerRegistry $doctrine,
     ) {
     }
 
@@ -116,7 +121,7 @@ final class CampaignApiController extends AbstractApiController
         $this->entityManager->persist($campaign);
         $this->entityManager->flush();
 
-        return $this->respond($this->toArray($campaign), Response::HTTP_CREATED);
+        return $this->campaignResponse($campaign, Response::HTTP_CREATED);
     }
 
     #[Route('/api/newsletter/campaign/{id}', name: 'pushword_api_newsletter_campaign_item', requirements: ['id' => '\d+'], methods: ['GET', 'PATCH', 'DELETE'])]
@@ -127,11 +132,24 @@ final class CampaignApiController extends AbstractApiController
             return $this->notFound('Campaign not found');
         }
 
-        return match ($request->getMethod()) {
-            'GET' => $this->respond($this->toArray($campaign, withEstimate: true)),
-            'PATCH' => $this->doUpdate($campaign, $request),
-            default => $this->doDelete($campaign),
-        };
+        if ($request->isMethodSafe()) {
+            return $this->campaignResponse($campaign, withEstimate: true);
+        }
+
+        $conflict = $this->checkIfMatch($request, $this->revision($campaign), fn (): array => $this->toArray($campaign));
+        if ($conflict instanceof JsonResponse) {
+            return $conflict;
+        }
+
+        return $request->isMethod(Request::METHOD_DELETE)
+            ? $this->doDelete($campaign, $request)
+            : $this->doUpdate($campaign, $request);
+    }
+
+    #[Route('/api/newsletter/campaign/{id}/draft', name: 'pushword_api_newsletter_campaign_draft', requirements: ['id' => '\d+'], methods: ['POST'])]
+    public function syncDraft(Campaign $campaign, Request $request, NewsletterLiveEditing $editing, LivePresence $presence): JsonResponse
+    {
+        return $presence->syncApi(NewsletterLiveEditing::document($campaign), $this->getApiUser(), static fn (): JsonResponse => $editing->sync($request, $campaign));
     }
 
     #[Route('/api/newsletter/campaign/{id}/duplicate', name: 'pushword_api_newsletter_campaign_duplicate', requirements: ['id' => '\d+'], methods: ['POST'])]
@@ -146,7 +164,7 @@ final class CampaignApiController extends AbstractApiController
         $this->entityManager->persist($copy);
         $this->entityManager->flush();
 
-        return $this->respond($this->toArray($copy), Response::HTTP_CREATED);
+        return $this->campaignResponse($copy, Response::HTTP_CREATED);
     }
 
     #[Route('/api/newsletter/campaign/{id}/check', name: 'pushword_api_newsletter_campaign_check', requirements: ['id' => '\d+'], methods: ['GET'])]
@@ -187,7 +205,7 @@ final class CampaignApiController extends AbstractApiController
             return $this->badRequest($logicException->getMessage());
         }
 
-        return $this->respond($this->toArray($campaign));
+        return $this->campaignResponse($campaign);
     }
 
     #[Route('/api/newsletter/campaign/{id}/send', name: 'pushword_api_newsletter_campaign_send', requirements: ['id' => '\d+'], methods: ['POST'])]
@@ -210,7 +228,7 @@ final class CampaignApiController extends AbstractApiController
             return $this->badRequest($logicException->getMessage());
         }
 
-        return $this->respond($this->toArray($campaign));
+        return $this->campaignResponse($campaign);
     }
 
     #[Route('/api/newsletter/campaign/{id}/sms/{operation}', name: 'pushword_api_newsletter_campaign_sms', requirements: ['id' => '\\d+', 'operation' => 'test|refresh|cancel'], methods: ['POST'])]
@@ -300,17 +318,36 @@ final class CampaignApiController extends AbstractApiController
             return $this->validationErrors($violations);
         }
 
-        $this->entityManager->flush();
+        try {
+            $this->entityManager->flush();
+        } catch (OptimisticLockException) {
+            return $this->writeConflict($request, $this->doctrine->resetManager()->find(Campaign::class, $campaign->id));
+        }
 
-        return $this->respond($this->toArray($campaign));
+        return $this->campaignResponse($campaign);
     }
 
-    private function doDelete(Campaign $campaign): JsonResponse
+    private function doDelete(Campaign $campaign, Request $request): JsonResponse
     {
-        $this->entityManager->remove($campaign);
-        $this->entityManager->flush();
+        if (! $this->campaignRepository->deleteAtVersion($campaign)) {
+            return $this->writeConflict($request, $this->campaignRepository->find($campaign->id));
+        }
 
         return $this->noContent();
+    }
+
+    private function writeConflict(Request $request, ?Campaign $current): JsonResponse
+    {
+        if (! $current instanceof Campaign) {
+            return $this->notFound('Campaign not found');
+        }
+
+        return $this->respond([
+            'error' => 'revision_mismatch',
+            'your_revision' => $request->headers->get('If-Match'),
+            'current_revision' => $this->revision($current),
+            'current' => $this->toArray($current),
+        ], Response::HTTP_CONFLICT);
     }
 
     /**
@@ -430,6 +467,16 @@ final class CampaignApiController extends AbstractApiController
         }
     }
 
+    private function campaignResponse(Campaign $campaign, int $status = Response::HTTP_OK, bool $withEstimate = false): JsonResponse
+    {
+        return $this->respond($this->toArray($campaign, $withEstimate), $status, ['ETag' => $this->revision($campaign)]);
+    }
+
+    private function revision(Campaign $campaign): string
+    {
+        return '"'.$campaign->id.'-'.$campaign->version.'"';
+    }
+
     /** @return array<string, mixed> */
     private function toArray(Campaign $campaign, bool $withEstimate = false): array
     {
@@ -437,6 +484,7 @@ final class CampaignApiController extends AbstractApiController
 
         $payload = [
             'id' => $campaign->id,
+            'revision' => $this->revision($campaign),
             'audience' => $audience?->slug,
             'subject' => $campaign->subject,
             'senderProfile' => $campaign->senderProfile,
@@ -487,6 +535,13 @@ final class CampaignApiController extends AbstractApiController
     /** @return array<string, mixed> */
     public static function describe(): array
     {
+        $ifMatch = [['name' => 'If-Match', 'in' => 'header', 'required' => true, 'schema' => ['type' => 'string']]];
+        $etag = ['ETag' => ['description' => 'Current campaign revision for If-Match, including the quotes', 'schema' => ['type' => 'string']]];
+        $conflicts = [
+            '409' => ['description' => 'Revision mismatch. Review current and reapply changes using current_revision.'],
+            '428' => ['description' => 'Missing If-Match header'],
+        ];
+
         return [
             'paths' => [
                 '/api/newsletter/campaign' => [
@@ -498,13 +553,33 @@ final class CampaignApiController extends AbstractApiController
                         ],
                         'responses' => ['200' => ['description' => 'OK']],
                     ],
-                    'post' => ['summary' => 'Create a draft campaign', 'responses' => ['201' => ['description' => 'Created']]],
+                    'post' => ['summary' => 'Create a draft campaign', 'responses' => ['201' => ['description' => 'Created', 'headers' => $etag]]],
                 ],
                 '/api/newsletter/campaign/{id}' => [
                     'parameters' => [['name' => 'id', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']]],
-                    'get' => ['summary' => 'Get a campaign, with the size of its segment while it is a draft and its clicks per link (clicksByUrl) once click tracking recorded any', 'responses' => ['200' => ['description' => 'OK']]],
-                    'patch' => ['summary' => 'Update a draft campaign', 'responses' => ['200' => ['description' => 'OK']]],
-                    'delete' => ['summary' => 'Delete a campaign', 'responses' => ['204' => ['description' => 'Deleted']]],
+                    'get' => ['summary' => 'Get a campaign, with the size of its segment while it is a draft and its clicks per link (clicksByUrl) once click tracking recorded any', 'responses' => ['200' => ['description' => 'OK', 'headers' => $etag]]],
+                    'patch' => ['summary' => 'Update a draft campaign at its current revision', 'parameters' => $ifMatch, 'responses' => ['200' => ['description' => 'OK', 'headers' => $etag]] + $conflicts],
+                    'delete' => ['summary' => 'Delete a campaign at its current revision', 'parameters' => $ifMatch, 'responses' => ['204' => ['description' => 'Deleted']] + $conflicts],
+                ],
+                '/api/newsletter/campaign/{id}/draft' => [
+                    'parameters' => [['name' => 'id', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']]],
+                    'post' => [
+                        'summary' => 'Join or synchronize the collaborative Markdown body of a draft campaign',
+                        'requestBody' => ['required' => true, 'content' => ['application/json' => ['schema' => [
+                            'type' => 'object',
+                            'required' => ['after'],
+                            'properties' => [
+                                'room' => ['type' => 'string', 'nullable' => true],
+                                'after' => ['type' => 'integer', 'minimum' => 0],
+                                'snapshot' => ['type' => 'string', 'description' => 'Base64-encoded Yjs state of the body'],
+                                'content' => ['type' => 'string', 'description' => 'Markdown projected from the snapshot'],
+                            ],
+                        ]]]],
+                        'responses' => [
+                            '200' => ['description' => 'Current draft room, cursor and revision, with the baseline or snapshot when needed'],
+                            '409' => ['description' => 'The campaign is no longer a draft or the revision has changed'],
+                        ],
+                    ],
                 ],
                 '/api/newsletter/campaign/{id}/duplicate' => [
                     'parameters' => [['name' => 'id', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']]],
@@ -539,6 +614,7 @@ final class CampaignApiController extends AbstractApiController
                     'NewsletterCampaign' => [
                         'type' => 'object',
                         'properties' => [
+                            'revision' => ['type' => 'string', 'readOnly' => true, 'description' => 'Opaque ETag value'],
                             'audience' => ['type' => 'string', 'nullable' => true],
                             'senderProfile' => ['type' => 'string', 'nullable' => true, 'description' => 'Configured sender profile id, or null to inherit the audience'],
                             'scheduledAt' => ['type' => 'string', 'format' => 'date-time', 'nullable' => true, 'description' => 'Planned date until Send explicitly authorizes delivery'],

@@ -1,0 +1,6 @@
+{% set author = entity.instance.apiActor ?? field.value %}
+{% if author is null %}
+    {{ include(ea().templatePath('label/null')) }}
+{% else %}
+    <div title="{{ field.value }}" style="max-inline-size: 32ch; overflow-wrap: anywhere">{{ author }}</div>
+{% endif %}

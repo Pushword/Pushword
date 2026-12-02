@@ -6,6 +6,7 @@ use KnpU\OAuth2ClientBundle\KnpUOAuth2ClientBundle;
 use Pushword\Admin\Controller\MediaCrudController;
 use Pushword\Admin\Controller\PageCrudController;
 use Pushword\Api\Security\ApiTokenAuthenticator;
+use Pushword\Core\Security\ApiTokenAdminRequestMatcher;
 use Pushword\Core\Security\LoginFormAuthenticator;
 use Pushword\Core\Security\LoginRateLimiter;
 use Pushword\Core\Security\OAuthAuthenticator;
@@ -36,8 +37,25 @@ return static function (ContainerConfigurator $containerConfigurator): void {
             'roles' => 'PUBLIC_ACCESS',
         ],
     ];
+    $logout = [
+        'path' => 'pushword_logout',
+        'clear_site_data' => ['cache'],
+    ];
+    $switchUser = [
+        'path' => 'pushword_switch_user',
+        'enable_csrf' => true,
+    ];
 
     if (class_exists(ApiTokenAuthenticator::class)) {
+        // The bearer header is required on every admin API request, including requests
+        // carrying the separate session cookie used for the admin's CSRF tokens.
+        $firewalls['admin_api'] = [
+            'request_matcher' => ApiTokenAdminRequestMatcher::class,
+            'provider' => 'pushword_user_provider',
+            'custom_authenticators' => [ApiTokenAuthenticator::class],
+            'logout' => $logout,
+            'switch_user' => $switchUser,
+        ];
         $firewalls['api'] = [
             'pattern' => '^/api(/|$)',
             'stateless' => true,
@@ -64,19 +82,13 @@ return static function (ContainerConfigurator $containerConfigurator): void {
         'login_throttling' => [
             'limiter' => LoginRateLimiter::class,
         ],
-        'logout' => [
-            'path' => 'pushword_logout',
-            'clear_site_data' => ['cache'],
-        ],
+        'logout' => $logout,
         'remember_me' => [
             'lifetime' => 31_536_000,
             'always_remember_me' => false,
             'secret' => '%kernel.secret%',
         ],
-        'switch_user' => [
-            'path' => 'pushword_switch_user',
-            'enable_csrf' => true,
-        ],
+        'switch_user' => $switchUser,
     ];
 
     $accessControl[] = [

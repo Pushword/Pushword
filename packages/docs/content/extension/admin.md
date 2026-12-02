@@ -48,6 +48,11 @@ last two buttons open the editor fullscreen and the [markdown cheatsheet](/edito
 The same editor, toolbar included, backs the markdown mode of
 [admin-block-editor](/extension/admin-block-editor).
 
+On a saved page, **Preview** opens the site's layout inside the editor.
+Switch between **Mobile** and **Desktop** to check the layout. The heading,
+title and body update while you edit. Save changes to the site, page template
+or media settings before previewing their effect.
+
 ### Diagnosing slow edit-lock pings
 
 The editor posts to `/admin/page/{pageId}/lock/ping` every three seconds. Edit locks
@@ -75,6 +80,9 @@ and the page cannot be its own parent.
 
 ### Saving and recovering changes
 
+On the snippet, automation and template editors, `Ctrl+S` or `Cmd+S` submits
+the form and keeps you on the editor after a successful save.
+
 **Save** opens the page view after saving. Use `Ctrl+S` or `Cmd+S` to save and
 stay in the editor. Installed page tools such as Auto links and Repurpose are
 under **More actions**.
@@ -84,9 +92,12 @@ puts your edited fields back in the form and warns if a newer revision changed
 any of them. A successful save, **Discard** or sign-out clears the copy.
 
 The editor checks for newer revisions every three seconds and when you return
-to the tab. An untouched, visible editor reloads. If you have started editing,
-the banner opens the latest version in another tab and lets you review and
-recover your work. The server rejects saves from an older revision.
+to the tab. With collaborative editing available, it updates Markdown and
+supported fields in place, keeping unsaved changes in other fields. It rejoins
+a collaborative session if an external save ended it and the versions can be
+combined safely. When both versions changed the same field differently, the
+banner opens the latest version in another tab. Changes to the form itself can
+still require reopening it. The server rejects saves from an older revision.
 
 If you override `@pwAdmin/page/edit.html.twig`, retain the unsaved-changes and
 revision banners, `data-pw-unsaved-key` and the hidden `data-pw-ctrl-s-submit`

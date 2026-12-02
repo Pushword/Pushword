@@ -1004,6 +1004,8 @@ final class NewsletterAdminTest extends AbstractAdminTestClass
 
         self::assertSame('Hello!', $crawler->filter('#Automation_steps_0_bodyMarkdown')->text());
         self::assertSame('Some news.', $crawler->filter('#Automation_steps_1_bodyMarkdown')->text());
+        self::assertSelectorExists('form#edit-Automation-form[data-pw-ctrl-s-native=".action-saveAndContinue"]');
+        self::assertSelectorExists('button.action-saveAndContinue[form="edit-Automation-form"]');
     }
 
     public function testTheAutomationPreviewReflectsTheUnsavedPostalAddressSetting(): void

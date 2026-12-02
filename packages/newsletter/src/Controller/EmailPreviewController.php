@@ -11,6 +11,9 @@ use Pushword\Newsletter\Entity\Audience;
 use Pushword\Newsletter\Entity\Campaign;
 use Pushword\Newsletter\Entity\Contact;
 use Pushword\Newsletter\Repository\AudienceRepository;
+use Pushword\Newsletter\Segment\SegmentCriteria;
+use Pushword\Newsletter\Segment\SegmentException;
+use Pushword\Newsletter\Segment\SegmentResolver;
 use Pushword\Newsletter\Service\EmailTemplateRegistry;
 use Pushword\Newsletter\Service\MailRenderer;
 use Pushword\Newsletter\Service\SenderProfileRegistry;
@@ -36,7 +39,7 @@ final class EmailPreviewController extends AbstractController
     }
 
     #[Route('/admin/newsletter/campaign-preview', name: 'admin_newsletter_campaign_preview', methods: ['POST'])]
-    public function campaign(Request $request, AudienceRepository $audiences): JsonResponse
+    public function campaign(Request $request, AudienceRepository $audiences, SegmentResolver $segments): JsonResponse
     {
         $this->assertToken($request);
         $data = new InputBag(array_filter($request->request->all('Campaign'), \is_string(...), \ARRAY_FILTER_USE_KEY));
@@ -76,7 +79,17 @@ final class EmailPreviewController extends AbstractController
             return $this->error('newsletter.preflight.senderInvalid');
         }
 
-        return $this->preview($design, $data->getString('subject'), $data->getString('bodyMarkdown'), $data->getString('preheader'), $context);
+        $recipients = null;
+
+        try {
+            $recipients = $segments->countMailable($audience, SegmentCriteria::fromJson($data->getString('segmentAsJson')));
+        } catch (SegmentException) {
+            // The criteria builder reports invalid segments while the email stays previewable.
+        }
+
+        $preview = $this->previewData($design, $data->getString('subject'), $data->getString('bodyMarkdown'), $data->getString('preheader'), $context);
+
+        return $this->jsonPrivate($preview + ['estimatedRecipients' => $recipients]);
     }
 
     #[Route('/admin/newsletter/automation-preview', name: 'admin_newsletter_automation_preview', methods: ['POST'])]
@@ -106,7 +119,7 @@ final class EmailPreviewController extends AbstractController
             $design->postalAddress = null;
         }
 
-        return $this->preview($design, $step->getString('subject'), $step->getString('bodyMarkdown'), null);
+        return $this->jsonPrivate($this->previewData($design, $step->getString('subject'), $step->getString('bodyMarkdown'), null));
     }
 
     #[Route('/admin/newsletter/template-choices', name: 'admin_newsletter_template_choices', methods: ['GET'])]
@@ -130,9 +143,13 @@ final class EmailPreviewController extends AbstractController
         }
     }
 
-    private function preview(Audience $audience, string $subject, string $body, ?string $preheader, ?SendContext $context = null): JsonResponse
+    /** @return array{html: string, sender: string} */
+    private function previewData(Audience $audience, string $subject, string $body, ?string $preheader, ?SendContext $context = null): array
     {
-        return $this->jsonPrivate(['html' => $this->renderPreview($audience, $subject, $body, $preheader, $context), 'sender' => ($context->fromName ?? $audience->fromName).' <'.($context->fromEmail ?? $audience->fromEmail).'>']);
+        return [
+            'html' => $this->renderPreview($audience, $subject, $body, $preheader, $context),
+            'sender' => ($context->fromName ?? $audience->fromName).' <'.($context->fromEmail ?? $audience->fromEmail).'>',
+        ];
     }
 
     private function renderPreview(Audience $audience, string $subject, string $body, ?string $preheader, ?SendContext $context = null): string

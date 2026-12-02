@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Pushword\Core\Tests\Image;
 
+use Intervention\Image\Format;
 use League\Flysystem\Filesystem as Flysystem;
 use League\Flysystem\InMemory\InMemoryFilesystemAdapter;
 use PHPUnit\Framework\Attributes\Group;
@@ -268,6 +269,7 @@ final class ImageCacheGeneratorTest extends KernelTestCase
         $probe = 'height-chain-probe-'.getmypid().'.png';
         $probePath = $mediaStorage->getLocalPath($probe);
         $gd = imagecreatetruecolor(1980, 891);
+        imageline($gd, 0, 0, 1979, 890, 0xFFFFFF);
         imagepng($gd, $probePath);
 
         $filters = [
@@ -279,14 +281,21 @@ final class ImageCacheGeneratorTest extends KernelTestCase
             'height_300' => ['quality' => 90, 'filters' => ['scaleDown' => [null, 300]], 'formats' => ['webp']],
         ];
 
-        $generator = $this->createGenerator($filters);
+        $generator = $this->createGenerator($filters, 'gd');
         $cacheManager = $this->createCacheManager($filters);
 
         $media = new Media();
         $media->setFileName($probe);
 
         try {
-            $generator->generateCache($media, force: true);
+            self::assertTrue($generator->generateCache($media, force: true));
+
+            $responsive = $generator->getImageReader()->read($probePath);
+            $responsive->scaleDown(1980, 1280)->scaleDown(1600)->scaleDown(992)->scaleDown(576);
+            self::assertStringEqualsFile(
+                $cacheManager->getFilterPath($probe, 'xs', 'webp'),
+                $responsive->encodeUsingFormat(Format::WEBP, quality: 90)->toString(),
+            );
 
             $heightSize = getimagesize($cacheManager->getFilterPath($probe, 'height_300', 'webp'));
             self::assertIsArray($heightSize);

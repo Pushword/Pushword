@@ -85,43 +85,34 @@ final readonly class ImageCacheGenerator
         });
 
         $image = $this->readAndUpdateMetadata($media);
-        $generated = false;
+        $chainable = array_filter($filtersToProcess, $this->imageCacheManager->isChainableDownscale(...));
+        $needsSource = \count($chainable) !== \count($filtersToProcess);
+        $scaled = null;
+        $lastFilter = array_key_last($filtersToProcess);
 
-        if ([] !== $filtersToProcess) {
-            $currentImage = $image;
+        foreach ($filtersToProcess as $index => $filterName) {
+            if (isset($chainable[$index])) {
+                // Keep the original available to independent crop and height filters.
+                $scaled ??= $needsSource ? clone $image : $image;
+                $this->generateFilteredCache($media, $filterName, $scaled, skipClone: true);
 
-            foreach ($filtersToProcess as $filterName) {
-                // Chainable filters (proportional width scaleDown, sorted largest-first)
-                // derive from the progressively-downsized base — lossless and faster.
-                // Crops (coverDown) and height-only filters (e.g. height_300) must derive
-                // from the full source image; otherwise they inherit an already-shrunk or
-                // cropped base and produce a too-small square (e.g. 259x259 instead of
-                // a 667x300 proportional crop).
-                $chainable = $this->imageCacheManager->isChainableDownscale($filterName);
-                $workImage = clone ($chainable ? $currentImage : $image);
-                $resultImage = $this->generateFilteredCache($media, $filterName, $workImage, skipClone: true);
-                $generated = true;
-
-                // Progressive downsizing: use result as base for next smaller filter
-                if ($chainable) {
-                    unset($currentImage);
-                    $currentImage = $resultImage;
-                }
+                continue;
             }
 
-            unset($currentImage);
+            // The final filter can consume its source. Earlier independent filters
+            // leave it at full resolution for the filters that follow.
+            $workImage = $index === $lastFilter ? $image : clone $image;
+            $this->generateFilteredCache($media, $filterName, $workImage, skipClone: true);
+            unset($workImage);
         }
 
         foreach ($filtersToSymlink as $filterName) {
             $this->imageCacheManager->symlinkFilterToDefault($media, $filterName);
-            $generated = true;
         }
 
-        if ($generated) {
-            $this->runBackgroundOptimization($media->getFileName());
-        }
+        $this->runBackgroundOptimization($media->getFileName());
 
-        return $generated;
+        return true;
     }
 
     /**

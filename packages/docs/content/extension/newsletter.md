@@ -479,6 +479,12 @@ saved rows; the API returns `estimatedRecipients` on any draft campaign.
 
 ## Campaigns
 
+On a saved article, **More actions → Prepare a newsletter** opens the campaign
+editor with the heading as the subject, the article opening as the body and
+a link to the public URL. Choose an audience to see the live preview and
+estimated recipients. Save to create a draft, then use **Review and send**
+when the campaign is ready.
+
 Under **Write the newsletter**, choose an audience and write the subject, preview
 text and Markdown body. Install `pushword/admin-block-editor` to use the block
 editor. Use **Refine recipients** to add a segment. Open **Review and send** to
@@ -507,6 +513,24 @@ failure.
 **Send test** mails a copy to any addresses with a `[TEST]` subject prefix,
 touching no contact and no counter. Once the campaign carries translations, it
 asks which language to send.
+
+### Saving and co-editing
+
+On an existing campaign, press **Ctrl+S** (**Cmd+S** on macOS) to save the form
+and stay in the editor. On a saved draft, choose **Collaborative mode** to
+merge and save changes to the main Markdown body as you type. The subject,
+translations and other campaign settings are saved with the form. Co-editing
+uses the same Node.js requirement as [collaborative page editing](/extension/admin#collaborative-page-editing).
+Newer Markdown and supported fields update in place. Edits you made to other
+fields stay in the form. When both versions changed the same field differently,
+the editor keeps your draft and asks you to open the latest version. It rejoins
+the live session after an external save when the changes can be combined safely.
+
+Agents can join the same draft with an editor account's API token at
+`POST /api/newsletter/campaign/{id}/draft`. Send `{"after":0}` to join.
+Use the returned `room` and `after` cursor to poll and submit edits using the
+shared [Yjs draft client](https://github.com/Pushword/Pushword/blob/main/packages/admin/src/Resources/assets/admin.draftSession.js)
+with `markdownModel`. The client merges edits with the editor's live session.
 
 ### Editorial planning and calendar
 
@@ -1718,6 +1742,12 @@ library entry. **Refresh from source** explicitly replaces that copy after
 confirmation. Editing or deleting a library entry never changes existing copies.
 Duplication retains the references, parameters, order and manual edits.
 
+On a saved library block, **Ctrl+S** (**Cmd+S** on macOS) saves the form in place.
+Use **Collaborative mode** to work on its Markdown body with other editors.
+The form refreshes in place under the same conditions as a campaign draft.
+Agents join the same session at `POST /api/newsletter/block/{id}/draft`, using
+the [campaign draft protocol](#saving-and-co-editing).
+
 The campaign stores a fenced `newsletter-block` JSON object with `provider`,
 `reference`, `label`, `parameters` and the authored `markdown`. `BlockMarkup::encode`
 creates it in PHP; `blocks` reads references and `expand` yields the saved content.
@@ -1934,6 +1964,7 @@ POST   /api/newsletter/campaign
 GET    /api/newsletter/campaign/{id}/check  # structured preflight issues
 GET    /api/newsletter/campaign/{id}    # includes estimatedRecipients while draft, clicksByUrl once sent
 PATCH  /api/newsletter/campaign/{id}    # drafts only
+POST   /api/newsletter/campaign/{id}/draft  # shared Markdown editing
 DELETE /api/newsletter/campaign/{id}
 POST   /api/newsletter/campaign/{id}/duplicate  # creates a draft copy
 POST   /api/newsletter/campaign/{id}/schedule
@@ -1946,6 +1977,13 @@ GET    /api/newsletter/automation/{id}  # includes progress, subjects waiting an
 PATCH  /api/newsletter/automation/{id}
 DELETE /api/newsletter/automation/{id}
 ```
+
+To update or delete a campaign, copy its `ETag` (also `revision` in the
+response body) to `If-Match`, including the quotes. A missing header returns
+`428`. If the campaign has changed, `409 revision_mismatch` includes the
+latest campaign in `current` and its revision in `current_revision`.
+Review the latest campaign before retrying with that revision. A successful
+update returns the new revision.
 
 `POST /contact` follows the audience's double opt-in rule; `"status":
 "subscribed"` skips the confirmation, for importing a base that already

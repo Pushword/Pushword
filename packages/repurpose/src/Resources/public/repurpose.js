@@ -282,6 +282,7 @@
     var lastDraftState
     var composing = false
     var switchingView = false
+    var appliedVisualSpec
     var recoveryKey = cfg.recoveryKey && cfg.recoveryKey + Date.now().toString(36) + Math.random().toString(36).slice(2)
     var restoredKey
 
@@ -369,6 +370,10 @@
         this._boundDragCancel = this.deckTextCancel.bind(this)
         this.deckOpen = '0' !== this._store('rp-studio-deckOpen')
         this.$watch('spec', function () {
+          // Alpine delivers the watcher after a programmatic update has finished.
+          var applied = appliedVisualSpec
+          appliedVisualSpec = undefined
+          if (applied !== undefined && applied === JSON.stringify(this.spec)) return
           this.dirty = true
           this.keepRecovery()
           draft?.capture()
@@ -518,9 +523,8 @@
               saved(revision, complete) {
                 self.revision = revision
                 self.syncState = ''
-                if (!self.dirty) return
                 if (!complete) {
-                  self.keepRecovery()
+                  if (self.dirty) self.keepRecovery()
                   return
                 }
                 initialSpec = read()
@@ -532,12 +536,12 @@
               apply(spec) {
                 if (self.view === 'source') {
                   self.setSource(JSON.stringify(spec, null, 2))
-                  self.dirty = true
-                  self.schedulePreview()
-                  return
+                } else {
+                  reconcileJson(self.spec, spec)
+                  self.normalize(false)
+                  appliedVisualSpec = JSON.stringify(self.spec)
                 }
-                reconcileJson(self.spec, spec)
-                self.normalize(false)
+                self.schedulePreview()
               },
             },
             status(state, violations) {
@@ -545,7 +549,10 @@
               if (state === 'connected' && self.draftState === 'updated') return
               lastDraftState = state
               self.draftState = state
-              if (state === 'stale') self.syncState = 'changed'
+              if (state === 'stale') {
+                if (self.dirty) self.syncState = 'changed'
+                else void self.checkRevision()
+              }
             },
           })
         } catch {
@@ -554,8 +561,16 @@
         }
       },
 
+      revisionCheckBlocked: function () {
+        return this.saving || this.draftState === 'pending' || (draft && this.draftState !== 'stale')
+      },
+
+      remoteRefreshPaused: function () {
+        return composing || switchingView || this._drag !== null || this.dragIndex !== null || this.mediaModal.open || this.effectModal.open
+      },
+
       checkRevision: async function () {
-        if (draft || document.hidden || this.saving || this._checkingRevision) {
+        if (this.revisionCheckBlocked() || document.hidden || this._checkingRevision) {
           return
         }
 
@@ -565,19 +580,59 @@
           var response = await fetch(this.urls.revision, { cache: 'no-store' })
           var state = response.ok ? await response.json() : null
           var current = state?.revision
-          if (draft || this.saving || this.revision !== revision) {
+          if (this.revisionCheckBlocked() || this.revision !== revision) {
             return
           }
           this.draftAvailable = Boolean(cfg.draftModule) && state?.collaborative === true
           if (404 === response.status) {
             this.syncState = 'deleted'
-          } else if (current && current !== revision) {
-            this.syncState = 'changed'
+          } else if (current && (current !== revision || draft)) {
+            if (this.dirty) this.syncState = 'changed'
+            else if (!this.remoteRefreshPaused()) await this.refreshSavedPreview(revision)
           }
         } catch {
           // Keep the draft available and try again on the next check.
         } finally {
           this._checkingRevision = false
+        }
+      },
+
+      refreshSavedPreview: async function (revision) {
+        var response = await fetch(this.urls.preview, { cache: 'no-store' })
+        var body = response.ok ? await response.json() : null
+        if (this.revisionCheckBlocked() || this.revision !== revision) return
+        if (404 === response.status) {
+          this.syncState = 'deleted'
+          return
+        }
+        if (this.dirty) {
+          this.syncState = 'changed'
+          return
+        }
+        if (!body || this.remoteRefreshPaused()) return
+
+        // Discard any queued preview of the old revision before applying the saved deck.
+        clearTimeout(this._timer)
+        this._previewQueuedAt = null
+        ++this._previewSeq
+        this.closeTextPop(true)
+        this.closeActionMenu(false)
+        this.textSelection = null
+        this.crop = null
+        this.spec = body.spec
+        this.normalize(false)
+        appliedVisualSpec = JSON.stringify(this.spec)
+        initialSpec = prune(this.spec)
+        if (this.view === 'source') this.setSource(JSON.stringify(initialSpec, null, 2))
+        this.revision = body.revision
+        initialRevision = this.revision
+        this.syncState = ''
+        this.applyDeckPreview(body, initialSpec.video, this.view === 'visual' ? this.previewTargets() : null)
+
+        if (draft) {
+          draft.close()
+          draft = undefined
+          await this.toggleDraft()
         }
       },
 
@@ -754,23 +809,7 @@
             return
           }
           if (response.ok && Array.isArray(body.slides)) {
-            var nextVideo = body.video || null
-            if ((this.video && this.video.url) !== (nextVideo && nextVideo.url)) {
-              this.videoError = false
-            }
-            this.video = nextVideo
-            this.selectedVideo = spec.video || ''
-            // Keep the SVG under the pointer until the drag ends.
-            if (this._drag) {
-              this._drag.previewSlides = body.slides
-              this._drag.previewTargets = targets
-            } else {
-              this.slides = body.slides
-              this._previewTargets = targets
-            }
-            this.violations = []
-            this.warnings = Array.isArray(body.warnings) ? body.warnings : []
-            this.live = { state: 'ok', text: 'preview live' }
+            this.applyDeckPreview(body, spec.video, targets)
           } else if (body && Array.isArray(body.violations)) {
             this.violations = body.violations
             this.warnings = []
@@ -785,6 +824,26 @@
           console.error('[repurpose] preview failed', error)
           this.live = { state: 'bad', text: 'preview failed' }
         }
+      },
+
+      applyDeckPreview: function (body, selectedVideo, targets) {
+        var nextVideo = body.video || null
+        if ((this.video && this.video.url) !== (nextVideo && nextVideo.url)) {
+          this.videoError = false
+        }
+        this.video = nextVideo
+        this.selectedVideo = selectedVideo || ''
+        // Keep the SVG under the pointer until the drag ends.
+        if (this._drag) {
+          this._drag.previewSlides = body.slides
+          this._drag.previewTargets = targets
+        } else {
+          this.slides = body.slides
+          this._previewTargets = targets
+        }
+        this.violations = []
+        this.warnings = Array.isArray(body.warnings) ? body.warnings : []
+        this.live = { state: 'ok', text: 'preview live' }
       },
 
       save: async function () {
@@ -2336,6 +2395,10 @@
           return
         }
         this.view = 'visual'
+        if (!this.dirty) {
+          appliedVisualSpec = JSON.stringify(this.spec)
+          this.schedulePreview()
+        }
       },
 
       // Wire the source textarea's live preview once. Kept a plain textarea on purpose:

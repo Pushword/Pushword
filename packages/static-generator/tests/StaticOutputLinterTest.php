@@ -32,4 +32,69 @@ final class StaticOutputLinterTest extends TestCase
             StaticOutputLinter::lint($this->directory, []),
         );
     }
+
+    public function testMissingDirectoryIsIgnored(): void
+    {
+        self::assertSame(
+            [],
+            StaticOutputLinter::lint($this->directory.'/missing', ['www.example.test']),
+        );
+    }
+
+    public function testEmptyConfiguredHostDoesNotHideOtherHosts(): void
+    {
+        file_put_contents($this->directory.'/invalid.html', '<a href="/www.example.test/path">');
+
+        self::assertSame(
+            ['Host-prefixed internal link (href="/www.example.test/…) in invalid.html — static output must be host-less'],
+            StaticOutputLinter::lint($this->directory, ['', 'www.example.test']),
+        );
+    }
+
+    public function testHostLinkMustMatchAnEntireSegment(): void
+    {
+        file_put_contents(
+            $this->directory.'/valid.html',
+            '<a href="/www.example.test-extra"> <a href="/assets/www.example.test"> <a href="/go01test.test">',
+        );
+        file_put_contents($this->directory.'/nested/invalid.html', '<a href="/go+1.test/a">');
+
+        self::assertSame(
+            ['Host-prefixed internal link (href="/go+1.test/…) in nested/invalid.html — static output must be host-less'],
+            StaticOutputLinter::lint($this->directory, ['www.example.test', 'go+1.test']),
+        );
+    }
+
+    public function testTheFirstConfiguredNeedleWinsEvenWhenItOccursLaterInTheFile(): void
+    {
+        file_put_contents(
+            $this->directory.'/multiple.html',
+            '<a href="/second.example"> <a href="/first.example/path"> <a href="/first.example">',
+        );
+
+        self::assertSame(
+            ['Host-prefixed internal link (href="/first.example"…) in multiple.html — static output must be host-less'],
+            StaticOutputLinter::lint($this->directory, ['first.example', 'second.example']),
+        );
+    }
+
+    public function testLiteralScanStillReportsAHostLinkWhenPcreReachesItsBacktrackLimit(): void
+    {
+        file_put_contents($this->directory.'/invalid.html', '<a href="/www.example.test/path">');
+        $backtrackLimit = (string) ini_get('pcre.backtrack_limit');
+        ini_set('pcre.backtrack_limit', '0');
+
+        try {
+            $errors = StaticOutputLinter::lint($this->directory, ['www.example.test']);
+            $pcreError = preg_last_error();
+        } finally {
+            ini_set('pcre.backtrack_limit', $backtrackLimit);
+        }
+
+        self::assertSame(\PREG_BACKTRACK_LIMIT_ERROR, $pcreError);
+        self::assertSame(
+            ['Host-prefixed internal link (href="/www.example.test/…) in invalid.html — static output must be host-less'],
+            $errors,
+        );
+    }
 }

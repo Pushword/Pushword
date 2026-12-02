@@ -15,6 +15,9 @@ use Pushword\PageScanner\Command\PageScannerCommand;
 use Pushword\PageScanner\Scanner\PageScannerService;
 use Pushword\PageScanner\Scanner\ParallelUrlChecker;
 use Pushword\PageScanner\Service\LinkGraphStorage;
+
+use function Safe\gzdecode;
+
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Command\Command;
@@ -45,6 +48,11 @@ final class PageScannerCommandTest extends KernelTestCase
         // the API never pass `--limit`, so every scan they started stopped there.
         $kernel = self::bootKernel();
         $page = $this->persistPageWithBrokenLinks(501);
+        /** @var string $varDir */
+        $varDir = self::getContainer()->getParameter('pw.var_dir');
+        $reportPath = $varDir.'/page-scan--localhost.dev';
+        $filesystem = new Filesystem();
+        $filesystem->remove($reportPath);
 
         try {
             $commandTester = new CommandTester(new Application($kernel)->find('pw:page-scan'));
@@ -53,6 +61,10 @@ final class PageScannerCommandTest extends KernelTestCase
 
             self::assertStringNotContainsString('stopping scan', $display);
             self::assertStringContainsString('done...', $display);
+
+            $cachedReport = $filesystem->readFile($reportPath);
+            self::assertSame("\x1f\x8b", substr($cachedReport, 0, 2));
+            self::assertLessThan(\strlen(gzdecode($cachedReport)), \strlen($cachedReport));
         } finally {
             $this->remove($page);
         }

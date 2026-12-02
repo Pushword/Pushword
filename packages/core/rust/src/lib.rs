@@ -9,6 +9,7 @@ use comrak::{
 };
 use regex::Regex;
 use std::borrow::Cow;
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::fmt::{self, Write};
 use std::sync::OnceLock;
@@ -19,6 +20,8 @@ struct RenderSettings<'a> {
     fenced_code_pre_class: &'a str,
     locale: Option<&'a str>,
     date_values: Option<&'a HashMap<String, String>>,
+    supported_only: bool,
+    compact_table: Cell<bool>,
 }
 
 impl RenderSettings<'_> {
@@ -37,6 +40,16 @@ impl RenderSettings<'_> {
         let line_start = *self.line_starts.get(position.start.line.checked_sub(1)?)?;
         self.source
             .get(line_start..line_start + position.start.column.checked_sub(1)?)
+    }
+
+    fn line(&self, number: usize) -> Option<&str> {
+        let index = number.checked_sub(1)?;
+        let start = *self.line_starts.get(index)?;
+        let end = self
+            .line_starts
+            .get(index + 1)
+            .map_or(self.source.len(), |next| next - 1);
+        self.source.get(start..end)
     }
 }
 
@@ -69,12 +82,18 @@ pub fn markdown_if_supported_with_dates(
     allow_obfuscated_links: bool,
     date_values: Option<&HashMap<String, String>>,
 ) -> Option<String> {
-    if source.contains("[!")
+    if source.contains('\0')
+        || source.contains("[!")
         || source.contains("![")
         || (source.contains("date(") && date_values.is_none())
         || (source.contains("#[") && source.contains("mailto:") && source.contains('@'))
     {
         return None;
+    }
+
+    let rule = source.strip_suffix('\n').unwrap_or(source);
+    if rule.starts_with("---") && rule.bytes().all(|byte| byte == b'-') {
+        return Some("<hr/>\n".into());
     }
 
     let phone = contains_phone(source);
@@ -84,10 +103,8 @@ pub fn markdown_if_supported_with_dates(
         || (phone && (source.contains("**") || source.contains('_') || source.contains("  \n")))
         || source.contains("00390")
         || source.starts_with("| | | -> |")
-        || source.lines().any(|line| {
-            (line.starts_with("    |") && line.trim_start().starts_with("| ---"))
-                || (line.len() >= 20 && line.trim().is_empty())
-        })
+        || ambiguous_block_layout(source)
+        || ambiguous_emphasis(source)
         || dotted_date_range_pattern().is_match(source)
     {
         return None;
@@ -96,11 +113,143 @@ pub fn markdown_if_supported_with_dates(
     markdown_with_context(source, fenced_code_pre_class, locale, date_values, true)
 }
 
+fn ambiguous_block_layout(source: &str) -> bool {
+    let mut hard_break = false;
+    let wide_bullet_list = source.starts_with("*  ");
+    for line in source.lines() {
+        let trimmed = line.trim_start();
+        if (line.starts_with("    |") && trimmed.starts_with("| ---"))
+            || (line.len() >= 20 && trimmed.is_empty())
+            || (hard_break && (line.starts_with("    ") || trimmed.starts_with('#')))
+            || (wide_bullet_list && line.starts_with(" *  "))
+        {
+            return true;
+        }
+        hard_break = line.ends_with("  ");
+    }
+    false
+}
+
+// Tempest and CommonMark resolve mixed or irregular delimiter runs differently.
+// Leave uncertain cases to PHP while keeping ordinary emphasis in the worker.
+fn ambiguous_emphasis(source: &str) -> bool {
+    if !source.contains(['*', '_']) {
+        return false;
+    }
+    source.contains("_._")
+        || ['*', '_'].into_iter().any(|marker| {
+            let mut unpaired = false;
+            source.lines().any(|line| {
+                let line = line.trim_start();
+                if line.is_empty() {
+                    unpaired = false;
+                }
+                let line = line.strip_prefix("* ").unwrap_or(line);
+                match check_delimiters(line, marker) {
+                    Delimiters::Balanced => false,
+                    Delimiters::Unpaired => std::mem::replace(&mut unpaired, true),
+                    Delimiters::Ambiguous => true,
+                }
+            })
+        })
+}
+
+enum Delimiters {
+    Balanced,
+    Unpaired,
+    Ambiguous,
+}
+
+fn check_delimiters(line: &str, marker: char) -> Delimiters {
+    let mut open = None;
+    let mut unmatched = false;
+    let mut remaining = line;
+    while let Some(start) = remaining.find(marker) {
+        let offset = line.len() - remaining.len() + start;
+        let before = line[..offset].chars().next_back();
+        let delimiter = &remaining[start..];
+        remaining = delimiter.trim_start_matches(marker);
+        let run = delimiter.len() - remaining.len();
+        let after = remaining.chars().next();
+
+        if marker == '*' && open != Some(run) && before.is_some_and(|c| c.is_ascii_digit()) {
+            if open.is_some() || after.is_some_and(|c| c.is_alphanumeric() || c == '-' || c == '–')
+            {
+                return Delimiters::Ambiguous;
+            }
+            continue;
+        }
+
+        let left_word = before.is_some_and(char::is_alphanumeric);
+        let right_word = after.is_some_and(char::is_alphanumeric);
+        if marker == '_' && run == 1 && left_word && right_word && open.is_none() {
+            continue;
+        }
+        if before == Some('\\') && run == 1 && open.is_none() {
+            continue;
+        }
+        if run > 3
+            || (marker == '_' && run > 1)
+            || before == Some('\\')
+            || (marker == '*'
+                && run == 2
+                && (before == Some('‘') || matches!(after, Some('\'' | '’'))))
+        {
+            return Delimiters::Ambiguous;
+        }
+
+        let left_space = before.is_none_or(char::is_whitespace);
+        let right_space = after.is_none_or(char::is_whitespace);
+        if let Some(size) = open {
+            if size != run
+                || left_space
+                || (!left_word && right_word)
+                || (marker == '_' && right_word)
+            {
+                return Delimiters::Ambiguous;
+            }
+            open = None;
+        } else if !right_space && !(left_word && (marker == '_' || !right_word)) {
+            if unmatched {
+                return Delimiters::Ambiguous;
+            }
+            open = Some(run);
+        } else if unmatched || run > 1 || (marker == '_' && left_word && !right_space) {
+            return Delimiters::Ambiguous;
+        } else {
+            unmatched = true;
+        }
+    }
+    if open.is_some_and(|size| size > 1) {
+        Delimiters::Ambiguous
+    } else if open.is_some() || unmatched {
+        Delimiters::Unpaired
+    } else {
+        Delimiters::Balanced
+    }
+}
+
 fn dotted_date_range_pattern() -> &'static Regex {
     static PATTERN: OnceLock<Regex> = OnceLock::new();
     PATTERN.get_or_init(|| {
         Regex::new(r"\b\d{2}\.\d{2}\.-\d{2}\.\d{2}\.\d{4}\b").expect("valid date range pattern")
     })
+}
+
+fn has_nonliteral_entity(source: &str) -> bool {
+    static ENTITY: OnceLock<Regex> = OnceLock::new();
+    ENTITY
+        .get_or_init(|| {
+            Regex::new(r"&(?:#[0-9]+|#[xX][0-9A-Fa-f]+|[a-zA-Z][a-zA-Z0-9]+);")
+                .expect("valid HTML entity pattern")
+        })
+        .find_iter(source)
+        .any(|entity| {
+            !matches!(
+                entity.as_str(),
+                "&amp;" | "&lt;" | "&gt;" | "&quot;" | "&nbsp;"
+            )
+        })
 }
 
 fn contains_phone(source: &str) -> bool {
@@ -187,26 +336,6 @@ fn markdown_with_context(
 
     let arena = Arena::new();
     let root = parse_document(&arena, source, &options);
-    if supported_only
-        && root.descendants().any(|node| match &node.data().value {
-            NodeValue::Code(_) => node
-                .ancestors()
-                .any(|parent| matches!(parent.data().value, NodeValue::Table(_))),
-            NodeValue::CodeBlock(code) if code.fenced => {
-                node.parent()
-                    .is_some_and(|parent| matches!(parent.data().value, NodeValue::Document))
-                    && node.previous_sibling().is_some_and(|previous| {
-                        matches!(previous.data().value, NodeValue::Paragraph)
-                            && previous.data().sourcepos.end.line + 1
-                                == node.data().sourcepos.start.line
-                    })
-            }
-            _ => false,
-        })
-    {
-        return None;
-    }
-
     let settings = RenderSettings {
         source,
         line_starts: std::iter::once(0)
@@ -215,9 +344,70 @@ fn markdown_with_context(
         fenced_code_pre_class,
         locale,
         date_values,
+        supported_only,
+        compact_table: Cell::new(false),
     };
-    apply_block_attributes(root, &settings);
-    apply_list_item_attributes(root, &settings);
+    let has_ampersand = source.contains('&');
+    if supported_only
+        && root.descendants().any(|node| match &node.data().value {
+            NodeValue::Code(code) => {
+                code.literal.contains('"')
+                    || node
+                        .ancestors()
+                        .any(|parent| matches!(parent.data().value, NodeValue::Table(_)))
+            }
+            NodeValue::CodeBlock(code) => {
+                code.literal.contains('"')
+                    || (code.fenced
+                        && node.parent().is_some_and(|parent| {
+                            matches!(parent.data().value, NodeValue::Document)
+                        })
+                        && node.previous_sibling().is_some_and(|previous| {
+                            matches!(previous.data().value, NodeValue::Paragraph)
+                                && previous.data().sourcepos.end.line + 1
+                                    == node.data().sourcepos.start.line
+                        }))
+            }
+            NodeValue::Link(link) => {
+                (!link.title.is_empty() && obfuscated_link(node))
+                    || link.url.contains(['[', ']', '\''])
+                    || contains_phone(&link.url)
+                    // The standalone PHP attribute handler inserts rel before href.
+                    || (source.starts_with('[')
+                        && source.ends_with('}')
+                        && source.contains(" target=\"_blank\""))
+                    || node.first_child().is_some_and(|child| {
+                        matches!(&child.data().value, NodeValue::Text(label)
+                            if label.contains("://") && label.matches('_').take(2).count() == 2)
+                    })
+            }
+            NodeValue::Text(_) if has_ampersand => settings
+                .source_span(node.data().sourcepos)
+                .is_some_and(|raw| raw.contains('&') && has_nonliteral_entity(raw)),
+            NodeValue::Table(_) => source.contains("<table"),
+            NodeValue::Paragraph => {
+                let position = node.data().sourcepos;
+                position.end.line > position.start.line
+                    && settings
+                        .line(position.start.line)
+                        .is_some_and(|line| line.starts_with('|'))
+                    && settings.line(position.start.line + 1).is_some_and(|line| {
+                        line.starts_with('|')
+                            && line
+                                .bytes()
+                                .all(|byte| matches!(byte, b'|' | b'-' | b':' | b' ' | b'\t'))
+                    })
+            }
+            _ => false,
+        })
+    {
+        return None;
+    }
+
+    if source.contains('{') {
+        apply_block_attributes(root, &settings);
+        apply_list_item_attributes(root, &settings);
+    }
     let mut output = String::with_capacity(source.len());
     if let Some(values) = date_values {
         for node in root.descendants() {
@@ -245,9 +435,10 @@ fn markdown_with_context(
         &settings,
     )
     .expect("writing HTML to a String cannot fail");
-    if source
-        .lines()
-        .any(|line| line.starts_with('|') && !line.trim_end().ends_with('|'))
+    if !supported_only
+        && source
+            .lines()
+            .any(|line| line.starts_with('|') && !line.trim_end().ends_with('|'))
     {
         compact_table_markup(&mut output);
     }
@@ -841,11 +1032,15 @@ fn render_contact_text(
     text: &str,
     follows_html: bool,
 ) -> fmt::Result {
-    let mut candidates = email_pattern()
-        .find_iter(text)
-        .map(|candidate| (candidate.start(), candidate.end(), false))
-        .collect::<Vec<_>>();
-    if output.user.locale.is_some() {
+    let mut candidates = Vec::new();
+    if text.contains('@') {
+        candidates.extend(
+            email_pattern()
+                .find_iter(text)
+                .map(|candidate| (candidate.start(), candidate.end(), false)),
+        );
+    }
+    if output.user.locale.is_some() && (text.contains('0') || text.contains("+33")) {
         candidates.extend(
             phone_pattern()
                 .find_iter(text)
@@ -918,7 +1113,61 @@ fn colspan(node: Node<'_>) -> usize {
         .count()
 }
 
-fn render_spanning_cell(
+// Tempest renders a pipe-delimited table as compact HTML.
+fn is_compact_table(node: Node<'_>, settings: &RenderSettings<'_>) -> bool {
+    let position = node.data().sourcepos;
+    if position.end.line < position.start.line + 2 {
+        return false;
+    }
+    let header = settings.line(position.start.line).unwrap_or_default();
+    let header = header
+        .get(position.start.column.saturating_sub(1)..)
+        .unwrap_or_default();
+    let delimiter = settings
+        .line(position.start.line + 1)
+        .unwrap_or_default()
+        .trim();
+    let aligned = delimiter.contains(':');
+    header.starts_with('|')
+        && header.ends_with('|')
+        && !header.contains('{')
+        && delimiter.starts_with('|')
+        && delimiter.ends_with('|')
+        && !delimiter.contains('{')
+        && (position.start.line + 2..=position.end.line).all(|line| {
+            settings.line(line).is_some_and(|text| {
+                let text = text.trim();
+                text.starts_with('|') && !text.contains('{') && (!aligned || text.ends_with('|'))
+            })
+        })
+}
+
+fn render_compact_table_row(
+    context: &mut Context<&RenderSettings<'_>>,
+    node: Node<'_>,
+    entering: bool,
+    header: bool,
+) -> fmt::Result {
+    if entering {
+        if header {
+            context.write_str("<thead>")?;
+        } else if node
+            .previous_sibling()
+            .is_some_and(|previous| matches!(previous.data().value, NodeValue::TableRow(true)))
+        {
+            context.write_str("<tbody>")?;
+        }
+        context.write_str("<tr>")?;
+    } else {
+        context.write_str("</tr>")?;
+        if header {
+            context.write_str("</thead>")?;
+        }
+    }
+    Ok(())
+}
+
+fn render_table_cell(
     context: &mut Context<&RenderSettings<'_>>,
     node: Node<'_>,
     entering: bool,
@@ -928,7 +1177,9 @@ fn render_spanning_cell(
     let header = matches!(row.data().value, NodeValue::TableRow(true));
     let tag = if header { "th" } else { "td" };
     if entering {
-        context.cr()?;
+        if !context.user.compact_table.get() {
+            context.cr()?;
+        }
         write!(context, "<{tag}")?;
         let index = std::iter::successors(node.previous_sibling(), |sibling| {
             sibling.previous_sibling()
@@ -947,7 +1198,10 @@ fn render_spanning_cell(
                 write!(context, " align=\"{name}\"")?;
             }
         }
-        write!(context, " colspan=\"{span}\">")?;
+        if span != 1 {
+            write!(context, " colspan=\"{span}\"")?;
+        }
+        context.write_char('>')?;
     } else {
         write!(context, "</{tag}>")?;
     }
@@ -1162,8 +1416,21 @@ fn render(
                 context.write_str("</li>\n")?;
             }
         }
+        NodeValue::Table(_)
+            if entering && context.user.supported_only && is_compact_table(node, context.user) =>
+        {
+            context.user.compact_table.set(true);
+            context.cr()?;
+            context.write_str("<table>")?;
+        }
+        NodeValue::Table(_) if !entering && context.user.compact_table.replace(false) => {
+            context.write_str("</tbody></table>\n")?;
+        }
         NodeValue::TableRow(true) if empty_table_head(node) => {
             return Ok(ChildRendering::Skip);
+        }
+        NodeValue::TableRow(header) if context.user.compact_table.get() => {
+            render_compact_table_row(context, node, entering, *header)?;
         }
         NodeValue::TableCell => {
             if colspan_marker(node)
@@ -1175,10 +1442,10 @@ fn render(
                 return Ok(ChildRendering::Skip);
             }
             let span = colspan(node);
-            if span == 1 || colspan_marker(node) {
+            if !context.user.compact_table.get() && (span == 1 || colspan_marker(node)) {
                 return html::format_node_default(context, node, entering);
             }
-            render_spanning_cell(context, node, entering, span)?;
+            render_table_cell(context, node, entering, span)?;
         }
         _ => return html::format_node_default(context, node, entering),
     }
@@ -1321,8 +1588,6 @@ mod tests {
             ("\\{#photos} Text", "<p>{#photos} Text</p>\n"),
             ("\\{.a}\nText", "<p>{.a}\nText</p>\n"),
             ("Text \\{.a}", "<p>Text {.a}</p>\n"),
-            ("&#123;.a} Text", "<p>{.a} Text</p>\n"),
-            ("Text &#123;.a}", "<p>Text {.a}</p>\n"),
             (
                 "> \\{.a} Quoted",
                 "<blockquote>\n<p>{.a} Quoted</p>\n</blockquote>\n",
@@ -1335,6 +1600,8 @@ mod tests {
                 "{source}"
             );
         }
+        assert_eq!(markdown("&#123;.a} Text", ""), "<p>{.a} Text</p>\n");
+        assert_eq!(markdown("Text &#123;.a}", ""), "<p>Text {.a}</p>\n");
     }
 
     #[test]
@@ -1370,10 +1637,7 @@ mod tests {
         assert!(
             markdown_if_supported("| Key | Value |\n|---|---|\n| source | value |", "").is_some()
         );
-        assert!(
-            markdown_if_supported("**Before:**\n\n```twig\n<div class=\"example\">\n```", "")
-                .is_some()
-        );
+        assert!(markdown_if_supported("**Before:**\n\n```twig\n<div>\n```", "").is_some());
     }
 
     #[test]

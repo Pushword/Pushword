@@ -2,6 +2,48 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { initCtrlSAutoSave } from '../../src/Resources/assets/admin.ctrlSAutoSave.js'
 
+it('submits the normal stay-on-editor action only for Ctrl+S or Cmd+S', () => {
+  document.body.innerHTML = `
+    <button id="save" type="submit" form="editor">Save and continue</button>
+    <form id="editor" data-pw-ctrl-s-native="#save"></form>`
+  const form = document.querySelector('form')
+  const save = document.querySelector('#save')
+  const submit = vi.spyOn(form, 'requestSubmit').mockImplementation(() => {})
+  const press = (options) => window.dispatchEvent(new KeyboardEvent('keydown', {
+    key: 's', cancelable: true, ...options,
+  }))
+  initCtrlSAutoSave()
+  initCtrlSAutoSave()
+
+  expect(press({})).toBe(true)
+  expect(press({ ctrlKey: true, key: 'p' })).toBe(true)
+  expect(press({ ctrlKey: true, shiftKey: true })).toBe(true)
+  expect(press({ ctrlKey: true, altKey: true })).toBe(true)
+  expect(press({ ctrlKey: true, repeat: true })).toBe(false)
+  expect(submit).not.toHaveBeenCalled()
+  expect(press({ ctrlKey: true })).toBe(false)
+  expect(press({ metaKey: true, key: 'S' })).toBe(false)
+  expect(submit.mock.calls).toEqual([[save], [save]])
+
+  save.disabled = true
+  press({ ctrlKey: true })
+  expect(submit).toHaveBeenCalledTimes(2)
+  form.remove()
+  expect(press({ ctrlKey: true })).toBe(true)
+})
+
+it.each([
+  ['there is no edit form', ''],
+  ['the save action is missing', '<form data-pw-ctrl-s-native="#save"></form>'],
+  ['the save action belongs to a different form',
+    '<form data-pw-ctrl-s-native="#save"></form><form><button id="save" type="submit">Save another form</button></form>'],
+  ['HTMX is unavailable', '<form data-pw-ctrl-s-form="1"></form>'],
+])('leaves the browser shortcut alone when %s', (_reason, markup) => {
+  document.body.innerHTML = markup
+  initCtrlSAutoSave()
+  expect(window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, cancelable: true }))).toBe(true)
+})
+
 /**
  * The module rides htmx 4 events (colon names, status under detail.ctx) — this
  * is the wiring that silently broke on the v2 → v4 migration (detail.xhr is
@@ -107,6 +149,37 @@ it('runs the guarded shortcut through the form and confirms only a revision-bear
     expect(document.querySelector('#ind').textContent).toBe('Save failed')
     complete({status: 204, headers: new Headers({'X-Pushword-Page-Revision': '4'})})
     expect(document.querySelector('#ind').textContent).toBe('Saved')
+  } finally {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('keeps the campaign revision current for repeated shortcuts', () => {
+  vi.useFakeTimers()
+  vi.stubGlobal('htmx', {})
+  try {
+    document.body.innerHTML = `
+      <span id="ind">Save</span>
+      <form data-pw-ctrl-s-form="1" data-pw-ctrl-s-indicator="#ind">
+        <input type="hidden" data-pw-draft-revision="X-Pushword-Campaign-Revision" value="1">
+      </form>`
+    const form = document.querySelector('form')
+    const revision = form.querySelector('input')
+    const indicator = document.querySelector('#ind')
+    initCtrlSAutoSave()
+
+    const respond = (response) => form.dispatchEvent(new CustomEvent('htmx:after:request', {
+      detail: { ctx: { response } },
+    }))
+    const headers = { 'X-Pushword-Campaign-Revision': '2' }
+    respond(new Response(null, { status: 204 }))
+    expect(indicator.dataset.state).toBe('error')
+    respond(new Response(null, { status: 409, headers }))
+    expect(revision.value).toBe('1')
+    respond(new Response(null, { status: 204, headers }))
+    expect(revision.value).toBe('2')
+    expect(indicator.dataset.state).toBe('success')
   } finally {
     vi.useRealTimers()
     vi.unstubAllGlobals()

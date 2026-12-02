@@ -16,6 +16,9 @@ use Pushword\PageScanner\Scanner\PageScannerService;
 use Pushword\PageScanner\Scanner\ParallelUrlChecker;
 use Pushword\PageScanner\Service\ErrorIgnoreRules;
 use Pushword\PageScanner\Service\LinkGraphStorage;
+
+use function Safe\gzencode;
+
 use Symfony\Component\Console\Attribute\Argument;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Attribute\Option;
@@ -422,7 +425,7 @@ final class PageScannerCommand
             $cacheFile = null === $host || '' === $host
                 ? PageScannerController::fileCache()
                 : PageScannerController::fileCache().'--'.$host;
-            $this->filesystem->dumpFile($cacheFile, serialize($errors));
+            $this->filesystem->dumpFile($cacheFile, gzencode(serialize($errors), 1));
 
             // An aborted loop leaves the graph missing every edge of the pages it
             // never rendered, which would read as orphans. Keep the last good one.

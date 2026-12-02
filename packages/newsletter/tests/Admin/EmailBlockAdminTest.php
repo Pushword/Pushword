@@ -10,12 +10,124 @@ use Pushword\Newsletter\Block\BlockContent;
 use Pushword\Newsletter\Block\BlockMarkup;
 use Pushword\Newsletter\Entity\EmailBlock;
 use Pushword\Newsletter\Service\MailRenderer;
+use Pushword\Newsletter\Service\NewsletterLiveEditing;
 use Pushword\Newsletter\Tests\AbstractNewsletterTestCase;
 use Pushword\Newsletter\Validation\CampaignPreflight;
+use Symfony\Component\HttpFoundation\Request;
 
 #[Group('integration')]
 final class EmailBlockAdminTest extends AbstractNewsletterTestCase
 {
+    public function testTheLibraryEditorAndAgentShareAValidatedMarkdownDraft(): void
+    {
+        $user = self::getContainer()->get(UserRepository::class)->findOneBy(['email' => 'admin@example.tld']);
+        self::assertNotNull($user);
+        self::assertNotNull($user->apiToken);
+        $this->client->loginUser($user);
+
+        $block = new EmailBlock();
+        $block->name = 'Collaborative block';
+        $block->bodyMarkdown = 'Initial text';
+
+        $this->entityManager->persist($block);
+        $this->entityManager->flush();
+
+        $id = $block->id;
+        $url = '/admin/newsletter/block/'.$id.'/edit';
+        $api = '/api/newsletter/block/'.$id.'/draft';
+        $bearer = ['HTTP_AUTHORIZATION' => 'Bearer '.$user->apiToken];
+        $headers = ['HTTP_HX_REQUEST' => 'true'];
+
+        try {
+            $page = $this->client->request(Request::METHOD_GET, $url);
+            self::assertResponseIsSuccessful();
+            self::assertSelectorExists('form[data-pw-ctrl-s-form] [data-pw-ctrl-s-submit]');
+            $form = $page->selectButton('Save changes')->form();
+            $controls = $page->filter('.page-actions [data-pw-page-draft]');
+            $draftUrl = $controls->attr('data-url');
+            $token = $controls->attr('data-token');
+            self::assertIsString($draftUrl);
+            self::assertIsString($token);
+            $browser = ['HTTP_X_COLLABORATION_TOKEN' => $token, 'HTTP_X_COLLABORATION_TAB' => bin2hex(random_bytes(16))];
+
+            $this->client->jsonRequest(Request::METHOD_POST, $draftUrl, ['after' => 0], $browser);
+            self::assertResponseIsSuccessful();
+            $draft = $this->responseBody();
+            self::assertSame('Initial text', $draft['baseline']);
+            self::assertSame('1', $draft['revision']);
+
+            $this->client->jsonRequest(Request::METHOD_POST, $api, ['after' => 0], $bearer);
+            self::assertResponseIsSuccessful();
+            self::assertSame($draft['room'], $this->responseBody()['room']);
+            $this->client->request(Request::METHOD_GET, $draftUrl);
+            $presence = $this->responseBody();
+            self::assertTrue($presence['collaborative']);
+            self::assertSame('1', $presence['revision']);
+
+            $cursor = ['room' => $draft['room'], 'after' => 0];
+            // Both snapshots were seeded with "Initial text" in the shared Markdown model.
+            $this->client->jsonRequest(Request::METHOD_POST, $api, $cursor + [
+                'content' => '',
+                'snapshot' => 'AQEBAAEBBGJvZHkMAQEBAAw=',
+            ], $bearer);
+            self::assertResponseStatusCodeSame(422);
+            $failure = $this->responseBody();
+            self::assertSame('invalid_content', $failure['error']);
+            self::assertSame([['path' => 'bodyMarkdown', 'message' => 'This value should not be blank.']], $failure['violations']);
+
+            $snapshot = 'AgECAMQBCgELDkZpcnN0IGxpdmUgZWRpAgEAAQEEYm9keQuEAQoBdAEBAQAL';
+            $this->client->jsonRequest(Request::METHOD_POST, $api, $cursor + [
+                'content' => 'First live edit',
+                'snapshot' => $snapshot,
+            ], $bearer);
+            self::assertResponseIsSuccessful();
+            self::assertTrue($this->responseBody()['accepted']);
+            $this->client->jsonRequest(Request::METHOD_POST, $draftUrl, $cursor, $browser);
+            self::assertResponseIsSuccessful();
+            self::assertSame($snapshot, $this->responseBody()['snapshot']);
+
+            $savedForm = $this->client->request(Request::METHOD_GET, $url, ['_pw_form_snapshot' => '1']);
+            self::assertResponseIsSuccessful();
+            self::assertSelectorExists('form[data-pw-revision-snapshot]');
+            self::assertSelectorNotExists('[data-pw-page-draft]');
+            self::assertSame('First live edit', $savedForm->filter('textarea[name="EmailBlock[bodyMarkdown]"]')->text(normalizeWhitespace: false));
+            self::assertSame('2', $savedForm->filter('[data-pw-draft-revision]')->attr('value'));
+
+            $form['EmailBlock[name]'] = 'Renamed block';
+            $this->client->submit($form, serverParameters: $headers);
+            self::assertResponseStatusCodeSame(409);
+
+            $page = $this->client->request(Request::METHOD_GET, $url);
+            $fresh = $page->selectButton('Save changes')->form();
+            self::assertSame('Collaborative block', $page->filter('input[name="EmailBlock[name]"]')->attr('value'));
+            $fresh['EmailBlock[name]'] = 'Renamed block';
+            $this->client->submit($fresh, serverParameters: $headers);
+            self::assertResponseStatusCodeSame(204);
+            self::assertResponseHeaderSame('X-Pushword-Email-Block-Revision', '3');
+
+            $this->entityManager->clear();
+            $saved = $this->entityManager->find(EmailBlock::class, $id);
+            self::assertNotNull($saved);
+            self::assertSame('First live edit', $saved->bodyMarkdown);
+            self::assertSame('Renamed block', $saved->name);
+            $this->client->request(Request::METHOD_DELETE, $draftUrl, server: $browser);
+            self::assertResponseStatusCodeSame(204);
+        } finally {
+            $connection = $this->entityManager->getConnection();
+            $connection->delete('live_editing_state', ['document' => NewsletterLiveEditing::document($block)]);
+            $connection->delete('newsletter_email_block', ['id' => $id]);
+        }
+    }
+
+    /** @return array<array-key, mixed> */
+    private function responseBody(): array
+    {
+        $body = json_decode((string) $this->client->getResponse()->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsArray($body);
+
+        return $body;
+    }
+
     public function testEmptyLibraryExplainsReuseAndOffersCreation(): void
     {
         $user = self::getContainer()->get(UserRepository::class)->findOneBy(['email' => 'admin@example.tld']);

@@ -322,13 +322,12 @@ class MediaGenerator extends AbstractGenerator implements IncrementalGeneratorIn
 
     private function copyFilesFromRemoteStorage(string $staticMediaDir): void
     {
-        if (! $this->mediaStorage instanceof MediaStorageAdapter) {
+        $storage = $this->mediaStorage;
+        if (! $storage instanceof MediaStorageAdapter) {
             return;
         }
 
-        // Collect files to copy first
-        $filesToCopy = [];
-        foreach ($this->mediaStorage->listContents('') as $item) {
+        foreach ($storage->listContents('') as $item) {
             if (! $item->isFile()) {
                 continue;
             }
@@ -344,47 +343,29 @@ class MediaGenerator extends AbstractGenerator implements IncrementalGeneratorIn
                 continue;
             }
 
-            $filesToCopy[$fileName] = $targetPath;
+            $this->copyRemoteFile($storage, $fileName, $targetPath);
         }
-
-        // Copy files in batches
-        $this->copyFilesInBatches($filesToCopy);
     }
 
-    private const int BATCH_SIZE = 20;
-
-    /**
-     * @param array<string, string> $filesToCopy [sourcePath => targetPath]
-     */
-    private function copyFilesInBatches(array $filesToCopy): void
+    private function copyRemoteFile(MediaStorageAdapter|MediaCacheStorageAdapter $storage, string $sourcePath, string $targetPath): void
     {
-        if (! $this->mediaStorage instanceof MediaStorageAdapter) {
-            return;
-        }
+        $stream = $storage->readStream($sourcePath);
 
-        $batches = array_chunk($filesToCopy, self::BATCH_SIZE, true);
-        foreach ($batches as $batch) {
-            // Pre-fetch all streams
-            $streams = [];
-            foreach ($batch as $source => $target) {
-                $streams[$target] = $this->mediaStorage->readStream($source);
-            }
-
-            // Write all files
-            foreach ($streams as $target => $stream) {
-                $this->filesystem->dumpFile($target, $stream);
-                fclose($stream);
-            }
+        try {
+            $this->filesystem->dumpFile($targetPath, $stream);
+        } finally {
+            fclose($stream);
         }
     }
 
     private function copyRemoteCache(string $staticMediaDir): void
     {
-        if (! $this->mediaCacheStorage instanceof MediaCacheStorageAdapter) {
+        $storage = $this->mediaCacheStorage;
+        if (! $storage instanceof MediaCacheStorageAdapter) {
             return;
         }
 
-        foreach ($this->mediaCacheStorage->listContents('', true) as $item) {
+        foreach ($storage->listContents('', true) as $item) {
             $path = $item->path();
             if (! $item->isFile() || ImageScratchFile::isScratch(basename($path))) {
                 continue;
@@ -393,19 +374,12 @@ class MediaGenerator extends AbstractGenerator implements IncrementalGeneratorIn
             $target = $staticMediaDir.'/'.$path;
             if ($this->incremental && $this->targetExists($target)) {
                 $targetTime = filemtime($target);
-                if (false !== $targetTime && $this->mediaCacheStorage->lastModified($path) <= $targetTime) {
+                if (false !== $targetTime && $storage->lastModified($path) <= $targetTime) {
                     continue;
                 }
             }
 
-            $this->filesystem->mkdir(\dirname($target));
-            $stream = $this->mediaCacheStorage->readStream($path);
-
-            try {
-                $this->filesystem->dumpFile($target, $stream);
-            } finally {
-                fclose($stream);
-            }
+            $this->copyRemoteFile($storage, $path, $target);
         }
     }
 }

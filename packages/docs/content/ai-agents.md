@@ -111,7 +111,12 @@ can publish a draft or release a hold.
 
 ## What an agent token can do
 
-An API token carries its user's rights:
+A named token can grant page reads, draft editing and publication for one site. Create
+one under your own account in **Admin > Tools > API tokens** and choose its expiration.
+The history shows the account and token name. See [named tokens](/extension/api#named-tokens)
+for the permission and publication rules.
+
+A legacy API token carries its user's rights:
 
 - **`ROLE_EDITOR` is a trusted code author.** Editorial Markdown accepts raw HTML and
   unsandboxed Twig, so an editor, human or agent, can inject scripts and call exposed Twig
@@ -122,8 +127,6 @@ An API token carries its user's rights:
   record of last use. Rotate one after any suspected leak.
 - **Permissions are not per site or per section.** An editor can change every page on
   every host of the installation. Scoped permissions are on the [roadmap](/roadmap).
-- **Give each agent its own account.** The history then shows which edits came from the
-  agent, and you can rotate its token or delete the account without affecting anyone else.
 
 ## Setting up a site for agents
 
@@ -132,8 +135,8 @@ An API token carries its user's rights:
 2. Declare the [page properties](/page-properties) your templates read, so agents get typed
    fields and mistyped keys get reported.
 3. Install [Version](/extension/version) before the first agent edit, not after.
-4. Create an account with `ROLE_EDITOR` for the agent, and generate its token in
-   **Admin > Users > API Access**.
+4. Generate a named token in **Admin > Tools > API tokens** with the site and permissions
+   the agent needs.
 5. After a bulk change, run a [page scan](/extension/page-scanner) to find dead links and
    redirects.
 

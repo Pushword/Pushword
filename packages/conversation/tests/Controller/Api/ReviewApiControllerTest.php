@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Pushword\Conversation\Tests\Controller\Api;
 
 use DateTime;
+use Doctrine\DBAL\Connection;
+use Doctrine\ORM\Events;
 use Override;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\TestWith;
 use Pushword\Conversation\Entity\Message;
 use Pushword\Conversation\Entity\Review;
 use Pushword\Core\Entity\User;
@@ -102,7 +105,7 @@ final class ReviewApiControllerTest extends WebTestCase
     public function testPatchRating(): void
     {
         $id = $this->seed();
-        $response = $this->request('PATCH', '/api/review/'.$id, ['rating' => 3]);
+        $response = $this->write('PATCH', '/api/review/'.$id, ['rating' => 3]);
         self::assertSame(200, $response->getStatusCode());
         self::assertSame(3, $this->decode()['rating']);
     }
@@ -112,7 +115,7 @@ final class ReviewApiControllerTest extends WebTestCase
         $id = $this->seed();
 
         // The column is DATETIME_MUTABLE: an immutable date made the flush throw.
-        $response = $this->request('PATCH', '/api/review/'.$id, ['publishedAt' => '2026-09-15T10:00:00+00:00']);
+        $response = $this->write('PATCH', '/api/review/'.$id, ['publishedAt' => '2026-09-15T10:00:00+00:00']);
         self::assertSame(200, $response->getStatusCode());
         self::assertSame('2026-09-15T10:00:00+00:00', $this->decode()['publishedAt']);
 
@@ -136,14 +139,14 @@ final class ReviewApiControllerTest extends WebTestCase
         self::assertSame('Merci pour votre avis', $review->getReply());
         self::assertSame('L’équipe', $review->getReplyAuthor());
 
-        $this->request('PATCH', '/api/review/'.$id, ['reply' => 'Réponse corrigée']);
+        $this->write('PATCH', '/api/review/'.$id, ['reply' => 'Réponse corrigée']);
         self::assertResponseIsSuccessful();
         $body = $this->decode();
         self::assertSame('Réponse corrigée', $body['reply']);
         self::assertSame('L’équipe', $body['replyAuthor']);
 
         // An empty reply removes it, as the admin does.
-        $this->request('PATCH', '/api/review/'.$id, ['reply' => '']);
+        $this->write('PATCH', '/api/review/'.$id, ['reply' => '']);
         self::assertResponseIsSuccessful();
         self::assertSame('', $this->decode()['reply']);
     }
@@ -166,13 +169,13 @@ final class ReviewApiControllerTest extends WebTestCase
     {
         $id = $this->seed(['reply' => 'Merci pour votre avis']);
 
-        $this->request('PATCH', '/api/review/'.$id, ['replyAuthor' => 'Robin']);
+        $this->write('PATCH', '/api/review/'.$id, ['replyAuthor' => 'Robin']);
         self::assertResponseIsSuccessful();
         $body = $this->decode();
         self::assertSame('Robin', $body['replyAuthor']);
         self::assertSame('Merci pour votre avis', $body['reply']);
 
-        $this->request('PATCH', '/api/review/'.$id, ['reply' => '', 'replyAuthor' => '']);
+        $this->write('PATCH', '/api/review/'.$id, ['reply' => '', 'replyAuthor' => '']);
         self::assertResponseIsSuccessful();
 
         // Removed from storage, not saved as empty strings.
@@ -189,13 +192,13 @@ final class ReviewApiControllerTest extends WebTestCase
     {
         $id = $this->seed(['reply' => 'Merci pour votre avis', 'replyAuthor' => 'Robin']);
 
-        $this->request('PATCH', '/api/review/'.$id, ['rating' => 2]);
+        $this->write('PATCH', '/api/review/'.$id, ['rating' => 2]);
         self::assertResponseIsSuccessful();
         $body = $this->decode();
         self::assertSame('Merci pour votre avis', $body['reply']);
         self::assertSame('Robin', $body['replyAuthor']);
 
-        $this->request('PATCH', '/api/review/'.$id, ['reply' => null, 'replyAuthor' => null]);
+        $this->write('PATCH', '/api/review/'.$id, ['reply' => null, 'replyAuthor' => null]);
         self::assertResponseIsSuccessful();
 
         $em = self::getContainer()->get('doctrine.orm.default_entity_manager');
@@ -211,7 +214,7 @@ final class ReviewApiControllerTest extends WebTestCase
     {
         $id = $this->seed();
 
-        $response = $this->request('PATCH', '/api/review/'.$id, ['reply' => 'Jamais écrite', 'publishedAt' => '15/09/2026']);
+        $response = $this->write('PATCH', '/api/review/'.$id, ['reply' => 'Jamais écrite', 'publishedAt' => '15/09/2026']);
         self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $response->getStatusCode());
         $body = $this->decode();
         self::assertSame('validation', $body['error']);
@@ -261,7 +264,7 @@ final class ReviewApiControllerTest extends WebTestCase
             'de' => ['title' => 'Titel', 'content' => 'Inhalt'],
         ]]);
 
-        $this->request('PATCH', '/api/review/'.$id, [
+        $this->write('PATCH', '/api/review/'.$id, [
             'translations' => ['fr' => ['title' => 'Nouveau titre', 'content' => 'Nouveau contenu']],
         ]);
         self::assertResponseIsSuccessful();
@@ -279,7 +282,7 @@ final class ReviewApiControllerTest extends WebTestCase
             'de' => ['title' => 'Titel', 'content' => 'Inhalt'],
         ]]);
 
-        $this->request('PATCH', '/api/review/'.$id, ['translations' => ['fr' => null]]);
+        $this->write('PATCH', '/api/review/'.$id, ['translations' => ['fr' => null]]);
         self::assertResponseIsSuccessful();
 
         $translations = $this->decode()['translations'];
@@ -292,7 +295,7 @@ final class ReviewApiControllerTest extends WebTestCase
     {
         $id = $this->seed(['translations' => ['fr' => ['title' => 'Titre', 'content' => 'Contenu']]]);
 
-        $this->request('PATCH', '/api/review/'.$id, ['rating' => 2]);
+        $this->write('PATCH', '/api/review/'.$id, ['rating' => 2]);
         self::assertResponseIsSuccessful();
 
         $body = $this->decode();
@@ -306,7 +309,7 @@ final class ReviewApiControllerTest extends WebTestCase
 
         // An entry is the locale's whole pair: the half left out is dropped,
         // not kept — same contract as Review::setTranslation().
-        $this->request('PATCH', '/api/review/'.$id, ['translations' => ['fr' => ['title' => 'Titre seul']]]);
+        $this->write('PATCH', '/api/review/'.$id, ['translations' => ['fr' => ['title' => 'Titre seul']]]);
         self::assertResponseIsSuccessful();
 
         self::assertSame(['fr' => ['title' => 'Titre seul']], $this->decode()['translations']);
@@ -317,7 +320,7 @@ final class ReviewApiControllerTest extends WebTestCase
         $id = $this->seed(['translations' => ['fr' => ['title' => 'Titre', 'content' => 'Contenu']]]);
 
         // The map merges, so `{}` says "no locale to write", never "clear them".
-        $this->request('PATCH', '/api/review/'.$id, ['translations' => []]);
+        $this->write('PATCH', '/api/review/'.$id, ['translations' => []]);
         self::assertResponseIsSuccessful();
 
         self::assertSame(['fr' => ['title' => 'Titre', 'content' => 'Contenu']], $this->decode()['translations']);
@@ -329,7 +332,7 @@ final class ReviewApiControllerTest extends WebTestCase
 
         // A scalar where the pair belongs, and a key JSON gave as a number:
         // both skipped, and neither takes the stored translation down with it.
-        $this->request('PATCH', '/api/review/'.$id, ['translations' => ['fr' => 'Bonjour', '42' => ['title' => 'X']]]);
+        $this->write('PATCH', '/api/review/'.$id, ['translations' => ['fr' => 'Bonjour', '42' => ['title' => 'X']]]);
         self::assertResponseIsSuccessful();
 
         self::assertSame(['fr' => ['title' => 'Titre', 'content' => 'Contenu']], $this->decode()['translations']);
@@ -338,7 +341,7 @@ final class ReviewApiControllerTest extends WebTestCase
     public function testDelete(): void
     {
         $id = $this->seed();
-        $response = $this->request('DELETE', '/api/review/'.$id);
+        $response = $this->write('DELETE', '/api/review/'.$id);
         self::assertSame(204, $response->getStatusCode());
 
         $response = $this->request('GET', '/api/review/'.$id);
@@ -352,6 +355,68 @@ final class ReviewApiControllerTest extends WebTestCase
         $review = $em->getRepository(Review::class)->find($id);
         self::assertInstanceOf(Review::class, $review);
         self::assertNotNull($review->deletedAt);
+    }
+
+    public function testStaleWritesReturnTheCurrentReviewContent(): void
+    {
+        $id = $this->seed();
+        $url = '/api/review/'.$id;
+        $revision = $this->request('GET', $url)->headers->get('ETag');
+        self::assertNotNull($revision);
+        $updated = $this->request('PATCH', $url, ['content' => 'Saved text'], $revision);
+        self::assertSame(200, $updated->getStatusCode());
+
+        foreach (['PATCH', 'DELETE'] as $method) {
+            $response = $this->request($method, $url, ['content' => 'Old copy']);
+            self::assertSame(428, $response->getStatusCode());
+
+            $response = $this->request($method, $url, ['content' => 'Old copy'], $revision);
+            self::assertSame(409, $response->getStatusCode());
+            $conflict = $this->decode();
+            self::assertSame('revision_mismatch', $conflict['error']);
+            self::assertSame($updated->headers->get('ETag'), $conflict['current_revision']);
+            self::assertIsArray($conflict['current']);
+            self::assertSame('Saved text', $conflict['current']['content']);
+            self::assertSame($conflict['current_revision'], $conflict['current']['revision']);
+        }
+    }
+
+    #[TestWith(['PATCH'])]
+    #[TestWith(['DELETE'])]
+    public function testChangesAfterLoadingStillBlockWrites(string $method): void
+    {
+        $id = $this->seed();
+        $url = '/api/review/'.$id;
+        $revision = $this->request('GET', $url)->headers->get('ETag');
+        self::assertNotNull($revision);
+        $em = self::getContainer()->get('doctrine.orm.default_entity_manager');
+
+        $listener = new readonly class($em->getConnection(), $id) {
+            public function __construct(private Connection $connection, private int $id)
+            {
+            }
+
+            public function preFlush(): void
+            {
+                $this->connection->executeStatement(
+                    'UPDATE message SET content = ?, write_version = write_version + 1 WHERE id = ?',
+                    ['Saved concurrently', $this->id],
+                );
+            }
+        };
+        $events = $em->getEventManager();
+        $events->addEventListener([Events::preFlush], $listener);
+
+        try {
+            $response = $this->request($method, $url, ['content' => 'Agent edit'], $revision);
+        } finally {
+            $events->removeEventListener([Events::preFlush], $listener);
+        }
+
+        self::assertSame(409, $response->getStatusCode());
+        $current = $this->decode()['current'];
+        self::assertIsArray($current);
+        self::assertSame('Saved concurrently', $current['content']);
     }
 
     public function testListFiltersByHost(): void
@@ -480,9 +545,21 @@ final class ReviewApiControllerTest extends WebTestCase
     /**
      * @param array<string, mixed> $body
      */
-    private function request(string $method, string $url, array $body = []): Response
+    private function write(string $method, string $url, array $body = []): Response
+    {
+        $revision = $this->request('GET', $url)->headers->get('ETag');
+        self::assertNotNull($revision);
+
+        return $this->request($method, $url, $body, $revision);
+    }
+
+    /** @param array<string, mixed> $body */
+    private function request(string $method, string $url, array $body = [], ?string $revision = null): Response
     {
         $server = ['HTTP_AUTHORIZATION' => 'Bearer '.$this->testToken, 'CONTENT_TYPE' => 'application/json'];
+        if (null !== $revision) {
+            $server['HTTP_IF_MATCH'] = $revision;
+        }
         $this->client->request($method, $url, [], [], $server, [] === $body ? '' : (string) json_encode($body));
 
         return $this->client->getResponse();

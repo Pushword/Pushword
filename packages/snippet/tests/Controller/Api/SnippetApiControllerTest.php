@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace Pushword\Snippet\Tests\Controller\Api;
 
+use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Event\PostLoadEventArgs;
+use Doctrine\ORM\Events;
 use Override;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\TestWith;
 use Pushword\Core\Entity\User;
 use Pushword\Snippet\Entity\Snippet;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -126,17 +130,33 @@ final class SnippetApiControllerTest extends WebTestCase
         $slug = 'edit-'.uniqid();
         $this->request('POST', '/api/snippet/'.$host, ['slug' => $slug, 'name' => 'Original', 'content' => 'old']);
         $this->trackSnippet($host, $slug);
+        $url = '/api/snippet/'.$host.'/'.$slug;
+        $revision = $this->request('GET', $url)->headers->get('ETag');
+        self::assertNotNull($revision);
 
-        $response = $this->request('PUT', '/api/snippet/'.$host.'/'.$slug, ['content' => 'new', 'name' => 'Renamed']);
+        $response = $this->request('PUT', $url, ['content' => 'new', 'name' => 'Renamed'], $revision);
         self::assertSame(200, $response->getStatusCode());
         $body = $this->decode();
         self::assertSame('new', $body['content']);
         self::assertSame('Renamed', $body['name']);
+        $currentRevision = $response->headers->get('ETag');
+        self::assertNotNull($currentRevision);
+        self::assertSame($currentRevision, $body['revision']);
 
-        $response = $this->request('DELETE', '/api/snippet/'.$host.'/'.$slug);
+        foreach (['PUT', 'DELETE'] as $method) {
+            $payload = ['content' => 'Old copy'];
+            self::assertSame(428, $this->request($method, $url, $payload)->getStatusCode());
+            self::assertSame(409, $this->request($method, $url, $payload, $revision)->getStatusCode());
+            $conflict = $this->decode();
+            self::assertSame($currentRevision, $conflict['current_revision']);
+            self::assertIsArray($conflict['current']);
+            self::assertSame('new', $conflict['current']['content']);
+        }
+
+        $response = $this->request('DELETE', $url, revision: $currentRevision);
         self::assertSame(204, $response->getStatusCode());
 
-        $response = $this->request('GET', '/api/snippet/'.$host.'/'.$slug);
+        $response = $this->request('GET', $url);
         self::assertSame(404, $response->getStatusCode());
     }
 
@@ -151,6 +171,49 @@ final class SnippetApiControllerTest extends WebTestCase
         self::assertResponseIsSuccessful();
         $body = $this->decode();
         self::assertSame(1, $body['total']);
+    }
+
+    #[TestWith(['PUT'])]
+    #[TestWith(['DELETE'])]
+    public function testChangesAfterLoadingStillBlockWrites(string $method): void
+    {
+        $host = 'snippet-test-'.uniqid().'.example.com';
+        $this->request('POST', '/api/snippet/'.$host, ['slug' => 'edit', 'content' => 'original']);
+        $this->trackSnippet($host, 'edit');
+        $url = '/api/snippet/'.$host.'/edit';
+        $revision = $this->request('GET', $url)->headers->get('ETag');
+        self::assertNotNull($revision);
+        $this->em->clear();
+
+        $listener = new readonly class($this->em->getConnection(), $host) {
+            public function __construct(private Connection $connection, private string $host)
+            {
+            }
+
+            public function postLoad(PostLoadEventArgs $event): void
+            {
+                $snippet = $event->getObject();
+                if ($snippet instanceof Snippet && $snippet->host === $this->host && 'original' === $snippet->content) {
+                    $this->connection->executeStatement(
+                        'UPDATE snippet SET content = ?, write_version = write_version + 1 WHERE id = ?',
+                        ['Saved concurrently', $snippet->id],
+                    );
+                }
+            }
+        };
+        $events = $this->em->getEventManager();
+        $events->addEventListener([Events::postLoad], $listener);
+
+        try {
+            $response = $this->request($method, $url, ['content' => 'Agent edit'], $revision);
+        } finally {
+            $events->removeEventListener([Events::postLoad], $listener);
+        }
+
+        self::assertSame(409, $response->getStatusCode());
+        $current = $this->decode()['current'];
+        self::assertIsArray($current);
+        self::assertSame('Saved concurrently', $current['content']);
     }
 
     public function testGetUnknownReturns404(): void
@@ -184,9 +247,13 @@ final class SnippetApiControllerTest extends WebTestCase
     /**
      * @param array<string, mixed> $body
      */
-    private function request(string $method, string $url, array $body = []): Response
+    private function request(string $method, string $url, array $body = [], ?string $revision = null): Response
     {
         $server = ['HTTP_AUTHORIZATION' => 'Bearer '.$this->testToken, 'CONTENT_TYPE' => 'application/json'];
+        if (null !== $revision) {
+            $server['HTTP_IF_MATCH'] = $revision;
+        }
+
         $this->client->request($method, $url, [], [], $server, [] === $body ? '' : (string) json_encode($body));
 
         return $this->client->getResponse();

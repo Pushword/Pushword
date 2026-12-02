@@ -17,10 +17,10 @@ and field before authenticating.
 {id=authentication}
 ## Authentication
 
-Every request (except `/api/docs`) requires a Bearer token in the `Authorization` header,
-matched against the `apiToken` field of the `User` entity. The user must hold `ROLE_EDITOR`.
+Every request (except `/api/docs`) requires a Bearer token in the `Authorization` header.
+The user must hold `ROLE_EDITOR`.
 
-Generate and save a token in **Admin > Users > API Access**. `pw:user:token` only prints
+Generate and save a legacy token in **Admin > Users > API Access**. `pw:user:token` only prints
 an existing token and fails if none exists. `pw:user:create` generates one automatically
 only for `ROLE_SUPER_ADMIN`.
 
@@ -33,6 +33,35 @@ curl -H "Authorization: Bearer $TOKEN" https://example.com/api/page/search
 - `403` — token valid but the user lacks `ROLE_EDITOR`.
 
 `GET /api/whoami` returns the token's user (`id`, `email`, `username`, `roles`).
+
+### Named tokens
+
+In **Admin > Tools > API tokens**, create a named token under your own account. Choose a
+site, expiration, and permissions. Copy the secret when it is displayed. The server
+stores its hash. The list shows the last use and lets you revoke each token separately.
+Use the same `Authorization: Bearer` header. `/api/whoami` also returns the named token's
+site, permissions, and expiration.
+
+| Permission | Operations |
+| --- | --- |
+| Read pages | Search and retrieve pages on the selected site. Read-only tokens see published pages outside a publication hold. |
+| Edit drafts | Create an unpublished page or edit the title, name, edit message, and Markdown of an unpublished page. The Markdown body excludes raw HTML, Twig, and Markdown attributes. Combine with Read pages to fetch drafts and their revisions. |
+| Publish | Change the publication date or hold through a page write with `If-Match`. Combine with Read pages to fetch the current revision. |
+| Admin sections | Select All sites and check the sections the token can manage, such as Media or Newsletter. Installed extensions are listed with their own section. |
+| Full admin access | Select All sites to use the API and the `/admin` actions allowed by the owner's account. For admin forms, keep the bearer header on every request and submit the session cookie and CSRF tokens from the form. |
+
+Section permissions authorize the routes of the selected sections with the account's
+existing roles. Keep the bearer header when following links to admin actions. The Users
+section allows account management, including the ability to grant credentials, for a
+super administrator. Select individual page permissions and a site for site-limited access.
+
+`publishedAt: draft` is the default when an Edit drafts token creates a page. For an
+already published page, set `api_drafts_on_held_pages: true` in the site configuration
+only if public requests and regenerated listings serve the earlier revision throughout
+the hold. Put the page on hold in the admin before giving the agent the task.
+
+With [Version](/extension/version), a write appears as `Owner (Token name)` in the activity
+log. Legacy bearer writes use `Owner (Global API)`.
 
 {id=conventions}
 ## Conventions
@@ -72,7 +101,7 @@ curl https://example.com/api/docs | jq '.paths | keys'
 | `POST`   | `/api/page/{host}`             | Create (slug comes from the frontmatter)            |
 | `PUT`    | `/api/page/{host}/{slug}`      | Replace body/frontmatter (`If-Match` required)      |
 | `PATCH`  | `/api/page/{host}/{slug}`      | Partial edit — find/replace on the body (`If-Match`)|
-| `DELETE` | `/api/page/{host}/{slug}`      | Delete — a `redirectTo` is required (see below)      |
+| `DELETE` | `/api/page/{host}/{slug}`      | Delete with `If-Match` and a `redirectTo` target     |
 | `POST`   | `/api/page/preview`            | Render Markdown to HTML without persisting          |
 
 ### Read a page
@@ -278,9 +307,11 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "If-Match: $REV" \
 A deleted URL that answers `404` loses its inbound links and its search ranking, so the API
 refuses to delete without knowing where the slug goes next: `redirectTo` is **required**
 (`400` otherwise), in the JSON body or as a query parameter.
+Send the current page revision as `If-Match`. A stale revision returns `409`
+with the current page before anything is removed or redirected.
 
 ```bash
-curl -X DELETE -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+curl -X DELETE -H "Authorization: Bearer $TOKEN" -H "If-Match: $REV" -H 'Content-Type: application/json' \
      -d '{"redirectTo":"/pricing"}' \
      https://example.com/api/page/example.com/old-pricing
 ```
@@ -385,8 +416,10 @@ extension to see diffs between revisions.
 ## Redirections
 
 `GET/POST/PUT/DELETE /api/redirection/{host}/{slug}` and `GET /api/redirection` manage
-redirections, addressed by `(host, slug)` like pages. Shape:
-`{ host, slug, redirectTo, code, revision, updatedAt }`. Same `If-Match` concurrency rules.
+redirections, addressed by `(host, slug)` like pages. Responses include
+`{ host, slug, redirectTo, code, revision, updatedAt }`. Send the current
+`ETag` as `If-Match` for `PUT` and `DELETE`. A stale revision returns `409`
+with the current redirection.
 
 {id=page-scan}
 ## Page scan (dead links, 404, 301)

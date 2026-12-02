@@ -12,6 +12,7 @@ use Pushword\Admin\PushwordAdminBundle;
 use Pushword\Core\Entity\Page;
 use Pushword\Core\Utils\PathGuard;
 use Pushword\StaticGenerator\Cache\PageCachePublication;
+use Pushword\StaticGenerator\DependencyInjection\Configuration;
 
 use function Safe\preg_match;
 
@@ -57,6 +58,11 @@ class PageGenerator extends AbstractGenerator
 
     public function generatePage(Page $page): void
     {
+        $this->generatePageOutput($page, collectDeclarations: true);
+    }
+
+    protected function generatePageOutput(Page $page, bool $collectDeclarations): void
+    {
         // A held page keeps its previously generated static file untouched so the
         // pending edit stays out of production until publication is released.
         if ($page->holdPublicationAt instanceof DateTimeInterface) {
@@ -64,12 +70,14 @@ class PageGenerator extends AbstractGenerator
         }
 
         if ($page->hasRedirection()) {
-            $this->redirectionManager->addPage($page);
+            if ($collectDeclarations) {
+                $this->redirectionManager->addPage($page);
+            }
 
             return;
         }
 
-        if ([] !== $page->redirectFrom) {
+        if ($collectDeclarations && [] !== $page->redirectFrom) {
             $this->redirectionManager->addRedirectFrom($page);
         }
 
@@ -260,14 +268,23 @@ class PageGenerator extends AbstractGenerator
             return;
         }
 
-        $compressor = $this->compressor ??= new Compressor();
-
         $previousFilePath = null;
         if (null !== $this->previousStaticDir && $this->previousStaticDir !== Path::canonicalize($this->getStaticDir())) {
             $previousFilePath = PathGuard::joinUnder($this->previousStaticDir, Path::makeRelative($filePath, $this->getStaticDir()));
         }
 
-        $compressor->compressFile($filePath, $previousFilePath);
+        $quality = Configuration::brotliQuality($this->app);
+        $reuseBrotli = null === $previousFilePath
+            || $quality === $this->staticAppGenerator->getStateManager()->getBrotliQuality($this->app->getMainHost());
+        if (! $this->compressor instanceof Compressor
+            || $this->compressor->brotliQuality !== $quality
+            || $this->compressor->reuseBrotli !== $reuseBrotli
+        ) {
+            $this->finishCompression();
+            $this->compressor = new Compressor(brotliQuality: $quality, reuseBrotli: $reuseBrotli);
+        }
+
+        $this->compressor->compressFile($filePath, $previousFilePath);
     }
 
     private int $minificationSkippedReported = 0;

@@ -114,15 +114,21 @@ abstract class AbstractApiController extends AbstractController implements ApiCo
         }
 
         if ($expected !== $currentRevision) {
-            return $this->respond([
-                'error' => 'revision_mismatch',
-                'your_revision' => $expected,
-                'current_revision' => $currentRevision,
-                'current' => $freshPayload(),
-            ], Response::HTTP_CONFLICT);
+            return $this->revisionConflict($request, $currentRevision, $freshPayload());
         }
 
         return null;
+    }
+
+    /** @param array<string, mixed> $current */
+    protected function revisionConflict(Request $request, string $revision, array $current): JsonResponse
+    {
+        return $this->respond([
+            'error' => 'revision_mismatch',
+            'your_revision' => $request->headers->get('If-Match'),
+            'current_revision' => $revision,
+            'current' => $current,
+        ], Response::HTTP_CONFLICT);
     }
 
     /**

@@ -6,6 +6,7 @@ namespace Pushword\Api\Tests\Controller;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Event\PostLoadEventArgs;
 use Doctrine\ORM\Events;
 use Override;
 use PHPUnit\Framework\Attributes\Group;
@@ -152,6 +153,8 @@ final class PageApiControllerTest extends WebTestCase
     #[TestWith([Request::METHOD_PUT, true])]
     #[TestWith([Request::METHOD_PATCH, false])]
     #[TestWith([Request::METHOD_PATCH, true])]
+    #[TestWith([Request::METHOD_DELETE, false])]
+    #[TestWith([Request::METHOD_DELETE, true])]
     public function testConcurrentWriteAfterIfMatchReturnsTheWinningPage(string $method, bool $deleted): void
     {
         $host = 'api-test-'.uniqid().'.example.com';
@@ -162,7 +165,7 @@ final class PageApiControllerTest extends WebTestCase
         $id = $this->lookupPageId($host, 'concurrent');
         $this->createdPageIds[] = $id;
         $revision = $this->currentRevision($host, 'concurrent');
-        $body = ['body' => 'Agent edit'];
+        $body = Request::METHOD_DELETE === $method ? ['redirectTo' => '/elsewhere'] : ['body' => 'Agent edit'];
         if (Request::METHOD_PATCH === $method) {
             $this->request(Request::METHOD_POST, '/api/pages/'.$id.'/draft', ['after' => 0]);
             self::assertResponseIsSuccessful();
@@ -1013,11 +1016,40 @@ final class PageApiControllerTest extends WebTestCase
         self::assertSame(404, $response->getStatusCode());
     }
 
+    public function testStaleDeleteRefusesToReplaceTheCurrentPage(): void
+    {
+        [$host, $slug, $revision] = $this->createTestPage();
+        $url = '/api/page/'.$host.'/'.$slug;
+        $redirect = ['redirectTo' => '/elsewhere'];
+
+        $head = $this->request('HEAD', $url, extraHeaders: ['HTTP_IF_MATCH' => $revision]);
+        self::assertSame(200, $head->getStatusCode());
+        self::assertSame($revision, $head->headers->get('ETag'));
+
+        $response = $this->request('DELETE', $url, $redirect);
+        self::assertSame(428, $response->getStatusCode());
+
+        $update = $this->request('PUT', $url, ['body' => 'New text'], ['HTTP_IF_MATCH' => $revision]);
+        self::assertSame(200, $update->getStatusCode());
+
+        $response = $this->request('DELETE', $url, $redirect, ['HTTP_IF_MATCH' => $revision]);
+        self::assertSame(409, $response->getStatusCode());
+        $conflict = $this->decode();
+        self::assertSame('revision_mismatch', $conflict['error']);
+        self::assertSame($revision, $conflict['your_revision']);
+        self::assertSame($update->headers->get('ETag'), $conflict['current_revision']);
+        self::assertIsArray($conflict['current']);
+        self::assertSame('New text', $conflict['current']['body']);
+
+        $this->request('GET', $url);
+        self::assertSame('New text', $this->decode()['body']);
+    }
+
     public function testDeleteWithoutRedirectToIsRejected(): void
     {
-        [$host, $slug] = $this->createTestPage();
+        [$host, $slug, $revision] = $this->createTestPage();
 
-        $response = $this->request('DELETE', '/api/page/'.$host.'/'.$slug);
+        $response = $this->request('DELETE', '/api/page/'.$host.'/'.$slug, extraHeaders: ['HTTP_IF_MATCH' => $revision]);
         self::assertSame(400, $response->getStatusCode());
 
         // Nothing was deleted: the page is still readable.
@@ -1026,18 +1058,18 @@ final class PageApiControllerTest extends WebTestCase
 
     public function testDeleteRejectsRelativeRedirectToAndSelfTarget(): void
     {
-        [$host, $slug] = $this->createTestPage();
+        [$host, $slug, $revision] = $this->createTestPage();
 
-        self::assertSame(400, $this->request('DELETE', '/api/page/'.$host.'/'.$slug, ['redirectTo' => 'somewhere'])->getStatusCode());
-        self::assertSame(400, $this->request('DELETE', '/api/page/'.$host.'/'.$slug, ['redirectTo' => '/'.$slug])->getStatusCode());
-        self::assertSame(400, $this->request('DELETE', '/api/page/'.$host.'/'.$slug, ['redirectTo' => '/elsewhere', 'code' => 200])->getStatusCode());
+        self::assertSame(400, $this->request('DELETE', '/api/page/'.$host.'/'.$slug, ['redirectTo' => 'somewhere'], ['HTTP_IF_MATCH' => $revision])->getStatusCode());
+        self::assertSame(400, $this->request('DELETE', '/api/page/'.$host.'/'.$slug, ['redirectTo' => '/'.$slug], ['HTTP_IF_MATCH' => $revision])->getStatusCode());
+        self::assertSame(400, $this->request('DELETE', '/api/page/'.$host.'/'.$slug, ['redirectTo' => '/elsewhere', 'code' => 200], ['HTTP_IF_MATCH' => $revision])->getStatusCode());
 
         self::assertSame(200, $this->request('GET', '/api/page/'.$host.'/'.$slug)->getStatusCode());
     }
 
     public function testDeleteHardRemovesPageAndFoldsRedirectIntoDestination(): void
     {
-        [$host, $slug] = $this->createTestPage();
+        [$host, $slug, $revision] = $this->createTestPage();
         $destinationSlug = 'destination-'.uniqid();
         $this->request('POST', '/api/page/'.$host, [
             'frontmatter' => ['slug' => $destinationSlug, 'h1' => 'Destination', 'locale' => 'en'],
@@ -1045,7 +1077,7 @@ final class PageApiControllerTest extends WebTestCase
         ]);
         $this->createdPageIds[] = $this->lookupPageId($host, $destinationSlug);
 
-        $response = $this->request('DELETE', '/api/page/'.$host.'/'.$slug, ['redirectTo' => '/'.$destinationSlug]);
+        $response = $this->request('DELETE', '/api/page/'.$host.'/'.$slug, ['redirectTo' => '/'.$destinationSlug], ['HTTP_IF_MATCH' => $revision]);
         self::assertSame(204, $response->getStatusCode());
 
         // Default strategy is hard delete: the row is gone, not just unpublished.
@@ -1059,12 +1091,66 @@ final class PageApiControllerTest extends WebTestCase
         self::assertSame([$slug => 301], $destination->redirectFrom);
     }
 
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testHardDeleteKeepsBothPagesWhenOneChangesAfterLoading(bool $destinationChanged): void
+    {
+        [$host, $slug, $revision] = $this->createTestPage();
+        $id = $this->lookupPageId($host, $slug);
+        $destinationSlug = 'destination-'.uniqid();
+        $this->request('POST', '/api/page/'.$host, [
+            'frontmatter' => ['slug' => $destinationSlug, 'h1' => 'Destination', 'locale' => 'en'],
+            'body' => 'Still here',
+        ]);
+        $destinationId = $this->lookupPageId($host, $destinationSlug);
+        $this->createdPageIds[] = $destinationId;
+        $this->em->clear();
+
+        $listener = new readonly class($this->em->getConnection(), $destinationChanged ? $destinationId : $id) {
+            public function __construct(private Connection $connection, private int $id)
+            {
+            }
+
+            public function postLoad(PostLoadEventArgs $event): void
+            {
+                $page = $event->getObject();
+                if ($page instanceof Page && $page->id === $this->id && 'Saved concurrently' !== $page->mainContent) {
+                    $this->connection->executeStatement(
+                        'UPDATE page SET main_content = ?, write_version = write_version + 1 WHERE id = ?',
+                        ['Saved concurrently', $this->id],
+                    );
+                }
+            }
+        };
+        $events = $this->em->getEventManager();
+        $events->addEventListener([Events::postLoad], $listener);
+
+        try {
+            $response = $this->request('DELETE', '/api/page/'.$host.'/'.$slug, ['redirectTo' => '/'.$destinationSlug], ['HTTP_IF_MATCH' => $revision]);
+        } finally {
+            $events->removeEventListener([Events::postLoad], $listener);
+        }
+
+        self::assertSame(409, $response->getStatusCode());
+        $current = $this->decode()['current'];
+        self::assertIsArray($current);
+        self::assertSame($destinationChanged ? 'Hello' : 'Saved concurrently', $current['body']);
+        if ($destinationChanged) {
+            self::assertSame($revision, $current['revision']);
+        }
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $destination = $em->getRepository(Page::class)->findOneBy(['host' => $host, 'slug' => $destinationSlug]);
+        self::assertInstanceOf(Page::class, $destination);
+        self::assertSame([], $destination->redirectFrom);
+        self::assertSame($destinationChanged ? 'Saved concurrently' : 'Still here', $destination->mainContent);
+    }
+
     public function testDeleteAcceptsRedirectToAsQueryParameter(): void
     {
-        [$host, $slug] = $this->createTestPage();
+        [$host, $slug, $revision] = $this->createTestPage();
 
         // Some clients drop the body of a DELETE, hence the query-parameter fallback.
-        $response = $this->request('DELETE', '/api/page/'.$host.'/'.$slug.'?redirectTo=https://example.org/elsewhere');
+        $response = $this->request('DELETE', '/api/page/'.$host.'/'.$slug.'?redirectTo=https://example.org/elsewhere', extraHeaders: ['HTTP_IF_MATCH' => $revision]);
         self::assertSame(204, $response->getStatusCode());
 
         $this->em->clear();
@@ -1075,10 +1161,10 @@ final class PageApiControllerTest extends WebTestCase
 
     public function testDeleteWithUnknownInternalTargetKeepsSlugAsRedirection(): void
     {
-        [$host, $slug] = $this->createTestPage();
+        [$host, $slug, $revision] = $this->createTestPage();
 
         // No page owns the target, so nothing can carry a redirectFrom entry.
-        $response = $this->request('DELETE', '/api/page/'.$host.'/'.$slug, ['redirectTo' => '/not-created-yet']);
+        $response = $this->request('DELETE', '/api/page/'.$host.'/'.$slug, ['redirectTo' => '/not-created-yet'], ['HTTP_IF_MATCH' => $revision]);
         self::assertSame(204, $response->getStatusCode());
 
         $this->em->clear();
@@ -1089,7 +1175,7 @@ final class PageApiControllerTest extends WebTestCase
 
     public function testDeleteDoesNotFoldIntoARedirectionTarget(): void
     {
-        [$host, $slug] = $this->createTestPage();
+        [$host, $slug, $revision] = $this->createTestPage();
         $redirectionSlug = 'redirection-'.uniqid();
         $this->request('POST', '/api/page/'.$host, [
             'frontmatter' => ['slug' => $redirectionSlug, 'h1' => 'Moved', 'locale' => 'en'],
@@ -1097,7 +1183,7 @@ final class PageApiControllerTest extends WebTestCase
         ]);
         $this->createdPageIds[] = $this->lookupPageId($host, $redirectionSlug);
 
-        $response = $this->request('DELETE', '/api/page/'.$host.'/'.$slug, ['redirectTo' => '/'.$redirectionSlug]);
+        $response = $this->request('DELETE', '/api/page/'.$host.'/'.$slug, ['redirectTo' => '/'.$redirectionSlug], ['HTTP_IF_MATCH' => $revision]);
         self::assertSame(204, $response->getStatusCode());
 
         // A redirection cannot own the old path: the deleted slug stays a redirection itself.
@@ -1113,12 +1199,12 @@ final class PageApiControllerTest extends WebTestCase
 
     public function testDeleteWithExternalTargetLeavesARedirectOnlyPage(): void
     {
-        [$host, $slug] = $this->createTestPage();
+        [$host, $slug, $revision] = $this->createTestPage(['publishedAt' => '2025-01-15T10:00:00+00:00']);
 
         $response = $this->request('DELETE', '/api/page/'.$host.'/'.$slug, [
             'redirectTo' => 'https://example.org/elsewhere',
             'code' => 302,
-        ]);
+        ], ['HTTP_IF_MATCH' => $revision]);
         self::assertSame(204, $response->getStatusCode());
 
         // No internal page can own the old path, so the slug survives as a redirection.
@@ -1126,6 +1212,7 @@ final class PageApiControllerTest extends WebTestCase
         $page = $this->em->getRepository(Page::class)->findOneBy(['host' => $host, 'slug' => $slug]);
         self::assertInstanceOf(Page::class, $page);
         self::assertSame('Location: https://example.org/elsewhere 302', $page->mainContent);
+        self::assertNotNull($page->publishedAt);
     }
 
     public function testWithoutTokenReturns401(): void
