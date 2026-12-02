@@ -11,6 +11,7 @@ use Pushword\Core\DependencyInjection\PushwordCoreExtension;
 use Pushword\Core\Entity\Page;
 use Pushword\Core\Repository\PageRepository;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Cache\Adapter\FilesystemAdapter;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\ParameterBag\ParameterBag;
 
@@ -21,7 +22,7 @@ final class DoctrineQueryCacheTest extends KernelTestCase
     ];
 
     private const array FRAMEWORK_QUERY_CACHE_CONFIG = [
-        'cache' => ['pools' => ['cache.pushword_doctrine_query' => ['adapter' => 'cache.system', 'default_lifetime' => 86400]]],
+        'cache' => ['pools' => ['cache.pushword_doctrine_query' => ['adapter' => 'cache.adapter.filesystem', 'default_lifetime' => 86400]]],
     ];
 
     #[Group('integration')]
@@ -29,6 +30,7 @@ final class DoctrineQueryCacheTest extends KernelTestCase
     {
         self::bootKernel(['debug' => false]);
         $firstCache = $this->queryCache();
+        self::assertInstanceOf(FilesystemAdapter::class, $firstCache);
         $key = 'pw_query_cache_test_'.bin2hex(random_bytes(6));
         $item = $firstCache->getItem($key);
         self::assertTrue($firstCache->save($item->set('compiled plan')));

@@ -150,10 +150,10 @@ final class PushwordCoreExtension extends ConfigurableExtension implements Prepe
         }
 
         // Doctrine's default query cache is request-local. Persist the compiled
-        // DQL plans in the deployment cache so later requests can reuse them.
+        // DQL plans across requests and let runtime-generated query shapes expire.
         $pool = 'cache.pushword_doctrine_query';
         $container->prependExtensionConfig('framework', [
-            'cache' => ['pools' => [$pool => ['adapter' => 'cache.system', 'default_lifetime' => 86400]]],
+            'cache' => ['pools' => [$pool => ['adapter' => 'cache.adapter.filesystem', 'default_lifetime' => 86400]]],
         ]);
         $container->prependExtensionConfig('doctrine', [
             'orm' => ['query_cache_driver' => ['type' => 'pool', 'pool' => $pool]],
