@@ -1,5 +1,5 @@
 ---
-title: 'the newsletter cron checks SMS delivery reports; page review requests need a schema update'
+title: 'the newsletter cron checks SMS delivery reports; page reviews and named API tokens need a schema update'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -35,7 +35,7 @@ belongs in the feature doc, which you link to instead.
 Several changes land here between two tags: append to the file, do not replace it.
 -->
 
-**Concerns:** `pushword/admin`, `pushword/newsletter`, `pushword/version`
+**Concerns:** `pushword/admin`, `pushword/api`, `pushword/core`, `pushword/flat`, `pushword/newsletter`, `pushword/version`
 
 ## Automatic SMS delivery tracking
 
@@ -49,3 +49,8 @@ create the review table. See [page reviews](../../extension/version#request-a-pa
 
 **Sites overriding `@pwAdmin/page/edit.html.twig`.** Merge the preview panel and
 the new page actions from the default template.
+
+## Named API tokens
+
+Run `php bin/console doctrine:schema:update --force` to add named tokens and their
+activity attribution. See [named API tokens](../../extension/api#named-tokens).

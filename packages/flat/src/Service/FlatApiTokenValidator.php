@@ -5,18 +5,19 @@ declare(strict_types=1);
 namespace Pushword\Flat\Service;
 
 use Pushword\Core\Entity\User;
-use Pushword\Core\Repository\UserRepository;
+use Pushword\Core\Security\ApiTokenCredentials;
+use Pushword\Core\Security\ApiTokenStore;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Security\Core\Role\RoleHierarchyInterface;
 
 /**
  * Validates API tokens for webhook lock/unlock operations.
- * Tokens are stored per-user in the User entity.
+ * Webhooks accept legacy tokens and named tokens with Flat access.
  */
 final readonly class FlatApiTokenValidator
 {
     public function __construct(
-        private UserRepository $userRepository,
+        private ApiTokenStore $tokens,
         private RoleHierarchyInterface $roleHierarchy,
     ) {
     }
@@ -26,17 +27,19 @@ final readonly class FlatApiTokenValidator
      */
     public function validateToken(string $token): ?User
     {
-        if ('' === $token) {
+        $credentials = $this->tokens->resolve($token);
+
+        return $this->authorizedUser($credentials);
+    }
+
+    private function authorizedUser(?ApiTokenCredentials $credentials): ?User
+    {
+        if (! $credentials instanceof ApiTokenCredentials || false === $credentials->token?->allowsSection('Flat')) {
             return null;
         }
 
-        $user = $this->userRepository->findOneBy(['apiToken' => $token]);
-        if (! $user instanceof User) {
-            return null;
-        }
-
-        return \in_array('ROLE_EDITOR', $this->roleHierarchy->getReachableRoleNames($user->getRoles()), true)
-            ? $user
+        return \in_array('ROLE_EDITOR', $this->roleHierarchy->getReachableRoleNames($credentials->user->getRoles()), true)
+            ? $credentials->user
             : null;
     }
 
@@ -45,13 +48,7 @@ final readonly class FlatApiTokenValidator
      */
     public function extractTokenFromRequest(Request $request): ?string
     {
-        $authHeader = $request->headers->get('Authorization');
-
-        if (null === $authHeader || ! str_starts_with($authHeader, 'Bearer ')) {
-            return null;
-        }
-
-        return substr($authHeader, 7);
+        return ApiTokenStore::bearer($request);
     }
 
     /**
@@ -59,6 +56,11 @@ final readonly class FlatApiTokenValidator
      */
     public function validateRequest(Request $request): ?User
     {
+        $credentials = ApiTokenCredentials::fromRequest($request);
+        if ($credentials instanceof ApiTokenCredentials) {
+            return $this->authorizedUser($credentials);
+        }
+
         $token = $this->extractTokenFromRequest($request);
 
         if (null === $token) {

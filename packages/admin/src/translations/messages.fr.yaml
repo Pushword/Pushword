@@ -3,6 +3,29 @@
 'Page List': 'Liste des pages'
 admin.planified: Planifié
 adminAction: Action
+adminApiAccessAllSites: Tous les sites
+adminApiAccessApplication: Application
+adminApiAccessChoosePermission: Sélectionnez au moins un droit.
+adminApiAccessChooseSite: Choisissez un site pour les droits sur les pages. Sélectionnez Tous les sites pour les rubriques ou l’accès complet.
+adminApiAccessCopySecret: Copiez ce secret maintenant. Il sert à authentifier les requêtes.
+adminApiAccessDraft: Modifier des brouillons
+adminApiAccessExpiry: Expire le
+adminApiAccessFull: Accès admin complet
+adminApiAccessFullHelp: Un jeton avec accès complet peut effectuer toutes les actions disponibles pour votre compte dans l’administration.
+adminApiAccessLastUsed: Dernière utilisation
+adminApiAccessLegacy: Jeton historique
+adminApiAccessName: Nom du jeton
+adminApiAccessPagePermissions: Droits sur les pages et accès complet
+adminApiAccessPermissions: Droits
+adminApiAccessPublish: Publier
+adminApiAccessRead: Lire les pages
+adminApiAccessRevoked: Révoqué
+adminApiAccessSectionHelp: Valable pour tous les sites. Sélectionnez les rubriques accessibles avec les droits de votre compte.
+adminApiAccessSections: Rubriques de l’administration
+adminApiAccessSelectSite: Sélectionner un site
+adminApiAccessSite: Site
+adminApiAccessTitle: Jetons API
+
 adminBackToAdmin: "Retour à l’administration"
 adminCheatsheetCreate: "Créer le mémo"
 adminCheatsheetEmptyHint: "Regroupez ici vos conventions éditoriales et conseils de rédaction pour les personnes qui modifient le site."

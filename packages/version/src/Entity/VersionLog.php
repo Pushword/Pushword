@@ -27,6 +27,8 @@ class VersionLog
 
     public const string ACTION_UPDATED = 'updated';
 
+    public const string ACTION_PUBLISHED = 'published';
+
     public const string ACTION_RESTORED = 'restored';
 
     #[ORM\Id]
@@ -52,6 +54,12 @@ class VersionLog
     /** Acting user identifier; null for non-authenticated writes (flat sync, CLI). */
     #[ORM\Column(type: Types::STRING, length: 180, nullable: true)]
     public ?string $editor = null;
+
+    #[ORM\Column(length: 300, nullable: true)]
+    public ?string $apiActor = null;
+
+    #[ORM\Column(type: Types::INTEGER, nullable: true)]
+    public ?int $apiTokenId = null;
 
     /**
      * A page's own `title` is TEXT, so the label copied here has to be cut to fit —

@@ -92,7 +92,8 @@ class VersionLogCrudController extends AbstractCrudController
         yield TextField::new('host', 'versionLogHost');
         yield TextField::new('action', 'versionAction')
             ->formatValue(fn (string $value): string => $this->translator->trans('versionLogAction'.ucfirst($value)));
-        yield TextField::new('editor', 'versionEditor');
+        yield TextField::new('editor', 'versionEditor')
+            ->formatValue(static fn (?string $value, VersionLog $log): ?string => $log->apiActor ?? $value);
     }
 
     /**

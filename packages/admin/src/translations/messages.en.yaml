@@ -3,6 +3,29 @@
 "Page List": "Page List"
 admin.planified: Scheduled
 adminAction: Action
+adminApiAccessAllSites: All sites
+adminApiAccessApplication: Application
+adminApiAccessChoosePermission: Select at least one permission.
+adminApiAccessChooseSite: Choose a site for page permissions. Select All sites for admin sections or full access.
+adminApiAccessCopySecret: Copy this secret now. You will need it to authenticate.
+adminApiAccessDraft: Edit drafts
+adminApiAccessExpiry: Expires at
+adminApiAccessFull: Full admin access
+adminApiAccessFullHelp: A full-access token can use every admin action available to your account.
+adminApiAccessLastUsed: Last used
+adminApiAccessLegacy: Legacy token
+adminApiAccessName: Token name
+adminApiAccessPagePermissions: Page permissions and full access
+adminApiAccessPermissions: Permissions
+adminApiAccessPublish: Publish
+adminApiAccessRead: Read pages
+adminApiAccessRevoked: Revoked
+adminApiAccessSectionHelp: Applies to all sites. Select the sections the token can use with your account's permissions.
+adminApiAccessSections: Admin sections
+adminApiAccessSelectSite: Select a site
+adminApiAccessSite: Site
+adminApiAccessTitle: API tokens
+
 adminBackToAdmin: "Back to admin"
 adminCheatsheetCreate: "Create cheatsheet"
 adminCheatsheetEmptyHint: "Keep your editorial conventions and writing tips here for everyone who edits the site."

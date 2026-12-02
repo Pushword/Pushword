@@ -8,6 +8,7 @@ use DateTimeInterface;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\OptimisticLockException;
 use Doctrine\Persistence\ManagerRegistry;
+use Pushword\Api\Security\PageTokenAccess;
 use Pushword\Api\Service\BodyPatcher;
 use Pushword\Api\Service\BodyPatchException;
 use Pushword\Api\Service\InvalidFrontmatterException;
@@ -15,6 +16,7 @@ use Pushword\Api\Service\PageFrontmatterMapper;
 use Pushword\Api\Service\PageWriter;
 use Pushword\Core\Collaboration\DraftExchange;
 use Pushword\Core\Collaboration\LivePresence;
+use Pushword\Core\Entity\ApiAccessToken;
 use Pushword\Core\Entity\Page;
 use Pushword\Core\Entity\ValueObject\PageRedirection;
 use Pushword\Core\PropertySchema\PagePropertySchemaRegistry;
@@ -45,6 +47,7 @@ final class PageApiController extends AbstractApiController
         private readonly EditorialTimezone $editorialTimezone,
         private readonly LivePresence $presence,
         private readonly DraftExchange $drafts,
+        private readonly PageTokenAccess $tokenAccess,
         private readonly string $deleteStrategy = 'hard',
     ) {
     }
@@ -61,6 +64,7 @@ final class PageApiController extends AbstractApiController
         $pagination = $this->paginationParams($request);
 
         $qb = $this->pageRepository->createQueryBuilder('p');
+        $this->tokenAccess->restrictSearch($qb);
 
         if (null !== $request->query->get('host')) {
             $qb->andWhere('p.host = :host')->setParameter('host', $request->query->getString('host'));
@@ -135,6 +139,11 @@ final class PageApiController extends AbstractApiController
         $data = $this->decodeJson($request);
         $frontmatter = $this->extractFrontmatter($data);
         $body = \is_string($data['body'] ?? null) ? $data['body'] : null;
+
+        $this->tokenAccess->assertWrite(null, $frontmatter, $body);
+        if ($this->tokenAccess->scoped() instanceof ApiAccessToken) {
+            $frontmatter += ['publishedAt' => 'draft'];
+        }
 
         $slug = \is_string($frontmatter['slug'] ?? null) ? $frontmatter['slug'] : null;
         if (null === $slug || '' === $slug) {
@@ -229,6 +238,7 @@ final class PageApiController extends AbstractApiController
 
     private function doGet(Page $page, Request $request): JsonResponse
     {
+        $this->tokenAccess->assertRead($page);
         if ('editing' === $request->query->get('return')) {
             return $this->respond([
                 'id' => $page->id,
@@ -267,6 +277,7 @@ final class PageApiController extends AbstractApiController
                     $page,
                     fn (): array|JsonResponse => $precondition() ?? $this->bodyPatcher->prepare($page->mainContent, $edits),
                     function (string $body) use ($page): ?JsonResponse {
+                        $this->tokenAccess->assertWrite($page, [], $body);
                         $violations = $this->pageWriter->prepareUpdate($page, [], $body, $this->getApiUser());
 
                         return 0 === \count($violations) ? null : $this->validationErrors($violations);
@@ -312,6 +323,8 @@ final class PageApiController extends AbstractApiController
      */
     private function applyAndRespond(Page $page, array $frontmatter, ?string $body, Request $request): JsonResponse
     {
+        $this->tokenAccess->assertWrite($page, $frontmatter, $body);
+
         try {
             $violations = $this->pageWriter->update($page, $frontmatter, $body, $this->getApiUser());
         } catch (InvalidFrontmatterException $invalidFrontmatterException) {
@@ -469,7 +482,7 @@ final class PageApiController extends AbstractApiController
             'host' => $page->host,
             'slug' => $page->slug,
             'revision' => $this->revisions->compute($page),
-            'frontmatter' => $shape['frontmatter'],
+            'frontmatter' => $this->tokenAccess->filterFrontmatter($shape['frontmatter']),
             'body' => $shape['body'],
             'updatedBy' => $page->editedBy?->email,
             'updatedAt' => $page->updatedAt?->format(DateTimeInterface::ATOM),

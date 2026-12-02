@@ -1,0 +1,66 @@
+{% extends '@EasyAdmin/page/content.html.twig' %}
+
+{% block content_title %}{{ 'adminApiAccessTitle'|trans }}{% endblock %}
+
+{% block main %}
+    {% if secret %}
+        <div class="alert alert-success">
+            <label for="api-access-secret" class="form-label">{{ 'adminApiAccessCopySecret'|trans }}</label>
+            <input id="api-access-secret" class="form-control font-monospace" value="{{ secret }}" readonly>
+        </div>
+    {% else %}
+        {{ form_start(form, {attr: {class: 'mb-4'}}) }}
+            {{ form_widget(form) }}
+            <button type="submit" class="btn btn-primary">{{ 'adminUserApiTokenGenerate'|trans }}</button>
+        {{ form_end(form) }}
+    {% endif %}
+
+    {% if tokens or legacyName %}
+        <div class="table-responsive">
+            <table class="table align-middle">
+                <thead>
+                    <tr>
+                        <th scope="col">{{ 'adminApiAccessName'|trans }}</th>
+                        <th scope="col">{{ 'adminApiAccessSite'|trans }}</th>
+                        <th scope="col">{{ 'adminApiAccessPermissions'|trans }}</th>
+                        <th scope="col">{{ 'adminApiAccessExpiry'|trans }}</th>
+                        <th scope="col">{{ 'adminApiAccessLastUsed'|trans }}</th>
+                        <th scope="col"><span class="visually-hidden">{{ 'adminUserApiTokenRevoke'|trans }}</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% if legacyName %}
+                        <tr>
+                            <th scope="row">{{ legacyName }}</th>
+                            <td>{{ 'adminApiAccessAllSites'|trans }}</td>
+                            <td>{{ 'adminApiAccessLegacy'|trans }}</td>
+                            <td>–</td>
+                            <td>–</td>
+                            <td>{{ _self.revoke(0) }}</td>
+                        </tr>
+                    {% endif %}
+                    {% for token in tokens %}
+                        <tr>
+                            <th scope="row">{{ token.name }}</th>
+                            <td>{{ token.host ?? 'adminApiAccessAllSites'|trans }}</td>
+                            <td>{{ token.permissions|map(permission => (permissions[permission] ?? permission)|trans)|join(', ') }}</td>
+                            <td>{{ token.expiresAt|date('Y-m-d H:i T') }}</td>
+                            <td>{{ token.lastUsedAt ? token.lastUsedAt|date('Y-m-d H:i T') : '–' }}</td>
+                            <td>
+                                {% if token.revokedAt %}{{ 'adminApiAccessRevoked'|trans }}
+                                {% else %}{{ _self.revoke(token.id) }}{% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+{% endblock %}
+
+{% macro revoke(id) %}
+    <form method="post" action="{{ path('admin_api_access_revoke', {id: id}) }}">
+        <input type="hidden" name="_token" value="{{ csrf_token('api-access-revoke-' ~ id) }}">
+        <button type="submit" class="btn btn-outline-secondary">{{ 'adminUserApiTokenRevoke'|trans }}</button>
+    </form>
+{% endmacro %}
