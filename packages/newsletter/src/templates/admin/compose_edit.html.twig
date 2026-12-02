@@ -1,4 +1,4 @@
-{% extends '@EasyAdmin/crud/edit.html.twig' %}
+{% extends app.request.query.get('_pw_form_snapshot') == '1' ? '@pwAdmin/components/edit_form_snapshot.html.twig' : '@EasyAdmin/crud/edit.html.twig' %}
 
 {% block page_actions %}
   {% if ea.crud.entityFqcn ends with '\\Campaign' %}
@@ -29,13 +29,15 @@
         form_id: edit_form.vars.attr.id,
         body_field: 'bodyMarkdown',
         show_presence: true,
+        revision_conflict: 'newsletter.campaign.revisionConflict',
       }, with_context: false) }}
     {% endif %}
   </div>
 {% endblock %}
 
 {% block edit_form %}
-  {{ include('@pwAdmin/components/autosave_form.html.twig', {edit_form: edit_form, entity_attrs: {}}, with_context: false) }}
+  {% set attrs = edit_form.vars.valid ? {'data-pw-revision-snapshot': ''} : {} %}
+  {{ include('@pwAdmin/components/autosave_form.html.twig', {edit_form: edit_form, entity_attrs: attrs}, with_context: false) }}
 {% endblock %}
 
 {% block body_javascript %}

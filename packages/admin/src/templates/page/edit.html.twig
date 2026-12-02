@@ -1,4 +1,4 @@
-{% extends '@EasyAdmin/crud/edit.html.twig' %}
+{% extends app.request.query.get('_pw_form_snapshot') == '1' ? '@pwAdmin/components/edit_form_snapshot.html.twig' : '@EasyAdmin/crud/edit.html.twig' %}
 
 {% block head_stylesheets %}
     {{ parent() }}
@@ -95,6 +95,7 @@
     {% set entity_attrs = entity.instance.id is defined and entity.instance.id ? {
         'data-pw-edit-lock-page-id': entity.instance.id,
         'data-pw-page-revision-form': '',
+        'data-pw-revision-snapshot': '',
         'data-pw-unsaved-key': 'pw:unsaved:' ~ app.user.id ~ ':page:' ~ entity.instance.id,
     } : {} %}
     {{ include('@pwAdmin/components/autosave_form.html.twig', {edit_form: edit_form, entity_attrs: entity_attrs}, with_context: false) }}

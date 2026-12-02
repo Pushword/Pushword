@@ -103,6 +103,7 @@ final class CampaignEditingTest extends AbstractNewsletterTestCase
             self::assertResponseIsSuccessful();
             self::assertStringContainsString('no-store', (string) $this->client->getResponse()->headers->get('Cache-Control'));
             $presence = $this->body();
+            self::assertSame((string) $campaign->version, $presence['revision']);
             self::assertTrue($presence['collaborative']);
             self::assertIsArray($presence['participants']);
             self::assertSame([true], array_column($presence['participants'], 'api'));
@@ -126,6 +127,13 @@ final class CampaignEditingTest extends AbstractNewsletterTestCase
             self::assertSame('First live edit', $saved->bodyMarkdown);
             self::assertTrue($saved->isDraft());
             self::assertSame('Hello', $saved->subject);
+
+            $snapshot = $this->client->request(Request::METHOD_GET, '/admin/newsletter/campaign/'.$id.'/edit', ['_pw_form_snapshot' => '1']);
+            self::assertResponseIsSuccessful();
+            self::assertSelectorExists('form[data-pw-revision-snapshot]');
+            self::assertSelectorNotExists('[data-pw-page-draft]');
+            self::assertSame('First live edit', $snapshot->filter('textarea[name="Campaign[bodyMarkdown]"]')->text(normalizeWhitespace: false));
+            self::assertSame((string) $saved->version, $snapshot->filter('[data-pw-draft-revision]')->attr('value'));
 
             $this->client->jsonRequest(Request::METHOD_POST, $url, ['room' => $room['room'], 'after' => 0], $browser);
             self::assertResponseIsSuccessful();

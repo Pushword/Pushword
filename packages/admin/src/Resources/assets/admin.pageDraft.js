@@ -29,6 +29,8 @@ export function bindPageDraft(controls) {
   }
   const revision = form.querySelector('[data-pw-draft-revision], [data-pw-page-revision]')
   const revisionHeader = revision.dataset.pwDraftRevision ?? 'X-Pushword-Page-Revision'
+  const snapshots = form.hasAttribute('data-pw-revision-snapshot')
+  const renderedStale = revision.hasAttribute('data-pw-server-revision') && revision.dataset.pwServerRevision !== revision.value
   const publication = form.querySelector('[name$="[publishedAt]"]')
   let initialPublication = publication?.value
   const publicationPending = () => publication?.value !== initialPublication
@@ -42,6 +44,8 @@ export function bindPageDraft(controls) {
   let approved = null
   let submitted = null
   let busy = false
+  let refreshing = false
+  let settingsConflict
   let collaborative = false
   let participants = []
   let renderedParticipants = ''
@@ -143,7 +147,14 @@ export function bindPageDraft(controls) {
     const pollPresence = async () => {
       try {
         const response = await fetch(controls.dataset.url, { redirect: 'error', signal: AbortSignal.timeout(2500) })
-        if (response.ok) reportPresence(await response.json())
+        if (!response.ok) return
+        const presence = await response.json()
+        reportPresence(presence)
+        if (shouldRefresh(presence.revision)) {
+          await refreshSavedMarkdown(presence.revision, () => {
+            if (status.textContent !== controls.dataset.stale) status.textContent = controls.dataset.revisionConflict
+          })
+        }
       } catch {
         // The next presence poll retries independently of content synchronization.
       }
@@ -163,7 +174,7 @@ export function bindPageDraft(controls) {
     status.textContent = ''
   }
 
-  button.addEventListener('click', async () => {
+  async function toggleDraft() {
     if (busy || view.read() === undefined) return
     const joining = session === null
     busy = true
@@ -193,7 +204,102 @@ export function bindPageDraft(controls) {
     } finally {
       busy = false
     }
-  })
+  }
+
+  button.addEventListener('click', toggleDraft)
+
+  function shouldRefresh(current) {
+    return snapshots && !session && typeof current === 'string' && Number(current) > Number(revision.value)
+  }
+
+  // Compare submitted settings, including extension fields, before advancing
+  // the revision of the whole form after a Markdown-only refresh.
+  function formSettings(candidate, bodyName) {
+    return JSON.stringify([...new FormData(candidate)].filter(([name]) =>
+      name !== bodyName && name !== revision.name && !name.endsWith('[_token]')))
+  }
+
+  function hasLocalDraft() {
+    const recovery = document.getElementById('pw-unsaved-banner')
+    return view.read() !== initial || (recovery && !recovery.hidden) ||
+      [...form.querySelectorAll('input[type="file"]')].some((input) => input.files?.length)
+  }
+
+  async function refreshSavedMarkdown(current, reportChange) {
+    if (renderedStale || publicationPending() || hasLocalDraft()) {
+      reportChange(current)
+      return
+    }
+    const field = body()
+    const previousRevision = revision.value
+    const canApply = () => form.isConnected && body() === field && revision.value === previousRevision &&
+      !session && !busy && !submitted && !document.hidden && !view.wait() &&
+      !holder?.contains(document.activeElement)
+    if (refreshing || !canApply()) return
+    if (settingsConflict?.revision === current && settingsConflict.fields === formSettings(form, field.name)) return
+
+    refreshing = true
+    try {
+      const url = new URL(window.location.href)
+      url.searchParams.set('_pw_form_snapshot', '1')
+      const response = await fetch(url, { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(5000) })
+      if (response.status === 404) {
+        reportChange(null)
+        return
+      }
+      if (!response.ok) return
+      const snapshot = new DOMParser().parseFromString(await response.text(), 'text/html')
+        .querySelector('form[data-pw-revision-snapshot]')
+      const savedRevision = snapshot?.elements.namedItem(revision.name)?.value
+      const savedBody = snapshot?.elements.namedItem(field.name)
+      if (!canApply()) return
+      await view.prepare()
+      if (!canApply()) return
+      if (hasLocalDraft() || !(savedBody instanceof HTMLTextAreaElement) || savedBody.disabled ||
+        !(Number(savedRevision) >= Number(current)) || isLegacyBlockContent(savedBody.value)) {
+        reportChange(current)
+        return
+      }
+      const fields = formSettings(form, field.name)
+      if (fields !== formSettings(snapshot, field.name)) {
+        settingsConflict = { revision: current, fields }
+        reportChange(current)
+        return
+      }
+
+      const wasInert = holder?.inert
+      busy = true
+      if (holder) holder.inert = true
+      try {
+        await view.apply(savedBody.value)
+      } finally {
+        if (holder) holder.inert = wasInert
+        busy = false
+      }
+      const rejoin = status.textContent === controls.dataset.stale
+      view.saved(savedRevision, true)
+      if (rejoin) void toggleDraft()
+      else display('updated')
+    } catch {
+      // A temporary read failure leaves the form intact. The next ping retries.
+    } finally {
+      refreshing = false
+    }
+  }
+
+  if (snapshots && revision.hasAttribute('data-pw-page-revision')) {
+    let forwarding = false
+    form.addEventListener('pw:page-revision', (event) => {
+      if (forwarding || !shouldRefresh(event.detail)) return
+      // The recovery handler owns the warning and navigation for other changes.
+      event.stopImmediatePropagation()
+      void refreshSavedMarkdown(event.detail, (current) => {
+        forwarding = true
+        form.dispatchEvent(new CustomEvent('pw:page-revision', { detail: current }))
+        forwarding = false
+      })
+    }, { capture: true })
+  }
 
   form.addEventListener('input', (event) => {
     if (event.target === body()) session?.capture()

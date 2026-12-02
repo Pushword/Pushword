@@ -92,9 +92,12 @@ puts your edited fields back in the form and warns if a newer revision changed
 any of them. A successful save, **Discard** or sign-out clears the copy.
 
 The editor checks for newer revisions every three seconds and when you return
-to the tab. An untouched, visible editor reloads. If you have started editing,
-the banner opens the latest version in another tab and lets you review and
-recover your work. The server rejects saves from an older revision.
+to the tab. With collaborative editing available, the editor updates saved
+Markdown in place when the form's other settings match and there are no unsaved
+edits. It rejoins a collaborative session if an external save ended it.
+If a change also affects the settings, an untouched editor reloads the full
+form. If you have started editing, the banner opens the latest version in
+another tab. The server rejects saves from an older revision.
 
 If you override `@pwAdmin/page/edit.html.twig`, retain the unsaved-changes and
 revision banners, `data-pw-unsaved-key` and the hidden `data-pw-ctrl-s-submit`

@@ -42,7 +42,10 @@ final class NewsletterDraftController extends AbstractController
     {
         $document = NewsletterLiveEditing::document($content);
         if ($request->isMethod(Request::METHOD_GET)) {
-            return new JsonResponse($this->presence->snapshot($document, $user), headers: ['Cache-Control' => 'no-store']);
+            return new JsonResponse([
+                'revision' => (string) $content->version,
+                ...$this->presence->snapshot($document, $user),
+            ], headers: ['Cache-Control' => 'no-store']);
         }
 
         if (! $this->isCsrfTokenValid($csrfId, $request->headers->get('X-Collaboration-Token'))) {

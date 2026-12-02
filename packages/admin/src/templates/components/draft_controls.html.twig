@@ -4,6 +4,7 @@
      {% if form_id is defined %}data-form-id="{{ form_id }}"{% endif %}
      {% if body_field is defined %}data-body-field="{{ body_field }}"{% endif %}
      {% if show_presence|default(false) %}data-poll-presence{% endif %}
+     {% if revision_conflict is defined %}data-revision-conflict="{{ revision_conflict|trans }}"{% endif %}
      data-settings-pending="{{ 'adminPageDraftSettingsPending'|trans }}"
      data-join="{{ 'adminPageDraftJoinActive'|trans }}"
      data-classic="{{ 'adminPageDraftClassic'|trans }}"

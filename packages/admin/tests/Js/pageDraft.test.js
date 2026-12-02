@@ -14,7 +14,7 @@ afterEach(() => {
 function pageDraftForm() {
   document.body.innerHTML = `
     <div data-pw-page-draft data-url="/draft" data-token="csrf" data-pending="Saving"
-      data-connected="Saved" data-classic="Classic mode" data-settings-pending="Save settings first"
+      data-connected="Saved" data-updated="Updated" data-classic="Classic mode" data-settings-pending="Save settings first"
       data-stale="Session ended" data-offline="Offline" data-api-participant="%name% via API">
       <button type="button">Join</button><span role="status"></span>
       <ul data-pw-collaboration-participants hidden></ul>
@@ -239,6 +239,221 @@ it('opens one room when the mode button is clicked again during editor preparati
 
   await vi.waitFor(() => expect(status.textContent).toBe('Saved'))
   expect(fetch).toHaveBeenCalledOnce()
+})
+
+function pageSnapshot({ publication = '2026-05-01T12:00' } = {}) {
+  return new Response(`
+    <form data-pw-revision-snapshot>
+      <input name="Page[_pwRevision]" data-pw-page-revision value="2">
+      <textarea name="Page[mainContent]">Saved outside the room</textarea>
+      <input name="Page[publishedAt]" value="${publication}">
+    </form>`)
+}
+
+function refreshablePage() {
+  const { controls, form, body, revision, button, status } = pageDraftForm()
+  form.setAttribute('data-pw-revision-snapshot', '')
+  revision.name = 'Page[_pwRevision]'
+  revision.dataset.pwServerRevision = '1'
+  return {
+    controls, form, body, revision, button, status,
+    reportRevision: (current = '2') => form.dispatchEvent(new CustomEvent('pw:page-revision', { detail: current })),
+  }
+}
+
+it('adopts the saved page Markdown in place and preserves the caret', async () => {
+  const { controls, form, body, revision, reportRevision } = refreshablePage()
+  const fetch = vi.fn(async () => pageSnapshot())
+  vi.stubGlobal('fetch', fetch)
+  const confirmed = vi.fn()
+  const fallback = vi.fn()
+  form.addEventListener('pw:live-saved', confirmed)
+  form.addEventListener('pw:page-revision', fallback)
+  bindPageDraft(controls)
+
+  body.focus()
+  body.setSelectionRange(0, 0)
+  reportRevision()
+
+  await vi.waitFor(() => expect(revision.value).toBe('2'))
+  expect(fetch.mock.calls[0][0].searchParams.get('_pw_form_snapshot')).toBe('1')
+  expect(fetch.mock.calls[0][1]).toMatchObject({ cache: 'no-store', redirect: 'error' })
+  expect(body.value).toBe('Saved outside the room')
+  expect(body.selectionStart).toBe(0)
+  expect(document.activeElement).toBe(body)
+  expect(confirmed).toHaveBeenCalledOnce()
+  expect(fallback).not.toHaveBeenCalled()
+})
+
+it('keeps the previous revision when a remote save also changes a setting', async () => {
+  const { controls, form, body, revision, reportRevision } = refreshablePage()
+  const fetch = vi.fn(async () => pageSnapshot({ publication: '' }))
+  vi.stubGlobal('fetch', fetch)
+  const fallback = vi.fn()
+  form.addEventListener('pw:page-revision', fallback)
+  bindPageDraft(controls)
+
+  reportRevision()
+  await vi.waitFor(() => expect(fallback).toHaveBeenCalledOnce())
+  reportRevision()
+  expect(fetch).toHaveBeenCalledOnce()
+  expect(body.value).toBe('Original body')
+  expect(revision.value).toBe('1')
+})
+
+it('protects changes typed while the saved form is loading', async () => {
+  const { controls, form, body, revision, reportRevision } = refreshablePage()
+  const { promise, resolve } = Promise.withResolvers()
+  vi.stubGlobal('fetch', () => promise)
+  const fallback = vi.fn()
+  form.addEventListener('pw:page-revision', fallback)
+  bindPageDraft(controls)
+
+  reportRevision()
+  body.value = 'Local Markdown'
+  resolve(pageSnapshot())
+  await vi.waitFor(() => expect(fallback).toHaveBeenCalledOnce())
+  expect(body.value).toBe('Local Markdown')
+  expect(revision.value).toBe('1')
+})
+
+it('reports a page deleted during refresh and keeps the editor contents', async () => {
+  const { controls, form, body, revision, reportRevision } = refreshablePage()
+  vi.stubGlobal('fetch', async () => new Response(null, { status: 404 }))
+  const revisions = []
+  form.addEventListener('pw:page-revision', (event) => revisions.push(event.detail))
+  bindPageDraft(controls)
+
+  reportRevision()
+  await vi.waitFor(() => expect(revisions).toEqual([null]))
+  expect(revision.value).toBe('1')
+  expect(body.value).toBe('Original body')
+})
+
+it('retains the current body when the saved form predates the reported revision', async () => {
+  const { controls, form, body, revision, reportRevision } = refreshablePage()
+  vi.stubGlobal('fetch', async () => pageSnapshot())
+  const fallback = vi.fn()
+  form.addEventListener('pw:page-revision', fallback)
+  bindPageDraft(controls)
+
+  reportRevision('3')
+  await vi.waitFor(() => expect(fallback).toHaveBeenCalledOnce())
+  expect(revision.value).toBe('1')
+  expect(body.value).toBe('Original body')
+})
+
+it('retains the current draft when the saved body becomes read-only', async () => {
+  const { controls, form, body, revision, reportRevision } = refreshablePage()
+  vi.stubGlobal('fetch', async () => new Response((await pageSnapshot().text()).replace('<textarea', '<textarea disabled')))
+  const fallback = vi.fn()
+  form.addEventListener('pw:page-revision', fallback)
+  bindPageDraft(controls)
+
+  reportRevision()
+  await vi.waitFor(() => expect(fallback).toHaveBeenCalledOnce())
+  expect(revision.value).toBe('1')
+  expect(body.value).toBe('Original body')
+})
+it('does not request the saved body again while a refresh is pending or already applied', async () => {
+  const { controls, revision, reportRevision } = refreshablePage()
+  const { promise, resolve } = Promise.withResolvers()
+  const fetch = vi.fn(() => promise)
+  vi.stubGlobal('fetch', fetch)
+  bindPageDraft(controls)
+
+  reportRevision()
+  reportRevision()
+  expect(fetch).toHaveBeenCalledOnce()
+  resolve(pageSnapshot())
+  await vi.waitFor(() => expect(revision.value).toBe('2'))
+  reportRevision()
+  expect(fetch).toHaveBeenCalledOnce()
+})
+
+it('defers a refresh while a local publication date is pending', () => {
+  const { controls, form, reportRevision } = refreshablePage()
+  const fetch = vi.fn()
+  vi.stubGlobal('fetch', fetch)
+  const fallback = vi.fn()
+  form.addEventListener('pw:page-revision', fallback)
+  bindPageDraft(controls)
+
+  form.querySelector('[name$="[publishedAt]"]').value = ''
+  reportRevision()
+  expect(fetch).not.toHaveBeenCalled()
+  expect(fallback).toHaveBeenCalledOnce()
+})
+
+it('ignores a saved form that arrives after the local form has been saved', async () => {
+  const { controls, form, body, revision, reportRevision } = refreshablePage()
+  const { promise, resolve } = Promise.withResolvers()
+  vi.stubGlobal('fetch', () => promise)
+  const refreshed = vi.fn()
+  form.addEventListener('pw:live-saved', refreshed)
+  bindPageDraft(controls)
+
+  reportRevision()
+  body.value = 'Local save'
+  form.dispatchEvent(new Event('htmx:before:request'))
+  confirmSave(form, revision, '3')
+  resolve(pageSnapshot())
+  await promise
+  await new Promise(resolve => setTimeout(resolve, 0))
+  expect(refreshed).not.toHaveBeenCalled()
+  expect(revision.value).toBe('3')
+  expect(body.value).toBe('Local save')
+})
+
+it('rejoins a stale room after the clean page editor adopts the saved body', async () => {
+  const { controls, body, revision, button, status, reportRevision } = refreshablePage()
+  const fetch = vi.fn(async (_url, { method, headers }) => {
+    if (method === 'DELETE') return new Response(null, { status: 204 })
+    if (!method) return pageSnapshot()
+    if (headers['If-Match'] === '1') return Response.json({ revision: '2' }, { status: 409 })
+    return Response.json({
+      room: 'new-room', baseline: 'Saved outside the room', after: 0, revision: '2', snapshot: null, accepted: false,
+    })
+  })
+  vi.stubGlobal('fetch', fetch)
+  bindPageDraft(controls)
+  button.click()
+  await vi.waitFor(() => expect(status.textContent).toBe('Session ended'))
+
+  reportRevision()
+
+  await vi.waitFor(() => expect(button.getAttribute('aria-pressed')).toBe('true'))
+  await vi.waitFor(() => expect(status.textContent).toBe('Saved'))
+  expect(fetch).toHaveBeenLastCalledWith('/draft', expect.objectContaining({
+    headers: expect.objectContaining({ 'If-Match': '2' }),
+  }))
+  expect(body.value).toBe('Saved outside the room')
+  expect(revision.value).toBe('2')
+})
+
+it.each([true, false])('checks campaign settings before refreshing a newer body (matching settings: %s)', async (matching) => {
+  const { controls, body, revision, status, form } = refreshablePage()
+  form.id = controls.dataset.formId = 'edit-Campaign-form'
+  controls.dataset.bodyField = 'bodyMarkdown'
+  controls.dataset.revisionConflict = 'The campaign has changed'
+  controls.setAttribute('data-poll-presence', '')
+  revision.removeAttribute('data-pw-page-revision')
+  revision.removeAttribute('data-pw-server-revision')
+  revision.dataset.pwDraftRevision = 'X-Pushword-Campaign-Revision'
+  body.name = 'Campaign[bodyMarkdown]'
+  revision.name = 'Campaign[_pwRevision]'
+  form.querySelector('[name$="[publishedAt]"]').name = 'Campaign[publishedAt]'
+  const fetch = vi.fn(async (url) => {
+    if (url === '/draft') return Response.json({ collaborative: false, participants: [], revision: '2' })
+    const snapshot = await pageSnapshot(matching ? {} : { publication: '' }).text()
+    return new Response(snapshot.replaceAll('Page[', 'Campaign[').replace('mainContent', 'bodyMarkdown'))
+  })
+  vi.stubGlobal('fetch', fetch)
+  bindPageDraft(controls)
+
+  await vi.waitFor(() => expect(status.textContent).toBe(matching ? 'Updated' : 'The campaign has changed'))
+  expect(revision.value).toBe(matching ? '2' : '1')
+  expect(body.value).toBe(matching ? 'Saved outside the room' : 'Original body')
 })
 
 it('applies the live body to Monaco and switches back to classic mode', async () => {

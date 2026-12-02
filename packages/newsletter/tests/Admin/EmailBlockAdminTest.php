@@ -60,7 +60,9 @@ final class EmailBlockAdminTest extends AbstractNewsletterTestCase
             self::assertResponseIsSuccessful();
             self::assertSame($draft['room'], $this->responseBody()['room']);
             $this->client->request(Request::METHOD_GET, $draftUrl);
-            self::assertTrue($this->responseBody()['collaborative']);
+            $presence = $this->responseBody();
+            self::assertTrue($presence['collaborative']);
+            self::assertSame('1', $presence['revision']);
 
             $cursor = ['room' => $draft['room'], 'after' => 0];
             // Both snapshots were seeded with "Initial text" in the shared Markdown model.
@@ -83,6 +85,13 @@ final class EmailBlockAdminTest extends AbstractNewsletterTestCase
             $this->client->jsonRequest(Request::METHOD_POST, $draftUrl, $cursor, $browser);
             self::assertResponseIsSuccessful();
             self::assertSame($snapshot, $this->responseBody()['snapshot']);
+
+            $savedForm = $this->client->request(Request::METHOD_GET, $url, ['_pw_form_snapshot' => '1']);
+            self::assertResponseIsSuccessful();
+            self::assertSelectorExists('form[data-pw-revision-snapshot]');
+            self::assertSelectorNotExists('[data-pw-page-draft]');
+            self::assertSame('First live edit', $savedForm->filter('textarea[name="EmailBlock[bodyMarkdown]"]')->text(normalizeWhitespace: false));
+            self::assertSame('2', $savedForm->filter('[data-pw-draft-revision]')->attr('value'));
 
             $form['EmailBlock[name]'] = 'Renamed block';
             $this->client->submit($form, serverParameters: $headers);

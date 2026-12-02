@@ -521,6 +521,9 @@ and stay in the editor. On a saved draft, choose **Collaborative mode** to
 merge and save changes to the main Markdown body as you type. The subject,
 translations and other campaign settings are saved with the form. Co-editing
 uses the same Node.js requirement as [collaborative page editing](/extension/admin#collaborative-page-editing).
+When the form has no unsaved changes and its other settings match, a newer
+Markdown body appears in the editor without reloading. The editor rejoins the
+live session if an external save ended it.
 
 Agents can join the same draft with an editor account's API token at
 `POST /api/newsletter/campaign/{id}/draft`. Send `{"after":0}` to join.
@@ -1740,6 +1743,7 @@ Duplication retains the references, parameters, order and manual edits.
 
 On a saved library block, **Ctrl+S** (**Cmd+S** on macOS) saves the form in place.
 Use **Collaborative mode** to work on its Markdown body with other editors.
+The Markdown refreshes in place under the same conditions as a campaign draft.
 Agents join the same session at `POST /api/newsletter/block/{id}/draft`, using
 the [campaign draft protocol](#saving-and-co-editing).
 
