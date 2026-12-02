@@ -33,16 +33,17 @@ final class SitemapController extends AbstractPushwordController
     {
         $template = '/page/sitemap.'.$_format.'.twig';
         $view = $this->getView($template);
-        $bundled = '@Pushword'.$template === $view
+        $leanQuery = PageRepository::class === $this->pageRepository::class
+            && '@Pushword'.$template === $view
             && realpath($this->twig->getLoader()->getSourceContext($view)->getPath()) === realpath(__DIR__.'/../templates'.$template);
-        $pages = $this->getPages($request, $bundled);
+        $pages = $this->getPages($request, $leanQuery);
 
         if ([] === $pages) {
             throw $this->createNotFoundException();
         }
 
         // The bundled text template only writes URLs. Site templates can read translations.
-        if (! $bundled || 'xml' === $_format) {
+        if (! $leanQuery || 'xml' === $_format) {
             $this->pageRepository->preloadTranslations($pages);
         }
 
@@ -58,7 +59,7 @@ final class SitemapController extends AbstractPushwordController
     /**
      * @return list<Page>
      */
-    private function getPages(Request $request, bool $bundled): array
+    private function getPages(Request $request, bool $leanQuery): array
     {
         $requestedLocale = rtrim($request->attributes->getString('_locale'), '/');
 
@@ -67,8 +68,8 @@ final class SitemapController extends AbstractPushwordController
             '' !== $requestedLocale ? $requestedLocale : $this->requestContext->currentSite->locale,
         )->orderBy('p.publishedAt', 'DESC');
 
-        // The bundled sitemap views do not access the page's parent or main image.
-        if ($bundled) {
+        // The bundled views leave the standard fetch joins unused. Custom repositories may filter on them.
+        if ($leanQuery) {
             $query->select('p')->resetDQLPart('join');
         }
 

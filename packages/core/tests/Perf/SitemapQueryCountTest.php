@@ -6,11 +6,17 @@ namespace Pushword\Core\Tests\Perf;
 
 use DateTime;
 use Doctrine\ORM\EntityManager;
+use Doctrine\ORM\QueryBuilder;
+use Doctrine\Persistence\ManagerRegistry;
+use Override;
 use PHPUnit\Framework\Attributes\Group;
 use Pushword\Core\Cache\PageCacheSuppressor;
 use Pushword\Core\Controller\SitemapController;
 use Pushword\Core\Entity\Page;
+use Pushword\Core\PropertySchema\PagePropertySchemaRegistry;
 use Pushword\Core\Repository\PageRepository;
+use Pushword\Core\Site\RequestContext;
+use Pushword\Core\Site\SiteRegistry;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\HttpFoundation\Request;
 use Twig\Environment;
@@ -120,6 +126,29 @@ final class SitemapQueryCountTest extends KernelTestCase
         self::assertCount(2, $queries);
         self::assertStringContainsString(' JOIN ', $queries[0]);
         self::assertStringContainsString(' JOIN ', $queries[1]);
+    }
+
+    public function testBundledSitemapPreservesJoinsUsedByACustomRepository(): void
+    {
+        $container = self::getContainer();
+        $repository = new class($container->get(ManagerRegistry::class), $container->get(PagePropertySchemaRegistry::class)) extends PageRepository {
+            #[Override]
+            public function getIndexablePagesQuery(string|array $host, string $locale, ?int $limit = null): QueryBuilder
+            {
+                return parent::getIndexablePagesQuery($host, $locale, $limit)->andWhere('parent.id IS NULL');
+            }
+        };
+        $controller = new SitemapController(
+            $container->get(SiteRegistry::class),
+            $container->get(RequestContext::class),
+            $container->get(Environment::class),
+            $repository,
+        );
+        $controller->setContainer($container);
+
+        $content = (string) $controller->show(Request::create('/sitemap.txt'), 'txt')->getContent();
+
+        self::assertStringContainsString("https://localhost.dev/\n", $content);
     }
 
     private function renderSitemap(string $format = 'xml'): string
