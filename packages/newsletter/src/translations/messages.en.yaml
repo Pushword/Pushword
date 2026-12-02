@@ -86,6 +86,7 @@ newsletter:
     plural: "Reusable blocks"
     refresh: "Refresh from source"
     replace: "Replace this block with the current source? Your edits to this copy will be replaced."
+    revisionConflict: "This block changed since you opened it. Open the latest version before saving your edits."
     save: "Save a copy to the library"
     saved: "Copy saved to the library."
     search: "Search"

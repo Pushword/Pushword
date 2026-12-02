@@ -1738,6 +1738,11 @@ library entry. **Refresh from source** explicitly replaces that copy after
 confirmation. Editing or deleting a library entry never changes existing copies.
 Duplication retains the references, parameters, order and manual edits.
 
+On a saved library block, **Ctrl+S** (**Cmd+S** on macOS) saves the form in place.
+Use **Collaborative mode** to work on its Markdown body with other editors.
+Agents join the same session at `POST /api/newsletter/block/{id}/draft`, using
+the [campaign draft protocol](#saving-and-co-editing).
+
 The campaign stores a fenced `newsletter-block` JSON object with `provider`,
 `reference`, `label`, `parameters` and the authored `markdown`. `BlockMarkup::encode`
 creates it in PHP; `blocks` reads references and `expand` yields the saved content.

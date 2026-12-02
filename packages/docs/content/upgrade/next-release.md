@@ -1,5 +1,5 @@
 ---
-title: 'the newsletter cron checks SMS delivery reports; page reviews and named API tokens need a schema update'
+title: 'the newsletter cron checks SMS delivery reports; page reviews, named API tokens and reusable email blocks need a schema update'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -54,3 +54,8 @@ the new page actions from the default template.
 
 Run `php bin/console doctrine:schema:update --force` to add named tokens and their
 activity attribution. See [named API tokens](../../extension/api#named-tokens).
+
+## Collaborative reusable email blocks
+
+**Sites using Newsletter.** Run `php bin/console doctrine:schema:update --force`
+to add the revision column to reusable email blocks.

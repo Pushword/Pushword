@@ -86,6 +86,7 @@ newsletter:
     plural: "Wiederverwendbare Blöcke"
     refresh: "Aus Quelle aktualisieren"
     replace: "Diesen Block durch die aktuelle Quelle ersetzen? Ihre Änderungen an dieser Kopie werden ersetzt."
+    revisionConflict: "Dieser Block wurde seit dem Öffnen geändert. Öffnen Sie zuerst die aktuelle Version."
     save: "Kopie in der Bibliothek speichern"
     saved: "Kopie in der Bibliothek gespeichert."
     search: "Suchen"

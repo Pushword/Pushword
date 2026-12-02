@@ -35,6 +35,7 @@ final class DocsApiControllerTest extends WebTestCase
             '/api/media/{filename}/replace',
             '/api/redirection',
             '/api/snippet',
+            '/api/newsletter/block/{id}/draft',
             '/api/conversation',
             '/api/notification',
             '/api/static/{host}',

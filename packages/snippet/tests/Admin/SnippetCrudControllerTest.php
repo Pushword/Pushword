@@ -93,6 +93,12 @@ final class SnippetCrudControllerTest extends AbstractAdminTestClass
         self::assertStringContainsString('Index global snippet', $html);
         self::assertStringContainsString($allHosts, $html);
 
+        $client->request(Request::METHOD_GET, '/admin/snippet/'.$global->id.'/edit');
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('form#edit-Snippet-form[data-pw-ctrl-s-native=".action-saveAndContinue"]');
+        self::assertSelectorExists('button.action-saveAndContinue[form="edit-Snippet-form"]');
+        self::assertSelectorExists('select[name="Snippet[host]"]:not([required]) option[value=""][selected]');
+
         // The request cycle detaches $global; re-fetch before cleanup.
         $em = self::getContainer()->get('doctrine.orm.default_entity_manager');
         $em->remove($em->getRepository(Snippet::class)->find($global->id) ?? $global);

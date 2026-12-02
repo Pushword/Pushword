@@ -86,6 +86,7 @@ newsletter:
     plural: "Herbruikbare blokken"
     refresh: "Vernieuwen vanuit bron"
     replace: "Dit blok vervangen door de huidige bron? Uw aanpassingen aan deze kopie worden vervangen."
+    revisionConflict: "Dit blok is gewijzigd sinds je het hebt geopend. Open eerst de nieuwste versie."
     save: "Kopie opslaan in de bibliotheek"
     saved: "Kopie opgeslagen in de bibliotheek."
     search: "Zoeken"

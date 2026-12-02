@@ -10,6 +10,7 @@ use Pushword\Newsletter\Controller\Api\AudienceApiController;
 use Pushword\Newsletter\Controller\Api\AutomationApiController;
 use Pushword\Newsletter\Controller\Api\CampaignApiController;
 use Pushword\Newsletter\Controller\Api\ContactApiController;
+use Pushword\Newsletter\Controller\Api\EmailBlockApiController;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 
 return static function (ContainerConfigurator $containerConfigurator): void {
@@ -62,6 +63,10 @@ return static function (ContainerConfigurator $containerConfigurator): void {
     }
 
     if ($apiAvailable) {
+        $services->set(EmailBlockApiController::class)
+            ->autowire()
+            ->tag('controller.service_arguments')
+            ->tag('pushword.api.controller');
         $services->set(AudienceApiController::class)
             ->autowire()
             ->tag('controller.service_arguments')

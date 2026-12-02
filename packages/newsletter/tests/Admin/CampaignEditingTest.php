@@ -6,9 +6,10 @@ namespace Pushword\Newsletter\Tests\Admin;
 
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\Group;
+use Pushword\Core\Entity\LiveEditingState;
 use Pushword\Core\Repository\UserRepository;
 use Pushword\Newsletter\Entity\Campaign;
-use Pushword\Newsletter\Service\CampaignLiveEditing;
+use Pushword\Newsletter\Service\NewsletterLiveEditing;
 use Pushword\Newsletter\Tests\AbstractNewsletterTestCase;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -69,6 +70,10 @@ final class CampaignEditingTest extends AbstractNewsletterTestCase
         $this->entityManager->flush();
 
         $id = $campaign->id;
+        $existingRoom = new LiveEditingState('newsletter-campaign:'.$id, (string) $campaign->version);
+        $this->entityManager->persist($existingRoom);
+        $this->entityManager->flush();
+
         $page = $this->client->request(Request::METHOD_GET, '/admin/newsletter/campaign/'.$id.'/edit');
         self::assertResponseIsSuccessful();
         $controls = $page->filter('.page-actions [data-pw-page-draft]');
@@ -87,6 +92,7 @@ final class CampaignEditingTest extends AbstractNewsletterTestCase
             $this->client->jsonRequest(Request::METHOD_POST, $url, ['after' => 0], $browser);
             self::assertResponseIsSuccessful();
             $room = $this->body();
+            self::assertSame($existingRoom->room, $room['room']);
             self::assertSame('Initial text', $room['baseline']);
             self::assertSame((string) $campaign->version, $room['revision']);
 
@@ -138,7 +144,7 @@ final class CampaignEditingTest extends AbstractNewsletterTestCase
             self::assertSelectorNotExists('[data-pw-page-draft]');
         } finally {
             $this->client->request(Request::METHOD_DELETE, $url, server: $browser);
-            $this->entityManager->getConnection()->delete('live_editing_state', ['document' => CampaignLiveEditing::document($campaign)]);
+            $this->entityManager->getConnection()->delete('live_editing_state', ['document' => NewsletterLiveEditing::document($campaign)]);
         }
 
         self::assertResponseStatusCodeSame(204);

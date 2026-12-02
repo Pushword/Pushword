@@ -23,8 +23,8 @@ use Pushword\Newsletter\Repository\ClickEventRepository;
 use Pushword\Newsletter\Segment\SegmentCriteria;
 use Pushword\Newsletter\Segment\SegmentException;
 use Pushword\Newsletter\Segment\SegmentResolver;
-use Pushword\Newsletter\Service\CampaignLiveEditing;
 use Pushword\Newsletter\Service\CampaignSender;
+use Pushword\Newsletter\Service\NewsletterLiveEditing;
 use Pushword\Newsletter\Service\NewsletterMailer;
 use Pushword\Newsletter\Service\SenderProfileRegistry;
 use Pushword\Newsletter\Sms\SmsCampaignSender;
@@ -137,9 +137,9 @@ final class CampaignApiController extends AbstractApiController
     }
 
     #[Route('/api/newsletter/campaign/{id}/draft', name: 'pushword_api_newsletter_campaign_draft', requirements: ['id' => '\d+'], methods: ['POST'])]
-    public function syncDraft(Campaign $campaign, Request $request, CampaignLiveEditing $editing, LivePresence $presence): JsonResponse
+    public function syncDraft(Campaign $campaign, Request $request, NewsletterLiveEditing $editing, LivePresence $presence): JsonResponse
     {
-        return $presence->syncApi(CampaignLiveEditing::document($campaign), $this->getApiUser(), static fn (): JsonResponse => $editing->sync($request, $campaign));
+        return $presence->syncApi(NewsletterLiveEditing::document($campaign), $this->getApiUser(), static fn (): JsonResponse => $editing->sync($request, $campaign));
     }
 
     #[Route('/api/newsletter/campaign/{id}/duplicate', name: 'pushword_api_newsletter_campaign_duplicate', requirements: ['id' => '\d+'], methods: ['POST'])]

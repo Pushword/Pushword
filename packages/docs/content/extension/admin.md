@@ -80,6 +80,9 @@ and the page cannot be its own parent.
 
 ### Saving and recovering changes
 
+On the snippet, automation and template editors, `Ctrl+S` or `Cmd+S` submits
+the form and keeps you on the editor after a successful save.
+
 **Save** opens the page view after saving. Use `Ctrl+S` or `Cmd+S` to save and
 stay in the editor. Installed page tools such as Auto links and Repurpose are
 under **More actions**.

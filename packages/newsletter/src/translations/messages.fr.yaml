@@ -86,6 +86,7 @@ newsletter:
     plural: "Blocs réutilisables"
     refresh: "Actualiser depuis la source"
     replace: "Remplacer ce bloc par la version actuelle de sa source ? Les retouches de cette copie seront remplacées."
+    revisionConflict: "Ce bloc a changé depuis son ouverture. Ouvrez la dernière version avant d’enregistrer vos retouches."
     save: "Enregistrer une copie dans la bibliothèque"
     saved: "Copie enregistrée dans la bibliothèque."
     search: "Rechercher"

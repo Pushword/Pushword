@@ -7,7 +7,6 @@ namespace Pushword\Newsletter\Admin;
 use DateTimeImmutable;
 use DateTimeInterface;
 use Doctrine\ORM\EntityManagerInterface;
-use Doctrine\ORM\OptimisticLockException;
 use EasyCorp\Bundle\EasyAdminBundle\Attribute\AdminRoute;
 use EasyCorp\Bundle\EasyAdminBundle\Collection\EntityCollection;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Action;
@@ -16,8 +15,6 @@ use EasyCorp\Bundle\EasyAdminBundle\Config\Crud;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Filters;
 use EasyCorp\Bundle\EasyAdminBundle\Config\KeyValueStore;
 use EasyCorp\Bundle\EasyAdminBundle\Context\AdminContext;
-use EasyCorp\Bundle\EasyAdminBundle\Controller\AbstractCrudController;
-use EasyCorp\Bundle\EasyAdminBundle\Dto\EntityDto;
 use EasyCorp\Bundle\EasyAdminBundle\Field\AssociationField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\BooleanField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\ChoiceField;
@@ -58,12 +55,6 @@ use Pushword\Newsletter\Trigger\PlaceholderRenderer;
 use Pushword\Newsletter\Utm\UtmTag;
 use Pushword\Newsletter\Validation\CampaignPreflight;
 use Pushword\Newsletter\Validation\CampaignValidationFailed;
-use Symfony\Component\Form\Extension\Core\Type\HiddenType;
-use Symfony\Component\Form\FormBuilderInterface;
-use Symfony\Component\Form\FormError;
-use Symfony\Component\Form\FormEvent;
-use Symfony\Component\Form\FormEvents;
-use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -75,15 +66,11 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 use Throwable;
 
 /**
- * @extends AbstractCrudController<Campaign>
+ * @extends RevisionedNewsletterCrudController<Campaign>
  */
 #[AdminRoute(path: '/newsletter/campaign', name: 'newsletter_campaign')]
-class CampaignCrudController extends AbstractCrudController
+class CampaignCrudController extends RevisionedNewsletterCrudController
 {
-    private const string REVISION_FIELD = '_pwRevision';
-
-    private const string REVISION_HEADER = 'X-Pushword-Campaign-Revision';
-
     public function __construct(
         private readonly CampaignSender $campaignSender,
         private readonly NewsletterMailer $mailer,
@@ -104,8 +91,9 @@ class CampaignCrudController extends AbstractCrudController
         private readonly CampaignDeliveryProgress $deliveryProgress,
         private readonly PagePlaceholders $pagePlaceholders,
         private readonly PlaceholderRenderer $placeholders,
-        private readonly TranslatorInterface $translator,
+        TranslatorInterface $translator,
     ) {
+        parent::__construct($translator, 'X-Pushword-Campaign-Revision', 'newsletter.campaign.revisionConflict');
     }
 
     public static function getEntityFqcn(): string
@@ -161,76 +149,7 @@ class CampaignCrudController extends AbstractCrudController
         $context->getRequest()->query->remove('fromPage');
         $context->getRequest()->query->remove('scheduledAt');
 
-        $response = parent::getRedirectResponseAfterSave($context, $action);
-        if (Action::EDIT === $action && $context->getRequest()->headers->has('HX-Request')) {
-            /** @var Campaign $campaign */
-            $campaign = $context->getEntity()->getInstance();
-            $response->headers->set(self::REVISION_HEADER, (string) $campaign->version);
-        }
-
-        return $response;
-    }
-
-    /** @return FormBuilderInterface<Campaign> */
-    #[Override]
-    public function createEditFormBuilder(EntityDto $entityDto, KeyValueStore $formOptions, AdminContext $context): FormBuilderInterface
-    {
-        $builder = parent::createEditFormBuilder($entityDto, $formOptions, $context);
-        /** @var Campaign $campaign */
-        $campaign = $entityDto->getInstance();
-        $version = (string) $campaign->version;
-        $builder->add(self::REVISION_FIELD, HiddenType::class, [
-            'mapped' => false,
-            'data' => $version,
-            'attr' => ['data-pw-draft-revision' => self::REVISION_HEADER],
-        ]);
-        $builder->addEventListener(FormEvents::POST_SUBMIT, function (FormEvent $event) use ($version): void {
-            $form = $event->getForm();
-            if ($version !== $form->get(self::REVISION_FIELD)->getData()) {
-                $form->addError(new FormError($this->translator->trans('newsletter.campaign.revisionConflict')));
-            }
-        });
-
-        return $builder;
-    }
-
-    #[Override]
-    public function edit(AdminContext $context): KeyValueStore|Response
-    {
-        $request = $context->getRequest();
-        $shortcut = $request->isMethod(Request::METHOD_POST) && $request->headers->has('HX-Request');
-
-        try {
-            $response = parent::edit($context);
-        } catch (OptimisticLockException) {
-            if ($shortcut) {
-                return new Response(status: Response::HTTP_CONFLICT);
-            }
-
-            $this->addFlash('warning', 'newsletter.campaign.revisionConflict');
-
-            return new RedirectResponse($request->getRequestUri(), Response::HTTP_SEE_OTHER);
-        }
-
-        if (! $shortcut) {
-            return $response;
-        }
-
-        $savedRevision = $response instanceof Response ? $response->headers->get(self::REVISION_HEADER) : null;
-        if (null !== $savedRevision) {
-            return new Response(status: Response::HTTP_NO_CONTENT, headers: [self::REVISION_HEADER => $savedRevision]);
-        }
-
-        $form = $response instanceof KeyValueStore ? $response->get('edit_form') : null;
-        if ($form instanceof FormInterface) {
-            $revision = $form->get(self::REVISION_FIELD);
-
-            return new Response(status: $revision->getData() === $revision->getConfig()->getOption('data')
-                ? Response::HTTP_UNPROCESSABLE_ENTITY
-                : Response::HTTP_CONFLICT);
-        }
-
-        return $response;
+        return parent::getRedirectResponseAfterSave($context, $action);
     }
 
     #[Override]
