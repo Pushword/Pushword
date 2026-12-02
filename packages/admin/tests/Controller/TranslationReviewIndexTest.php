@@ -67,7 +67,7 @@ final class TranslationReviewIndexTest extends AbstractAdminTestClass
         self::assertSelectorTextContains('table tbody tr:first-child', '/translation-review-index-51');
         self::assertSelectorTextContains('table tbody tr:first-child td', 'Missing');
         self::assertSelectorNotExists('a[rel="prev"]');
-        $crawler = $client->click($crawler->filter('a[rel="next"][href$="page=2"]')->link());
+        $crawler = $client->click($crawler->filter('a[rel="next"][href$="page=2#translation-review-results"]')->link());
         self::assertResponseIsSuccessful();
         self::assertCount(1, $crawler->filter('table tbody tr'));
         self::assertSelectorTextContains('table tbody tr', '/translation-review-index-1');
