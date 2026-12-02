@@ -80,20 +80,23 @@ final class StaticOutputLinterTest extends TestCase
 
     public function testLiteralScanStillReportsAHostLinkWhenPcreReachesItsBacktrackLimit(): void
     {
-        file_put_contents($this->directory.'/invalid.html', '<a href="/www.example.test/path">');
+        file_put_contents($this->directory.'/invalid.html', '<a href="/fallback.example.test/path">');
         $backtrackLimit = (string) ini_get('pcre.backtrack_limit');
+        $jit = (string) ini_get('pcre.jit');
+        ini_set('pcre.jit', '0');
         ini_set('pcre.backtrack_limit', '0');
 
         try {
-            $errors = StaticOutputLinter::lint($this->directory, ['www.example.test']);
+            $errors = StaticOutputLinter::lint($this->directory, ['fallback.example.test']);
             $pcreError = preg_last_error();
         } finally {
             ini_set('pcre.backtrack_limit', $backtrackLimit);
+            ini_set('pcre.jit', $jit);
         }
 
         self::assertSame(\PREG_BACKTRACK_LIMIT_ERROR, $pcreError);
         self::assertSame(
-            ['Host-prefixed internal link (href="/www.example.test/…) in invalid.html — static output must be host-less'],
+            ['Host-prefixed internal link (href="/fallback.example.test/…) in invalid.html — static output must be host-less'],
             $errors,
         );
     }
