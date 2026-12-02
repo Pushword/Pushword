@@ -23,7 +23,7 @@ link still takes readers to the article.
 | ---- | --------- | -------- |
 | Update a paragraph | Edit a block in the browser. WordPress stores the serialized blocks in the post. | Edit Markdown in the admin or use the Editor.js block editor. Both save Markdown. |
 | Review edits in Git | Track theme and plugin code in Git. For page content, use revisions in WordPress or add an export workflow. | Sync pages to files with Flat. Review a diff in Git or use the Version extension for revisions in the admin. |
-| Review edits with a colleague | Leave [editorial notes on a block or selected text](https://wordpress.org/documentation/article/notes/). | Use [collaborative mode](/extension/admin#collaborative-page-editing) to edit the same Markdown body, or review the exported diff in Git. |
+| Review edits with a colleague | Leave [editorial notes on a block or selected text](https://wordpress.org/documentation/article/notes/). | With [Version](/extension/version), ask a colleague to review a saved revision. They see the additions and deletions and can request changes. |
 | Change a page layout | Use the Site Editor on a block theme or work in the theme's code. | A developer edits Twig. Editors work with the content and any fields or blocks the project provides. |
 | Reuse plugin behavior | Keep the installed plugin and its configuration. | Map the content to fields or snippets. Rebuild any behavior the site still needs. |
 

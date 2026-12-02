@@ -1,7 +1,7 @@
 ---
 title: 'Multilingual and Multisite CMS for Separate Domains | Pushword'
 h1: 'A multilingual CMS for sites on separate domains'
-searchExcerpt: 'See how Kelifos links five language sites and uses local URLs. Reproduce the setup with two Pushword sites and check the published hreflang links.'
+searchExcerpt: 'See how Kelifos links five language sites. Check for missing translations and changes to the source, then verify the local URLs and hreflang links.'
 publishedAt: '2026-11-05 10:02'
 parentPage: blog
 template: /page/blog.html.twig
@@ -23,6 +23,29 @@ Kelifos is a travel company that publishes with Pushword. On 30 November 2026, w
 | `it` | [it.kelifos.travel/isole-ionie](https://it.kelifos.travel/isole-ionie) |
 
 The White Mountains itinerary in Crete sits under `/crete/randonnee/voyages-liberte/` in French and `/crete/hiking/self-guided/` in US English. We checked all five versions of that itinerary. Each returned HTTP 200 with a self-referencing canonical and the same five `hreflang` URLs. [French](https://www.kelifos.travel/crete/randonnee/voyages-liberte/crete-blanches-montagnes-et-mer-dazur) · [US English](https://us.kelifos.travel/crete/hiking/self-guided/crete-white-mountains-and-azure-sea) · [German](https://www.kelifos-reisen.de/kreta/wandern/individualreisen/kreta-weisse-berge-und-azurblaues-meer) · [Dutch](https://nl.kelifos.travel/kreta/wandelen/individuele-reizen/kreta-witte-bergen-en-azuren-zee) · [Italian](https://it.kelifos.travel/creta/trekking/in-autonomia/creta-montagne-bianche-e-mare-azzurro)
+
+## See which translations need a review
+
+Open **Pages → Translation review** in the admin. Choose the source site
+and language, then select the sites and languages you expect for each page.
+Each row starts with a source page and shows its linked translations across
+the selected sites.
+
+In the demo below, a French guide has four target languages, as in the
+Kelifos setup. English was reviewed before the source changed, German is
+still a draft, Dutch is missing and Italian has been reviewed against the
+current source.
+
+<figure>
+  <img src="/media/translation-review.png" width="1075" height="176" loading="lazy"
+       alt="Translation review for a demo French guide. English shows Source changed, German shows Draft, Dutch shows Missing and Italian shows Up to date.">
+  <figcaption><a href="/media/translation-review.png">View the full-size screenshot</a></figcaption>
+</figure>
+
+Open a translation from the table and compare it with the source. When
+you have checked it, choose **Mark reviewed**. A later change to the source
+heading, search title, navigation label, body or search description flags
+it for another review.
 
 ## Reproduce the setup on two hosts
 

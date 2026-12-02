@@ -92,7 +92,7 @@ That affects four everyday tasks:
 |                                   | Astro                     | Pushword                                           |
 | --------------------------------- | ------------------------- | -------------------------------------------------- |
 | Changing one word on one page     | Static route: rebuild and deploy; live route: fetch at request time | The cached page can re-render |
-| Reviewing a content change        | A pull request, natively  | A git diff on the exported file                    |
+| Reviewing a content change        | Pull request for content in Git | Request a revision review with Version or check a Git diff with Flat |
 | Rolling back content              | Depends on content source | `git revert` and re-import, or the version extension |
 | Onboarding a non-technical editor | Add a headless CMS        | Already done                                       |
 
@@ -147,7 +147,7 @@ The resulting setups differ:
 | Systems to run, upgrade and secure | One app with EmDash, or Astro and a separate CMS   | One CMS application                                             |
 | Where content lives                | Git or the CMS's store; loaded at build or request time | Your database, optionally synced to Markdown in git |
 | Cost as the team grows             | Depends on the CMS, hosting and integrations | Server cost                                     |
-| Editor preview                     | Depends on the editor/CMS integration             | Admin page view, including drafts for signed-in editors |
+| Editor preview                     | Depends on the editor/CMS integration             | [In-editor mobile and desktop preview](/extension/admin#editing-a-page) with live title, heading and body updates |
 | Publish → visible                  | Static: rebuild/deploy; live: next request or cache refresh | The page cache re-renders               |
 | If a hosted vendor changes terms   | Export and migrate; self-hosted options differ    | No hosted content vendor required               |
 
