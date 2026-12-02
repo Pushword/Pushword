@@ -19,7 +19,7 @@ when none of those briefs applies:
 - **WordPress** if non-technical people must run the site alone, you need a specific plugin (WooCommerce above all), or you want to hire from its large talent pool. Its tutorials and plugin directory can shorten launch time.
 - **Sulu** if you have Symfony expertise and need structured content, granular permissions or activity history.
 - **Statamic** if your team is Laravel-native and visual editing matters most. Its Control Panel and Live Preview are its main advantages here, and the Pro licence buys commercial support. Price it per site before committing: multi-site is a Pro feature at $349 per site, with $99/year for updates after the first year if you renew.
-- **Pushword** if none of those briefs applies. It has no licence fee, can serve several sites and locales from one install, provides metadata and link-audit tooling, and can sync Markdown to your own git for developers and agents.
+- **Pushword** if none of those briefs applies. It has no licence fee and can serve several sites and locales from one install. Editors can preview their work and ask a colleague to review a revision. Developers and agents can work from Markdown synced to your Git repository.
 
 The sections below explain where those choices differ.
 
@@ -91,7 +91,7 @@ Pushword and Sulu include multilingual support. Statamic provides multilingual s
 - **WPML**: Commercial multilingual tooling
 - **Polylang**: A free edition and paid upgrades
 
-Compare how each CMS handles missing translations, localized paths and access per site before migrating.
+Pushword's [translation review](/blog/multilingual-multisite-cms#see-which-translations-need-a-review) shows missing and draft translations and flags changes to the source since a translation was reviewed. Compare how each CMS handles these cases alongside localized paths and access per site.
 
 ## SEO / GEO and performance {#seo-and-performance}
 
@@ -127,8 +127,8 @@ Plugins can add maintenance work and, depending on their implementation, runtime
 | **Editor Learning Curve** | Low to medium                    | Very low                         | Low                      | Medium to high            |
 | **Content Editing**       | Markdown in Monaco + EditorJS blocks | Gutenberg (mature blocks)    | Bard (live preview)      | Content blocks            |
 | **Media Upload**          | Drag & drop, auto-optimize       | Drag & drop                      | Drag & drop              | Structured upload         |
-| **Preview / Draft**       | Drafts visible to signed-in editors | Draft preview                   | Live preview             | Preview mode              |
-| **Co-editing and review** | Live Markdown co-editing and version diffs | Inline Notes and mentions | Working copies (Pro)    | Draft/live permissions and activity history |
+| **Preview / Draft**       | In-editor mobile and desktop preview while editing | Draft preview                   | Live preview             | Preview mode              |
+| **Co-editing and review** | Live Markdown co-editing and assigned reviews with a diff (Version) | Inline Notes and mentions | Working copies (Pro)    | Draft/live permissions and activity history |
 | **Mobile Admin**          | Responsive                       | Native apps (Jetpack)            | Responsive               | Responsive                |
 | **Onboarding**            | Documented                       | Extensive tutorials              | Excellent                | Complex (requires setup)  |
 | **Documentation**         | Growing                          | Extensive (tutorials everywhere) | Excellent                | Good (enterprise-focused) |
@@ -136,7 +136,13 @@ Plugins can add maintenance work and, depending on their implementation, runtime
 
 ### Learning the admin
 
-**Pushword** edits Markdown in Monaco and offers EditorJS blocks as an optional extension. Editors moving from WordPress may need time to learn that workflow. Documentation and community support are available on GitHub.
+**Pushword** edits Markdown in Monaco and offers EditorJS blocks as an optional extension.
+Open [Preview](/extension/admin#editing-a-page) on a saved page and switch between mobile
+and desktop as you edit the title, heading or body. When you have a revision ready, save
+and use [Version](/extension/version) to request a review. The chosen editor sees the
+additions and deletions in the submitted revision, then can mark it reviewed or ask
+for changes. With a compatible cache or static export, a publication hold keeps the
+current page visible during review.
 
 **WordPress** has more than 20 years of tutorials and extensive agency support. Gutenberg's available blocks depend on the theme and plugins. Plugin quality varies.
 

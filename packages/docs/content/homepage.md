@@ -150,9 +150,9 @@ Your content here...</pre>
 <ul class="text-stone-600 dark:text-stone-300 space-y-1.5 mb-5 text-[15px]">
 <li>Notion-style block editor</li>
 <li>Drag and drop media (auto WebP)</li>
-<li>Page versioning with diff view</li>
-<li>Multi-site management</li>
+<li><a class="underline underline-offset-4" href="/blog/multilingual-multisite-cms#see-which-translations-need-a-review">Translation review across sites</a></li>
 </ul>
+<p class="text-stone-600 dark:text-stone-300 mb-5 text-[15px]">Check your edits in the mobile and desktop preview as you write. With the Version extension, send a saved revision to a colleague so they can see what changed and request corrections.</p>
 <img src="/media/admin-pagelist.png" alt="Pushword admin page list" class="w-full rounded-md border border-stone-200 dark:border-stone-800">
 </div>
 </div>

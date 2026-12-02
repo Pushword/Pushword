@@ -1,7 +1,7 @@
 ---
 title: 'A Ghost alternative for a public blog and free newsletter | Pushword'
 h1: 'A Ghost alternative for a public blog and a free newsletter'
-searchExcerpt: 'Set up a public blog with a free email newsletter in Pushword. Rehearse a publication and map your Ghost content and subscribers before moving.'
+searchExcerpt: 'Prepare a free email newsletter from a Pushword article, automate recurring sends and map your Ghost content and subscribers before moving.'
 publishedAt: '2026-11-01 10:01'
 parentPage: blog
 template: /page/blog.html.twig
@@ -9,19 +9,32 @@ toc: true
 ---
 
 Pushword fits a public blog when your team wants to keep the articles in
-Markdown and send a free newsletter from the same site. Its Newsletter
-extension can turn a published page into a scheduled campaign. For paid
-subscriptions with member-only posts, Ghost combines access control,
+Markdown and send a free newsletter from the same site. With the Newsletter
+extension, editors can prepare a one-off campaign from an article or
+automate sends for recurring posts. For paid subscriptions with member-only
+posts, Ghost combines access control,
 [paid tiers and Stripe billing](https://ghost.org/integrations/stripe/) in
 the publication itself. Keep that setup when reader accounts and recurring
 payments are part of what you sell.
 
-## Send an email when a new post goes live
+## Prepare an email from an article
 
 Create an audience in Pushword's **Newsletter → Audiences** for the public
 blog. Put the [signup form](/extension/newsletter#getting-started) on the
-site and use an audience with only your own confirmed test address for the
-first rehearsal. Double opt-in is the default.
+site. Double opt-in is the default. For the first rehearsal, use an audience
+with only your own confirmed test address.
+
+On a saved article, choose **More actions → Prepare a newsletter**. The
+campaign editor starts with the article heading as the subject, its opening
+as the email body and a link to the public page. Choose your audience and,
+if needed, refine it with a segment. Check the email preview and the estimated
+number of contacts the campaign can reach, then save the draft.
+
+When the email is ready, use **Review and send** to check it and authorize
+delivery. If you publish a static site, check that the article URL is live
+before sending the email. [Campaign setup](/extension/newsletter#campaigns)
+
+## Send an email when a new post goes live
 
 Create a publication automation with source `page`. Set the host to your blog
 and use this condition to include its articles:
@@ -37,9 +50,9 @@ body:
 [Read {{ page.h1 }}]({{ page.url }})
 ```
 
-Use a delay if an editor needs time to review the campaign or your static
-site needs time to deploy. Publish an article after the automation's start
-date, then run `php bin/console pw:newsletter:tick` when the step is due.
+Allow time for a static site to deploy before the email goes out. Publish
+an article after the automation's start date, then run
+`php bin/console pw:newsletter:tick` when the step is due.
 On a live site, run the tick on cron and use a configured SMTP transport.
 
 In the [integration test](https://github.com/Pushword/Pushword/blob/main/packages/newsletter/tests/Trigger/PageAutomationTest.php),
@@ -49,9 +62,8 @@ and follow its article link before adding the production audience.
 
 [Ghost offers three choices when publishing](https://ghost.org/help/delivering-emails/).
 You can publish to the web, send by email, or do both at once. In Pushword,
-authors publish pages and the automation controls which pages produce
-emails. For a one-off mail, write a campaign directly and leave the
-publication automation for recurring posts.
+page publication and a manual campaign have their own controls. A publication
+automation sends email for pages that meet its conditions.
 
 Ghost also lets members choose between [multiple newsletters](https://ghost.org/help/setup-email-newsletters/)
 in their account preferences. [Ghost Analytics](https://ghost.org/changelog/6/)
@@ -81,6 +93,5 @@ collected. Treat paid members, billing records and email permissions as
 separate parts of the migration. Keep a copy of the original export.
 
 Before switching providers, send the same post to a test audience on the
-new site and check the article and unsubscribe links in the inbox. Then
-disable the old newsletter sender before enabling the equivalent live
-automation in Pushword.
+new site and check the article and unsubscribe links in the inbox. Switch off
+the old sender before sending to the production audience in Pushword.
