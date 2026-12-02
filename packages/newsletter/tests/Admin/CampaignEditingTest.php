@@ -60,6 +60,67 @@ final class CampaignEditingTest extends AbstractNewsletterTestCase
         self::assertEmailCount(0);
     }
 
+    public function testAgentCannotOverwriteOrDeleteAnAdminSaveWithAnOlderRevision(): void
+    {
+        $bearer = $this->loginEditor();
+        $campaign = $this->createCampaign($this->createAudience());
+        $id = $campaign->id;
+        $api = '/api/newsletter/campaign/'.$id;
+        $agent = ['HTTP_AUTHORIZATION' => 'Bearer '.$bearer];
+        $this->client->request(Request::METHOD_GET, $api, server: $agent);
+        self::assertResponseIsSuccessful();
+        $revision = $this->client->getResponse()->headers->get('ETag');
+        self::assertNotNull($revision);
+        self::assertSame(sprintf('"%d-%d"', $id, $campaign->version), $revision);
+        self::assertSame($revision, $this->body()['revision']);
+
+        $this->client->request(Request::METHOD_HEAD, $api, server: $agent + ['HTTP_IF_MATCH' => $revision]);
+        self::assertResponseStatusCodeSame(200);
+        self::assertResponseHeaderSame('ETag', $revision);
+
+        $form = $this->client->request(Request::METHOD_GET, '/admin/newsletter/campaign/'.$id.'/edit')
+            ->selectButton('Save changes')->form();
+        $form['Campaign[subject]'] = 'Admin subject';
+        $form['Campaign[bodyMarkdown]'] = 'Admin body';
+        $this->client->submit($form, serverParameters: ['HTTP_HX_REQUEST' => 'true']);
+        self::assertResponseStatusCodeSame(204);
+
+        $currentRevision = null;
+        foreach ([Request::METHOD_PATCH, Request::METHOD_DELETE] as $method) {
+            $change = Request::METHOD_PATCH === $method ? ['bodyMarkdown' => 'Agent body'] : [];
+            $this->client->jsonRequest($method, $api, $change, $agent);
+            self::assertResponseStatusCodeSame(428);
+
+            $this->client->jsonRequest($method, $api, $change, $agent + ['HTTP_IF_MATCH' => $revision]);
+            self::assertResponseStatusCodeSame(409);
+            $conflict = $this->body();
+            self::assertSame('revision_mismatch', $conflict['error']);
+            self::assertSame($revision, $conflict['your_revision']);
+            $currentRevision = $conflict['current_revision'];
+            self::assertIsString($currentRevision);
+            self::assertNotSame($revision, $currentRevision);
+            self::assertIsArray($conflict['current']);
+            self::assertSame($currentRevision, $conflict['current']['revision']);
+            self::assertSame('Admin subject', $conflict['current']['subject']);
+            self::assertSame('Admin body', $conflict['current']['bodyMarkdown']);
+        }
+
+        $this->client->jsonRequest(Request::METHOD_PATCH, $api, ['preheader' => 'Agent preheader'], $agent + ['HTTP_IF_MATCH' => $currentRevision]);
+        self::assertResponseIsSuccessful();
+        $saved = $this->body();
+        self::assertSame('Admin subject', $saved['subject']);
+        self::assertSame('Admin body', $saved['bodyMarkdown']);
+        self::assertSame('Agent preheader', $saved['preheader']);
+        self::assertIsString($saved['revision']);
+        self::assertSame($saved['revision'], $this->client->getResponse()->headers->get('ETag'));
+        self::assertNotSame($currentRevision, $saved['revision']);
+
+        $this->client->request(Request::METHOD_DELETE, $api, server: $agent + ['HTTP_IF_MATCH' => $saved['revision']]);
+        self::assertResponseStatusCodeSame(204);
+        $this->client->request(Request::METHOD_GET, $api, server: $agent);
+        self::assertResponseStatusCodeSame(404);
+    }
+
     public function testBrowserAndAgentShareOneDraftUntilTheCampaignIsScheduled(): void
     {
         $bearer = $this->loginEditor();

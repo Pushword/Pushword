@@ -1,5 +1,5 @@
 ---
-title: 'the newsletter cron checks SMS delivery reports; page reviews, named API tokens and reusable email blocks need a schema update; the optional page scanner worker needs rebuilding'
+title: 'the newsletter cron checks SMS delivery reports and campaign API writes need a revision; page reviews, named API tokens and reusable email blocks need a schema update; the optional page scanner worker needs rebuilding'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -59,6 +59,12 @@ activity attribution. See [named API tokens](../../extension/api#named-tokens).
 
 **Sites using Newsletter.** Run `php bin/console doctrine:schema:update --force`
 to add the revision column to reusable email blocks.
+
+## Campaign API revisions
+
+**Clients updating or deleting Newsletter campaigns.** Read the campaign and
+send its `ETag` as `If-Match` on `PATCH` and `DELETE`. See the
+[Newsletter API](../../extension/newsletter#api).
 
 ## Optional native page scanner
 

@@ -51,6 +51,36 @@ final class DocsApiControllerTest extends WebTestCase
         self::assertArrayHasKey('Page', $doc['components']['schemas']);
         self::assertArrayHasKey('Media', $doc['components']['schemas']);
 
+        $campaign = $doc['paths']['/api/newsletter/campaign/{id}'] ?? null;
+        self::assertIsArray($campaign);
+        foreach (['patch', 'delete'] as $method) {
+            $operation = $campaign[$method] ?? null;
+            self::assertIsArray($operation);
+            self::assertSame(
+                [['name' => 'If-Match', 'in' => 'header', 'required' => true, 'schema' => ['type' => 'string']]],
+                $operation['parameters'] ?? null,
+            );
+            $responses = $operation['responses'] ?? null;
+            self::assertIsArray($responses);
+            foreach ([409, 428] as $status) {
+                $response = $responses[$status] ?? null;
+                self::assertIsArray($response);
+                self::assertIsString($response['description'] ?? null);
+            }
+        }
+
+        $campaignRead = $campaign['get'] ?? null;
+        self::assertIsArray($campaignRead);
+        $readResponses = $campaignRead['responses'] ?? null;
+        self::assertIsArray($readResponses);
+        $readResponse = $readResponses[200] ?? null;
+        self::assertIsArray($readResponse);
+        $headers = $readResponse['headers'] ?? null;
+        self::assertIsArray($headers);
+        $etag = $headers['ETag'] ?? null;
+        self::assertIsArray($etag);
+        self::assertSame(['type' => 'string'], $etag['schema'] ?? null);
+
         $securitySchemes = $doc['components']['securitySchemes'] ?? null;
         self::assertIsArray($securitySchemes);
         self::assertSame(

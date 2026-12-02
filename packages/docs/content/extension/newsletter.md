@@ -1978,6 +1978,13 @@ PATCH  /api/newsletter/automation/{id}
 DELETE /api/newsletter/automation/{id}
 ```
 
+To update or delete a campaign, copy its `ETag` (also `revision` in the
+response body) to `If-Match`, including the quotes. A missing header returns
+`428`. If the campaign has changed, `409 revision_mismatch` includes the
+latest campaign in `current` and its revision in `current_revision`.
+Review the latest campaign before retrying with that revision. A successful
+update returns the new revision.
+
 `POST /contact` follows the audience's double opt-in rule; `"status":
 "subscribed"` skips the confirmation, for importing a base that already
 consented.
