@@ -11,6 +11,8 @@ use Pushword\Admin\Controller\MarkdownCheatsheetController;
 use Pushword\Admin\Controller\PageCheatSheetCrudController;
 use Pushword\Admin\Controller\PageRedirectionCrudController;
 use Pushword\Admin\Controller\UserCrudController;
+use Pushword\Api\Controller\MediaApiController;
+use Pushword\Api\Controller\PageApiController;
 use Pushword\Api\Security\ApiTokenSections;
 use Symfony\Component\Routing\Route;
 use Symfony\Component\Routing\RouteCollection;
@@ -27,6 +29,10 @@ final class ApiTokenSectionsTest extends TestCase
         $routes->add('admin_cheatsheet', new Route('/admin/cheatsheet', ['_controller' => PageCheatSheetCrudController::class.'::index']));
         $routes->add('admin_redirections', new Route('/admin/redirections', ['_controller' => PageRedirectionCrudController::class.'::index']));
         $routes->add('editor', new Route('/admin/editor/preview', ['_controller' => 'Pushword\\AdminBlockEditor\\Controller\\BlockController::preview']));
+        $routes->add('api_page_search', new Route('/api/page/search', ['_controller' => PageApiController::class.'::search']));
+        $routes->add('api_media_list', new Route('/api/media', ['_controller' => MediaApiController::class.'::list']));
+        $routes->add('catalog_v10', new Route('/api/catalog/v10', ['_controller' => 'Acme\\Catalog10\\Controller\\CatalogController::list']));
+        $routes->add('catalog_v2', new Route('/api/catalog/v2', ['_controller' => 'Acme\\Catalog2\\Controller\\CatalogController::list']));
         $routes->add('custom', new Route('/api/stock', ['_controller' => 'Acme\\StockBundle\\Controller\\StockController::list']));
         $routes->add('anonymous', new Route('/api/anonymous'));
         $routes->add('service_id', new Route('/api/service', ['_controller' => 'services.Acme\\Services\\Controller\\ServiceController::list']));
@@ -37,9 +43,13 @@ final class ApiTokenSectionsTest extends TestCase
         $sections = new ApiTokenSections($router);
 
         self::assertSame([
+            'Acme · Catalog2' => 'section:Acme.Catalog2',
+            'Acme · Catalog10' => 'section:Acme.Catalog10',
             'Acme · Stock Bundle' => 'section:Acme.StockBundle',
             'Admin Block Editor' => 'section:AdminBlockEditor',
             'adminLabelCheatsheet' => 'section:cheatsheet',
+            'adminLabelContent' => 'section:pages',
+            'adminLabelMedia' => 'section:media',
             'adminLabelRedirection' => 'section:redirections',
             'adminLabelUsers' => 'section:users',
         ], $sections->choices());

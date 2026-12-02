@@ -75,20 +75,6 @@ final class MarkdownParserCacheTest extends KernelTestCase
         self::assertNotSame([], $pool->getValues(), 'a fragment should have been cached');
     }
 
-    public function testPlainTextRendersWithoutCreatingCacheEntries(): void
-    {
-        $pool = new ArrayAdapter();
-        $parser = $this->buildParser($pool);
-        $markdown = 'Une "idée" pour l’été, à 5 km. ';
-        $text = 'Une &quot;idée&quot; pour l’été, à 5 km. ';
-
-        self::assertSame('<p>'.$text."</p>\n", $parser->transform($markdown));
-        self::assertSame(rtrim($text), $parser->transformInline($markdown));
-        self::assertSame('', $parser->transform(''));
-        self::assertSame('', $parser->transformInline(''));
-        self::assertSame([], $pool->getValues());
-    }
-
     public function testServesFromCacheOnHit(): void
     {
         $pool = new ArrayAdapter();

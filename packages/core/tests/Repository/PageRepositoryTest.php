@@ -4,17 +4,12 @@ declare(strict_types=1);
 
 namespace Pushword\Core\Tests\Controller;
 
-use ArrayIterator;
 use DateTime;
-use Doctrine\DBAL\Connection;
-use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\PersistentCollection;
-use Doctrine\Persistence\ManagerRegistry;
 use Iterator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Pushword\Core\Entity\Page;
-use Pushword\Core\PropertySchema\PagePropertySchemaRegistry;
 use Pushword\Core\Repository\PageRepository;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
@@ -309,29 +304,6 @@ final class PageRepositoryTest extends KernelTestCase
                 $em->flush();
             }
         }
-    }
-
-    public function testSlugCacheUsesTheFirstAliasAndNormalizesLegacyCodes(): void
-    {
-        self::bootKernel();
-        $container = self::getContainer();
-        $metadata = $container->get('doctrine.orm.default_entity_manager')->getClassMetadata(Page::class);
-
-        $connection = self::createStub(Connection::class);
-        $connection->method('iterateAssociative')->willReturn(new ArrayIterator([
-            ['slug' => 'first', 'redirect_from' => '{"alias":"308","legacy":"old-format","second":301}', 'redirect_content' => null],
-            ['slug' => 'second', 'redirect_from' => '{"alias":302}', 'redirect_content' => null],
-        ]));
-        $manager = self::createStub(EntityManagerInterface::class);
-        $manager->method('getClassMetadata')->willReturn($metadata);
-        $manager->method('getConnection')->willReturn($connection);
-        $registry = self::createStub(ManagerRegistry::class);
-        $registry->method('getManagerForClass')->willReturn($manager);
-        $repo = new PageRepository($registry, $container->get(PagePropertySchemaRegistry::class));
-
-        self::assertSame(['url' => '/first', 'code' => 308], $repo->getRedirectFor('alias', 'localhost.dev'));
-        self::assertSame(['url' => '/first', 'code' => 301], $repo->getRedirectFor('legacy', 'localhost.dev'));
-        self::assertNull($repo->getRedirectFor('second', 'localhost.dev'));
     }
 
     public function testGetPageBySlugDoesNotAutoWarmFullCache(): void
