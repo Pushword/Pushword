@@ -126,8 +126,6 @@ class CriteriaBuilder {
     this.textarea = textarea
     this.form = textarea.closest('form')
     this.side = textarea.dataset.pwCriteria
-    this.model = parseRule(textarea.value)
-    this.raw = this.model === null
     this.sinceAll = false
     this.vocabulary = null
     this.previewTimer = null
@@ -141,8 +139,19 @@ class CriteriaBuilder {
 
     if (!(await this.loadVocabulary())) return
 
+    this.model = parseRule(this.textarea.value)
+    this.raw = this.model === null
     // Only now: until the vocabulary answers, the textarea is the editor, and a
     // server that cannot describe the language leaves it that way.
+    this.textarea.addEventListener('change', () => {
+      if (this.raw) {
+        this.schedulePreview()
+        return
+      }
+      this.model = parseRule(this.textarea.value)
+      this.raw = this.model === null
+      this.render()
+    })
     this.sourceField()?.addEventListener('change', () => this.sourceChanged())
     this.form?.querySelector(`[name="${this.prefix()}[audience]"]`)?.addEventListener('change', () => this.schedulePreview())
     this.form?.querySelectorAll(`[name="${this.prefix()}[hosts][]"]`).forEach((input) => {

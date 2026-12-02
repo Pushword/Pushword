@@ -54,16 +54,59 @@ it('updates checkbox groups and a media picker with an option missing from the o
 })
 
 it('uses the autocomplete adapter to set a saved association', () => {
-  const { form, plan } = forms('<select name="Page[parentPage]"><option value="5" selected>Old</option></select>')
+  const { form, plan } = forms('<select name="Page[parentPage]" data-ea-autocomplete-render-items-as-html="true"><option value="5" selected>Old</option></select>')
   const field = form.elements['Page[parentPage]']
   field.tomselect = {
     options: { 5: {} }, settings: { valueField: 'entityId', labelField: 'entityAsString' },
     addOption: vi.fn(), setValue: vi.fn(),
   }
-  const { updates } = plan('<select name="Page[parentPage]"><option value="8" selected>New parent</option></select>')
+  const { updates } = plan('<select name="Page[parentPage]"><option value="8" data-host="example.org" selected>&lt;strong&gt;New parent&lt;/strong&gt;</option></select>')
   applySettings(updates)
-  expect(field.tomselect.addOption).toHaveBeenCalledWith({ entityId: '8', entityAsString: 'New parent' })
+  expect(field.tomselect.addOption).toHaveBeenCalledWith({ host: 'example.org', entityId: '8', entityAsString: '<strong>New parent</strong>' })
   expect(field.tomselect.setValue).toHaveBeenCalledWith('8', true)
+})
+
+it('updates the visible YAML editor using an edit range', () => {
+  const { form, plan } = forms('<textarea name="Page[properties]" data-editor="yaml">name: old</textarea>')
+  const field = form.elements['Page[properties]']
+  field.pwEditor = { setValue: vi.fn() }
+  const executeEdits = vi.fn((_origin, [edit]) => {
+    field.setRangeText(edit.text, edit.range.startColumn - 1, edit.range.endColumn - 1)
+  })
+  field.pwMonaco = { editor: {
+    getModel: () => ({ getPositionAt: (offset) => ({ lineNumber: 1, column: offset + 1 }) }),
+    executeEdits,
+  } }
+
+  const { updates } = plan('<textarea name="Page[properties]" data-editor="yaml">name: new</textarea>')
+  applySettings(updates)
+  expect(executeEdits).toHaveBeenCalledWith('pushword-draft', [{
+    range: { startLineNumber: 1, startColumn: 7, endLineNumber: 1, endColumn: 10 },
+    text: 'new',
+  }])
+  expect(field.value).toBe('name: new')
+})
+
+it('refreshes YAML even before Monaco loads', () => {
+  const { form, plan } = forms('<textarea name="Page[properties]" data-editor="yaml">name: old</textarea>')
+  const { updates } = plan('<textarea name="Page[properties]" data-editor="yaml">name: new</textarea>')
+  applySettings(updates)
+  expect(form.elements['Page[properties]'].value).toBe('name: new')
+})
+
+it.each([
+  ['yaml', 'markdown'], ['markdown', 'markdown'], [null, 'yaml'], ['yaml', null],
+])('uses the conflict path for editor configuration %s → %s', (current, saved) => {
+  const textarea = (editor, value) => `<textarea name="Page[properties]"${editor ? ` data-editor="${editor}"` : ''}>${value}</textarea>`
+  const { plan } = forms(textarea(current, 'old'))
+  expect(plan(textarea(saved, 'new'))).toBeUndefined()
+})
+
+it('preserves an unsupported editor or password field', () => {
+  const { form, plan } = forms('<textarea name="Page[properties]">old</textarea><input type="password" name="Page[secret]" value="old">')
+  form.elements['Page[properties]'].pwEditor = {}
+  expect(plan('<textarea name="Page[properties]">new</textarea><input type="password" name="Page[secret]" value="old">')).toBeUndefined()
+  expect(plan('<textarea name="Page[properties]">old</textarea><input type="password" name="Page[secret]" value="new">')).toBeUndefined()
 })
 
 it('keeps the slug link and preview URL aligned with the saved slug', () => {

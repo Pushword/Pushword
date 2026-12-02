@@ -24,14 +24,15 @@ function updateSelect(field, saved) {
   if (field.multiple !== saved.multiple) return
   const selected = [...saved.selectedOptions]
   const widget = field.tomselect
-  if (widget && field.dataset.eaAutocompleteRenderItemsAsHtml === 'true') return
 
   return () => {
     for (const option of selected) {
       if (widget && !Object.hasOwn(widget.options, option.value)) {
         widget.addOption({
+          ...option.dataset,
           [widget.settings.valueField]: option.value,
-          [widget.settings.labelField]: option.text,
+          // EasyAdmin stores the rendered option label in its text content.
+          [widget.settings.labelField]: option.textContent,
         })
       } else if (!widget && ![...field.options].some(({ value }) => value === option.value)) {
         field.add(new Option(option.text, option.value))
@@ -57,6 +58,18 @@ function updateSelect(field, saved) {
   }
 }
 
+export function updateMonaco(field, value) {
+  const { editor } = field.pwMonaco
+  const model = editor.getModel()
+  const { from, to, insert } = textChange(field.value, value)
+  const start = model.getPositionAt(from)
+  const end = model.getPositionAt(to)
+  editor.executeEdits('pushword-draft', [{ range: {
+    startLineNumber: start.lineNumber, startColumn: start.column,
+    endLineNumber: end.lineNumber, endColumn: end.column,
+  }, text: insert }])
+}
+
 function fieldUpdates(form, snapshot, name) {
   const current = controls(form, name)
   const saved = controls(snapshot, name)
@@ -65,12 +78,17 @@ function fieldUpdates(form, snapshot, name) {
   const updates = []
   for (const [index, field] of current.entries()) {
     const source = saved[index]
+    const editor = field.dataset.editor
     if (field.tagName !== source.tagName || field.type !== source.type ||
-      field.closest('.field-collection-item') || field.pwEditor ||
-      field.hasAttribute('data-editor') || ['file', 'password'].includes(field.type)) return
+      editor !== source.dataset.editor ||
+      field.closest('.field-collection-item') ||
+      ((field.pwEditor || editor !== undefined) && editor !== 'yaml') ||
+      ['file', 'password'].includes(field.type)) return
 
     let apply
-    if (field instanceof HTMLSelectElement) {
+    if (editor === 'yaml' && field.pwMonaco) {
+      apply = () => updateMonaco(field, source.value)
+    } else if (field instanceof HTMLSelectElement) {
       apply = updateSelect(field, source)
     } else if (['checkbox', 'radio'].includes(field.type)) {
       if (field.value !== source.value) return

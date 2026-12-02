@@ -1,5 +1,5 @@
 import { markdownModel, openDraft, textChange } from './admin.draftSession.js'
-import { applySettings, planSettings, readSettings } from './admin.formRefresh.js'
+import { applySettings, planSettings, readSettings, updateMonaco } from './admin.formRefresh.js'
 
 const controls = document.querySelector('[data-pw-page-draft]')
 if (controls) bindPageDraft(controls)
@@ -80,15 +80,7 @@ export function bindPageDraft(controls) {
       if (field.pwEditor?.applyDraft) {
         await field.pwEditor.applyDraft(markdown)
       } else if (field.pwMonaco) {
-        const { editor } = field.pwMonaco
-        const model = editor.getModel()
-        const { from, to, insert } = textChange(field.value, markdown)
-        const start = model.getPositionAt(from)
-        const end = model.getPositionAt(to)
-        editor.executeEdits('pushword-draft', [{ range: {
-          startLineNumber: start.lineNumber, startColumn: start.column,
-          endLineNumber: end.lineNumber, endColumn: end.column,
-        }, text: insert }])
+        updateMonaco(field, markdown)
       } else if (field instanceof HTMLTextAreaElement) {
         const { from, to, insert } = textChange(field.value, markdown)
         field.setRangeText(insert, from, to, 'preserve')
