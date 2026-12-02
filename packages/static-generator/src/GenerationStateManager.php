@@ -6,7 +6,6 @@ namespace Pushword\StaticGenerator;
 
 use DateTimeImmutable;
 use DateTimeInterface;
-use Pushword\StaticGenerator\Generator\CompressionAlgorithm;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Contracts\Service\ResetInterface;
 
@@ -187,7 +186,8 @@ final class GenerationStateManager implements ResetInterface
     {
         $this->load();
 
-        return $this->state[$host]['brotliQuality'] ?? CompressionAlgorithm::BROTLI_QUALITY;
+        // Preserve the reuse assumption for exports without a recorded quality.
+        return $this->state[$host]['brotliQuality'] ?? 10;
     }
 
     public function setBrotliQuality(string $host, int $quality): void

@@ -103,7 +103,7 @@ final class CompressorTest extends TestCase
     /**
      * The generated server configs offer brotli before zstd, which only pays off while
      * the brotli sidecar stays the smaller of the two. They are not written at comparable
-     * effort: Brotli runs at quality 10 and Zstandard at level 3
+     * effort: Brotli runs at quality 7 and Zstandard at level 3
      * (`--zstd=wlog=23` only caps the window).
      */
     public function testBrotliSidecarIsNotLargerThanTheZstdOne(): void
@@ -128,11 +128,11 @@ final class CompressorTest extends TestCase
     }
 
     #[TestWith([null])]
-    #[TestWith([7])]
+    #[TestWith([10])]
     public function testBrotliSidecarUsesConfiguredQuality(?int $configuredQuality): void
     {
         $compressor = null === $configuredQuality ? $this->compressorWithAvailableAlgorithm() : new Compressor(brotliQuality: $configuredQuality);
-        $quality = $configuredQuality ?? 10;
+        $quality = $configuredQuality ?? 7;
         $algorithm = CompressionAlgorithm::Brotli;
         if (! \in_array($algorithm, $compressor->availableCompressors, true)) {
             self::assertFalse($algorithm->hasNativeSupport());

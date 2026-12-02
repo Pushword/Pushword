@@ -10,7 +10,7 @@ enum CompressionAlgorithm: string
     case Brotli = 'brotli';
     case Gzip = 'gzip';
 
-    public const int BROTLI_QUALITY = 10;
+    public const int BROTLI_QUALITY = 7;
 
     public function getExtension(): string
     {

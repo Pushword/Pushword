@@ -1,5 +1,5 @@
 ---
-title: ''
+title: 'static exports use Brotli quality 7 by default'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -34,3 +34,9 @@ belongs in the feature doc, which you link to instead.
 
 Several changes land here between two tags: append to the file, do not replace it.
 -->
+
+**Concerns:** `pushword/static-generator`
+
+## Static Brotli compression
+
+The next standalone `pw:static` export refreshes Brotli sidecars at quality 7 for sites inheriting the default. Set `static_brotli_quality: 10` under `static_generator` to keep quality 10.

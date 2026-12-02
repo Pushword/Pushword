@@ -53,8 +53,8 @@ final class ConfigurationTest extends KernelTestCase
         $tree = new Configuration()->getConfigTreeBuilder()->buildTree();
         $defaults = $tree->finalize($tree->normalize([]));
         self::assertIsArray($defaults);
-        self::assertSame(10, $defaults['static_brotli_quality']);
-        foreach ([0, 7, 11] as $quality) {
+        self::assertSame(7, $defaults['static_brotli_quality']);
+        foreach ([0, 10, 11] as $quality) {
             $configured = $tree->finalize($tree->normalize(['static_brotli_quality' => $quality]));
             self::assertIsArray($configured);
             self::assertSame($quality, $configured['static_brotli_quality']);
@@ -69,10 +69,10 @@ final class ConfigurationTest extends KernelTestCase
         self::bootKernel();
         $apps = self::getContainer()->get(SiteRegistry::class);
         $app = $apps->get('localhost.dev');
-        self::assertSame(10, $app->get('static_brotli_quality'));
-        $app->setCustomProperty('static_brotli_quality', 7);
-        self::assertSame(7, Configuration::brotliQuality($app));
-        self::assertSame(10, Configuration::brotliQuality($apps->get('pushword.piedweb.com')));
+        self::assertSame(7, $app->get('static_brotli_quality'));
+        $app->setCustomProperty('static_brotli_quality', 10);
+        self::assertSame(10, Configuration::brotliQuality($app));
+        self::assertSame(7, Configuration::brotliQuality($apps->get('pushword.piedweb.com')));
     }
 
     public function testNativeMinifierConfiguration(): void

@@ -320,11 +320,13 @@ final class StaticGeneratorTest extends KernelTestCase
         }
     }
 
-    public function testBrotliQualityChangeRebuildsExistingSidecars(): void
+    public function testNewBrotliDefaultRebuildsExistingSidecars(): void
     {
         $tester = $this->rebootStaticCommandTester();
+        self::getContainer()->get(SiteRegistry::class)->get('localhost.dev')->setCustomProperty('static_brotli_quality', 10);
         $arguments = ['host' => 'localhost.dev', '--workers' => 1, '--format' => 'text'];
         self::assertSame(0, $tester->execute($arguments), $tester->getDisplay());
+        self::assertSame(10, self::getContainer()->get(GenerationStateManager::class)->getBrotliQuality('localhost.dev'));
 
         $index = $this->getStaticDir().'/index.html';
         $html = file_get_contents($index);
@@ -335,8 +337,6 @@ final class StaticGeneratorTest extends KernelTestCase
         file_put_contents($index.'.br', 'previous Brotli sidecar');
 
         $tester = $this->rebootStaticCommandTester();
-        $site = self::getContainer()->get(SiteRegistry::class)->get('localhost.dev');
-        $site->setCustomProperty('static_brotli_quality', 7);
         self::assertSame(0, $tester->execute($arguments + ['--incremental' => true]), $tester->getDisplay());
         self::assertStringContainsString('Building a fresh staging tree', $tester->getDisplay());
         self::assertSame(7, self::getContainer()->get(GenerationStateManager::class)->getBrotliQuality('localhost.dev'));
@@ -620,7 +620,7 @@ final class StaticGeneratorTest extends KernelTestCase
             );
 
             $commandTester = $this->rebootStaticCommandTester();
-            self::getContainer()->get(SiteRegistry::class)->get('localhost.dev')->setCustomProperty('static_brotli_quality', 7);
+            self::getContainer()->get(SiteRegistry::class)->get('localhost.dev')->setCustomProperty('static_brotli_quality', 10);
             self::assertSame(0, $commandTester->execute(['host' => 'localhost.dev', '--workers' => 1, '--format' => 'text']), $commandTester->getDisplay());
             self::assertFileDoesNotExist($indexFile.'.br');
             self::assertFileExists($indexFile.'.gz');
@@ -682,6 +682,7 @@ final class StaticGeneratorTest extends KernelTestCase
             $stateManager2 = new GenerationStateManager($tempDir);
             self::assertTrue($stateManager2->hasState('test.host'));
             self::assertNotNull($stateManager2->getLastGenerationTime('test.host'));
+            self::assertSame(10, $stateManager2->getBrotliQuality('test.host'));
 
             // Test page state
             $pageUpdatedAt = new DateTimeImmutable('2024-01-15 10:00:00');

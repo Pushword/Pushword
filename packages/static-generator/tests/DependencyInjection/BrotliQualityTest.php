@@ -15,7 +15,7 @@ final class BrotliQualityTest extends TestCase
 {
     public function testOmittedQualityUsesTheDefault(): void
     {
-        self::assertSame(10, Configuration::brotliQuality(new SiteConfig(new ParameterBag(), [], true)));
+        self::assertSame(7, Configuration::brotliQuality(new SiteConfig(new ParameterBag(), [], true)));
     }
 
     #[TestWith([0])]

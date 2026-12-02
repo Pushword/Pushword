@@ -111,12 +111,12 @@ When the bytes match the previous export, existing non-empty gzip, Brotli and
 Zstandard files are reused. Changed pages and missing compressed files are
 compressed normally, in both sequential and parallel builds.
 
-New Brotli sidecars use quality 10 by default. Choose a quality from 0 to 11
+New Brotli sidecars use quality 7 by default. Choose a quality from 0 to 11
 for HTML and XML sidecars, for example:
 
 ```yaml
 static_generator:
-  static_brotli_quality: 7
+  static_brotli_quality: 10
 ```
 
 Set the same property on an app under `pushword.apps` to override the global
