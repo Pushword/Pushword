@@ -60,12 +60,13 @@ final class ApiAccessController extends AbstractController
             throw $this->createNotFoundException();
         }
 
+        $now = $this->clock->now();
         $hosts = $this->sites->getHosts();
         $sectionChoices = $this->sections->choices();
         $form = $this->createFormBuilder([
             'host' => 1 === \count($hosts) ? $hosts[0] : null,
             'permissions' => [ApiAccessToken::READ],
-            'expiresAt' => $this->clock->now()->modify('+7 days'),
+            'expiresAt' => $now->modify('+7 days'),
         ])->add('name', TextType::class, [
             'label' => 'adminApiAccessName',
             'constraints' => [new NotBlank(), new Length(max: 100)],
@@ -76,23 +77,20 @@ final class ApiAccessController extends AbstractController
             'placeholder' => 'adminApiAccessSelectSite',
             'constraints' => [new NotBlank()],
         ])->add('permissions', ChoiceType::class, [
-            'label' => 'adminApiAccessPagePermissions',
             'choices' => self::PERMISSIONS,
             'expanded' => true,
             'multiple' => true,
-            'help' => 'adminApiAccessFullHelp',
         ])->add('sections', ChoiceType::class, [
             'label' => 'adminApiAccessSections',
             'choices' => $sectionChoices,
             'expanded' => true,
             'multiple' => true,
-            'help' => 'adminApiAccessSectionHelp',
-            'attr' => ['class' => 'row row-cols-1 row-cols-md-3'],
+            'attr' => ['class' => 'row row-cols-2 row-cols-lg-3'],
         ])->add('expiresAt', DateTimeType::class, [
             'label' => 'adminApiAccessExpiry',
             'widget' => 'single_text',
             'input' => 'datetime_immutable',
-            'constraints' => [new NotBlank(), new GreaterThan($this->clock->now())],
+            'constraints' => [new NotBlank(), new GreaterThan($now)],
         ])->getForm();
 
         $form->handleRequest($request);
@@ -119,6 +117,7 @@ final class ApiAccessController extends AbstractController
             'legacyName' => null === $user->apiToken ? null : ApiTokenCredentials::LEGACY_NAME,
             'permissions' => array_flip(self::PERMISSIONS + $sectionChoices),
             'secret' => $secret,
+            'now' => $now,
         ], new Response(headers: ['Cache-Control' => 'private, no-store']));
     }
 

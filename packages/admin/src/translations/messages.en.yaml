@@ -3,24 +3,37 @@
 "Page List": "Page List"
 admin.planified: Scheduled
 adminAction: Action
+adminApiAccessActive: Active
+adminApiAccessAdminPermissions: Admin permissions across all sites
 adminApiAccessAllSites: All sites
 adminApiAccessApplication: Application
+adminApiAccessBack: Back to API tokens
 adminApiAccessChoosePermission: Select at least one permission.
 adminApiAccessChooseSite: Choose a site for page permissions. Select All sites for admin sections or full access.
-adminApiAccessCopySecret: Copy this secret now. You will need it to authenticate.
+adminApiAccessConfirmRevoke: Revoke token
+adminApiAccessCopySecret: Copy and save this secret now. You can only see it on this screen.
+adminApiAccessCreated: Token created
 adminApiAccessDraft: Edit drafts
+adminApiAccessEmpty: Create a token to give an integration access to Pushword.
+adminApiAccessExpired: Expired
 adminApiAccessExpiry: Expires at
+adminApiAccessExpiryHelp: Time zone %timezone%
 adminApiAccessFull: Full admin access
 adminApiAccessFullHelp: A full-access token can use every admin action available to your account.
 adminApiAccessLastUsed: Last used
 adminApiAccessLegacy: Legacy token
 adminApiAccessName: Token name
-adminApiAccessPagePermissions: Page permissions and full access
+adminApiAccessNeverUsed: Never
+adminApiAccessNew: New token
+adminApiAccessNoExpiry: No expiry
+adminApiAccessPageHelp: Choose a single site to grant these permissions.
+adminApiAccessPagePermissions: Page permissions for one site
 adminApiAccessPermissions: Permissions
 adminApiAccessPublish: Publish
 adminApiAccessRead: Read pages
+adminApiAccessRevokeHelp: Revoking “%name%” immediately cuts off access for any integration using it.
 adminApiAccessRevoked: Revoked
-adminApiAccessSectionHelp: Applies to all sites. Select the sections the token can use with your account's permissions.
+adminApiAccessSectionHelp: Choose All sites above for full admin access or access to selected sections.
 adminApiAccessSections: Admin sections
 adminApiAccessSelectSite: Select a site
 adminApiAccessSite: Site

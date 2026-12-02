@@ -32,10 +32,9 @@
             <thead class="table-light">
                 <tr>
                     <th scope="col">{{ 'versionTitle'|trans }}</th>
-                    <th scope="col" class="d-none d-lg-table-cell">{{ 'versionDate'|trans }}</th>
-                    <th scope="col" class="d-none d-lg-table-cell">{{ 'versionEditor'|trans }}</th>
+                    <th scope="col" class="d-none d-lg-table-cell">{{ 'versionRevision'|trans }}</th>
                     <th scope="col" class="d-none d-lg-table-cell">{{ 'versionReason'|trans }}</th>
-                    <th scope="col" class="d-none d-lg-table-cell">{{ 'versionHold'|trans }}</th>
+                    <th scope="col" class="d-none d-lg-table-cell text-nowrap">{{ 'versionHold'|trans }}</th>
                     <th scope="col" class="text-end">{{ 'versionAction'|trans }}</th>
                 </tr>
             </thead>
@@ -46,6 +45,10 @@
                 {% set reason = attribute(v, 'editMessage')|default('') %}
                 {% set isHeld = attribute(v, 'holdPublicationAt')|default(null) %}
                 {% set date %}<span class="text-nowrap">#{{ loop.revindex }} ·</span> <time data-version-id="{{ version }}">{{ version|slice(0, 13) }}</time>{% endset %}
+                {% set metadata %}
+                    <div>{{ date }}</div>
+                    {% if editor %}<div class="mt-1" style="overflow-wrap: anywhere">{{ editor }}</div>{% endif %}
+                {% endset %}
                 {% set hold %}<span class="badge bg-warning text-dark">{{ 'versionHold'|trans }}</span>{% endset %}
                 <tr>
                     <td class="text-break">
@@ -53,14 +56,14 @@
                             {{ attribute(v, 'h1')|default('') ?: (attribute(v, 'title')|default('') ?: v.name|default(v.slug)) }}
                         </a>
                         <div class="d-lg-none text-body-secondary small mt-1">
-                            <div>{{ date }}</div>
-                            {% if editor %}<div>{{ editor }}</div>{% endif %}
+                            {{ metadata }}
                             {% if reason %}<div>{{ reason }}</div>{% endif %}
                             {% if isHeld %}<div class="mt-1">{{ hold }}</div>{% endif %}
                         </div>
                     </td>
-                    <td class="d-none d-lg-table-cell text-body-secondary">{{ date }}</td>
-                    <td class="d-none d-lg-table-cell text-body-secondary">{{ editor ?: '—' }}</td>
+                    <td class="d-none d-lg-table-cell text-body-secondary small">
+                        <div style="max-inline-size: 32ch">{{ metadata }}</div>
+                    </td>
                     <td class="d-none d-lg-table-cell text-body-secondary">{{ reason ?: '—' }}</td>
                     <td class="d-none d-lg-table-cell text-body-secondary">{{ isHeld ? hold : '—' }}</td>
                     <td class="text-end">
