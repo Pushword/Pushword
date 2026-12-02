@@ -5,18 +5,18 @@
        data-token="{{ csrf_token('page-preview-' ~ page.id) }}"
        data-loading="{{ 'adminPagePreviewLoading'|trans }}"
        data-error="{{ 'adminPagePreviewError'|trans }}">
-    <div class="offcanvas-header border-bottom flex-wrap gap-2">
-        <h2 class="offcanvas-title h5" id="pw-page-preview-title">{{ 'adminPagePreview'|trans }}</h2>
-        <div class="btn-group btn-group-sm ms-auto" role="group" aria-label="{{ 'adminPagePreview'|trans }}">
-            <button type="button" class="btn btn-secondary" data-pw-preview-width="24rem" aria-pressed="false">{{ 'adminPagePreviewMobile'|trans }}</button>
-            <button type="button" class="btn btn-secondary active" data-pw-preview-width="64rem" aria-pressed="true">{{ 'adminPagePreviewDesktop'|trans }}</button>
+    <div class="offcanvas-header border-bottom gap-2 py-2">
+        <h2 class="offcanvas-title h5 mb-0" id="pw-page-preview-title">{{ 'adminPagePreview'|trans }}</h2>
+        <div class="btn-group btn-group-sm ms-auto flex-shrink-0" role="group" aria-label="{{ 'adminPagePreview'|trans }}">
+            <button type="button" class="btn btn-secondary" data-pw-preview-width="24rem" data-pw-preview-mobile aria-pressed="false">{{ 'adminPagePreviewMobile'|trans }}</button>
+            <button type="button" class="btn btn-secondary active fw-semibold" data-pw-preview-width="64rem" aria-pressed="true">{{ 'adminPagePreviewDesktop'|trans }}</button>
         </div>
-        <button type="button" class="btn-close text-reset" data-bs-dismiss="offcanvas" aria-label="{{ 'action.close'|trans({}, 'EasyAdminBundle') }}"></button>
+        <button type="button" class="btn-close text-reset p-2 m-0 flex-shrink-0" data-bs-dismiss="offcanvas" aria-label="{{ 'action.close'|trans({}, 'EasyAdminBundle') }}"></button>
     </div>
-    <div class="offcanvas-body d-flex flex-column bg-body-tertiary p-2">
+    <div class="offcanvas-body d-flex flex-column bg-body-tertiary p-2 p-sm-3">
         <p class="small text-body-secondary mb-2" role="status" hidden></p>
         <div class="flex-grow-1 overflow-hidden" data-pw-preview-viewport>
-            <iframe class="border bg-body mx-auto d-block" style="width: 64rem; height: 100%"
+            <iframe class="border rounded bg-body mx-auto d-block" style="width: 64rem; height: 100%"
                     sandbox title="{{ 'adminPagePreview'|trans }}"></iframe>
         </div>
     </div>

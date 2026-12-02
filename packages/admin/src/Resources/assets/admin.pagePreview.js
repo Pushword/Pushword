@@ -78,15 +78,22 @@ export function bindPagePreview(panel, form) {
   form.addEventListener('input', refresh)
   form.addEventListener('change', refresh)
 
+  function selectWidth(button) {
+    frame.style.width = button.dataset.pwPreviewWidth
+    fitFrame()
+    for (const option of widths) {
+      const selected = option === button
+      option.classList.toggle('active', selected)
+      option.classList.toggle('fw-semibold', selected)
+      option.setAttribute('aria-pressed', String(selected))
+    }
+  }
+
+  const mobile = panel.querySelector('[data-pw-preview-mobile]')
+  if (mobile && window.innerWidth < 768) selectWidth(mobile)
+
   for (const button of widths) {
-    button.addEventListener('click', () => {
-      frame.style.width = button.dataset.pwPreviewWidth
-      fitFrame()
-      for (const option of widths) {
-        option.classList.toggle('active', option === button)
-        option.setAttribute('aria-pressed', String(option === button))
-      }
-    })
+    button.addEventListener('click', () => selectWidth(button))
   }
 }
 

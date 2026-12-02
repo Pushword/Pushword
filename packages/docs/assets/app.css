@@ -67,6 +67,29 @@
   }
 }
 
+/* Keep the reading measure independent of the width available to tables and code. */
+.pw-blog-prose :where(p, ul, ol, blockquote) {
+  max-inline-size: 70ch;
+}
+
+.pw-blog-prose :where(h2, h3, h4, h5, h6)[id] {
+  scroll-margin-block-start: 4.5rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  .pw-blog-prose:not(.not-prose) {
+    color: var(--color-stone-200);
+  }
+  .pw-blog-prose :is(a, span[data-rot], .link):not(.not-prose *) {
+    color: var(--color-stone-100);
+    box-shadow: inset 0 -0.3em 0 var(--color-orange-900);
+  }
+  .pw-blog-prose :not(pre) > code:not(.not-prose code) {
+    color: var(--color-stone-100);
+    background: var(--color-stone-800);
+  }
+}
+
 /* @import './../../js-helper/src/tailwind.prose.scss' layer(utilities); */
 @plugin '@tailwindcss/typography';
 
