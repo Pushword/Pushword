@@ -62,9 +62,10 @@ warning until the service is reset. PHP-only hosting needs no binary or new
 configuration.
 
 The eligibility check conservatively declines notices, Markdown images, date
-shortcodes without PHP-provided values and obfuscated e-mail links. It also
-declines inline code inside tables and a top-level fenced block immediately
-following a paragraph, where the current PHP and Rust renderers differ.
+shortcodes without PHP-provided values, and obfuscated links with titles or
+e-mail destinations. Rust emits compact HTML for supported pipe tables, as
+Tempest does. Ambiguous block layouts, delimiter runs, entities and code
+escaping fall back to the PHP renderer.
 Ordinary obfuscated links, e-mail autolinks and French phone numbers use the
 core markup; the worker receives the current locale and whether an admin is
 browsing a dynamic site. Conservative false positives cost PHP conversion;

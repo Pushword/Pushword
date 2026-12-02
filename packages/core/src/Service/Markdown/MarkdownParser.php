@@ -12,7 +12,6 @@ use League\CommonMark\Extension\Strikethrough\StrikethroughExtension;
 use League\CommonMark\Extension\Table\TableExtension;
 use League\CommonMark\Extension\TaskList\TaskListExtension;
 use League\CommonMark\MarkdownConverter;
-use Psr\Cache\CacheItemInterface;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -38,9 +37,9 @@ class MarkdownParser implements ResetInterface
      * Bump when the renderer configuration changes in a way that
      * alters output, to invalidate previously cached fragments.
      */
-    private const int CACHE_VERSION = 45;
+    private const int CACHE_VERSION = 46;
 
-    private const int NATIVE_CACHE_VERSION = 3;
+    private const int NATIVE_CACHE_VERSION = 4;
 
     private readonly Date $dateFilter;
 
@@ -110,34 +109,38 @@ class MarkdownParser implements ResetInterface
 
         $pending = [];
         $keys = [];
+        $context = null;
+        $cache = $this->cache;
         foreach ($texts as $index => $text) {
             // The native renderer does not expand elapsed-time shortcodes.
             if (str_contains($text, 'yearsSince(') || str_contains($text, 'durationSince(')) {
                 continue;
             }
 
-            $hash = hash('xxh3', $this->cacheKeyVersion($text).'|'.$text);
-            $keys[$index] = 'pw_mdn'.self::NATIVE_CACHE_VERSION.'.'.$hash;
+            if ($cache instanceof CacheItemPoolInterface) {
+                $hash = hash('xxh3', $this->cacheKeyVersion($text).'|'.$text);
+                $keys[$index] = 'pw_mdn'.self::NATIVE_CACHE_VERSION.'.'.$hash;
 
-            try {
-                foreach (['pw_md.'.$hash, $keys[$index]] as $key) {
-                    $item = $this->cache?->getItem($key);
-                    if ($item instanceof CacheItemInterface && $item->isHit() && \is_string($item->get())) {
-                        $results[$index] = $item->get();
+                try {
+                    foreach (['pw_md.'.$hash, $keys[$index]] as $key) {
+                        $item = $cache->getItem($key);
+                        if ($item->isHit() && \is_string($item->get())) {
+                            $results[$index] = $item->get();
 
-                        continue 2;
+                            continue 2;
+                        }
                     }
+                } catch (Throwable) {
+                    // Cache availability does not affect rendering.
                 }
-            } catch (Throwable) {
-                // Cache availability does not affect rendering.
             }
 
-            $pending[$index] = [
-                'markdown' => $text,
+            $context ??= [
                 'fenced_code_pre_class' => $this->apps->get()->getStr(SiteConfig::FENCED_CODE_PRE_CLASS),
                 'locale' => $this->apps->getLocale(),
                 'allow_obfuscated_links' => $this->linkProvider->canRenderObfuscatedMarkdownLinkNatively(),
             ];
+            $pending[$index] = ['markdown' => $text] + $context;
             if (str_contains($text, 'date(')) {
                 $dateValues = $this->dateValues($text);
                 if ([] !== $dateValues) {
@@ -168,16 +171,14 @@ class MarkdownParser implements ResetInterface
         foreach (array_keys($pending) as $offset => $index) {
             $html = $response[$offset];
             $results[$index] = $html;
-            if (null === $html) {
+            if (null === $html || ! $cache instanceof CacheItemPoolInterface) {
                 continue;
             }
 
             try {
-                $item = $this->cache?->getItem($keys[$index]);
-                if ($item instanceof CacheItemInterface) {
-                    $item->set($html);
-                    $this->cache->save($item);
-                }
+                $item = $cache->getItem($keys[$index]);
+                $item->set($html);
+                $cache->save($item);
             } catch (Throwable) {
                 // The computed result remains usable without a cache write.
             }
