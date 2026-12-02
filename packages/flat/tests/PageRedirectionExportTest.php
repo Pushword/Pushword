@@ -6,6 +6,7 @@ namespace Pushword\Flat\Tests;
 
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\Group;
+use Pushword\Core\Entity\Page;
 use Pushword\Core\Tests\Perf\QueryCountingTrait;
 use Pushword\Flat\Exporter\PageExporter;
 use Pushword\Flat\Exporter\RedirectionExporter;
@@ -99,7 +100,7 @@ final class PageRedirectionExportTest extends KernelTestCase
         $this->startCountingQueries($container->get(Connection::class));
 
         try {
-            foreach ([[], ['homepage']] as $slugs) {
+            foreach ([[], ['homepage', 'pushword']] as $slugs) {
                 $this->filesystem->remove([$catalog, $redirections, $otherPage]);
                 $queryOffset = \count($this->queryCounter->queries);
                 $sync->export('localhost.dev', false, $this->testContentDir, $slugs);
@@ -112,10 +113,32 @@ final class PageRedirectionExportTest extends KernelTestCase
                 self::assertFileExists($catalog);
                 self::assertFileExists($redirections);
                 self::assertSame([] === $slugs, is_file($otherPage));
+                self::assertFileDoesNotExist($this->testContentDir.'/pushword.md');
             }
         } finally {
             $this->stopCountingQueries();
         }
+    }
+
+    public function testIndexOnlyExportReturnsTheWholeCorpusAndPreservesCurrentMarkdown(): void
+    {
+        $exporter = self::getContainer()->get(PageExporter::class);
+        $exporter->exportDir = $this->testContentDir;
+
+        $homepagePath = $this->testContentDir.'/homepage.md';
+        $this->filesystem->dumpFile($homepagePath, 'Current Markdown');
+        $this->filesystem->touch($homepagePath, time() + 60);
+
+        $pages = $exporter->exportPagesSubset([]);
+        $slugs = array_map(static fn (Page $page): string => $page->slug, $pages);
+
+        self::assertContains('homepage', $slugs);
+        self::assertContains('pushword', $slugs);
+        self::assertFileExists($this->testContentDir.'/index.csv');
+        self::assertFileDoesNotExist($this->testContentDir.'/kitchen-sink.md');
+
+        $exporter->exportPages();
+        self::assertSame('Current Markdown', $this->filesystem->readFile($homepagePath));
     }
 
     public function testRedirectionCsvHasNoLocaleColumn(): void

@@ -127,21 +127,13 @@ final class PageExporter
             $pages = $this->pageRepo->findByHost($this->apps->get()->getMainHost());
         }
 
-        if ([] === $slugs) {
-            $this->exportIndex($pages);
-
-            return $pages;
-        }
-
-        $slugSet = array_flip($slugs);
-        $subset = array_filter($pages, static fn (Page $page): bool => isset($slugSet[$page->slug]));
-
-        foreach ($subset as $page) {
-            if ($page->hasRedirection()) {
-                continue;
+        if ([] !== $slugs) {
+            $slugSet = array_flip($slugs);
+            foreach ($pages as $page) {
+                if (isset($slugSet[$page->slug]) && ! $page->hasRedirection()) {
+                    $this->exportPageSafe($page);
+                }
             }
-
-            $this->exportPageSafe($page);
         }
 
         $this->exportIndex($pages);
