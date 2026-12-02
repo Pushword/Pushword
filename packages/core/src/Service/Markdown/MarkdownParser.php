@@ -73,7 +73,6 @@ class MarkdownParser implements ResetInterface
         private readonly LoggerInterface $logger = new NullLogger(),
     ) {
         $this->nativeWorker = null !== $nativeBinary && '' !== $nativeBinary ? new NativeWorker($nativeBinary, $nativeTimeout) : null;
-        $this->tempestRenderer = new TempestMarkdownRenderer($this->linkProvider, $apps, $twig, $mediaExtension);
         $this->dateFilter = new Date($apps);
     }
 
@@ -244,6 +243,18 @@ class MarkdownParser implements ResetInterface
      */
     private function convertCached(string $keyPrefix, string $text, bool $inline): string
     {
+        if ('' === $text) {
+            return '';
+        }
+
+        // The allowlist excludes Markdown delimiters and the zero that can start a phone number.
+        if (! str_contains($text, '0')
+            && 1 === preg_match('/\A\p{L}[\p{L}\p{M}\p{N} \x{00A0}\x{202F}\'"’.,;:!?«»“”–—…-]*\z/u', $text)) {
+            $escaped = str_replace('"', '&quot;', $text);
+
+            return $inline ? $escaped : '<p>'.$escaped."</p>\n";
+        }
+
         if (! $this->cache instanceof CacheItemPoolInterface) {
             return $this->convert($text, $inline);
         }
@@ -278,7 +289,8 @@ class MarkdownParser implements ResetInterface
      */
     private function convert(string $text, bool $inline): string
     {
-        $html = $inline ? $this->tempestRenderer->renderInline($text) : $this->tempestRenderer->render($text);
+        $renderer = $this->tempestRenderer ??= new TempestMarkdownRenderer($this->linkProvider, $this->apps, $this->twig, $this->mediaExtension);
+        $html = $inline ? $renderer->renderInline($text) : $renderer->render($text);
         if (null !== $html) {
             return $html;
         }
