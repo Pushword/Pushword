@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use DateTimeInterface;
 use Doctrine\ORM\EntityManagerInterface;
 use EasyCorp\Bundle\EasyAdminBundle\Attribute\AdminRoute;
+use EasyCorp\Bundle\EasyAdminBundle\Collection\EntityCollection;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Action;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Actions;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Crud;
@@ -84,6 +85,7 @@ class CampaignCrudController extends AbstractCrudController
         private readonly EditorialTimezone $timezone,
         private readonly SmsSettings $smsSettings,
         private readonly SmsCampaignSender $smsSender,
+        private readonly CampaignDeliveryProgress $deliveryProgress,
     ) {
     }
 
@@ -161,6 +163,24 @@ class CampaignCrudController extends AbstractCrudController
     public function configureResponseParameters(KeyValueStore $responseParameters): KeyValueStore
     {
         $pageName = $responseParameters->get('pageName');
+        if (Crud::PAGE_INDEX === $pageName) {
+            /** @var EntityCollection $entities */
+            $entities = $responseParameters->get('entities');
+            $fields = [];
+            foreach ($entities as $entity) {
+                $field = $entity->getFields()?->getByProperty('deliveryProgress');
+                if ($entity->isAccessible() && null !== $field) {
+                    $fields[(int) $entity->getPrimaryKeyValueAsString()] = $field;
+                }
+            }
+
+            foreach ($this->deliveryProgress->forCampaigns(array_keys($fields)) as $id => $progress) {
+                $fields[$id]->setValue($progress);
+            }
+
+            return $responseParameters;
+        }
+
         if (! \in_array($pageName, [Crud::PAGE_DETAIL, Crud::PAGE_EDIT], true)) {
             return $responseParameters;
         }
@@ -305,7 +325,7 @@ class CampaignCrudController extends AbstractCrudController
         }
 
         yield TextField::new('subject', 'newsletter.campaign.field.subject')->setFormTypeOption('disabled', ! $preparing)->setRequired(false)->hideOnIndex()->setColumns('col-12');
-        yield ChoiceField::new('status', 'newsletter.campaign.field.status')
+        $statusField = ChoiceField::new('status', 'newsletter.campaign.field.status')
             ->renderAsBadges([
                 CampaignStatus::Draft->value => 'secondary',
                 CampaignStatus::Scheduled->value => 'info',
@@ -313,6 +333,7 @@ class CampaignCrudController extends AbstractCrudController
                 CampaignStatus::Sent->value => 'success',
             ])
             ->hideOnForm();
+        yield Crud::PAGE_INDEX === $pageName ? $statusField->setTemplatePath('@PushwordNewsletter/admin/_campaign_index_status.html.twig') : $statusField;
         yield DateTimeField::new('sendDate', 'newsletter.campaign.field.sendDate')->onlyOnIndex()->setSortable(false)->formatValue(
             static fn (mixed $value): string => $value instanceof DateTimeInterface ? $value->format('d/m/Y H:i') : '—',
         );
@@ -350,6 +371,7 @@ class CampaignCrudController extends AbstractCrudController
         yield FormField::addFieldset('newsletter.editorial.preparation')->setIcon('fa fa-calendar')->hideOnIndex();
         yield TextField::new('workingTitle', 'newsletter.editorial.workingTitle')->setRequired(false)->hideOnIndex()->setColumns('col-12');
         yield ChoiceField::new('editorialStage', 'newsletter.editorial.stage')
+            ->hideOnIndex()
             ->setColumns('col-12')
             ->renderAsNativeWidget()
             ->setFormTypeOption('placeholder', false)
@@ -408,8 +430,10 @@ class CampaignCrudController extends AbstractCrudController
             ->setFormTypeOption('context_help', 'newsletterHelpTransactional');
 
         yield FormField::addFieldset('newsletter.campaign.fieldset.performance')->setIcon('fa fa-chart-simple')->onlyOnDetail();
-        yield IntegerField::new('recipientCount', 'newsletter.campaign.field.recipients')->hideOnForm();
-        yield IntegerField::new('sentCount', 'newsletter.campaign.field.sent')->hideOnForm();
+        yield Field::new('deliveryProgress', 'newsletter.campaign.progress.title')->onlyOnIndex()
+            ->setSortable(false)->setTemplatePath('@PushwordNewsletter/admin/_campaign_index_progress.html.twig');
+        yield IntegerField::new('recipientCount', 'newsletter.campaign.field.recipients')->onlyOnDetail();
+        yield IntegerField::new('sentCount', 'newsletter.campaign.field.sent')->onlyOnDetail();
         yield IntegerField::new('failedCount', 'newsletter.campaign.field.failed')->hideOnForm()->hideOnIndex();
         yield IntegerField::new('unsubCount', 'newsletter.campaign.field.unsubscribed')->hideOnForm()->hideOnIndex();
         yield IntegerField::new('bounceCount', 'newsletter.campaign.field.bounced')->hideOnForm()->hideOnIndex();

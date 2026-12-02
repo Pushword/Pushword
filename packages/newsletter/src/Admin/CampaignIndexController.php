@@ -19,6 +19,7 @@ final class CampaignIndexController extends AbstractController
     public function __construct(
         private readonly CampaignIndex $campaigns,
         private readonly EditorialTimezone $timezone,
+        private readonly CampaignDeliveryProgress $deliveryProgress,
         #[Autowire(param: 'pw.newsletter.catalogue_default_host')]
         private readonly string $defaultHost = '',
     ) {
@@ -82,6 +83,15 @@ final class CampaignIndexController extends AbstractController
             <=> (($first->sentAt ?? $first->scheduledAt)?->getTimestamp() ?? \PHP_INT_MIN)
             ?: strcmp($first->key, $second->key));
 
+        $nativeIds = [];
+        if (! $calendar) {
+            foreach ($items as $item) {
+                if ('pushword' === $item->source) {
+                    $nativeIds[] = (int) $item->id;
+                }
+            }
+        }
+
         return $this->render($calendar ? '@PushwordNewsletter/admin/campaign_calendar.html.twig' : '@PushwordNewsletter/admin/campaign_catalogue.html.twig', [
             'calendarView' => $calendar,
             'viewFilters' => ['host' => $host, 'source' => $source, 'status' => $status, 'stage' => $stage, 'audience' => $audience, 'q' => $query],
@@ -90,6 +100,8 @@ final class CampaignIndexController extends AbstractController
             'stage' => $stage,
             'newsletterSection' => 'campaign',
             'items' => $items,
+            'deliveryProgress' => $this->deliveryProgress->forCampaigns($nativeIds),
+            'showDeliveryProgress' => [] !== $nativeIds,
             'notices' => $index->notices,
             'noticeLevels' => $index->noticeLevels,
             'availableCount' => \count($index->items),

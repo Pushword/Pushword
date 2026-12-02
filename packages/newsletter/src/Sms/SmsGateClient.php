@@ -44,25 +44,25 @@ final readonly class SmsGateClient
             : $this->state($response);
     }
 
-    public function status(string $reference): ?string
+    public function status(string $reference, float $maxDuration = 25.0): ?string
     {
         if (! $this->settings->isConfigured() || 1 !== preg_match('/^[A-Za-z0-9_-]{1,100}$/D', $reference)) {
             throw new RuntimeException('Invalid SMSGate configuration or message reference.');
         }
 
-        $response = $this->request('GET', '/messages/'.$reference);
+        $response = $this->request('GET', '/messages/'.$reference, maxDuration: $maxDuration);
 
         return 404 === $response->getStatusCode() ? null : $this->state($response);
     }
 
     /** @param array<string, mixed>|null $json */
-    private function request(string $method, string $path, ?array $json = null): ResponseInterface
+    private function request(string $method, string $path, ?array $json = null, float $maxDuration = 25.0): ResponseInterface
     {
         $options = [
             'auth_basic' => [$this->settings->username, $this->settings->password],
             'max_redirects' => 0,
             'timeout' => 20,
-            'max_duration' => 25,
+            'max_duration' => $maxDuration,
         ];
         if (null !== $json) {
             $options['json'] = $json;

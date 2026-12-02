@@ -12,4 +12,15 @@ enum SmsState: string
     case Delivered = 'delivered';
     case Failed = 'failed';
     case Skipped = 'skipped';
+
+    public static function fromGateway(string $state): self
+    {
+        return match ($state) {
+            'Sent' => self::Sent,
+            'Delivered' => self::Delivered,
+            'Failed' => self::Failed,
+            'Cancelled' => self::Skipped,
+            default => self::Accepted,
+        };
+    }
 }

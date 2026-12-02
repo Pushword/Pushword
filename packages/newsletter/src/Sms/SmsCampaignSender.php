@@ -17,11 +17,17 @@ use Pushword\Newsletter\Event\CampaignIssue;
 use Pushword\Newsletter\Repository\CampaignRecipientRepository;
 use Pushword\Newsletter\Segment\SegmentResolver;
 use Pushword\Newsletter\Service\MailRenderer;
+use RuntimeException;
 use Symfony\Component\Uid\Uuid;
+use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
 use Throwable;
 
 final readonly class SmsCampaignSender
 {
+    private const array TRACKED_STATES = [SmsState::Accepted, SmsState::Sent];
+
+    private const int TRACKING_BATCH = 20;
+
     public function __construct(
         private EntityManagerInterface $em,
         private SmsSettings $settings,
@@ -177,17 +183,65 @@ final readonly class SmsCampaignSender
 
     public function refresh(Campaign $campaign): void
     {
-        foreach ($this->em->getRepository(SmsSend::class)->findBy(['campaign' => $campaign]) as $send) {
-            if (! \in_array($send->state, [SmsState::Accepted, SmsState::Sent], true)) {
-                continue;
+        foreach ($this->em->getRepository(SmsSend::class)->findBy(['campaign' => $campaign, 'state' => self::TRACKED_STATES]) as $send) {
+            $state = $this->gateway->status($send->reference);
+            $this->storeCheck($send, $state, new DateTimeImmutable('now', new DateTimeZone('UTC')));
+        }
+    }
+
+    /** @return array{smsTrackingChecked: int, smsTrackingErrors: int} */
+    public function refreshDue(): array
+    {
+        $report = ['smsTrackingChecked' => 0, 'smsTrackingErrors' => 0];
+        if (! $this->settings->isConfigured()) {
+            return $report;
+        }
+
+        $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+        /** @var list<SmsSend> $sends */
+        $sends = $this->em->createQueryBuilder()->select('s')->from(SmsSend::class, 's')
+            ->addSelect('CASE WHEN s.checkedAt IS NULL THEN 0 ELSE 1 END AS HIDDEN checked')
+            ->where('s.campaign IS NOT NULL AND s.state IN (:states) AND s.acceptedAt >= :recent')
+            ->andWhere('s.checkedAt IS NULL OR s.checkedAt <= :due')
+            ->setParameter('states', self::TRACKED_STATES)
+            ->setParameter('recent', $now->modify('-7 days'))->setParameter('due', $now->modify('-5 minutes'))
+            ->orderBy('checked', 'ASC')->addOrderBy('s.checkedAt', 'ASC')->addOrderBy('s.id', 'ASC')
+            ->setMaxResults(self::TRACKING_BATCH)->getQuery()->getResult();
+        foreach ($sends as $send) {
+            try {
+                $state = $this->gateway->status($send->reference, maxDuration: 2.0);
+                ++$report['smsTrackingChecked'];
+            } catch (ExceptionInterface|RuntimeException) {
+                ++$report['smsTrackingErrors'];
+                $state = null;
             }
 
-            $state = $this->gateway->status($send->reference);
-            if (null !== $state) {
-                $send->record($state, new DateTimeImmutable('now', new DateTimeZone('UTC')));
-                $this->em->flush();
+            $this->storeCheck($send, $state, $now);
+        }
+
+        return $report;
+    }
+
+    private function storeCheck(SmsSend $send, ?string $gatewayState, DateTimeImmutable $now): void
+    {
+        $update = $this->em->createQueryBuilder()->update(SmsSend::class, 's')
+            ->set('s.checkedAt', ':now')->setParameter('now', $now)
+            ->where('s.id = :id AND s.state = :previous')
+            ->andWhere('s.checkedAt IS NULL OR s.checkedAt <= :now')
+            ->setParameter('id', $send->id)->setParameter('previous', $send->state);
+        if (null !== $gatewayState) {
+            $state = SmsState::fromGateway($gatewayState);
+            // A late gateway response must not reverse a recorded transmission.
+            if (SmsState::Sent !== $send->state || SmsState::Accepted !== $state) {
+                $update->set('s.gatewayState', ':gatewayState')->setParameter('gatewayState', $gatewayState)
+                    ->set('s.state', ':state')->setParameter('state', $state)
+                    ->set('s.acceptedAt', 'COALESCE(s.acceptedAt, :now)')->set('s.error', 'NULL');
             }
         }
+
+        // The conditional update also protects newer results from a concurrent manual check.
+        $update->getQuery()->execute();
+        $this->em->refresh($send);
     }
 
     public function cancel(Campaign $campaign): void

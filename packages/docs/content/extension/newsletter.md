@@ -818,8 +818,16 @@ Failed SMS do not mark an email bounced or change email automations. A campaign
 finishes when no email or campaign SMS remains pending; gateway acceptance does
 not prove delivery.
 
-**Refresh SMS delivery** reads gateway states, including tests. An accepted or
-network-sent message remains distinct from a delivery report. **Cancel pending
+The campaign list shows email submissions and confirmed SMS deliveries in
+separate rows. SMS waiting locally, accepted by the gateway, sent without a
+delivery report, failed or excluded have separate counts. Tests are excluded.
+
+The existing tick also checks up to 20 accepted or network-sent SMS for delivery
+reports. It checks the least recently checked first, waits at least five minutes
+between checks of the same SMS, and follows messages for seven days after
+acceptance. This works while submissions are paused. Failed lookups are reported
+by the command and keep the last known delivery state. **Refresh SMS delivery**
+can still check older messages and includes tests. **Cancel pending
 SMS** excludes only the SMS still queued locally, including tests; it does not
 cancel emails or recall messages already handed to SMSGate. Withdrawal can be
 recorded by clearing `smsConsentAt` or setting `smsDoNotContact`; pending messages
@@ -1752,15 +1760,15 @@ not in the newsletter bundle.
 3. arms scheduled campaigns whose date has passed;
 4. drains pending recipients at the cadence;
 5. sends the drip steps that are due;
-6. processes the optional [SMS queue](#sms-alternative-with-smsgate).
+6. processes the optional [SMS queue](#sms-alternative-with-smsgate) and checks
+   for delivery reports independently of the send budget.
 
 Triggering comes first, so something whose delay has already elapsed goes out in
 the run that noticed it.
 
 The cadence is **seconds between two mails**: `rateSeconds` on the audience (30
-by default), which a campaign may override. Pacing is derived from the last mail
-actually sent rather than from a sleep, so the command returns immediately and a
-campaign resumes at the right rate whatever happened to the previous run. A
+by default), which a campaign may override. Each tick uses the last mail actually
+sent to resume the campaign at the right rate after the previous run. A
 minutely cron at 30 s sends two mails per run.
 
 `--batch` caps the emails and SMS one run may send (default 50, set by

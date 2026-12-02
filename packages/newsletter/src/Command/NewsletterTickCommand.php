@@ -31,7 +31,7 @@ use Symfony\Component\Lock\LockFactory;
  */
 #[AsCommand(
     name: 'pw:newsletter:tick',
-    description: 'Send what is due: triggered sequences, scheduled campaigns, paced broadcasts and drip steps',
+    description: 'Send due campaigns and automations, and refresh SMS delivery reports',
 )]
 final class NewsletterTickCommand
 {
@@ -85,7 +85,7 @@ final class NewsletterTickCommand
         }
 
         $io->success(\sprintf(
-            '%d enrollment(s), %d campaign(s) scheduled by a trigger, %d cancelled, %d armed, %d blocked, %d broadcast mail(s), %d drip mail(s), %d SMS accepted, %d failed, %d excluded, %d awaiting retry.',
+            '%d enrollment(s), %d campaign(s) scheduled by a trigger, %d cancelled, %d armed, %d blocked, %d broadcast mail(s), %d drip mail(s), %d SMS accepted, %d failed, %d excluded, %d awaiting retry. SMS delivery checks: %d completed, %d failed.',
             $report['enrolled'],
             $report['scheduled'],
             $report['cancelled'],
@@ -97,12 +97,14 @@ final class NewsletterTickCommand
             $report['smsFailed'],
             $report['smsSkipped'],
             $report['smsErrors'],
+            $report['smsTrackingChecked'],
+            $report['smsTrackingErrors'],
         ));
 
         return Command::SUCCESS;
     }
 
-    /** @return array{enrolled: int, scheduled: int, cancelled: int, armed: int, blocked: int, campaignMails: int, dripMails: int, budgetLeft: int, smsAccepted: int, smsFailed: int, smsSkipped: int, smsAttempts: int, smsErrors: int} */
+    /** @return array{enrolled: int, scheduled: int, cancelled: int, armed: int, blocked: int, campaignMails: int, dripMails: int, budgetLeft: int, smsAccepted: int, smsFailed: int, smsSkipped: int, smsAttempts: int, smsErrors: int, smsTrackingChecked: int, smsTrackingErrors: int} */
     private function run(int $budget): array
     {
         $now = new DateTimeImmutable();
@@ -138,7 +140,7 @@ final class NewsletterTickCommand
 
         $sms = $this->sms->drain(max(0, $budget - $dripMails));
 
-        return $triggered + $sms + [
+        return $triggered + $sms + $this->sms->refreshDue() + [
             'cancelled' => $cancelled,
             'armed' => $armed,
             'blocked' => $blocked,

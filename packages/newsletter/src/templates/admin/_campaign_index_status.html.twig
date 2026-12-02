@@ -1,0 +1,4 @@
+{{ include('@EasyAdmin/crud/field/choice.html.twig') }}
+{% if entity.instance.isDraft and entity.instance.editorialStage.value != 'draft' %}
+  <span class="badge badge-secondary">{{ ('newsletter.editorial.' ~ entity.instance.editorialStage.value)|trans }}</span>
+{% endif %}

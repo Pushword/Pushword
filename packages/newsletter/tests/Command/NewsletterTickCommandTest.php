@@ -110,6 +110,7 @@ final class NewsletterTickCommandTest extends AbstractNewsletterTestCase
 
         $tester->assertCommandIsSuccessful();
         self::assertStringContainsString('armed', $tester->getDisplay());
+        self::assertStringContainsString('SMS delivery checks: 0 completed, 0 failed.', preg_replace('/\s+/', ' ', $tester->getDisplay()) ?? '');
     }
 
     /**

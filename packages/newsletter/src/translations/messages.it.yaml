@@ -180,6 +180,16 @@ newsletter:
     label:
       plural: "Newsletter"
       singular: "Newsletter"
+    progress:
+      accepted: "%count% presso il gateway"
+      bounced: "{1} di cui %count% respinta|[0,Inf] di cui %count% respinte"
+      email: "{1} Email · %count% inviata su %total%|[0,Inf] Email · %count% inviate su %total%"
+      excluded: "{1} %count% escluso|[0,Inf] %count% esclusi"
+      failed: "{1} %count% errore|[0,Inf] %count% errori"
+      queued: "%count% in coda"
+      sms: "{1} SMS · %count% consegnato su %total%|[0,Inf] SMS · %count% consegnati su %total%"
+      title: "Avanzamento invio"
+      unconfirmed: "{1} %count% inviato, consegna da confermare|[0,Inf] %count% inviati, consegna da confermare"
     review:
       allContacts: Tutti i contatti iscritti
       emptyAudienceHelp: Scegli un pubblico per preparare l’anteprima e i destinatari.

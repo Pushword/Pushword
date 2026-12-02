@@ -180,6 +180,16 @@ newsletter:
     label:
       plural: "Nieuwsbrieven"
       singular: "Nieuwsbrief"
+    progress:
+      accepted: "%count% bij de gateway"
+      bounced: "waarvan %count% geweigerd"
+      email: "E-mail · %count% van %total% verzonden"
+      excluded: "%count% uitgesloten"
+      failed: "%count% mislukt"
+      queued: "%count% in de wachtrij"
+      sms: "Sms · %count% van %total% afgeleverd"
+      title: "Verzendvoortgang"
+      unconfirmed: "%count% verzonden, bezorging nog onbevestigd"
     review:
       allContacts: Alle geabonneerde contacten
       emptyAudienceHelp: Kies een doelgroep om het voorbeeld en de ontvangers voor te bereiden.

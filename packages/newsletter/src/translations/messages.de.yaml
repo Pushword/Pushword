@@ -180,6 +180,16 @@ newsletter:
     label:
       plural: "Newsletter"
       singular: "Newsletter"
+    progress:
+      accepted: "%count% beim Gateway"
+      bounced: "davon %count% zurückgewiesen"
+      email: "E-Mail · %count% von %total% gesendet"
+      excluded: "%count% ausgeschlossen"
+      failed: "%count% fehlgeschlagen"
+      queued: "%count% in der Warteschlange"
+      sms: "SMS · %count% von %total% zugestellt"
+      title: "Versandfortschritt"
+      unconfirmed: "%count% gesendet, Zustellung offen"
     review:
       allContacts: Alle abonnierten Kontakte
       emptyAudienceHelp: Wählen Sie eine Zielgruppe, um die Vorschau und die Empfänger vorzubereiten.

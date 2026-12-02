@@ -67,13 +67,7 @@ class SmsSend implements IdInterface
     public function record(string $state, DateTimeImmutable $now): void
     {
         $this->gatewayState = $state;
-        $this->state = match ($state) {
-            'Sent' => SmsState::Sent,
-            'Delivered' => SmsState::Delivered,
-            'Failed' => SmsState::Failed,
-            'Cancelled' => SmsState::Skipped,
-            default => SmsState::Accepted,
-        };
+        $this->state = SmsState::fromGateway($state);
         $this->acceptedAt ??= $now;
         $this->checkedAt = $now;
         $this->nextAttemptAt = null;

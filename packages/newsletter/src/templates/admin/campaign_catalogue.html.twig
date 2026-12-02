@@ -111,6 +111,7 @@
             <th scope="col">{{ 'newsletter.campaign.field.status'|trans }}</th>
             <th scope="col">{{ 'newsletter.campaign.field.scheduledAt'|trans }}</th>
             <th scope="col">{{ 'newsletter.catalogue.sentAt'|trans }}</th>
+            {% if showDeliveryProgress %}<th scope="col">{{ 'newsletter.campaign.progress.title'|trans }}</th>{% endif %}
             <th scope="col">{{ 'newsletter.catalogue.actions'|trans }}</th>
           </tr></thead>
           <tbody>
@@ -132,6 +133,13 @@
                 </div></td>
                 <td data-label="{{ 'newsletter.campaign.field.scheduledAt'|trans }}">{{ item.scheduledAt ? item.scheduledAt|format_datetime('medium', 'short', timezone: timezone) : 'newsletter.catalogue.unknown'|trans }}</td>
                 <td data-label="{{ 'newsletter.catalogue.sentAt'|trans }}">{{ item.sentAt ? item.sentAt|format_datetime('medium', 'short', timezone: timezone) : 'newsletter.catalogue.unknown'|trans }}</td>
+                {% if showDeliveryProgress %}<td data-label="{{ 'newsletter.campaign.progress.title'|trans }}">
+                  {% if item.source == 'pushword' %}
+                    {{ include('@PushwordNewsletter/admin/_campaign_progress.html.twig', {channels: deliveryProgress[item.id] ?? {}}, with_context: false) }}
+                  {% else %}
+                    {{ 'newsletter.catalogue.unknown'|trans }}
+                  {% endif %}
+                </td>{% endif %}
                 <td data-label="{{ 'newsletter.catalogue.actions'|trans }}"><div class="pw-catalogue-row-actions">{% for label, url in item.actions %}<a class="pw-catalogue-row-link" href="{{ url }}">{{ label|trans }}</a>{% endfor %}</div></td>
               </tr>
             {% endfor %}

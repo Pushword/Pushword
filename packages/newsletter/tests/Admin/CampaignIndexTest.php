@@ -10,11 +10,15 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Pushword\Core\Service\EditorialTimezone;
+use Pushword\Newsletter\Admin\CampaignDeliveryProgress;
 use Pushword\Newsletter\Admin\CampaignIndex;
 use Pushword\Newsletter\Admin\CampaignIndexController;
 use Pushword\Newsletter\Entity\Campaign;
+use Pushword\Newsletter\Entity\CampaignRecipient;
+use Pushword\Newsletter\Entity\SmsSend;
 use Pushword\Newsletter\Enum\CampaignStatus;
 use Pushword\Newsletter\Enum\EditorialStage;
+use Pushword\Newsletter\Enum\SmsState;
 use Pushword\Newsletter\Event\CampaignIndexItem;
 use Pushword\Newsletter\Event\CollectCampaignIndex;
 use Pushword\Newsletter\Repository\CampaignRepository;
@@ -23,6 +27,8 @@ use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\DomCrawler\Link;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Event\RequestEvent;
+use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 #[Group('integration')]
@@ -67,7 +73,8 @@ final class CampaignIndexTest extends AbstractNewsletterTestCase
         self::assertSame('https://example.tld/campaign/'.$nativeId, $remote->selectLink('<script>External</script>')->attr('href'));
         self::assertSame('Not provided', $remote->filter('td')->eq(1)->text());
         self::assertSame('Not provided', $remote->filter('td')->eq(3)->text());
-        self::assertSame(['Source', 'Status', 'Scheduled for', 'Sent at', 'Actions'], $remote->filter('td')->extract(['data-label']));
+        self::assertSame(['Source', 'Status', 'Scheduled for', 'Sent at', 'Delivery progress', 'Actions'], $remote->filter('td')->extract(['data-label']));
+        self::assertSame('Not provided', $remote->filter('[data-label="Delivery progress"]')->text());
         self::assertCount(0, $remote->filter('script'));
         self::assertStringContainsString('Last synchronized yesterday.', $crawler->filter('[role="status"]')->text());
         self::assertCount(0, $crawler->filter('[role="status"] script'));
@@ -76,6 +83,65 @@ final class CampaignIndexTest extends AbstractNewsletterTestCase
         self::assertSame('/admin/newsletter/campaigns', $crawler->filter('.pw-newsletter-nav [aria-current="page"]')->attr('href'));
         self::assertCount(1, $crawler->selectLink('Create in Pushword'));
         self::assertCount(1, $crawler->selectLink('Manage in Pushword'));
+    }
+
+    public function testListsShowMeasuredProgressPerChannelAndEditorialStageOnlyForDrafts(): void
+    {
+        $this->login();
+        $audience = $this->createAudience();
+        $draft = $this->createCampaign($audience, subject: 'Progress draft');
+        $draft->editorialStage = EditorialStage::Review;
+
+        $smsOnly = $this->createCampaign($audience, subject: 'Progress SMS only')->markSending(0);
+        $mixed = $this->createCampaign($audience, subject: 'Progress mixed')->markSending(5);
+        $mixed->incrementSent()->incrementFailed()->incrementBounce();
+
+        $pending = new CampaignRecipient($mixed, $this->createContact($audience, 'pending@example.test'));
+        $excluded = new CampaignRecipient($mixed, $this->createContact($audience, 'excluded@example.test'))->markSkipped();
+        $this->entityManager->persist($pending);
+        $this->entityManager->persist($excluded);
+
+        foreach (SmsState::cases() as $index => $state) {
+            $phone = '+3361234567'.$index;
+            $send = new SmsSend($smsOnly, $this->createPhoneContact($audience, $phone), $phone, 'Hello');
+            $send->state = $state;
+            $this->entityManager->persist($send);
+        }
+
+        $this->entityManager->persist(new SmsSend($smsOnly, null, '+33612345670', 'Test', true));
+        $this->entityManager->persist(new SmsSend($draft, null, '+33612345670', 'Test', true));
+        $this->entityManager->persist(new SmsSend($mixed, $this->createPhoneContact($audience, '+33612345679'), '+33612345679', 'Hello'));
+        $this->entityManager->flush();
+
+        foreach ([['/admin/newsletter/campaign?query=Progress', 'data-id', ''], ['/admin/newsletter/campaigns?q=Progress', 'data-campaign-key', 'pushword:']] as [$url, $attribute, $prefix]) {
+            $crawler = $this->client->request(Request::METHOD_GET, $url);
+            self::assertResponseIsSuccessful();
+            $smsRow = $crawler->filter(\sprintf('tr[%s="%s%d"]', $attribute, $prefix, $smsOnly->id));
+            self::assertSame(['sms'], $smsRow->filter('[data-delivery-channel]')->extract(['data-delivery-channel']));
+            self::assertStringNotContainsString('Draft', $smsRow->text());
+            self::assertSame('SMS · 1 of 6 delivered', $smsRow->filter('[data-delivery-channel="sms"] span')->text());
+            self::assertSame('1 queued · 1 with gateway · 1 sent, awaiting delivery confirmation · 1 failed · 1 excluded', $smsRow->filter('[data-delivery-channel="sms"] div')->text());
+            $mixedRow = $crawler->filter(\sprintf('tr[%s="%s%d"]', $attribute, $prefix, $mixed->id));
+            self::assertSame(['email', 'sms'], $mixedRow->filter('[data-delivery-channel]')->extract(['data-delivery-channel']));
+            self::assertSame('Email · 1 of 5 sent', $mixedRow->filter('[data-delivery-channel="email"] span')->text());
+            self::assertSame('incl. 1 bounced · 1 queued · 1 failed · 1 excluded', $mixedRow->filter('[data-delivery-channel="email"] div')->text());
+            self::assertSame('SMS · 0 of 1 delivered', $mixedRow->filter('[data-delivery-channel="sms"] span')->text());
+            self::assertSame('1 queued', $mixedRow->filter('[data-delivery-channel="sms"] div')->text());
+            $draftRow = $crawler->filter(\sprintf('tr[%s="%s%d"]', $attribute, $prefix, $draft->id));
+            self::assertCount(0, $draftRow->filter('[data-delivery-channel]'));
+            self::assertStringContainsString('To review', $draftRow->filter('[data-label="Status"]')->text());
+            self::assertCount(0, $crawler->filter('[data-column="recipientCount"], [data-column="sentCount"]'));
+        }
+
+        self::getContainer()->get(EventDispatcherInterface::class)->addListener(KernelEvents::REQUEST, static function (RequestEvent $event): void {
+            $event->getRequest()->attributes->set('_locale', 'fr');
+        }, 17);
+        $crawler = $this->client->request(Request::METHOD_GET, '/admin/newsletter/campaign?query=Progress');
+        self::assertResponseIsSuccessful();
+        $smsRow = $crawler->filter('tr[data-id="'.$smsOnly->id.'"] [data-delivery-channel="sms"]');
+        self::assertSame('SMS · 1 livré sur 6', $smsRow->filter('span')->text());
+        self::assertStringContainsString('1 envoyé, livraison à confirmer · 1 échec', $smsRow->text());
+        self::assertSame('SMS · 0 livrés sur 1', $crawler->filter('tr[data-id="'.$mixed->id.'"] [data-delivery-channel="sms"] span')->text());
     }
 
     /** @return iterable<string, array{CampaignStatus, string}> */
@@ -294,7 +360,7 @@ final class CampaignIndexTest extends AbstractNewsletterTestCase
     public function testDatesUseEditorialTimezoneAndOpaqueKeysGiveAStableChronologicalOrder(): void
     {
         $this->login();
-        $controller = new CampaignIndexController(self::getContainer()->get(CampaignIndex::class), new EditorialTimezone('Europe/Paris'));
+        $controller = new CampaignIndexController(self::getContainer()->get(CampaignIndex::class), new EditorialTimezone('Europe/Paris'), new CampaignDeliveryProgress($this->entityManager));
         $controller->setContainer(self::getContainer());
         self::getContainer()->set(CampaignIndexController::class, $controller);
         self::getContainer()->get(EventDispatcherInterface::class)->addListener(CollectCampaignIndex::class, static function (CollectCampaignIndex $index): void {
@@ -398,7 +464,7 @@ final class CampaignIndexTest extends AbstractNewsletterTestCase
             'localhost.dev',
         );
         self::assertSame('admin_newsletter_campaign_catalogue', $index->route());
-        $controller = new CampaignIndexController($index, new EditorialTimezone('Europe/Paris'), 'localhost.dev');
+        $controller = new CampaignIndexController($index, new EditorialTimezone('Europe/Paris'), new CampaignDeliveryProgress($this->entityManager), 'localhost.dev');
         $controller->setContainer(self::getContainer());
         self::getContainer()->set(CampaignIndexController::class, $controller);
 
@@ -467,17 +533,21 @@ final class CampaignIndexTest extends AbstractNewsletterTestCase
 
         $this->entityManager->flush();
 
-        $crawler = $this->client->request(Request::METHOD_GET, '/admin/newsletter/calendar?host=&q=Workshop');
-        self::assertResponseIsSuccessful();
-        self::assertCount(1, $crawler->filter('[data-admin-calendar] ~ .pw-calendar-undated'));
+        try {
+            $crawler = $this->client->request(Request::METHOD_GET, '/admin/newsletter/calendar?host=&q=Workshop');
+            self::assertResponseIsSuccessful();
+            self::assertCount(1, $crawler->filter('[data-admin-calendar] ~ .pw-calendar-undated'));
 
-        $crawler = $this->client->request(Request::METHOD_GET, '/admin/newsletter/calendar?host=&q=Workshop+idea');
-        self::assertResponseIsSuccessful();
-        $section = $crawler->filter('.pw-calendar-undated');
-        self::assertSame('/admin/newsletter/campaign/'.$undated->id.'/edit', $section->selectLink('Workshop idea')->attr('href'));
-        self::assertSame('Pushword · Draft', $section->filter('.text-muted')->last()->text());
-        self::assertCount(1, $crawler->filter('.pw-calendar-undated ~ [data-admin-calendar][data-events="[]"][data-create-url="/admin/newsletter/campaign/new"]'));
-        self::assertCount(0, $crawler->filter('.pw-calendar-help'));
+            $crawler = $this->client->request(Request::METHOD_GET, '/admin/newsletter/calendar?host=&q=Workshop+idea');
+            self::assertResponseIsSuccessful();
+            $section = $crawler->filter('.pw-calendar-undated');
+            self::assertSame('/admin/newsletter/campaign/'.$undated->id.'/edit', $section->selectLink('Workshop idea')->attr('href'));
+            self::assertSame('Pushword · Draft', $section->filter('.text-muted')->last()->text());
+            self::assertCount(1, $crawler->filter('.pw-calendar-undated ~ [data-admin-calendar][data-events="[]"][data-create-url="/admin/newsletter/campaign/new"]'));
+            self::assertCount(0, $crawler->filter('.pw-calendar-help'));
+        } finally {
+            $this->entityManager->getConnection()->delete('newsletter_campaign', ['id' => $undated->id]);
+        }
     }
 
     /** @return iterable<string, array{string, string, string}> */

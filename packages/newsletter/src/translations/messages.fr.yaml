@@ -180,6 +180,16 @@ newsletter:
       noDate: Renseignez d'abord une date « Programmée pour », puis Programmer.
       notDraft: Cette newsletter n'est plus un brouillon.
       notFound: Newsletter introuvable.
+    progress:
+      accepted: "%count% chez la passerelle"
+      bounced: "dont %count% en rejet"
+      email: "{1} E-mail · %count% envoyé sur %total%|[0,Inf] E-mail · %count% envoyés sur %total%"
+      excluded: "{1} %count% exclu|[0,Inf] %count% exclus"
+      failed: "{1} %count% échec|[0,Inf] %count% échecs"
+      queued: "%count% en file"
+      sms: "{1} SMS · %count% livré sur %total%|[0,Inf] SMS · %count% livrés sur %total%"
+      title: "Suivi de l’envoi"
+      unconfirmed: "{1} %count% envoyé, livraison à confirmer|[0,Inf] %count% envoyés, livraison à confirmer"
     review:
       allContacts: Tous les contacts abonnés
       emptyAudienceHelp: Choisissez une audience pour préparer l’aperçu et les destinataires.

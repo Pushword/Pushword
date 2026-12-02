@@ -6,6 +6,7 @@ namespace Pushword\Newsletter\Tests\Sms;
 
 use Closure;
 use DateTimeImmutable;
+use DateTimeZone;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Pushword\Newsletter\Entity\Audience;
@@ -333,9 +334,14 @@ final class SmsCampaignSenderTest extends AbstractNewsletterTestCase
         $send = $this->sender()->queueTest($campaign, '+33612345678', Uuid::v7()->toRfc4122());
         $this->sender()->drain(1);
         self::assertSame(SmsState::Accepted, $send->state);
+        $otherCampaign = $this->campaign($this->createAudience());
+        $otherSend = $this->trackedSend($otherCampaign, 'Sent', '-1 hour');
+        $this->entityManager->flush();
+
         $this->http->setResponseFactory([new MockResponse('{"state":"Delivered"}')]);
         $this->sender()->refresh($campaign);
         self::assertSame(SmsState::Delivered, $send->state);
+        self::assertSame(SmsState::Sent, $otherSend->state);
         self::assertNotNull($send->checkedAt);
         self::assertSame(0, array_sum($this->sender()->counts($campaign)));
     }
@@ -408,8 +414,107 @@ final class SmsCampaignSenderTest extends AbstractNewsletterTestCase
         $second = json_decode($command->getDisplay(), true, flags: \JSON_THROW_ON_ERROR);
         self::assertIsArray($second);
         self::assertSame(1, $second['smsAccepted']);
+        self::assertSame(0, $second['smsTrackingChecked']);
         self::assertSame(0, $second['budgetLeft']);
         self::assertSame('sent', $campaign->status->value);
+    }
+
+    public function testTickTracksOutstandingReceiptsEvenWithSendingPausedAndNoSendBudget(): void
+    {
+        $this->configure(enabled: false);
+        $campaign = $this->campaign($this->createAudience())->markSent();
+        $outage = $this->trackedSend($campaign, 'Pending', '-10 minutes');
+        $outage->checkedAt = null;
+
+        $gatewayError = $this->trackedSend($campaign, 'Sent', '-30 minutes');
+        $missing = $this->trackedSend($campaign, 'Pending', '-20 minutes', isTest: true);
+        $delivered = $this->trackedSend($campaign, 'Sent', '-10 minutes');
+        $tooRecent = $this->trackedSend($campaign, 'Pending', '-1 minute');
+        $tooOld = $this->trackedSend($campaign, 'Sent', '-8 days');
+        $final = $this->trackedSend($campaign, 'Delivered', '-1 day');
+        $queued = new SmsSend($campaign, null, '+33612345678', 'Test', true);
+        $this->entityManager->persist($queued);
+        $this->entityManager->flush();
+
+        $responses = [
+            $outage->reference => new TransportException('Gateway unavailable'),
+            $gatewayError->reference => new MockResponse('{}', ['http_code' => 500]),
+            $missing->reference => new MockResponse('{}', ['http_code' => 404]),
+            $delivered->reference => new MockResponse('{"state":"Delivered"}'),
+        ];
+        $this->http->setResponseFactory(static function (string $method, string $url, array $options) use (&$responses): MockResponse {
+            self::assertSame('GET', $method);
+            self::assertSame(2.0, $options['max_duration']);
+            $reference = array_key_first($responses);
+            self::assertNotNull($reference);
+            self::assertStringEndsWith('/messages/'.$reference, $url);
+            $response = $responses[$reference];
+            unset($responses[$reference]);
+
+            return $response instanceof TransportException ? throw $response : $response;
+        });
+
+        $kernel = self::$kernel;
+        self::assertNotNull($kernel);
+        $command = new CommandTester(new Application($kernel)->find('pw:newsletter:tick'));
+        $command->execute(['--batch' => 0, '--format' => 'agent']);
+        $command->assertCommandIsSuccessful();
+
+        $report = json_decode($command->getDisplay(), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsArray($report);
+        self::assertSame(2, $report['smsTrackingChecked']);
+        self::assertSame(2, $report['smsTrackingErrors']);
+        self::assertSame(0, $report['smsAttempts']);
+        self::assertSame([], $responses);
+        self::assertSame(SmsState::Delivered, $delivered->state);
+        self::assertSame(SmsState::Accepted, $outage->state);
+        self::assertSame(SmsState::Sent, $gatewayError->state);
+        self::assertSame(SmsState::Accepted, $missing->state);
+        self::assertSame(SmsState::Accepted, $tooRecent->state);
+        self::assertSame(SmsState::Sent, $tooOld->state);
+        self::assertSame(SmsState::Delivered, $final->state);
+        self::assertSame(SmsState::Pending, $queued->state);
+
+        $command->execute(['--batch' => 0, '--format' => 'agent']);
+        $command->assertCommandIsSuccessful();
+
+        $report = json_decode($command->getDisplay(), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsArray($report);
+        self::assertSame(0, $report['smsTrackingChecked']);
+        self::assertSame(0, $report['smsTrackingErrors']);
+    }
+
+    public function testTrackingChecksAtMostTwentyMessagesAndLeavesTheRestForNextTick(): void
+    {
+        $this->configure();
+        $campaign = $this->campaign($this->createAudience());
+        for ($index = 0; $index < 21; ++$index) {
+            $this->trackedSend($campaign, 'Sent', '-1 hour');
+        }
+
+        $this->entityManager->flush();
+        $this->http->setResponseFactory(static fn (): MockResponse => new MockResponse('{"state":"Pending"}'));
+        self::assertSame(['smsTrackingChecked' => 20, 'smsTrackingErrors' => 0], $this->sender()->refreshDue());
+        self::assertSame(['smsTrackingChecked' => 1, 'smsTrackingErrors' => 0], $this->sender()->refreshDue());
+        self::assertSame(['smsTrackingChecked' => 0, 'smsTrackingErrors' => 0], $this->sender()->refreshDue());
+        self::assertSame(21, $this->entityManager->getRepository(SmsSend::class)->count(['campaign' => $campaign, 'state' => SmsState::Sent]));
+    }
+
+    public function testAnOverlappingRefreshDoesNotClobberARecordedDelivery(): void
+    {
+        $this->configure();
+        $campaign = $this->campaign($this->createAudience());
+        $send = $this->trackedSend($campaign, 'Processed', '-1 hour');
+        $this->entityManager->flush();
+        $this->http->setResponseFactory(function () use ($send): MockResponse {
+            $this->entityManager->getConnection()->update('newsletter_sms_send', ['state' => 'delivered', 'gateway_state' => 'Delivered'], ['id' => $send->id]);
+
+            return new MockResponse('{"state":"Sent"}');
+        });
+
+        self::assertSame(1, $this->sender()->refreshDue()['smsTrackingChecked']);
+        self::assertSame(SmsState::Delivered, $send->state);
+        self::assertSame('Delivered', $send->gatewayState);
     }
 
     public function testDeletingACampaignPreservesItsQuotaReservationsAndSuppressesOrphanedTests(): void
@@ -477,6 +582,16 @@ final class SmsCampaignSenderTest extends AbstractNewsletterTestCase
     private function sender(): SmsCampaignSender
     {
         return self::getContainer()->get(SmsCampaignSender::class);
+    }
+
+    private function trackedSend(Campaign $campaign, string $gatewayState, string $age, bool $isTest = false): SmsSend
+    {
+        $send = new SmsSend($campaign, null, '+33612345678', 'Hello', $isTest);
+        $send->record($gatewayState, new DateTimeImmutable($age, new DateTimeZone('UTC')));
+
+        $this->entityManager->persist($send);
+
+        return $send;
     }
 
     /** @return list<SmsSend> */

@@ -52,7 +52,7 @@ final class CampaignCatalogueSourceTest extends AbstractNewsletterTestCase
             self::assertCount(1, $crawler->filter('[name="q"]'));
             if ('?q=missing' !== $query) {
                 self::assertCount(1, $crawler->filter('[data-campaign-key="pushword:'.$campaign->id.'"]'));
-                self::assertSame(['Subject', 'Status', 'Scheduled for', 'Sent at', 'Actions'], $crawler->filter('thead th')->extract(['_text']));
+                self::assertSame(['Subject', 'Status', 'Scheduled for', 'Sent at', 'Delivery progress', 'Actions'], $crawler->filter('thead th')->extract(['_text']));
             }
         }
     }
@@ -87,7 +87,10 @@ final class CampaignCatalogueSourceTest extends AbstractNewsletterTestCase
         self::assertResponseIsSuccessful();
         self::assertCount(1, $crawler->filter('[name="source"]'));
         self::assertCount(1, $crawler->filter('[name="source"] option[value="external"]'));
-        self::assertSame(['Subject', 'Source', 'Status', 'Scheduled for', 'Sent at', 'Actions'], $crawler->filter('thead th')->extract(['_text']));
+        $headings = \in_array('pushword', $sources, true)
+            ? ['Subject', 'Source', 'Status', 'Scheduled for', 'Sent at', 'Delivery progress', 'Actions']
+            : ['Subject', 'Source', 'Status', 'Scheduled for', 'Sent at', 'Actions'];
+        self::assertSame($headings, $crawler->filter('thead th')->extract(['_text']));
         self::assertCount(1, $crawler->filter('td[data-label="Source"]'));
     }
 }

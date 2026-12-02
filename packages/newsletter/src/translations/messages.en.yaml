@@ -180,6 +180,16 @@ newsletter:
       noDate: Set a "Scheduled for" date first, then Schedule.
       notDraft: This newsletter is not a draft any more.
       notFound: Newsletter not found.
+    progress:
+      accepted: "%count% with gateway"
+      bounced: "incl. %count% bounced"
+      email: "Email · %count% of %total% sent"
+      excluded: "%count% excluded"
+      failed: "%count% failed"
+      queued: "%count% queued"
+      sms: "SMS · %count% of %total% delivered"
+      title: "Delivery progress"
+      unconfirmed: "%count% sent, awaiting delivery confirmation"
     review:
       allContacts: All subscribed contacts
       emptyAudienceHelp: Choose an audience to prepare the preview and recipients.
