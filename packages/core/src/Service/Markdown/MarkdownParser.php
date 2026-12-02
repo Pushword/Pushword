@@ -43,7 +43,7 @@ class MarkdownParser implements ResetInterface
 
     private readonly Date $dateFilter;
 
-    private readonly TempestMarkdownRenderer $tempestRenderer;
+    private ?TempestMarkdownRenderer $tempestRenderer = null;
 
     private ?string $cacheVersion = null;
 

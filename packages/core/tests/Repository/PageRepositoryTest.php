@@ -317,15 +317,15 @@ final class PageRepositoryTest extends KernelTestCase
         $container = self::getContainer();
         $metadata = $container->get('doctrine.orm.default_entity_manager')->getClassMetadata(Page::class);
 
-        $connection = $this->createStub(Connection::class);
+        $connection = self::createStub(Connection::class);
         $connection->method('iterateAssociative')->willReturn(new ArrayIterator([
             ['slug' => 'first', 'redirect_from' => '{"alias":"308","legacy":"old-format","second":301}', 'redirect_content' => null],
             ['slug' => 'second', 'redirect_from' => '{"alias":302}', 'redirect_content' => null],
         ]));
-        $manager = $this->createStub(EntityManagerInterface::class);
+        $manager = self::createStub(EntityManagerInterface::class);
         $manager->method('getClassMetadata')->willReturn($metadata);
         $manager->method('getConnection')->willReturn($connection);
-        $registry = $this->createStub(ManagerRegistry::class);
+        $registry = self::createStub(ManagerRegistry::class);
         $registry->method('getManagerForClass')->willReturn($manager);
         $repo = new PageRepository($registry, $container->get(PagePropertySchemaRegistry::class));
 
