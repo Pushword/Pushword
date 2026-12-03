@@ -31,6 +31,8 @@ class MediaImporter extends AbstractImporter
 {
     use ImageImporterTrait;
 
+    private const int MAX_BUFFERED_HASH_BYTES = 16 * 1024 * 1024;
+
     /** @var array<string, array<string, string|null>> */
     private array $indexData = [];
 
@@ -215,6 +217,12 @@ class MediaImporter extends AbstractImporter
             return false;
         }
 
+        // An extension may resolve images differently through getMedia().
+        $knownMedia = self::class === static::class ? $this->mediaRepository->findOneByFileName($fileName) : null;
+        if ($knownMedia instanceof Media) {
+            return $this->importKnownMediaFromStorage($knownMedia, $fileName, $lastEditDateTime);
+        }
+
         $localPath = $this->mediaStorage->getLocalPath($fileName);
 
         if ($this->isImage($localPath)) {
@@ -222,6 +230,23 @@ class MediaImporter extends AbstractImporter
         }
 
         return $this->importMediaFromStorage($fileName, $localPath, $lastEditDateTime);
+    }
+
+    private function importKnownMediaFromStorage(Media $media, string $fileName, DateTimeInterface $dateTime): bool
+    {
+        $this->newMedia = false;
+        if ($this->mediaIsUpToDate($media, $dateTime)) {
+            return $this->importMetadataOnly($media, $fileName);
+        }
+
+        $localPath = $this->mediaStorage->getLocalPath($fileName);
+        if (! $this->hasFileContentChanged($localPath, $media)) {
+            return $this->importMetadataOnly($media, $fileName);
+        }
+
+        return $this->isImage($localPath)
+            ? $this->importStoredImageData($media, $fileName, $localPath)
+            : $this->importMediaData($media, $fileName, $localPath, $this->mediaStorage->getMediaDir(), $dateTime);
     }
 
     private function importMediaFromStorage(string $fileName, string $localPath, DateTimeInterface $dateTime): bool
@@ -244,6 +269,11 @@ class MediaImporter extends AbstractImporter
             return $this->importMetadataOnly($media, $fileName);
         }
 
+        return $this->importMediaData($media, $fileName, $localPath, $storeIn, $dateTime);
+    }
+
+    private function importMediaData(Media $media, string $fileName, string $localPath, string $storeIn, DateTimeInterface $dateTime): bool
+    {
         $this->logger?->info('Importing media `'.$fileName.'` ('.($this->newMedia ? 'new' : $media->id).')');
         ++$this->importedCount;
 
@@ -284,6 +314,11 @@ class MediaImporter extends AbstractImporter
             return $this->importMetadataOnly($media, $fileName);
         }
 
+        return $this->importStoredImageData($media, $fileName, $localPath);
+    }
+
+    private function importStoredImageData(Media $media, string $fileName, string $localPath): bool
+    {
         $this->logger?->info('Importing media `'.$fileName.'` ('.($this->newMedia ? 'new' : $media->id).')');
         ++$this->importedCount;
 
@@ -333,11 +368,40 @@ class MediaImporter extends AbstractImporter
 
     private function hasFileContentChanged(string $filePath, Media $media, ?DateTimeInterface $fileModifiedAt = null): bool
     {
-        if ($fileModifiedAt instanceof DateTimeInterface && $media->updatedAt instanceof DateTimeInterface && $fileModifiedAt <= $media->updatedAt) {
+        if ($fileModifiedAt instanceof DateTimeInterface && $this->mediaIsUpToDate($media, $fileModifiedAt)) {
             return false;
         }
 
-        return sha1_file($filePath, true) !== $this->getMediaHash($media);
+        return $this->hashFile($filePath) !== $this->getMediaHash($media);
+    }
+
+    private function mediaIsUpToDate(Media $media, DateTimeInterface $fileModifiedAt): bool
+    {
+        return $media->updatedAt instanceof DateTimeInterface && $fileModifiedAt <= $media->updatedAt;
+    }
+
+    private function hashFile(string $filePath): string|false
+    {
+        // OpenSSL can use SHA-1 hardware instructions. Keep the stream hash for
+        // large originals and when there is too little PHP heap for the buffer.
+        $memoryLimit = ini_parse_quantity(ini_get('memory_limit') ?: '-1');
+        $limit = $memoryLimit > 0
+            ? min(self::MAX_BUFFERED_HASH_BYTES, intdiv($memoryLimit - memory_get_usage(true), 2))
+            : self::MAX_BUFFERED_HASH_BYTES;
+        $size = @filesize($filePath);
+        if (! \function_exists('openssl_digest') || false === $size || $size > $limit) {
+            return sha1_file($filePath, true);
+        }
+
+        // If the original grew after stat(), the streaming path hashes all of it.
+        $bytes = @file_get_contents($filePath, length: $size + 1);
+        if (false === $bytes || \strlen($bytes) > $size) {
+            return sha1_file($filePath, true);
+        }
+
+        $digest = @openssl_digest($bytes, 'sha1', true);
+
+        return false !== $digest ? $digest : sha1_file($filePath, true);
     }
 
     /**
@@ -656,7 +720,7 @@ class MediaImporter extends AbstractImporter
      */
     private function findMediaByHash(string $filePath, string $newFileName): ?Media
     {
-        $fileHash = sha1_file($filePath, true);
+        $fileHash = $this->hashFile($filePath);
         if (false === $fileHash) {
             return null;
         }

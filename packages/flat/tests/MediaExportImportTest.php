@@ -7,8 +7,10 @@ namespace Pushword\Flat\Tests;
 use DateTime;
 use Doctrine\ORM\EntityManager;
 use League\Flysystem\Filesystem as Flysystem;
+use League\Flysystem\FilesystemOperator;
 use League\Flysystem\InMemory\InMemoryFilesystemAdapter;
 use PHPUnit\Framework\Attributes\Group;
+use Pushword\Core\BackgroundTask\BackgroundTaskDispatcherInterface;
 use Pushword\Core\Entity\Media;
 use Pushword\Core\Image\ImageCacheGenerator;
 use Pushword\Core\Image\ImageCacheManager;
@@ -328,6 +330,10 @@ CSV;
 
     public function testLoadIndexFromLocalCsvFile(): void
     {
+        $dispatcher = $this->createMock(BackgroundTaskDispatcherInterface::class);
+        $dispatcher->expects(self::once())->method('dispatch');
+        self::getContainer()->set(BackgroundTaskDispatcherInterface::class, $dispatcher);
+
         /** @var EntityManager $em */
         $em = self::getContainer()->get('doctrine.orm.default_entity_manager');
 
@@ -369,6 +375,15 @@ CSV;
         self::assertArrayHasKey('fr', $alts);
         self::assertSame('Test FR', $alts['fr']);
 
+        // A changed stored image still refreshes its image metadata.
+        $changedImage = imagecreatetruecolor(7, 11);
+        self::assertNotFalse($changedImage);
+        imagepng($changedImage, $mediaDir.'/test-storage.png');
+        clearstatcache(true, $mediaDir.'/test-storage.png');
+        self::assertTrue($importer->importFromStorage('test-storage.png', new DateTime('+1 minute')));
+        self::assertSame(7, $media->getWidth());
+        self::assertSame(11, $media->getHeight());
+
         // Cleanup
         $em->remove($media);
         $em->flush();
@@ -376,6 +391,56 @@ CSV;
     }
 
     // --- In-memory Flysystem tests ---
+
+    public function testCurrentStoredOriginalIsNotReadWhenApplyingCsvMetadata(): void
+    {
+        /** @var EntityManager $em */
+        $em = self::getContainer()->get('doctrine.orm.default_entity_manager');
+
+        /** @var string $projectDir */
+        $projectDir = self::getContainer()->getParameter('kernel.project_dir');
+
+        /** @var string $mediaDir */
+        $mediaDir = self::getContainer()->getParameter('pw.media_dir');
+
+        $fileName = 'unchanged-storage-image.png';
+        $this->createTestImage($mediaDir.'/'.$fileName);
+        $this->tempFiles[] = $mediaDir.'/'.$fileName;
+
+        $media = new Media();
+        $media->setProjectDir($projectDir);
+        $media->setFileName($fileName);
+        $media->setAlt('Original alt');
+        $media->setMimeType('image/png');
+        $media->setStoreIn($mediaDir);
+
+        $em->persist($media);
+        $em->flush();
+
+        $backend = $this->createMock(FilesystemOperator::class);
+        $backend->expects(self::never())->method('readStream');
+        $storage = new MediaStorageAdapter($backend, $mediaDir, false);
+        $importer = $this->createImporterWithStorage($storage, $mediaDir, $projectDir);
+
+        $csvPath = $this->testMediaDir.'/'.MediaExporter::CSV_FILE;
+        $this->filesystem->dumpFile($csvPath, "fileName,alt,alt_fr\n".$fileName.",Edited alt,Nouveau texte\n");
+        $importer->loadIndex($csvPath);
+
+        try {
+            $storedAt = $media->updatedAt;
+            self::assertNotNull($storedAt);
+            self::assertTrue($importer->importFromStorage($fileName, $storedAt));
+            self::assertSame('Edited alt', $media->getAlt());
+            self::assertSame(['fr' => 'Nouveau texte'], $media->getAltsParsed());
+            self::assertSame(1, $importer->getImportedCount());
+            $importer->finishImport();
+            self::assertFalse($importer->importFromStorage($fileName, $storedAt));
+            self::assertSame(1, $importer->getSkippedCount());
+        } finally {
+            $em->remove($media);
+            $em->flush();
+        }
+    }
 
     public function testExportWritesIndexCsvThroughInMemoryFlysystem(): void
     {
@@ -806,7 +871,8 @@ CSV;
         $importer->loadIndex($csvPath);
 
         // Import same content - should be skipped (hash matches)
-        $imported = $importer->importFromStorage('test-hash-remote.txt', new DateTime());
+        $editTime = new DateTime('+1 minute');
+        $imported = $importer->importFromStorage('test-hash-remote.txt', $editTime);
         self::assertFalse($imported, 'Same content should be skipped');
         self::assertSame(1, $importer->getSkippedCount());
 
@@ -823,7 +889,7 @@ CSV;
         $importer->resetIndex();
         $importer->loadIndex($csvPath);
 
-        $imported = $importer->importFromStorage('test-hash-remote.txt', new DateTime());
+        $imported = $importer->importFromStorage('test-hash-remote.txt', $editTime);
         self::assertTrue($imported, 'Modified content should be imported');
         self::assertSame(1, $importer->getImportedCount());
 

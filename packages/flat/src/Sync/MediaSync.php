@@ -544,10 +544,13 @@ final class MediaSync
         }
 
         // Find all media in DB and delete those not in CSV
+        // Retaining the values preserves strict matching for numeric array keys.
+        $importedFileNames = array_combine($importedFileNames, $importedFileNames);
         $allMedia = $this->mediaRepository->findAll();
 
         foreach ($allMedia as $media) {
-            if (! \in_array($media->getFileName(), $importedFileNames, true)) {
+            $fileName = $media->getFileName();
+            if (($importedFileNames[$fileName] ?? null) !== $fileName) {
                 $this->logger?->info('Deleting media from DB (removed from media.csv) `'.$media->getFileName().'`');
                 $this->output?->writeln(\sprintf('<comment>Deleting media from DB  (removed from media.csv) %s</comment>', $media->getFileName()));
                 ++$this->deletedCount;
