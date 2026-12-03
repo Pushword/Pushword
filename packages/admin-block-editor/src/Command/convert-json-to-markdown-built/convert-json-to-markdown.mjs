@@ -8529,6 +8529,38 @@ var List = class List extends G$1 {
 	static get sanitize() {
 		return { items: { br: true } };
 	}
+	static get conversionConfig() {
+		const baseConversion = super.conversionConfig;
+		return {
+			...baseConversion,
+			sanitizeField: "items",
+			import(content, config) {
+				const data = baseConversion.import(content, config);
+				const template = globalThis.document.createElement("template");
+				template.innerHTML = content;
+				const lineBreaks = template.content.querySelectorAll("br");
+				if (lineBreaks.length === 0) return data;
+				const lines = [];
+				const previousLine = globalThis.document.createRange();
+				for (const lineBreak of lineBreaks) {
+					previousLine.setStart(template.content, 0);
+					previousLine.setEndBefore(lineBreak);
+					lines.push(previousLine.extractContents());
+					lineBreak.remove();
+				}
+				lines.push(template.content);
+				const items = lines.filter((line) => line.textContent?.trim()).map((line) => ({
+					content: html(line),
+					meta: {},
+					items: []
+				}));
+				return items.length > 0 ? {
+					...data,
+					items
+				} : data;
+			}
+		};
+	}
 	static async exportToMarkdown(data, tunes) {
 		if (!data || !data.items) return "";
 		const markdown = List._itemsToMarkdown(data.items, data.style ?? "unordered", 0);
