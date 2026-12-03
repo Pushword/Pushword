@@ -26,6 +26,15 @@ php bin/console pw:user:create
 
 For block-based editing, install the [Admin Block Editor](/extension/admin-block-editor).
 
+## Publication calendar
+
+From **Pages**, switch between **List** and **Calendar** to view publications by
+month, week, year or agenda. Search and filters apply to both views. Select an
+event to edit its page; dates use the configured editorial timezone.
+
+Use **View undated drafts** to return to pages without a publication date.
+Change publication dates in the page editor.
+
 ## Editing a page
 
 The body is edited in Monaco, with a toolbar above it and a word/line count below.
