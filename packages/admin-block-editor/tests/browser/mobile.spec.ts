@@ -250,6 +250,8 @@ test('long generator errors stay inside a bounded mobile alert', async ({ page }
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
     .toBeLessThanOrEqual(320)
   const alert = page.getByRole('status')
+  // The page toolbar can wrap above the alert, so scroll past it before reading.
+  await alert.evaluate((el) => el.scrollIntoView({ block: 'center' }))
   await insideViewport(alert)
   expect(await alert.evaluate((el) => el.clientHeight < el.scrollHeight)).toBe(true)
   await alert.evaluate((el) => {
