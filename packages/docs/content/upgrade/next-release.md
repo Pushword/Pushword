@@ -1,5 +1,5 @@
 ---
-title: 'the page calendar uses a publication-date index; renamed image replacements keep their uploaded file'
+title: 'the page calendar uses a publication-date index; renamed image replacements keep their uploaded file; image renames reuse stored metadata'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 run:
@@ -46,3 +46,9 @@ Update the database schema so the calendar can look up pages by publication date
 ## Image replacement during a rename
 
 Replacing an image and renaming it in the same save now preserves the uploaded bytes, hash and preview. No action is required.
+
+## Image metadata on rename
+
+Renaming an unchanged image reuses complete persisted metadata during the request; its background cache job may refresh it.
+**Affected:** sites relying on renames to correct existing image metadata immediately.
+For immediate repair, run `php bin/console pw:image:cache <filename> --force`.

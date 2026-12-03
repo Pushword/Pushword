@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pushword\Core\Tests\Controller;
 
 use Doctrine\ORM\Event\PostFlushEventArgs;
+use Doctrine\ORM\Event\PreUpdateEventArgs;
 use Doctrine\ORM\Events;
 use Exception;
 use League\Flysystem\FilesystemOperator;
@@ -14,6 +15,7 @@ use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\TestWith;
 use Pushword\Admin\Tests\AbstractAdminTestClass;
 use Pushword\Core\BackgroundTask\BackgroundTaskDispatcherInterface;
+use Pushword\Core\Entity\Embeddable\ImageData;
 use Pushword\Core\Entity\Media;
 use Pushword\Core\EventListener\MediaStorageListener;
 use Pushword\Core\Image\ExternalImageImporter;
@@ -469,6 +471,132 @@ final class MediaListenerTest extends AbstractAdminTestClass // PantherTestCase 
         return new UploadedFile($path, basename($path), 'image/png', null, true);
     }
 
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testRenamePreservesMetadataVerifiedByThePersistedHash(bool $resourceHash): void
+    {
+        self::bootKernel();
+        $name = 'verified-metadata-'.uniqid().'.png';
+        $dispatcher = $this->createMock(BackgroundTaskDispatcherInterface::class);
+        $dispatcher->expects(self::once())->method('dispatch')->with(
+            'image-cache-'.md5('renamed-'.$name),
+            ['php', 'bin/console', 'pw:image:cache', 'renamed-'.$name],
+            'pw:image:cache',
+        );
+        self::getContainer()->set(BackgroundTaskDispatcherInterface::class, $dispatcher);
+        $em = self::getContainer()->get('doctrine.orm.default_entity_manager');
+        $media = $this->probeMedia($name, onDisk: true);
+        $media->setProjectDir($this->projectDir)->setStoreIn($this->getMediaDir());
+        $media->setDimensions([4, 4])->setMainColor('#123456');
+        $hash = sha1_file($this->getMediaDir().'/'.$name, true);
+        self::assertIsString($hash);
+        $media->setHash($hash);
+        $em->persist($media);
+        $em->flush();
+
+        $stream = null;
+
+        if ($resourceHash) {
+            $stream = fopen('php://memory', 'r+');
+            self::assertIsResource($stream);
+            fwrite($stream, $hash);
+            fseek($stream, 7);
+            new ReflectionProperty(Media::class, 'hash')->setValue($media, $stream);
+            $em->getUnitOfWork()->setOriginalEntityProperty(spl_object_id($media), 'hash', $stream);
+            $media->setFileName('renamed-'.$name);
+            $changes = ['fileName' => [$name, $media->getFileName()]];
+            $listener = self::getContainer()->get(MediaStorageListener::class);
+            $listener->preUpdate($media, new PreUpdateEventArgs($media, $em, $changes));
+            self::assertSame(7, ftell($stream), 'capturing the persisted hash must not consume its database stream');
+            $listener->reset();
+            $media->setFileName($name);
+        }
+
+        try {
+            $media->setFileName('renamed-'.$name);
+            $em->flush();
+
+            self::assertSame('#123456', $media->getMainColor(), 'complete persisted metadata must survive a byte-identical rename');
+            self::assertSame([4, 4], [$media->getWidth(), $media->getHeight()]);
+            self::assertFileDoesNotExist($this->getMediaDir().'/'.$name);
+            self::assertSame($hash, sha1_file($this->getMediaDir().'/renamed-'.$name, true));
+        } finally {
+            $em->remove($media);
+            $em->flush();
+            if (\is_resource($stream)) {
+                fclose($stream);
+            }
+        }
+    }
+
+    #[TestWith(['hashAbsent'])]
+    #[TestWith(['replacedFileAndDirtyHash'])]
+    #[TestWith(['width'])]
+    #[TestWith(['height'])]
+    #[TestWith(['ratio'])]
+    #[TestWith(['ratioLabel'])]
+    #[TestWith(['mainColor'])]
+    public function testRenameRefreshesMetadataThatIsNotVerified(string $reason): void
+    {
+        self::bootKernel();
+        $name = 'unverified-metadata-'.uniqid().'.png';
+        $dispatcher = $this->createMock(BackgroundTaskDispatcherInterface::class);
+        $dispatcher->expects(self::once())->method('dispatch')->with(
+            'image-cache-'.md5('renamed-'.$name),
+            ['php', 'bin/console', 'pw:image:cache', 'renamed-'.$name],
+            'pw:image:cache',
+        );
+        self::getContainer()->set(BackgroundTaskDispatcherInterface::class, $dispatcher);
+        $em = self::getContainer()->get('doctrine.orm.default_entity_manager');
+        $path = $this->getMediaDir().'/'.$name;
+        $media = $this->probeMedia($name, onDisk: true);
+        $media->setProjectDir($this->projectDir)->setStoreIn($this->getMediaDir());
+        $media->setDimensions([4, 4])->setMainColor('#123456');
+        $hash = sha1_file($path, true);
+        self::assertIsString($hash);
+        $media->setHash($hash);
+        $em->persist($media);
+        $em->flush();
+
+        $data = new ReflectionProperty(Media::class, 'imageData')->getValue($media);
+        self::assertInstanceOf(ImageData::class, $data);
+
+        if ('hashAbsent' === $reason) {
+            $media->resetHash();
+            $em->getUnitOfWork()->setOriginalEntityProperty(spl_object_id($media), 'hash', null);
+        } elseif ('replacedFileAndDirtyHash' === $reason) {
+            $replacement = imagecreatetruecolor(12, 9);
+            imagefill($replacement, 0, 0, 0x0000FF);
+            imagepng($replacement, $path);
+            $replacementHash = sha1_file($path, true);
+            self::assertIsString($replacementHash);
+            $media->setHash($replacementHash);
+        } else {
+            match ($reason) {
+                'width' => $data->width = 99,
+                'height' => $data->height = 99,
+                'ratio' => $data->ratio = 0.1,
+                'ratioLabel' => $data->ratioLabel = 'dirty',
+                'mainColor' => $data->mainColor = '#ffffff',
+                default => self::fail('Unknown metadata case'),
+            };
+        }
+
+        try {
+            $media->setFileName('renamed-'.$name);
+            $em->flush();
+
+            $replaced = 'replacedFileAndDirtyHash' === $reason;
+            self::assertSame($replaced ? [12, 9] : [4, 4], [$media->getWidth(), $media->getHeight()]);
+            self::assertSame($replaced ? '#0000ff' : '#000000', $media->getMainColor());
+            self::assertFileDoesNotExist($path);
+            self::assertFileExists($this->getMediaDir().'/renamed-'.$name);
+        } finally {
+            $em->remove($media);
+            $em->flush();
+        }
+    }
+
     #[TestWith([false, false])]
     #[TestWith([true, false])]
     #[TestWith([false, true])]
@@ -596,6 +724,7 @@ final class MediaListenerTest extends AbstractAdminTestClass // PantherTestCase 
             'newFileName' => $newName,
             'moveFrom' => $oldName,
             'replacementUploaded' => $replacement,
+            'previousHash' => null,
         ]]);
 
         try {

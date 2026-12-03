@@ -44,7 +44,7 @@ final class MediaStorageListener implements ResetInterface
     /**
      * Renames whose row is written but whose file has not moved yet.
      *
-     * @var list<array{media: Media, oldFileName: string, newFileName: string, moveFrom: string|null, replacementUploaded: bool}>
+     * @var list<array{media: Media, oldFileName: string, newFileName: string, moveFrom: string|null, previousHash: string|null, replacementUploaded: bool}>
      */
     private array $pendingRenames = [];
 
@@ -107,7 +107,7 @@ final class MediaStorageListener implements ResetInterface
                 $media->setSlugForce(Filepath::removeExtension($media->getFileName()));
             }
             if ($oldFileName !== $media->getFileName()) {
-                $this->planRename($media, $oldFileName);
+                $this->planRename($media, $oldFileName, $preUpdateEventArgs);
             }
         }
 
@@ -126,7 +126,7 @@ final class MediaStorageListener implements ResetInterface
      * the entity remembered itself, and a new media remembered the one MediaConflictResolver
      * had just refused it because another media held it.
      */
-    private function planRename(Media $media, string $oldFileName): void
+    private function planRename(Media $media, string $oldFileName, PreUpdateEventArgs $event): void
     {
         $this->conflictResolver->resolveConflicts($media);
 
@@ -141,8 +141,35 @@ final class MediaStorageListener implements ResetInterface
             'oldFileName' => $oldFileName,
             'newFileName' => $media->getFileName(),
             'moveFrom' => $moveFrom,
+            'previousHash' => $this->persistedImageHash($media, $event),
             'replacementUploaded' => false,
         ];
+    }
+
+    private function persistedImageHash(Media $media, PreUpdateEventArgs $event): ?string
+    {
+        foreach (['imageData.width', 'imageData.height', 'imageData.ratio', 'imageData.ratioLabel', 'imageData.mainColor'] as $field) {
+            if ($event->hasChangedField($field)) {
+                return null;
+            }
+        }
+
+        // Doctrine's snapshot already contains current values during preUpdate.
+        // A dirty hash must come from the changeset, before this listener recomputes it.
+        // getHash() cannot be used: it fills an absent hash from the current file.
+        $original = $event->getObjectManager()->getUnitOfWork()->getOriginalEntityData($media);
+        $hash = $event->hasChangedField('hash') ? $event->getOldValue('hash') : ($original['hash'] ?? null);
+        if (\is_resource($hash)) {
+            $position = ftell($hash);
+            $value = stream_get_contents($hash, -1, 0);
+            if (false !== $position) {
+                fseek($hash, $position);
+            }
+
+            $hash = $value;
+        }
+
+        return \is_string($hash) ? $hash : null;
     }
 
     /**
@@ -217,6 +244,7 @@ final class MediaStorageListener implements ResetInterface
             if ($rename['media'] === $media) {
                 $this->pendingRenames[$index]['newFileName'] = $media->getFileName();
                 $this->pendingRenames[$index]['replacementUploaded'] = true;
+                $this->pendingRenames[$index]['previousHash'] = null;
             }
         }
 
@@ -289,7 +317,7 @@ final class MediaStorageListener implements ResetInterface
         throw new Exception('Cannot rename '.$oldFileName.': file not found on disk');
     }
 
-    /** @param array{media: Media, oldFileName: string, newFileName: string, moveFrom: string|null, replacementUploaded: bool} $rename */
+    /** @param array{media: Media, oldFileName: string, newFileName: string, moveFrom: string|null, previousHash: string|null, replacementUploaded: bool} $rename */
     private function applyRename(EntityManagerInterface $entityManager, array $rename): void
     {
         $media = $rename['media'];
@@ -311,7 +339,7 @@ final class MediaStorageListener implements ResetInterface
 
         $this->auditLog->renamed($media, $rename['oldFileName'], $rename['newFileName']);
         $this->imageCacheManager->remove($rename['oldFileName']);
-        $this->imageCacheGenerator->generateQuickPreview($media);
+        $this->imageCacheGenerator->generateQuickPreview($media, $rename['previousHash']);
         $this->imageCacheGenerator->runBackgroundCacheGeneration($rename['newFileName']);
     }
 

@@ -173,11 +173,15 @@ final readonly class ImageCacheGenerator
 
     /**
      * Read upload metadata and, in eager mode, copy the original as a quick admin preview.
+     * A rename may supply the previously persisted hash to reuse complete metadata
+     * only when the file still contains those exact bytes.
      *
-     * @return ImageInterface|null null when the current driver cannot read the format, or when
-     *                             decoding it would not fit in memory ({@see self::decodeFitsInMemory()})
+     * @param string|null $previousHash the previously persisted binary SHA-1
+     *
+     * @return ImageInterface|null null when metadata is reused, the current driver cannot read
+     *                             the format, or decoding would not fit in memory
      */
-    public function generateQuickPreview(Media $media): ?ImageInterface
+    public function generateQuickPreview(Media $media, ?string $previousHash = null): ?ImageInterface
     {
         if (! $this->imageCacheManager->isOnDemand()) {
             $this->copyOriginalToFilter($media, 'md');
@@ -188,10 +192,29 @@ final readonly class ImageCacheGenerator
         }
 
         try {
+            if ($this->canReuseMetadata($media, $previousHash)) {
+                return null;
+            }
+
             return $this->readAndUpdateMetadata($media);
         } catch (Exception) {
             return null;
         }
+    }
+
+    private function canReuseMetadata(Media $media, ?string $previousHash): bool
+    {
+        if (null === $previousHash
+            || null === $media->getWidth() || $media->getWidth() <= 0
+            || null === $media->getHeight() || $media->getHeight() <= 0
+            || null === $media->getRatio() || null === $media->getRatioLabel()
+            || null === $media->getMainColor() || '' === $media->getMainColor()) {
+            return false;
+        }
+
+        $currentHash = @sha1_file($this->mediaStorage->getLocalPath($media->getFileName()), true);
+
+        return \is_string($currentHash) && hash_equals($previousHash, $currentHash);
     }
 
     public function runBackgroundCacheGeneration(string $fileName): void

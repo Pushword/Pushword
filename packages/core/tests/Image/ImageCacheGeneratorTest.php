@@ -8,17 +8,23 @@ use Intervention\Image\Format;
 use League\Flysystem\Filesystem as Flysystem;
 use League\Flysystem\InMemory\InMemoryFilesystemAdapter;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\TestWith;
 use Pushword\Core\BackgroundTask\BackgroundTaskDispatcherInterface;
+use Pushword\Core\Entity\Embeddable\ImageData;
 use Pushword\Core\Entity\Media;
 use Pushword\Core\Image\ImageCacheGenerator;
 use Pushword\Core\Image\ImageCacheManager;
+use Pushword\Core\Image\ImageCachePolicy;
 use Pushword\Core\Image\ImageEncoder;
 use Pushword\Core\Image\ImageReader;
 use Pushword\Core\Service\MediaCacheStorageAdapter;
 use Pushword\Core\Service\MediaStorageAdapter;
 use Pushword\Core\Tests\PathTrait;
+use ReflectionProperty;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\Store\FlockStore;
 
 #[Group('integration')]
 final class ImageCacheGeneratorTest extends KernelTestCase
@@ -42,13 +48,15 @@ final class ImageCacheGeneratorTest extends KernelTestCase
     /**
      * @param array<string, array<string, mixed>> $filterSets
      */
-    private function createGenerator(array $filterSets = [], string $imageDriver = 'auto'): ImageCacheGenerator
+    private function createGenerator(array $filterSets = [], string $imageDriver = 'auto', bool $onDemand = false): ImageCacheGenerator
     {
         self::bootKernel();
         $mediaStorage = $this->createMediaStorageAdapter();
         $imageReader = new ImageReader($mediaStorage, $imageDriver);
         $imageEncoder = new ImageEncoder();
-        $imageCacheManager = new ImageCacheManager($filterSets, $this->publicMediaDir, $this->tmpPublicDir.'/'.$this->publicMediaDir, $mediaStorage);
+        $cacheDir = $this->tmpPublicDir.'/'.$this->publicMediaDir;
+        $policy = new ImageCachePolicy($onDemand, 0, $cacheDir, $filterSets, new LockFactory(new FlockStore($this->tmpPublicDir.'/locks')));
+        $imageCacheManager = new ImageCacheManager($filterSets, $this->publicMediaDir, $cacheDir, $mediaStorage, imageCachePolicy: $policy);
 
         $backgroundTaskDispatcher = self::getContainer()->get(BackgroundTaskDispatcherInterface::class);
 
@@ -218,6 +226,121 @@ final class ImageCacheGeneratorTest extends KernelTestCase
             self::assertMatchesRegularExpression('/^#[0-9a-f]{6}$/i', (string) $media->getMainColor());
         } finally {
             @unlink($probePath);
+        }
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testQuickPreviewReusesCompleteMetadataForUnchangedBytes(bool $onDemand): void
+    {
+        $generator = $this->createGenerator(['md' => ['filters' => ['scaleDown' => [992]]]], 'gd', $onDemand);
+        $storage = $this->createMediaStorageAdapter();
+        $name = 'metadata-reuse-'.getmypid().'.png';
+        $path = $storage->getLocalPath($name);
+        $image = imagecreatetruecolor(40, 20);
+        imagefill($image, 0, 0, 0xFF0000);
+        imagepng($image, $path);
+        $media = new Media()->setFileName($name);
+
+        try {
+            self::assertNotNull($generator->generateQuickPreview($media));
+            $before = [$media->getWidth(), $media->getHeight(), $media->getRatio(), $media->getRatioLabel(), $media->getMainColor()];
+            $hash = hash_file('sha1', $path, true);
+            self::assertIsString($hash);
+            $preview = $this->tmpPublicDir.'/'.$this->publicMediaDir.'/md/'.$name;
+            new Filesystem()->remove($preview);
+            self::assertNull($generator->generateQuickPreview($media, $hash));
+            self::assertSame($before, [$media->getWidth(), $media->getHeight(), $media->getRatio(), $media->getRatioLabel(), $media->getMainColor()]);
+            if ($onDemand) {
+                self::assertFileDoesNotExist($preview);
+            } else {
+                self::assertSame(file_get_contents($path), file_get_contents($preview));
+            }
+        } finally {
+            @unlink($path);
+        }
+    }
+
+    #[TestWith(['hashAbsent'])]
+    #[TestWith(['hashDifferent'])]
+    #[TestWith(['hashInvalid'])]
+    #[TestWith(['width'])]
+    #[TestWith(['height'])]
+    #[TestWith(['zeroWidth'])]
+    #[TestWith(['zeroHeight'])]
+    #[TestWith(['ratio'])]
+    #[TestWith(['ratioLabel'])]
+    #[TestWith(['mainColor'])]
+    #[TestWith(['emptyColor'])]
+    #[TestWith(['replacedFile'])]
+    public function testQuickPreviewRefreshesUnverifiedMetadata(string $reason): void
+    {
+        $generator = $this->createGenerator(['md' => ['filters' => ['scaleDown' => [992]]]], 'gd');
+        $storage = $this->createMediaStorageAdapter();
+        $name = 'metadata-unverified-'.getmypid().'.png';
+        $path = $storage->getLocalPath($name);
+        imagepng(imagecreatetruecolor(40, 20), $path);
+        $media = new Media()->setFileName($name);
+
+        try {
+            self::assertNotNull($generator->generateQuickPreview($media));
+            $hash = hash_file('sha1', $path, true);
+            self::assertIsString($hash);
+            $data = new ReflectionProperty(Media::class, 'imageData')->getValue($media);
+            self::assertInstanceOf(ImageData::class, $data);
+            match ($reason) {
+                'hashAbsent' => $hash = null,
+                'hashDifferent' => $hash = str_repeat('x', 20),
+                'hashInvalid' => $hash = '',
+                'width' => $data->width = null,
+                'height' => $data->height = null,
+                'zeroWidth' => $data->width = 0,
+                'zeroHeight' => $data->height = 0,
+                'ratio' => $data->ratio = null,
+                'ratioLabel' => $data->ratioLabel = null,
+                'mainColor' => $data->mainColor = null,
+                'emptyColor' => $data->mainColor = '',
+                'replacedFile' => imagepng(imagecreatetruecolor(12, 9), $path),
+                default => self::fail('Unknown metadata case'),
+            };
+
+            self::assertNotNull($generator->generateQuickPreview($media, $hash));
+            self::assertSame('replacedFile' === $reason ? 12 : 40, $media->getWidth());
+            self::assertSame('replacedFile' === $reason ? 9 : 20, $media->getHeight());
+            self::assertNotNull($media->getMainColor());
+        } finally {
+            @unlink($path);
+        }
+    }
+
+    public function testMetadataReusePreservesExifOrientationAndPreviewBytes(): void
+    {
+        $generator = $this->createGenerator(['md' => ['filters' => ['scaleDown' => [992]]]], 'gd');
+        $storage = $this->createMediaStorageAdapter();
+        $name = 'metadata-oriented-'.getmypid().'.jpg';
+        $path = $storage->getLocalPath($name);
+        $image = imagecreatetruecolor(40, 20);
+        imagefilledrectangle($image, 0, 0, 19, 19, 0xFF0000);
+        imagefilledrectangle($image, 20, 0, 39, 19, 0x0000FF);
+        imagejpeg($image, $path);
+        $bytes = file_get_contents($path);
+        self::assertIsString($bytes);
+        $exif = "Exif\0\0II\x2a\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0";
+        file_put_contents($path, substr($bytes, 0, 2)."\xff\xe1".pack('n', \strlen($exif) + 2).$exif.substr($bytes, 2));
+        $media = new Media()->setFileName($name);
+
+        try {
+            self::assertNotNull($generator->generateQuickPreview($media));
+            self::assertSame(20, $media->getWidth());
+            self::assertSame(40, $media->getHeight());
+            $before = [$media->getDimensions(), $media->getRatio(), $media->getRatioLabel(), $media->getMainColor()];
+            $hash = hash_file('sha1', $path, true);
+            self::assertIsString($hash);
+            self::assertNull($generator->generateQuickPreview($media, $hash));
+            self::assertEquals($before, [$media->getDimensions(), $media->getRatio(), $media->getRatioLabel(), $media->getMainColor()]);
+            self::assertSame(file_get_contents($path), file_get_contents($this->tmpPublicDir.'/'.$this->publicMediaDir.'/md/'.$name));
+        } finally {
+            @unlink($path);
         }
     }
 
