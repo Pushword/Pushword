@@ -62,6 +62,14 @@ final class IndexManager
         return $this->indexes[$host] ??= $this->openIndex($host);
     }
 
+    public function releaseIndexes(): void
+    {
+        $this->indexes = [];
+
+        // Loupe's SQLite callbacks hold references back to their engine.
+        gc_collect_cycles();
+    }
+
     /**
      * Fold the write-ahead log back into `loupe.db`, leaving the file
      * self-contained.

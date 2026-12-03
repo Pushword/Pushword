@@ -6,6 +6,7 @@ namespace Pushword\Search\Command;
 
 use Pushword\Core\Site\SiteRegistry;
 use Pushword\Search\Service\Indexer;
+use Pushword\Search\Service\IndexManager;
 use Symfony\Component\Console\Attribute\Argument;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -19,6 +20,7 @@ final readonly class IndexCommand
     public function __construct(
         private Indexer $indexer,
         private SiteRegistry $siteRegistry,
+        private ?IndexManager $indexManager = null,
     ) {
     }
 
@@ -29,7 +31,11 @@ final readonly class IndexCommand
     ): int {
         $hosts = null !== $host ? [$host] : $this->siteRegistry->getHosts();
 
-        foreach ($hosts as $currentHost) {
+        foreach ($hosts as $offset => $currentHost) {
+            if (0 !== $offset) {
+                $this->indexManager?->releaseIndexes();
+            }
+
             $count = $this->indexer->reindexHost($currentHost);
             $output->writeln(\sprintf('<info>%s</info>: indexed %d page(s).', $currentHost, $count));
         }
