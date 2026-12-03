@@ -8,6 +8,8 @@ vi.mock('fullcalendar/all', () => ({
   Calendar: vi.fn(class {
     render = vi.fn()
     formatIso = vi.fn(() => '2030-03-31')
+    view = { activeStart: new Date('2030-03-01T00:00:00Z'), activeEnd: new Date('2030-04-01T00:00:00Z') }
+    getEvents = vi.fn(() => [])
   }),
 }))
 vi.mock('../../src/Resources/assets/calendar-move.js', () => ({ saveMove: vi.fn() }))
@@ -19,7 +21,11 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-async function openCalendar(config = {}) {
+async function openCalendar(config = {}, compact = false) {
+  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: compact })))
+  const status = document.createElement('p')
+  status.setAttribute('data-calendar-status', '')
+  status.hidden = true
   const element = document.createElement('div')
   element.setAttribute('data-admin-calendar', '')
   Object.assign(element.dataset, {
@@ -33,10 +39,10 @@ async function openCalendar(config = {}) {
     empty: 'Aucun carrousel sur cette période.',
     ...config,
   })
-  document.body.append(element)
+  document.body.append(status, element)
   await import('../../src/Resources/assets/calendar.js')
 
-  return { element, options: Calendar.mock.calls[0][1], calendar: Calendar.mock.instances[0] }
+  return { element, status, options: Calendar.mock.calls[0][1], calendar: Calendar.mock.instances[0] }
 }
 
 test('a calendar view keeps its editorial zone, event links and four display modes', async () => {
@@ -58,13 +64,13 @@ test('a calendar view keeps its editorial zone, event links and four display mod
     weekTextLong: 'Semaine',
     yearText: 'Année',
     listText: 'Agenda',
-    headerToolbar: { start: 'title prev,next today', end: 'dayGridMonth,timeGridWeek,multiMonthYear,listMonth' },
+    headerToolbar: { start: 'title prev,next,today', end: 'dayGridMonth,timeGridWeek,multiMonthYear,listMonth' },
     headerToolbarClass: 'pw-calendar-toolbar',
     toolbarTitleClass: 'pw-calendar-period',
     popoverClass: 'pw-calendar-popover',
     fixedWeekCount: false,
     views: {
-      dayGridMonth: { aspectRatio: 1.8 },
+      dayGridMonth: { aspectRatio: 1.8, viewClass: 'pw-calendar-month' },
       timeGridWeek: {
         contentHeight: 'clamp(24rem, 62vh, 36rem)',
         scrollTime: '08:00:00',
@@ -73,7 +79,8 @@ test('a calendar view keeps its editorial zone, event links and four display mod
       },
       multiMonthYear: { singleMonthMinWidth: 280, dayMaxEvents: 1 },
     },
-    noEventsContent: 'Aucun carrousel sur cette période.',
+    noEventsClass: 'd-none',
+    dayMaxEvents: 3,
     eventInteractive: true,
     eventDurationEditable: false,
     events: [event],
@@ -83,8 +90,8 @@ test('a calendar view keeps its editorial zone, event links and four display mod
   expect(options.dateClick).toBeUndefined()
   expect(options.navLinkDayClick).toBeUndefined()
   expect(options.footerToolbar).toBeUndefined()
-  expect(options.dayCellTopClass({ isToday: true })).toBe('pw-calendar-today')
-  expect(options.dayCellTopClass({ isToday: false })).toBe('')
+  expect(options.dayCellTopInnerClass({ isToday: true })).toBe('pw-calendar-today')
+  expect(options.dayCellTopInnerClass({ isToday: false })).toBe('')
   expect(calendar.render).toHaveBeenCalledOnce()
 
   const link = document.createElement('a')
@@ -128,29 +135,75 @@ test('calendar groups have stable colors and ungrouped events use the default', 
   expect(colors.slice(6)).toEqual([colors[0], colors[0]])
 })
 
-test('a calendar can load a date-range feed and report a failed request', async () => {
+test('read-only calendars open the agenda at phone widths and use counts in the grids', async () => {
+  const { options } = await openCalendar({}, true)
+  expect(matchMedia).toHaveBeenCalledWith('(max-width: 575.98px)')
+  expect(options.initialView).toBe('listMonth')
+  expect(options.dayMaxEvents).toBe(0)
+  expect(options.views.multiMonthYear.dayMaxEvents).toBe(0)
+})
+
+test('the empty status follows the visible range even when the source includes a full year', async () => {
+  const { options, status, calendar } = await openCalendar()
+  const { activeStart, activeEnd } = calendar.view
+  const before = new Date('2030-02-28T23:59:59Z')
+  calendar.getEvents.mockReturnValue([
+    { start: before, end: activeStart },
+    { start: before, end: null },
+    { start: activeEnd, end: null },
+    { start: null, end: activeEnd },
+  ])
+  options.datesSet()
+  expect(status.hidden).toBe(false)
+  expect(status.textContent).toBe('Aucun carrousel sur cette période.')
+
+  const announcedMessage = status.firstChild
+  options.eventsSet()
+  expect(status.firstChild).toBe(announcedMessage)
+
+  calendar.getEvents.mockReturnValue([{ start: activeStart, end: null }])
+  options.eventsSet()
+  expect(status.hidden).toBe(true)
+  expect(status.textContent).toBe('')
+
+  calendar.getEvents.mockReturnValue([{ start: before, end: activeEnd }])
+  options.eventsSet()
+  expect(status.hidden).toBe(true)
+})
+
+test('a calendar distinguishes pending, failed and successful date-range requests', async () => {
   const feedback = document.createElement('div')
   feedback.setAttribute('data-calendar-feedback', '')
   feedback.hidden = true
   document.body.append(feedback)
-  const { element, options } = await openCalendar({
+  const { element, status, options } = await openCalendar({
     events: undefined,
     eventsUrl: '/admin/page?view=calendar&calendarFeed=1&query=guides',
     loadError: 'Could not load the calendar',
+    loading: 'Loading calendar…',
   })
 
   expect(options.events).toBe('/admin/page?view=calendar&calendarFeed=1&query=guides')
   options.loading(true)
   expect(element.getAttribute('aria-busy')).toBe('true')
+  options.datesSet()
+  expect(status.hidden).toBe(false)
+  expect(status.textContent).toBe('Loading calendar…')
   options.eventSourceFailure()
   options.loading(false)
+  options.eventsSet()
   expect(element.hasAttribute('aria-busy')).toBe(false)
   expect(feedback.hidden).toBe(false)
   expect(feedback.classList.contains('alert-danger')).toBe(true)
   expect(feedback.textContent).toBe('Could not load the calendar')
+  expect(status.hidden).toBe(true)
 
   options.loading(true)
   expect(feedback.hidden).toBe(true)
+  options.loading(false)
+  await Promise.resolve()
+  expect(status.hidden).toBe(false)
+  expect(status.textContent).toBe('Aucun carrousel sur cette période.')
 })
 
 test('Newsletter still opens a draft for the selected day or time slot', async () => {
@@ -159,8 +212,9 @@ test('Newsletter still opens a draft for the selected day or time slot', async (
   const { options, calendar } = await openCalendar({
     createUrl: '/admin/newsletter/campaign/new',
     createHint: 'Create a newsletter for %date%',
-  })
+  }, true)
 
+  expect(options.initialView).toBe('dayGridMonth')
   expect(options.navLinks).toBe(true)
   expect(options.dayCellClass).toBe('pw-calendar-day')
   expect(options.navLinkHint('31 March')).toBe('Create a newsletter for 31 March')

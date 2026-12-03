@@ -14,6 +14,8 @@ const element = document.querySelector('[data-admin-calendar]')
 if (element) {
   const config = element.dataset
   const feedback = document.querySelector('[data-calendar-feedback]')
+  const status = document.querySelector('[data-calendar-status]')
+  const compact = matchMedia('(max-width: 575.98px)').matches
   const palette = ['#365d88', '#645388', '#386b59', '#86563c', '#786420']
   const colorFor = (group) => {
     if (!group) return palette[0]
@@ -22,6 +24,20 @@ if (element) {
     return palette[hash % palette.length]
   }
   let saving = false
+  let loadState = 'ready'
+  const showStatus = (message) => {
+    if (status.textContent !== message) status.textContent = message
+    status.hidden = !message
+  }
+  const updatePeriodStatus = () => {
+    if (loadState !== 'ready') return
+
+    const { activeStart, activeEnd } = calendar.view
+    const hasEvent = calendar.getEvents().some(({ start, end }) =>
+      start && start < activeEnd && (end ? end > activeStart : start >= activeStart),
+    )
+    showStatus(hasEvent ? '' : config.empty)
+  }
   const createDraft = (date) => {
     const url = new URL(config.createUrl, window.location.href)
     url.searchParams.set('scheduledAt', date)
@@ -32,34 +48,41 @@ if (element) {
     locales: [fr, de, it, nl],
     locale: config.locale.replace('_', '-'),
     timeZone: config.timezone,
-    initialView: 'dayGridMonth',
+    initialView: compact && !config.createUrl ? 'listMonth' : 'dayGridMonth',
     monthText: config.month,
     weekTextLong: config.week,
     yearText: config.year,
     listText: config.agenda,
-    headerToolbar: { start: 'title prev,next today', end: 'dayGridMonth,timeGridWeek,multiMonthYear,listMonth' },
+    headerToolbar: { start: 'title prev,next,today', end: 'dayGridMonth,timeGridWeek,multiMonthYear,listMonth' },
     headerToolbarClass: 'pw-calendar-toolbar',
     toolbarTitleClass: 'pw-calendar-period',
+    buttonClass: 'pw-calendar-button',
+    buttonGroupClass: 'pw-calendar-button-group',
     contentHeight: 'auto',
     fixedWeekCount: false,
     views: {
-      dayGridMonth: { aspectRatio: 1.8 },
+      dayGridMonth: { aspectRatio: 1.8, viewClass: 'pw-calendar-month' },
       timeGridWeek: {
         contentHeight: 'clamp(24rem, 62vh, 36rem)',
         scrollTime: '08:00:00',
         slotEventOverlap: false,
         titleFormat: { day: 'numeric', month: 'short', year: 'numeric' },
       },
-      multiMonthYear: { singleMonthMinWidth: 280, dayMaxEvents: 1 },
+      multiMonthYear: { singleMonthMinWidth: 280, dayMaxEvents: compact ? 0 : 1 },
+      listMonth: { viewClass: 'pw-calendar-agenda' },
     },
     eventInteractive: true,
     eventDurationEditable: false,
     eventAllow: () => !saving,
-    dayMaxEvents: 3,
-    dayCellTopClass: ({ isToday }) => isToday ? 'pw-calendar-today' : '',
+    dayMaxEvents: compact ? 0 : 3,
+    dayCellTopInnerClass: ({ isToday }) => isToday ? 'pw-calendar-today' : '',
+    dayHeaderClass: 'pw-calendar-day-heading',
+    moreLinkClass: 'pw-calendar-more',
     popoverClass: 'pw-calendar-popover',
     nowIndicator: true,
-    noEventsContent: config.empty,
+    noEventsClass: 'd-none',
+    datesSet: updatePeriodStatus,
+    eventsSet: updatePeriodStatus,
     ...(config.createUrl && {
       dayCellClass: 'pw-calendar-day',
       navLinks: true,
@@ -72,13 +95,22 @@ if (element) {
     ...(config.eventsUrl && {
       loading(isLoading) {
         if (isLoading) {
+          loadState = 'loading'
           element.setAttribute('aria-busy', 'true')
           feedback.hidden = true
+          showStatus(config.loading)
         } else {
           element.removeAttribute('aria-busy')
+          if (loadState === 'loading') {
+            loadState = 'ready'
+            // FullCalendar publishes the fetched events after its loading callback.
+            queueMicrotask(updatePeriodStatus)
+          }
         }
       },
       eventSourceFailure() {
+        loadState = 'failed'
+        showStatus('')
         feedback.textContent = config.loadError
         feedback.className = 'pw-calendar-feedback alert alert-danger'
         feedback.hidden = false

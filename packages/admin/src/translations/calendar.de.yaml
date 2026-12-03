@@ -2,6 +2,7 @@ adminCalendarAgenda: "Agenda"
 adminCalendarJavascript: "Aktivieren Sie JavaScript für den Kalender oder verwenden Sie die Liste."
 adminCalendarList: "Liste"
 adminCalendarLoadError: Der Kalender konnte nicht geladen werden. Laden Sie die Seite neu, um es erneut zu versuchen.
+adminCalendarLoading: Kalender wird geladen…
 adminCalendarMonth: "Monat"
 adminCalendarTitle: "Kalender"
 adminCalendarUndated: "Ohne Datum"

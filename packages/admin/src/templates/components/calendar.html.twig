@@ -19,10 +19,12 @@
   {% if options.token is defined or options.eventsUrl is defined %}
     <div class="pw-calendar-feedback" role="status" data-calendar-feedback hidden></div>
   {% endif %}
+  <p class="pw-calendar-status" role="status" data-calendar-status hidden></p>
   <div data-admin-calendar
     {% if options.eventsUrl is defined %}
       data-events-url="{{ options.eventsUrl }}"
       data-load-error="{{ 'adminCalendarLoadError'|trans }}"
+      data-loading="{{ 'adminCalendarLoading'|trans }}"
     {% else %}
       data-events="{{ options.events|json_encode }}"
     {% endif %}
