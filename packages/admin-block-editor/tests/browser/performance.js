@@ -16,6 +16,8 @@ void (async () => {
     throw new Error(`Timed out waiting for ${operation}`)
   }
   const paragraph = (id, text) => ({ id, type: 'paragraph', data: { text } })
+  // The built-in test server does not generate media previews for a fresh worktree.
+  const image = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
   const exportMarkdown = async () =>
     new window.EditorJsExportMarkdown(editor, await editor.save()).exportToMarkdown()
   const key = (name) =>
@@ -183,14 +185,14 @@ void (async () => {
       {
         name: 'link',
         type: 'image',
-        data: { media: '1.jpg', caption: 'Image' },
+        data: { media: image, caption: 'Image' },
         selector: '[contenteditable="true"]',
         value: 'https://example.org/performance',
       },
       {
         name: 'clickable',
         type: 'gallery',
-        data: { items: [{ media: '1.jpg', caption: 'Image' }] },
+        data: { items: [{ media: image, caption: 'Image' }] },
         selector: '.ce-inline-tool.cdx-input',
       },
     ]
