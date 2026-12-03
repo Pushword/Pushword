@@ -23,8 +23,8 @@ final class AiIndexCommandTest extends KernelTestCase
 {
     private string $exportDir;
 
-    /** @var array<string> */
-    private array $createdPageSlugs = [];
+    /** @var list<array{slug: string, host: string}> */
+    private array $createdPages = [];
 
     /** @var array<string> */
     private array $createdMediaNames = [];
@@ -81,7 +81,7 @@ final class AiIndexCommandTest extends KernelTestCase
     /**
      * @param string[] $tags
      */
-    private function createTestPage(string $slug, string $content = '', ?Page $parentPage = null, array $tags = [], ?string $searchExcerpt = null): Page
+    private function createTestPage(string $slug, string $content = '', ?Page $parentPage = null, array $tags = [], ?string $searchExcerpt = null, ?string $host = null): Page
     {
         self::bootKernel();
 
@@ -94,7 +94,7 @@ final class AiIndexCommandTest extends KernelTestCase
         $page->slug = $slug;
         $page->h1 = 'Test '.$slug;
         $page->mainContent = $content;
-        $page->host = $apps->get()->getMainHost();
+        $page->host = $host ?? $apps->get()->getMainHost();
         $page->createdAt = new DateTime();
         if ($parentPage instanceof Page) {
             // Retrieve parent page from database so it's in the same EntityManager
@@ -115,7 +115,7 @@ final class AiIndexCommandTest extends KernelTestCase
         $em->persist($page);
         $em->flush();
 
-        $this->createdPageSlugs[] = $slug;
+        $this->createdPages[] = ['slug' => $page->slug, 'host' => $page->host];
 
         return $page;
     }
@@ -168,14 +168,14 @@ final class AiIndexCommandTest extends KernelTestCase
     protected function tearDown(): void
     {
         // Clean up created entities
-        if ([] !== $this->createdPageSlugs || [] !== $this->createdMediaNames) {
+        if ([] !== $this->createdPages || [] !== $this->createdMediaNames) {
             try {
                 self::bootKernel();
                 /** @var EntityManager */
                 $em = self::getContainer()->get('doctrine.orm.default_entity_manager');
 
-                foreach ($this->createdPageSlugs as $slug) {
-                    $page = $em->getRepository(Page::class)->findOneBy(['slug' => $slug]);
+                foreach ($this->createdPages as $identity) {
+                    $page = $em->getRepository(Page::class)->findOneBy($identity);
                     if (null !== $page) {
                         $em->remove($page);
                     }
@@ -374,6 +374,89 @@ final class AiIndexCommandTest extends KernelTestCase
         self::assertNotNull($mainPageData, 'Main page should be found in CSV');
         self::assertStringContainsString($page1Slug, $mainPageData[7] ?? '', 'First linked page should be in pageLinked');
         self::assertStringContainsString($page2Slug, $mainPageData[7] ?? '', 'Second linked page should be in pageLinked');
+    }
+
+    public function testHostExportDoesNotHydrateUnrelatedPages(): void
+    {
+        $unrelated = $this->createTestPage('unrelated-export-'.uniqid());
+        $unrelatedId = $unrelated->id;
+        self::assertNotNull($unrelatedId);
+
+        $kernel = self::bootKernel();
+        /** @var EntityManager */
+        $em = self::getContainer()->get('doctrine.orm.default_entity_manager');
+        $em->clear();
+
+        $tester = new CommandTester(new Application($kernel)->find('pw:ai-index'));
+        $tester->execute(['host' => 'admin-block-editor.test', 'exportDir' => $this->exportDir]);
+
+        self::assertSame(0, $tester->getStatusCode());
+        self::assertFalse($em->getUnitOfWork()->tryGetById($unrelatedId, Page::class));
+        self::assertSame(['admin-block-editor.test'], $this->exportedHosts());
+    }
+
+    public function testPageLinksKeepDuplicateSlugsAndSubstringMatches(): void
+    {
+        $prefix = 'linked-prefix-'.uniqid();
+        $this->createTestPage($prefix);
+        $this->createTestPage($prefix.'-child');
+
+        $this->createTestPage($prefix, host: 'admin-block-editor.test');
+
+        $slug = 'page-link-matches-'.uniqid();
+        $this->createTestPage($slug, $prefix.'-child '.$prefix.'-child '.$slug);
+
+        $this->executeCommand('localhost.dev');
+
+        $row = $this->getDataFromCsv($slug);
+        self::assertNotNull($row);
+        self::assertSame($prefix.', '.$prefix.'-child, '.$prefix, $row[7]);
+    }
+
+    public function testPageLinksKeepNumericSlugStrings(): void
+    {
+        $this->createTestPage('0', '042');
+        $this->createTestPage('42');
+        $this->createTestPage('042');
+        $this->createTestPage('0', host: 'admin-block-editor.test');
+        $slug = 'numeric-page-links-'.uniqid();
+        $this->createTestPage($slug, '042');
+
+        $this->executeCommand('localhost.dev');
+
+        $row = $this->getDataFromCsv($slug);
+        self::assertNotNull($row);
+        self::assertSame('0, 42, 042, 0', $row[7]);
+        $self = $this->getDataFromCsv('0');
+        self::assertNotNull($self);
+        self::assertSame('42, 042', $self[7]);
+    }
+
+    public function testHostExportKeepsTheIdFallbackForAnEmptyStoredSlug(): void
+    {
+        $originalSlug = 'empty-stored-slug-'.uniqid();
+        $page = $this->createTestPage($originalSlug);
+        $id = $page->id;
+        self::assertNotNull($id);
+        $targetSlug = 'references-empty-slug-'.uniqid();
+        $this->createTestPage($targetSlug, 'Page '.$id);
+
+        /** @var EntityManager */
+        $em = self::getContainer()->get('doctrine.orm.default_entity_manager');
+        $connection = $em->getConnection();
+        $connection->update('page', ['slug' => ''], ['id' => $id]);
+
+        try {
+            $this->executeCommand('localhost.dev');
+
+            $row = $this->getDataFromCsv($targetSlug);
+            self::assertNotNull($row);
+            self::assertContains((string) $id, explode(', ', $row[7]));
+            self::assertNotContains('', explode(', ', $row[7]));
+            self::assertNotNull($this->getDataFromCsv((string) $id));
+        } finally {
+            $connection->update('page', ['slug' => $originalSlug], ['id' => $id]);
+        }
     }
 
     public function testMediaNotUsedIsNotListed(): void

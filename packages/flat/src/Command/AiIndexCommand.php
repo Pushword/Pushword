@@ -23,11 +23,8 @@ use Symfony\Component\Console\Output\OutputInterface;
 )]
 final class AiIndexCommand
 {
-    /** @var array<string> */
-    private array $pageSlugList;
-
-    /** @var array<Page> */
-    private array $pages;
+    /** @var array<array-key, list<int>> */
+    private array $pageSlugPositions;
 
     /** @var array<Media> */
     private array $medias;
@@ -51,23 +48,37 @@ final class AiIndexCommand
         #[Argument(name: 'exportDir')]
         string $exportDir = '',
     ): int {
-        $this->pages = $this->pageRepository->findAll();
-        $this->medias = $this->mediaRepository->findAll();
-        $this->pageSlugList = array_map(static fn (Page $page): string => $page->slug, $this->pages);
         $host ??= '';
 
         // No host exports every site's pages; the files still land in the default site's dir.
         $mainHost = $this->apps->switchSite($host)->get()->getMainHost();
+        $exportedPages = '' === $host
+            ? $this->pageRepository->findAll()
+            : $this->pageRepository->findByHost($mainHost);
+        $this->medias = $this->mediaRepository->findAll();
+        if ('' === $host) {
+            $slugs = array_map(static fn (Page $page): string => $page->slug, $exportedPages);
+        } else {
+            // Links can target another host, but its page bodies are not exported.
+            /** @var list<array{id: int, slug: string}> $rows */
+            $rows = $this->pageRepository->createQueryBuilder('p')
+                ->select('p.id', 'p.slug')
+                ->orderBy('p.id', 'ASC')
+                ->getQuery()
+                ->getArrayResult();
+            $slugs = array_map(static fn (array $row): string => '' === $row['slug'] ? (string) $row['id'] : $row['slug'], $rows);
+        }
+        // Shared slugs keep every original CSV position while their content is scanned once.
+        $this->pageSlugPositions = [];
+        foreach (array_values($slugs) as $position => $slug) {
+            $this->pageSlugPositions[$slug][] = $position;
+        }
 
         $this->exportDir = match (true) {
             '' !== $exportDir => $exportDir,
             $this->contentDirFinder->has($mainHost) => $this->contentDirFinder->get($mainHost),
             default => $this->projectDir.'/var/export/'.uniqid(),
         };
-
-        $exportedPages = '' === $host
-            ? $this->pages
-            : $this->pageRepository->findByHost($mainHost);
 
         $this->loadMediaUsage($exportedPages);
 
@@ -234,16 +245,19 @@ final class AiIndexCommand
         $pageLinked = [];
         $content = $page->mainContent;
 
-        foreach ($this->pageSlugList as $pageSlug) {
-            if ($pageSlug === $page->slug) {
+        foreach ($this->pageSlugPositions as $pageSlug => $positions) {
+            $pageSlug = (string) $pageSlug;
+            if ($pageSlug === $page->slug || ! str_contains($content, $pageSlug)) {
                 continue;
             }
 
-            if (str_contains($content, $pageSlug)) {
-                $pageLinked[] = $pageSlug;
+            foreach ($positions as $position) {
+                $pageLinked[$position] = $pageSlug;
             }
         }
 
-        return $pageLinked;
+        ksort($pageLinked);
+
+        return array_values($pageLinked);
     }
 }
