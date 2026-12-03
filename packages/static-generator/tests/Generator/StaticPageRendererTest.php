@@ -5,14 +5,23 @@ declare(strict_types=1);
 namespace Pushword\StaticGenerator\Tests\Generator;
 
 use DateTime;
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
+use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\TestWith;
 use Pushword\Core\Entity\Page;
 use Pushword\Core\Repository\PageRepository;
 use Pushword\StaticGenerator\Generator\AbstractGenerator;
 use Pushword\StaticGenerator\Generator\PagesGenerator;
 use Pushword\StaticGenerator\Generator\StaticPageRenderer;
+use Pushword\StaticGenerator\StaticAppGenerator;
+use ReflectionMethod;
+use ReflectionProperty;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\DependencyInjection\ParameterBag\ParameterBag;
+use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\Request;
 
 #[Group('integration')]
@@ -156,6 +165,80 @@ final class StaticPageRendererTest extends KernelTestCase
         // on the second page, and the capture proves it came back with nothing.
         self::assertSame(1, preg_match('/collected\[(.*)]/', (string) $response->getContent(), $collected), 'the marker must render');
         self::assertSame('', $collected[1], 'the second exported page must inherit no link from the first');
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testWorkerOnlyMapsTheRenderConnectionWhenEnabled(bool $enabled): void
+    {
+        self::bootKernel();
+        $container = self::getContainer();
+        $generator = $container->get(PagesGenerator::class);
+        $staticGenerator = $container->get(StaticAppGenerator::class);
+        $generator->setStaticAppGenerator($staticGenerator);
+        new ReflectionProperty(AbstractGenerator::class, 'params')->setValue(
+            $generator,
+            new ParameterBag(['pw.static_generator.sqlite_mmap' => $enabled]),
+        );
+        $scratch = sys_get_temp_dir().'/pushword-worker-mmap-'.getmypid();
+        $generator->setStaticDirOverride($scratch);
+        $renderManager = AbstractGenerator::getKernel()->getContainer()->get('doctrine.orm.entity_manager');
+        $renderConnection = $renderManager->getConnection();
+        $mainConnection = self::getContainer()->get('doctrine.orm.entity_manager')->getConnection();
+        $sqlite = $renderConnection->getDatabasePlatform() instanceof SQLitePlatform;
+
+        $previousSize = null;
+        if ($sqlite) {
+            $previousSize = $renderConnection->fetchOne('PRAGMA main.mmap_size');
+            $mainSize = $mainConnection->fetchOne('PRAGMA main.mmap_size');
+            // SQLite may be compiled without mmap support or with a lower limit.
+            $renderConnection->executeStatement('PRAGMA main.mmap_size=268435456');
+            $supportedSize = $renderConnection->fetchOne('PRAGMA main.mmap_size');
+            $renderConnection->executeStatement('PRAGMA main.mmap_size=0');
+            $disabledSize = $renderConnection->fetchOne('PRAGMA main.mmap_size');
+        }
+
+        try {
+            ob_start();
+
+            try {
+                $generator->generateSlugs(['homepage'], $scratch.'/state.json', $scratch.'/redirections.json', 'localhost.dev', 'test-epoch', planned: true);
+            } finally {
+                ob_end_clean();
+            }
+
+            self::assertSame([], $staticGenerator->getErrors());
+            self::assertFileExists($scratch.'/index.html');
+            self::assertFileExists($scratch.'/state.json');
+            if ($sqlite) {
+                $expectedSize = $enabled && 'Linux' === \PHP_OS_FAMILY ? $supportedSize : $disabledSize;
+                self::assertSame($expectedSize, $renderConnection->fetchOne('PRAGMA main.mmap_size'));
+                self::assertSame($mainSize, $mainConnection->fetchOne('PRAGMA main.mmap_size'));
+            }
+        } finally {
+            new Filesystem()->remove($scratch);
+            if (\is_int($previousSize)) {
+                $renderConnection->executeStatement('PRAGMA main.mmap_size='.$previousSize);
+            }
+        }
+    }
+
+    public function testSqliteMmapLeavesInMemoryDatabasesUnmapped(): void
+    {
+        self::bootKernel();
+        $generator = self::getContainer()->get(PagesGenerator::class);
+        new ReflectionProperty(AbstractGenerator::class, 'params')->setValue(
+            $generator,
+            new ParameterBag(['pw.static_generator.sqlite_mmap' => true]),
+        );
+        $connection = $this->createMock(Connection::class);
+        $connection->method('getParams')->willReturn(['path' => ':memory:']);
+        $connection->method('getDatabasePlatform')->willReturn(new SQLitePlatform());
+        $connection->expects(self::never())->method('executeStatement');
+        $manager = self::createStub(EntityManagerInterface::class);
+        $manager->method('getConnection')->willReturn($connection);
+
+        new ReflectionMethod(PagesGenerator::class, 'enableSqliteRenderMapping')->invoke($generator, $manager);
     }
 
     private function syntheticPage(string $slug, string $mainContent): Page

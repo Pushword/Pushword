@@ -6,6 +6,8 @@ namespace Pushword\StaticGenerator\Generator;
 
 use DateTimeImmutable;
 use DateTimeInterface;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
+use Doctrine\ORM\EntityManagerInterface;
 use Override;
 use Pushword\Core\Entity\Page;
 use Pushword\Core\Twig\MediaExtension;
@@ -336,9 +338,21 @@ class PagesGenerator extends PageGenerator implements IncrementalGeneratorInterf
 
     private function pinRenderLightCache(): void
     {
-        $renderPageRepository = static::getKernel()->getContainer()
-            ->get('doctrine.orm.entity_manager')
-            ->getRepository(Page::class);
-        $renderPageRepository->pinLightCache();
+        $renderManager = static::getKernel()->getContainer()->get('doctrine.orm.entity_manager');
+        $this->enableSqliteRenderMapping($renderManager);
+        $renderManager->getRepository(Page::class)->pinLightCache();
+    }
+
+    private function enableSqliteRenderMapping(EntityManagerInterface $renderManager): void
+    {
+        if ('Linux' !== \PHP_OS_FAMILY || true !== $this->params->get('pw.static_generator.sqlite_mmap')) {
+            return;
+        }
+
+        $connection = $renderManager->getConnection();
+        $path = $connection->getParams()['path'] ?? null;
+        if (\is_string($path) && is_file($path) && $connection->getDatabasePlatform() instanceof SQLitePlatform) {
+            $connection->executeStatement('PRAGMA main.mmap_size=268435456');
+        }
     }
 }

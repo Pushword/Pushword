@@ -75,6 +75,18 @@ final class ConfigurationTest extends KernelTestCase
         self::assertSame(7, Configuration::brotliQuality($apps->get('pushword.piedweb.com')));
     }
 
+    public function testSqliteMmapIsOptIn(): void
+    {
+        $tree = new Configuration()->getConfigTreeBuilder()->buildTree();
+        $defaults = $tree->finalize($tree->normalize([]));
+        self::assertIsArray($defaults);
+        self::assertFalse($defaults['sqlite_mmap']);
+        $configured = $tree->finalize($tree->normalize(['sqlite_mmap' => true]));
+        self::assertIsArray($configured);
+        self::assertTrue($configured['sqlite_mmap']);
+        self::assertNotContains('sqlite_mmap', Configuration::DEFAULT_APP_FALLBACK);
+    }
+
     public function testNativeMinifierConfiguration(): void
     {
         $tree = new Configuration()->getConfigTreeBuilder()->buildTree();

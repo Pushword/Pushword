@@ -137,6 +137,18 @@ The optional Rust minifier matches the installed PHP/libxml serializer, includin
 fall back to PHP. For build and configuration instructions, see the package's
 [`rust/README.md`](https://github.com/Pushword/Pushword/blob/main/packages/static-generator/rust/README.md#build-and-enable).
 
+On Linux with a SQLite database on a local filesystem, enable memory-mapped
+reads for the static render connections in `config/packages/static_generator.yaml`:
+
+```yaml
+static_generator:
+  sqlite_mmap: true
+```
+
+This opt-in setting maps up to 256 MiB of the database per static render
+connection. It is intended for local filesystems. See
+[SQLite's memory-mapped I/O documentation](https://www.sqlite.org/mmap.html).
+
 ### Incremental generation
 
 `--incremental` skips a page when neither its `updatedAt` nor the host's
