@@ -16,8 +16,8 @@ void (async () => {
     throw new Error(`Timed out waiting for ${operation}`)
   }
   const paragraph = (id, text) => ({ id, type: 'paragraph', data: { text } })
-  // The built-in test server does not generate media previews for a fresh worktree.
-  const image = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
+  // Gallery save/undo keeps media names, so use a real media from AppFixtures.
+  const image = 'piedweb-logo.png'
   const exportMarkdown = async () =>
     new window.EditorJsExportMarkdown(editor, await editor.save()).exportToMarkdown()
   const key = (name) =>
