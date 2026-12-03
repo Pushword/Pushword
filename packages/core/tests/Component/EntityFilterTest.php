@@ -59,6 +59,21 @@ final class EntityFilterTest extends KernelTestCase
         self::assertStringNotContainsString(';', $filter->convertHtmlRelObfuscateLink('Lorem <a class="link-btn btn-plus" href="https://example.tld/?test1=abvc&test=2158" rel="obfuscate">Test</a> ipsum'));
 
         self::assertSame('Lorem <a href="/a1" class="ninja">Test</a> <span data-rot="_cvrqjro.pbz/">Anchor 2</span>', $filter->convertHtmlRelObfuscateLink('Lorem <a href="/a1" class="ninja">Test</a> <a href="https://piedweb.com/" rel="obfuscate">Anchor 2</a>'));
+        self::assertSame('<span data-rot="_cvrqjro.pbz/">Legacy</span>', $filter->convertHtmlRelObfuscateLink('<a rel=ENCRYPT href="https://piedweb.com/">Legacy</a>'));
+    }
+
+    public function testOrdinaryLinksBypassTheObfuscationPattern(): void
+    {
+        $filter = self::getContainer()->get(HtmlObfuscateLink::class);
+        $html = '<a href="/a1" rel="nofollow">Normal</a>';
+        $previousLimit = ini_set('pcre.backtrack_limit', '1');
+        self::assertIsString($previousLimit);
+
+        try {
+            self::assertSame($html, $filter->convertHtmlRelObfuscateLink($html));
+        } finally {
+            ini_set('pcre.backtrack_limit', $previousLimit);
+        }
     }
 
     private function getManagerPool(): ManagerPool

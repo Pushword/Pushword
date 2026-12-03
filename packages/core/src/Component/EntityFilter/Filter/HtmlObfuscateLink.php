@@ -51,6 +51,10 @@ final readonly class HtmlObfuscateLink implements FilterInterface
 
     public function convertHtmlRelObfuscateLink(string $body): string
     {
+        if (false === stripos($body, 'obfuscate') && false === stripos($body, 'encrypt')) {
+            return $body;
+        }
+
         preg_match_all(self::HTML_REGEX, $body, $matches);
 
         if (! isset($matches[1])) {
