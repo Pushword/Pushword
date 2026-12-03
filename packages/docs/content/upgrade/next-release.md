@@ -1,5 +1,5 @@
 ---
-title: 'the page calendar uses a publication-date index'
+title: 'the page calendar uses a publication-date index; renamed image replacements keep their uploaded file'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 run:
@@ -42,3 +42,7 @@ Several changes land here between two tags: append to the file, do not replace i
 ## Page calendar index
 
 Update the database schema so the calendar can look up pages by publication date using the new index.
+
+## Image replacement during a rename
+
+Replacing an image and renaming it in the same save now preserves the uploaded bytes, hash and preview. No action is required.

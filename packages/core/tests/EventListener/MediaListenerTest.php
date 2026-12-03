@@ -4,12 +4,18 @@ declare(strict_types=1);
 
 namespace Pushword\Core\Tests\Controller;
 
+use Doctrine\ORM\Event\PostFlushEventArgs;
+use Doctrine\ORM\Events;
 use Exception;
+use League\Flysystem\FilesystemOperator;
+use League\Flysystem\UnableToDeleteFile;
+use League\Flysystem\UnableToMoveFile;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\TestWith;
 use Pushword\Admin\Tests\AbstractAdminTestClass;
 use Pushword\Core\BackgroundTask\BackgroundTaskDispatcherInterface;
 use Pushword\Core\Entity\Media;
+use Pushword\Core\EventListener\MediaStorageListener;
 use Pushword\Core\Image\ExternalImageImporter;
 use Pushword\Core\Image\ImageCacheGenerator;
 use Pushword\Core\Image\ImageCacheManager;
@@ -18,12 +24,15 @@ use Pushword\Core\Image\ImageReader;
 use Pushword\Core\Service\MediaStorageAdapter;
 use Pushword\Core\Service\SafeRemoteFileFetcher;
 use Pushword\Core\Tests\PathTrait;
+use ReflectionProperty;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Vich\UploaderBundle\EventListener\Doctrine\CleanListener;
 use Vich\UploaderBundle\FileAbstraction\ReplacingFile;
 
 #[Group('integration')]
@@ -40,16 +49,21 @@ final class MediaListenerTest extends AbstractAdminTestClass // PantherTestCase 
     public function testRenameMediaOnNameUpdate(): void
     {
         self::bootKernel();
+        self::getContainer()->set(BackgroundTaskDispatcherInterface::class, self::createStub(BackgroundTaskDispatcherInterface::class));
 
         $em = self::getContainer()->get('doctrine.orm.default_entity_manager');
 
         $mediaRepo = $em->getRepository(Media::class);
 
         $media = $mediaRepo->findOneBy(['fileName' => 'piedweb-logo.png']) ?? throw new Exception();
+        $media->setHash(str_repeat('x', 20));
         $media->setFileName('piedweb.png');
 
         $em->flush();
         self::assertFileExists($this->getMediaDir().'/piedweb.png');
+        $em->refresh($media);
+        $hash = $media->getHash();
+        self::assertSame(sha1_file($this->getMediaDir().'/piedweb.png', true), \is_resource($hash) ? stream_get_contents($hash, -1, 0) : $hash);
 
         $media->setFileName('piedweb-logo.png');
         $em->flush();
@@ -62,10 +76,12 @@ final class MediaListenerTest extends AbstractAdminTestClass // PantherTestCase 
      * to it 404ing (production, 2026-08-16). Here the second rename is impossible, so the
      * flush dies; the first one must have touched nothing.
      */
-    public function testAFlushThatThrowsMovesNoFile(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testAFlushThatThrowsMovesNoFile(bool $replaceFile): void
     {
         self::bootKernel();
-
+        self::getContainer()->set(BackgroundTaskDispatcherInterface::class, self::createStub(BackgroundTaskDispatcherInterface::class));
         $em = self::getContainer()->get('doctrine.orm.default_entity_manager');
 
         $suffix = getmypid().'.png';
@@ -77,6 +93,10 @@ final class MediaListenerTest extends AbstractAdminTestClass // PantherTestCase 
         $em->persist($ghost);
         $em->flush();
 
+        $originalHash = sha1_file($this->getMediaDir().'/movable-'.$suffix);
+        if ($replaceFile) {
+            $movable->setMediaFile($this->upload());
+        }
         $movable->setFileName('movable-renamed-'.$suffix);
         // No file behind this one: MediaStorageListener refuses the rename, aborting the flush.
         $ghost->setFileName('ghost-renamed-'.$suffix);
@@ -91,7 +111,10 @@ final class MediaListenerTest extends AbstractAdminTestClass // PantherTestCase 
 
         try {
             self::assertFileExists($this->getMediaDir().'/movable-'.$suffix);
-            self::assertFileDoesNotExist($this->getMediaDir().'/movable-renamed-'.$suffix);
+            self::assertSame($originalHash, sha1_file($this->getMediaDir().'/movable-'.$suffix));
+            if (! $replaceFile) {
+                self::assertFileDoesNotExist($this->getMediaDir().'/movable-renamed-'.$suffix);
+            }
             self::assertSame(
                 'movable-'.$suffix,
                 $connection->fetchOne('SELECT media FROM media WHERE id = ?', [$movable->id]),
@@ -401,6 +424,7 @@ final class MediaListenerTest extends AbstractAdminTestClass // PantherTestCase 
     public function testReplacingAStoredMediaFileWithinTheSameSecondKeepsItsNameAndOverwritesItsFile(bool $useReplacingFile): void
     {
         self::bootKernel();
+        self::getContainer()->set(BackgroundTaskDispatcherInterface::class, self::createStub(BackgroundTaskDispatcherInterface::class));
 
         $em = self::getContainer()->get('doctrine.orm.default_entity_manager');
 
@@ -421,6 +445,7 @@ final class MediaListenerTest extends AbstractAdminTestClass // PantherTestCase 
 
         try {
             $media->setMediaFile($replacement);
+            $media->setFileName(substr($name, 0, -4).'.jpg');
             $media->updatedAt = clone $updatedAt;
             $em->flush();
 
@@ -442,6 +467,196 @@ final class MediaListenerTest extends AbstractAdminTestClass // PantherTestCase 
         imagepng($image, $path);
 
         return new UploadedFile($path, basename($path), 'image/png', null, true);
+    }
+
+    #[TestWith([false, false])]
+    #[TestWith([true, false])]
+    #[TestWith([false, true])]
+    #[TestWith([true, true])]
+    #[TestWith([false, true, false])]
+    #[TestWith([true, true, false])]
+    #[TestWith([false, true, true, true])]
+    #[TestWith([true, true, true, true])]
+    public function testRenameAndVichReplacementInOneFlushKeepsUploadedBytes(bool $useReplacingFile, bool $precomputedHash, bool $cleanBeforeUpload = true, bool $crossFormat = false): void
+    {
+        self::bootKernel();
+        $suffix = uniqid();
+        $newName = 'vich-renamed-'.$suffix.'.png';
+        $dispatcher = $this->createMock(BackgroundTaskDispatcherInterface::class);
+        $dispatcher->expects(self::exactly(2))->method('dispatch')->with(
+            'image-cache-'.md5($newName),
+            ['php', 'bin/console', 'pw:image:cache', $newName],
+            'pw:image:cache',
+        );
+        self::getContainer()->set(BackgroundTaskDispatcherInterface::class, $dispatcher);
+        $em = self::getContainer()->get('doctrine.orm.default_entity_manager');
+        $name = 'vich-replaced-'.$suffix.($crossFormat ? '.jpg' : '.png');
+        $media = $this->probeMedia($name, onDisk: true);
+        if ($crossFormat) {
+            imagejpeg(imagecreatetruecolor(4, 4), $this->getMediaDir().'/'.$name);
+            $media->setMimeType('image/jpeg');
+        }
+        $media->setProjectDir($this->projectDir)->setStoreIn($this->getMediaDir());
+        $media->setDimensions([4, 4])->setMainColor('#000000');
+        $hash = sha1_file($this->getMediaDir().'/'.$name, true);
+        self::assertIsString($hash);
+        $media->setHash($hash);
+        $em->persist($media);
+        $em->flush();
+
+        $path = sys_get_temp_dir().'/vich-replacement-'.$suffix.'.png';
+        $image = imagecreatetruecolor(12, 9);
+        imagefill($image, 0, 0, 0x0000FF);
+        imagepng($image, $path);
+        $hash = sha1_file($path, true);
+        self::assertIsString($hash);
+        $upload = $useReplacingFile ? new ReplacingFile($path) : new UploadedFile($path, basename($path), 'image/png', null, true);
+
+        try {
+            if (! $cleanBeforeUpload) {
+                // Models a Vich mapping with delete_on_update disabled.
+                foreach ($em->getEventManager()->getListeners(Events::preUpdate) as $listener) {
+                    if ($listener instanceof CleanListener) {
+                        $em->getEventManager()->removeEventListener([Events::preUpdate], $listener);
+                    }
+                }
+            }
+            if ($crossFormat) {
+                $media->getSlug(); // A form can read the old slug before changing the filename directly.
+                $media->setFileName('vich-renamed-'.$suffix.'.jpg');
+            }
+            $media->setMediaFile($upload);
+            if ($precomputedHash) {
+                $media->setHash($hash);
+            }
+            if (! $crossFormat) {
+                $media->setSlugForce('vich-renamed-'.$suffix);
+            }
+            $em->flush();
+
+            self::assertSame($newName, $media->getFileName());
+            self::assertFileDoesNotExist($this->getMediaDir().'/'.$name);
+            self::assertFileExists($this->getMediaDir().'/'.$newName);
+            self::assertSame($hash, sha1_file($this->getMediaDir().'/'.$newName, true));
+            self::assertSame($hash, sha1_file($this->getMediaCacheDir().'/md/'.$newName, true));
+            $em->refresh($media);
+            $persistedHash = $media->getHash();
+            $persistedHash = \is_resource($persistedHash) ? stream_get_contents($persistedHash, -1, 0) : $persistedHash;
+            self::assertIsString($persistedHash);
+            self::assertSame(bin2hex($hash), bin2hex($persistedHash));
+            self::assertSame([12, 9], [$media->getWidth(), $media->getHeight()]);
+            self::assertSame('#0000ff', $media->getMainColor());
+        } finally {
+            $em->getConnection()->delete('media', ['id' => $media->id]);
+            @unlink($this->getMediaDir().'/'.$media->getFileName());
+            @unlink($path);
+            @unlink($this->getMediaDir().'/'.$name);
+            @unlink($this->getMediaDir().'/vich-renamed-'.$suffix.'.png');
+            @unlink($this->getMediaCacheDir().'/md/'.$newName);
+        }
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testFailedRenameFilesystemChangeKeepsRowAndFileConsistent(bool $replacement): void
+    {
+        self::bootKernel();
+        $dispatcher = $this->createMock(BackgroundTaskDispatcherInterface::class);
+        $dispatcher->expects(self::never())->method('dispatch');
+        self::getContainer()->set(BackgroundTaskDispatcherInterface::class, $dispatcher);
+        $oldName = 'cleanup-old-'.uniqid().'.png';
+        $newName = 'cleanup-new-'.uniqid().'.png';
+        $storage = $this->createMock(FilesystemOperator::class);
+        $method = $replacement ? 'delete' : 'move';
+        $arguments = $replacement ? [$oldName] : [$oldName, $newName];
+        $failure = $replacement ? UnableToDeleteFile::atLocation($oldName) : UnableToMoveFile::fromLocationTo($oldName, $newName);
+        $storage->expects(self::once())->method($method)->with(...$arguments)->willThrowException($failure);
+        self::getContainer()->set(MediaStorageAdapter::class, new MediaStorageAdapter($storage, $this->getMediaDir()));
+        $em = self::getContainer()->get('doctrine.orm.default_entity_manager');
+        imagepng(imagecreatetruecolor(4, 4), $this->getMediaDir().'/'.$oldName);
+        if ($replacement) {
+            $image = imagecreatetruecolor(12, 9);
+            imagefill($image, 0, 0, 0x0000FF);
+            imagepng($image, $this->getMediaDir().'/'.$newName);
+        }
+        $fileNameOnDisk = $replacement ? $newName : $oldName;
+        $dimensions = $replacement ? [12, 9] : [4, 4];
+        $color = $replacement ? '#0000ff' : '#000000';
+        $hash = sha1_file($this->getMediaDir().'/'.$fileNameOnDisk, true);
+        self::assertIsString($hash);
+        $media = $this->probeMedia($newName, onDisk: false);
+        $media->setDimensions($dimensions)->setMainColor($color)->setHash($hash);
+        $em->persist($media);
+        $em->flush();
+
+        $listener = self::getContainer()->get(MediaStorageListener::class);
+        new ReflectionProperty(MediaStorageListener::class, 'pendingRenames')->setValue($listener, [[
+            'media' => $media,
+            'oldFileName' => $oldName,
+            'newFileName' => $newName,
+            'moveFrom' => $oldName,
+            'replacementUploaded' => $replacement,
+        ]]);
+
+        try {
+            try {
+                $listener->postFlush(new PostFlushEventArgs($em));
+                self::fail('the failed filesystem change must be reported');
+            } catch (UnableToDeleteFile|UnableToMoveFile) {
+                $em->refresh($media);
+                self::assertSame($fileNameOnDisk, $media->getFileName());
+                self::assertSame($hash, sha1_file($this->getMediaDir().'/'.$fileNameOnDisk, true));
+                self::assertSame($dimensions, [$media->getWidth(), $media->getHeight()]);
+                self::assertSame($color, $media->getMainColor());
+                self::assertFileExists($this->getMediaDir().'/'.$oldName);
+                if (! $replacement) {
+                    self::assertFileDoesNotExist($this->getMediaDir().'/'.$newName);
+                }
+            }
+        } finally {
+            $em->getConnection()->delete('media', ['id' => $media->id]);
+            @unlink($this->getMediaDir().'/'.$oldName);
+            @unlink($this->getMediaDir().'/'.$newName);
+        }
+    }
+
+    public function testRenameOfStoredPlainFilePreservesItsExplicitJpegExtension(): void
+    {
+        self::bootKernel();
+        $suffix = uniqid();
+        $oldName = 'stored-plain-'.$suffix.'.jpeg';
+        $newName = 'renamed-plain-'.$suffix.'.jpeg';
+        $dispatcher = $this->createMock(BackgroundTaskDispatcherInterface::class);
+        $dispatcher->expects(self::once())->method('dispatch')->with(
+            'image-cache-'.md5($newName),
+            ['php', 'bin/console', 'pw:image:cache', $newName],
+            'pw:image:cache',
+        );
+        self::getContainer()->set(BackgroundTaskDispatcherInterface::class, $dispatcher);
+        $em = self::getContainer()->get('doctrine.orm.default_entity_manager');
+        $media = $this->probeMedia($oldName, onDisk: true);
+        imagejpeg(imagecreatetruecolor(4, 4), $this->getMediaDir().'/'.$oldName);
+        $hash = sha1_file($this->getMediaDir().'/'.$oldName, true);
+        self::assertIsString($hash);
+        $media->setHash($hash)->setMimeType('image/jpeg')->setDimensions([4, 4])->setMainColor('#000000');
+        $em->persist($media);
+        $em->flush();
+
+        try {
+            $media->setMediaFile(new File($this->getMediaDir().'/'.$oldName));
+            $media->setFileName($newName);
+            $em->flush();
+
+            self::assertSame($newName, $media->getFileName());
+            self::assertFileExists($this->getMediaDir().'/'.$newName);
+            self::assertFileDoesNotExist($this->getMediaDir().'/'.$oldName);
+            self::assertSame($hash, sha1_file($this->getMediaDir().'/'.$newName, true));
+        } finally {
+            $em->getConnection()->delete('media', ['id' => $media->id]);
+            @unlink($this->getMediaDir().'/'.$oldName);
+            @unlink($this->getMediaDir().'/'.$media->getFileName());
+            @unlink($this->getMediaCacheDir().'/md/'.$media->getFileName());
+        }
     }
 
     private function probeMedia(string $fileName, bool $onDisk): Media

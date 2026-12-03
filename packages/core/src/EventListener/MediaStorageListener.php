@@ -20,6 +20,7 @@ use Pushword\Core\Service\MediaAuditLog;
 use Pushword\Core\Service\MediaConflictResolver;
 use Pushword\Core\Service\MediaStorageAdapter;
 use Pushword\Core\Service\PdfOptimizer;
+use Pushword\Core\Utils\Filepath;
 use Pushword\Core\Utils\MediaFileName;
 
 use function Safe\sha1_file;
@@ -43,7 +44,7 @@ final class MediaStorageListener implements ResetInterface
     /**
      * Renames whose row is written but whose file has not moved yet.
      *
-     * @var list<array{media: Media, oldFileName: string, newFileName: string, moveFrom: string|null}>
+     * @var list<array{media: Media, oldFileName: string, newFileName: string, moveFrom: string|null, replacementUploaded: bool}>
      */
     private array $pendingRenames = [];
 
@@ -94,17 +95,27 @@ final class MediaStorageListener implements ResetInterface
      */
     public function preUpdate(Media $media, PreUpdateEventArgs $preUpdateEventArgs): void
     {
+        $file = $media->getMediaFile();
         if ($preUpdateEventArgs->hasChangedField('fileName')) {
             $oldFileName = $preUpdateEventArgs->getOldValue('fileName');
             if (! \is_string($oldFileName) || '' === $oldFileName) {
                 throw new LogicException();
             }
 
-            $this->planRename($media, $oldFileName);
+            if ($file instanceof UploadedFile || $file instanceof ReplacingFile) {
+                // Choose the upload extension before validating and planning its destination.
+                $media->setSlugForce(Filepath::removeExtension($media->getFileName()));
+            }
+            if ($oldFileName !== $media->getFileName()) {
+                $this->planRename($media, $oldFileName);
+            }
         }
 
         if ($preUpdateEventArgs->hasChangedField('hash')) {
-            $newHash = sha1_file($this->mediaStorage->getLocalPath($this->fileNameOnDisk($media)), true);
+            $path = $file instanceof UploadedFile || $file instanceof ReplacingFile
+                ? $file->getPathname()
+                : $this->mediaStorage->getLocalPath($this->fileNameOnDisk($media));
+            $newHash = sha1_file($path, true);
             $media->setHash($newHash);
             $preUpdateEventArgs->setNewValue('hash', $newHash);
         }
@@ -130,6 +141,7 @@ final class MediaStorageListener implements ResetInterface
             'oldFileName' => $oldFileName,
             'newFileName' => $media->getFileName(),
             'moveFrom' => $moveFrom,
+            'replacementUploaded' => false,
         ];
     }
 
@@ -201,6 +213,13 @@ final class MediaStorageListener implements ResetInterface
         // second validation, a rename — fails on it.
         $media->setMediaFile();
 
+        foreach ($this->pendingRenames as $index => $rename) {
+            if ($rename['media'] === $media) {
+                $this->pendingRenames[$index]['newFileName'] = $media->getFileName();
+                $this->pendingRenames[$index]['replacementUploaded'] = true;
+            }
+        }
+
         if ($media->isImage()) {
             $this->imageCacheManager->remove($media);
             $this->imageCacheGenerator->generateQuickPreview($media);
@@ -270,18 +289,23 @@ final class MediaStorageListener implements ResetInterface
         throw new Exception('Cannot rename '.$oldFileName.': file not found on disk');
     }
 
-    /** @param array{media: Media, oldFileName: string, newFileName: string, moveFrom: string|null} $rename */
+    /** @param array{media: Media, oldFileName: string, newFileName: string, moveFrom: string|null, replacementUploaded: bool} $rename */
     private function applyRename(EntityManagerInterface $entityManager, array $rename): void
     {
         $media = $rename['media'];
 
         if (null !== $rename['moveFrom']) {
-            try {
-                $this->mediaStorage->move($rename['moveFrom'], $rename['newFileName']);
-            } catch (Throwable $throwable) {
-                $this->revertFileName($entityManager, $media, $rename['oldFileName']);
+            if ($rename['replacementUploaded']) {
+                // Vich already published the new bytes; failed cleanup must keep the new row.
+                $this->mediaStorage->delete($rename['moveFrom']);
+            } else {
+                try {
+                    $this->mediaStorage->move($rename['moveFrom'], $rename['newFileName']);
+                } catch (Throwable $throwable) {
+                    $this->revertFileName($entityManager, $media, $rename['oldFileName']);
 
-                throw $throwable;
+                    throw $throwable;
+                }
             }
         }
 
