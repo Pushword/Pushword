@@ -15,6 +15,7 @@ use EasyCorp\Bundle\EasyAdminBundle\Config\Actions;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Crud;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Filters;
 use EasyCorp\Bundle\EasyAdminBundle\Config\KeyValueStore;
+use EasyCorp\Bundle\EasyAdminBundle\Config\Option\EA;
 use EasyCorp\Bundle\EasyAdminBundle\Context\AdminContext;
 use EasyCorp\Bundle\EasyAdminBundle\Contracts\Field\FieldInterface;
 use EasyCorp\Bundle\EasyAdminBundle\Dto\EntityDto;
@@ -265,7 +266,8 @@ class MediaCrudController extends AbstractAdminCrudController
         $filters->add(BooleanFilter::new('hiddenFromAdmin', 'adminMediaHiddenFromAdminLabel'));
         $filters->add(MediaSearchFilter::new($this->mediaRepo, 'adminMediaAltLabel'));
 
-        $available = $this->getAvailableMimeTypes();
+        $needsMimeChoices = $this->needsFilterChoices('mimeType') || $this->needsFilterChoices('ratioLabel');
+        $available = $needsMimeChoices ? $this->getAvailableMimeTypes() : ['mimeType' => [], 'ratioLabel' => [], 'dimensions' => []];
         $mimeChoices = $this->formatChoiceList($available['mimeType']);
         if ([] !== $mimeChoices) {
             $filters->add(
@@ -300,8 +302,7 @@ class MediaCrudController extends AbstractAdminCrudController
                 ->canSelectMultiple(),
         );
 
-        $mediaTags = $this->mediaRepo->getMediaTags();
-        if ([] !== $mediaTags) {
+        if ($this->needsFilterChoices('tags') && [] !== $this->mediaRepo->getMediaTags()) {
             $filters->add(
                 MediaTagFilter::new($this->mediaRepo, 'adminMediaTagsLabel'),
             );
@@ -310,8 +311,7 @@ class MediaCrudController extends AbstractAdminCrudController
         // Its own filter, not extra choices in the one above: a tag somebody put on
         // the media and a tag the pages using it happen to carry answer different
         // questions, and merging them would make neither answerable.
-        $mediaPageTags = $this->mediaRepo->getMediaPageTags();
-        if ([] !== $mediaPageTags) {
+        if ($this->needsFilterChoices('pageTags') && [] !== $this->mediaRepo->getMediaPageTags()) {
             $filters->add(
                 MediaPageTagFilter::new($this->mediaRepo, 'adminMediaPageTagsLabel'),
             );
@@ -320,6 +320,22 @@ class MediaCrudController extends AbstractAdminCrudController
         $filters->add(MediaUsageFilter::new($this->mediaRepo, 'adminMediaUsageLabel'));
 
         return $filters;
+    }
+
+    private function needsFilterChoices(string $property): bool
+    {
+        $request = $this->getRequest();
+        if (! $request instanceof Request) {
+            return true;
+        }
+
+        $controller = $request->attributes->get(EA::CRUD_CONTROLLER_FQCN, $request->query->get(EA::CRUD_CONTROLLER_FQCN));
+        $action = $request->attributes->get(EA::CRUD_ACTION, $request->query->get(EA::CRUD_ACTION));
+
+        // The index fetches the filter form separately. Association links also
+        // configure this CRUD while another controller's form is rendering.
+        return \is_string($controller) && is_a($controller, self::class, true)
+            && ('renderFilters' === $action || \array_key_exists($property, $request->query->all(EA::FILTERS)));
     }
 
     /**
