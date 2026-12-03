@@ -16,6 +16,7 @@ Package names omit `pushword/`; `js-helper` is the npm package
 
 | Version | Packages | What changed |
 | --- | --- | --- |
+| [1.0.139](/upgrade/1.0.139) | `static-generator` | static exports use Brotli quality 7 by default |
 | [1.0.138](/upgrade/1.0.138) | `admin` `api` `conversation` `core` `flat` `newsletter` `page-scanner` `snippet` `static-generator` `version` | editorial API writes need revisions; page reviews, translation reviews, named API tokens, reusable email blocks, snippets and conversations need a schema update; optional native workers need rebuilding, page scan results need regenerating after rollback and incremental static exports need staging space |
 | [1.0.137](/upgrade/1.0.137) | `newsletter` | the newsletter cron checks SMS delivery reports |
 | [1.0.136](/upgrade/1.0.136) | `newsletter` | newsletter automations can hide the postal address — run `doctrine:schema:update --force` |
