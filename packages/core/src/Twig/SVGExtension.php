@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace Pushword\Core\Twig;
 
 use Exception;
+use finfo;
 use PiedWeb\RenderAttributes\Attribute;
 use Pushword\Core\Site\SiteRegistry;
 use Pushword\Core\Utils\FontAwesome5To6 as SvgFontAwesome5To6;
-
-use function Safe\mime_content_type;
-
+use Symfony\Contracts\Cache\CacheInterface;
+use Symfony\Contracts\Cache\ItemInterface;
 use Twig\Attribute\AsTwigFunction;
 
 class SVGExtension
@@ -18,15 +18,17 @@ class SVGExtension
     /**
      * Icon file contents, keyed by the search path they were resolved against.
      * A page repeats the same icon a lot (~20 svg() calls, a handful of icons),
-     * and reading one costs a mime_content_type() — which opens the file — plus
-     * a file_get_contents(). Icons are static files, so read each one once.
+     * so read each one once. MIME validation is cached separately by content,
+     * allowing fresh PHP processes to reuse it without trusting file timestamps.
      *
      * @var array<string, string>
      */
     private array $svgCache = [];
 
-    public function __construct(private readonly SiteRegistry $apps)
-    {
+    public function __construct(
+        private readonly SiteRegistry $apps,
+        private readonly ?CacheInterface $cache = null,
+    ) {
     }
 
     /**
@@ -78,9 +80,25 @@ class SVGExtension
                 : throw new Exception('`'.$name.'` (svg) not found.');
         }
 
-        if (! \in_array(mime_content_type($file), ['image/svg+xml', 'image/svg'], true)
-            || ($svg = file_get_contents($file)) === false) {
+        $svg = file_get_contents($file);
+        if (false === $svg) {
             throw new Exception('`'.$name.'` seems not be a valid svg file.');
+        }
+
+        // Validate the bytes read above: changing a file's contents must invalidate
+        // validation even if its path, size and timestamp remain the same.
+        $validate = static function (?ItemInterface $item = null) use ($svg, $name): bool {
+            $item?->expiresAfter(86400);
+            if (! \in_array(new finfo(\FILEINFO_MIME_TYPE)->buffer($svg), ['image/svg+xml', 'image/svg'], true)) {
+                throw new Exception('`'.$name.'` seems not be a valid svg file.');
+            }
+
+            return true;
+        };
+        if ($this->cache instanceof CacheInterface) {
+            $this->cache->get('pushword.svg.valid.'.hash('sha256', $svg), $validate);
+        } else {
+            $validate();
         }
 
         return $this->svgCache[$cacheKey] = $svg;
