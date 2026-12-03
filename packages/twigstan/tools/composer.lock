@@ -99,16 +99,16 @@
         },
         {
             "name": "nette/di",
-            "version": "v3.2.8",
+            "version": "v3.2.9",
             "source": {
                 "type": "git",
                 "url": "https://github.com/nette/di.git",
-                "reference": "1cfb1c167930957d8dffde5e617e8173a6da5e2d"
+                "reference": "9421d5d77af9fbe9a8ba39f5edc3f0d14f1ee71c"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/nette/di/zipball/1cfb1c167930957d8dffde5e617e8173a6da5e2d",
-                "reference": "1cfb1c167930957d8dffde5e617e8173a6da5e2d",
+                "url": "https://api.github.com/repos/nette/di/zipball/9421d5d77af9fbe9a8ba39f5edc3f0d14f1ee71c",
+                "reference": "9421d5d77af9fbe9a8ba39f5edc3f0d14f1ee71c",
                 "shasum": ""
             },
             "require": {
@@ -169,9 +169,9 @@
             ],
             "support": {
                 "issues": "https://github.com/nette/di/issues",
-                "source": "https://github.com/nette/di/tree/v3.2.8"
+                "source": "https://github.com/nette/di/tree/v3.2.9"
             },
-            "time": "2026-10-26T00:44:01+00:00"
+            "time": "2026-11-06T02:57:30+00:00"
         },
         {
             "name": "nette/neon",

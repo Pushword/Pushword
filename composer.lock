@@ -4587,16 +4587,16 @@
         },
         {
             "name": "pushword/dev-app",
-            "version": "1.0.137",
+            "version": "1.0.138",
             "source": {
                 "type": "git",
                 "url": "https://github.com/Pushword/dev-app.git",
-                "reference": "dc198724edff7af8b0285e73961f2b7665cfe728"
+                "reference": "77e56d385d01e224ebe1cfb8fcca58977c097128"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/Pushword/dev-app/zipball/dc198724edff7af8b0285e73961f2b7665cfe728",
-                "reference": "dc198724edff7af8b0285e73961f2b7665cfe728",
+                "url": "https://api.github.com/repos/Pushword/dev-app/zipball/77e56d385d01e224ebe1cfb8fcca58977c097128",
+                "reference": "77e56d385d01e224ebe1cfb8fcca58977c097128",
                 "shasum": ""
             },
             "require": {
@@ -4637,7 +4637,7 @@
                     "type": "liberapay"
                 }
             ],
-            "time": "2026-12-02T04:32:51+00:00"
+            "time": "2026-12-02T18:18:01+00:00"
         },
         {
             "name": "sensiolabs/ansi-to-html",
