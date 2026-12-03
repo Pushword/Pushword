@@ -237,18 +237,20 @@ function buildStatus(editor) {
   const position = document.createElement('span')
   status.append(counts, position)
 
-  const refresh = () => {
+  const refreshCounts = () => {
     const model = editor.getModel()
     const value = model.getValue()
     counts.textContent = `${(value.match(WORDS) ?? []).length} words · ${model.getLineCount()} lines`
-
+  }
+  const refreshPosition = () => {
     const caret = editor.getPosition()
     position.textContent = `${caret.lineNumber}:${caret.column}`
   }
 
-  editor.onDidChangeModelContent(refresh)
-  editor.onDidChangeCursorPosition(refresh)
-  refresh()
+  editor.onDidChangeModelContent(refreshCounts)
+  editor.onDidChangeCursorPosition(refreshPosition)
+  refreshCounts()
+  refreshPosition()
 
   return status
 }
