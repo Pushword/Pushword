@@ -404,6 +404,31 @@ test('inline tools have names and link options stay within the viewport', async 
   }
 })
 
+test('converting a rich paragraph to a list splits explicit breaks and keeps inline formatting', async ({
+  editorPage: page,
+}) => {
+  await render(page, [
+    {
+      type: 'paragraph',
+      data: { text: '<b>Bold</b><br><a href="/page">Link</a><br><br>Tail' },
+    },
+  ])
+  await selectText(page)
+
+  const inline = page.locator('.ce-popover--inline.ce-popover--opened')
+  await inline.getByRole('button', { name: 'Convert to', exact: true }).click()
+  await inline
+    .locator('.ce-popover--nested > .ce-popover__container')
+    .getByLabel('Unordered List', { exact: true })
+    .click()
+
+  const items = page.locator('.cdx-list__item-content')
+  await expect(items).toHaveText(['Bold', 'Link', 'Tail'])
+  await expect(items.nth(0).locator('b')).toHaveText('Bold')
+  await expect(items.nth(1).locator('a')).toHaveText('Link')
+  await expect(items.nth(1).locator('a')).toHaveAttribute('href', '/page')
+})
+
 test('table menus support keyboard navigation, show alignment and cancel deletion on Escape', async ({
   editorPage: page,
 }) => {

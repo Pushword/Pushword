@@ -1,7 +1,7 @@
 import ListTool from '@editorjs/list'
-import { MarkdownUtils } from '../utils/MarkdownUtils'
-import { BlockToolData, API } from '@editorjs/editorjs'
+import { API, BlockToolData } from '@editorjs/editorjs'
 import { BlockTuneData } from '@editorjs/editorjs/types/block-tunes/block-tune-data'
+import { MarkdownUtils } from '../utils/MarkdownUtils'
 import Raw from '../Raw/Raw'
 
 export type ListStyle = 'ordered' | 'unordered' | 'checklist'
@@ -174,6 +174,37 @@ export default class List extends ListTool {
    */
   static get sanitize() {
     return { items: { br: true } }
+  }
+
+  static get conversionConfig() {
+    const baseConversion = super.conversionConfig
+    return {
+      ...baseConversion,
+      sanitizeField: 'items',
+      import(content: string, config: Parameters<typeof baseConversion.import>[1]) {
+        const data = baseConversion.import(content, config)
+        const template = document.createElement('template')
+        template.innerHTML = content
+        const lineBreaks = template.content.querySelectorAll('br')
+        if (lineBreaks.length === 0) return data
+
+        const lines: DocumentFragment[] = []
+        const previousLine = document.createRange()
+        for (const lineBreak of lineBreaks) {
+          // Extracting a range keeps the inline wrappers on both sides of the break.
+          previousLine.setStart(template.content, 0)
+          previousLine.setEndBefore(lineBreak)
+          lines.push(previousLine.extractContents())
+          lineBreak.remove()
+        }
+        lines.push(template.content)
+
+        const items = lines
+          .filter((line) => line.textContent?.trim())
+          .map((line) => ({ content: html(line), meta: {}, items: [] }))
+        return items.length > 0 ? { ...data, items } : data
+      },
+    }
   }
 
   static async exportToMarkdown(data: ListData, tunes?: BlockTuneData): Promise<string> {

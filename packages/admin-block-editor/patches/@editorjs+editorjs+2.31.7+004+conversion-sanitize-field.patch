@@ -1,0 +1,20 @@
+diff --git a/node_modules/@editorjs/editorjs/dist/editorjs.mjs b/node_modules/@editorjs/editorjs/dist/editorjs.mjs
+--- a/node_modules/@editorjs/editorjs/dist/editorjs.mjs
++++ b/node_modules/@editorjs/editorjs/dist/editorjs.mjs
+@@ -7830,11 +7830,11 @@
+     const s = this.Editor.Tools.blockTools.get(t);
+     if (!s)
+       throw new Error(`Could not convert Block. Tool «${t}» not found.`);
+-    const r = await e.exportDataAsString(), a = Z(
+-      r,
+-      s.sanitizeConfig
+-    );
+-    let l = Bo(a, s.conversionConfig, s.settings);
++    const conversion = s.conversionConfig;
++    const field = conversion?.sanitizeField;
++    const rules = field === void 0 ? s.sanitizeConfig : s.sanitizeConfig[field];
++    const content = Z(await e.exportDataAsString(), rules);
++    let l = Bo(content, conversion, s.settings);
+     return o && (l = Object.assign(l, o)), this.replace(e, s.name, l);
+   }
+   /**

@@ -121,6 +121,69 @@ describe('List.importFromMarkdown', () => {
   })
 })
 
+describe('List.conversionConfig', () => {
+  it('uses the list item sanitizer and keeps the configured numbered style', () => {
+    const conversion = List.conversionConfig
+
+    expect(conversion.sanitizeField).toBe('items')
+    expect(conversion.import('Numbered', { defaultStyle: 'ordered' })).toEqual({
+      style: 'ordered',
+      meta: {},
+      items: [{ content: 'Numbered', meta: {}, items: [] }],
+    })
+  })
+
+  it('keeps the default conversion for content without explicit breaks', () => {
+    const data = List.conversionConfig.import(
+      '<b>Bold</b> and <a href="#link">link</a>',
+      {},
+    )
+
+    expect(data).toEqual({
+      style: 'unordered',
+      meta: {},
+      items: [{
+        content: '<b>Bold</b> and <a href="#link">link</a>',
+        meta: {},
+        items: [],
+      }],
+    })
+  })
+
+  it('splits explicit breaks, preserves inline formatting, and drops empty lines', () => {
+    const data = List.conversionConfig.import(
+      '<b>Bold</b><br><a href="#link">link</a><br>   <br><br><i>Tail</i>',
+      { defaultStyle: 'ordered' },
+    )
+
+    expect(data.style).toBe('ordered')
+    expect(data.items).toEqual([
+      { content: '<b>Bold</b>', meta: {}, items: [] },
+      { content: '<a href="#link">link</a>', meta: {}, items: [] },
+      { content: '<i>Tail</i>', meta: {}, items: [] },
+    ])
+  })
+
+  it('keeps inline wrappers on both sides of a break', () => {
+    const data = List.conversionConfig.import('<strong>Before<br>after</strong>', {})
+
+    expect(data.items.map((entry) => entry.content)).toEqual([
+      '<strong>Before</strong>',
+      '<strong>after</strong>',
+    ])
+  })
+
+  it('falls back to the default conversion when every explicit line is empty', () => {
+    const data = List.conversionConfig.import('<br><br>', {})
+
+    expect(data).toEqual({
+      style: 'unordered',
+      meta: {},
+      items: [{ content: '<br><br>', meta: {}, items: [] }],
+    })
+  })
+})
+
 describe('List.exportToMarkdown', () => {
   beforeEach(() => {
     vi.spyOn(MarkdownUtils, 'formatMarkdownWithPrettier').mockImplementation(
