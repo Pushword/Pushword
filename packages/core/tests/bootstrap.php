@@ -31,22 +31,9 @@ function computeDbCacheHash(string $monoRepoBase): string
     $hashFiles = [];
 
     // Entity directories that affect DB schema
-    $entityDirs = [
-        $monoRepoBase.'/packages/core/src/Entity',
-        $monoRepoBase.'/packages/conversation/src/Entity',
-        $monoRepoBase.'/packages/flat/src/Entity',
-        $monoRepoBase.'/packages/newsletter/src/Entity',
-        $monoRepoBase.'/packages/quiz/src/Entity',
-        $monoRepoBase.'/packages/repurpose/src/Entity',
-        $monoRepoBase.'/packages/snippet/src/Entity',
-        $monoRepoBase.'/packages/version/src/Entity',
-    ];
+    $entityDirs = glob($monoRepoBase.'/packages/*/src/Entity', \GLOB_ONLYDIR) ?: [];
 
     foreach ($entityDirs as $dir) {
-        if (! is_dir($dir)) {
-            continue;
-        }
-
         $finder = new Finder();
         $finder->files()->in($dir)->name('*.php')->sortByName();
         foreach ($finder as $f) {
