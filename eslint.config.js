@@ -26,6 +26,7 @@ const ignorePatterns = [
   'packages/dev-app/public/',
   'packages/dev-app/static/',
   'packages/admin-block-editor/src/Command/convert-json-to-markdown-built/', // Generated build files
+  'packages/core/src/Collaboration/live-editing.mjs', // Generated collaboration worker
 ]
 
 // Common globals
