@@ -1,11 +1,10 @@
 {% extends '@pwAdmin/crud/index.html.twig' %}
+{% import '@pwAdmin/components/calendar.html.twig' as calendar %}
+
+{% set calendarView = calendarPosts is defined %}
 
 {% block global_actions %}
-  {% set calendarView = calendarPosts is defined %}
-  <div class="btn-group" role="group" aria-label="{{ 'repurposeCalendarViews'|trans }}">
-    <a class="btn btn-secondary{{ not calendarView ? ' active fw-semibold' }}" href="{{ ea_url().unset('view').unset('page') }}"{% if not calendarView %} aria-current="page"{% endif %}>{{ 'repurposeCalendarList'|trans }}</a>
-    <a class="btn btn-secondary{{ calendarView ? ' active fw-semibold' }}" href="{{ ea_url().set('view', 'calendar').unset('page') }}"{% if calendarView %} aria-current="page"{% endif %}>{{ 'repurposeCalendarTitle'|trans }}</a>
-  </div>
+  {{ calendar.views(ea_url().unset('view').unset('page'), ea_url().set('view', 'calendar').unset('page'), calendarView, 'repurposeCalendarViews'|trans) }}
   {{ parent() }}
 {% endblock %}
 

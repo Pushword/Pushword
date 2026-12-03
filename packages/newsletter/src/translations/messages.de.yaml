@@ -93,23 +93,15 @@ newsletter:
     singular: "Wiederverwendbarer Block"
     source: "Quelle"
   calendar:
-    agenda: "Agenda"
     conflict: "Dieser Newsletter wurde geändert. Laden Sie die Seite vor dem Verschieben neu."
     createHelp: "Klicken Sie auf einen Tag oder ein Zeitfenster, um einen Entwurf zu erstellen."
     createHint: "Newsletter für %date% erstellen"
     empty: "Keine Newsletter in diesem Zeitraum."
     error: "Das Datum konnte nicht gespeichert werden. Das vorherige Datum wurde wiederhergestellt."
     help: "Verschieben Sie einen Entwurf oder öffnen Sie ihn, um das Datum im Formular zu ändern. Nur Senden gibt den Versand frei. Geplante, versendete und externe Newsletter sind hier schreibgeschützt."
-    javascript: "Aktivieren Sie JavaScript für den Kalender oder verwenden Sie die Liste."
-    list: "Liste"
-    month: "Monat"
     saved: "Datum gespeichert. Dieser Newsletter bleibt ein Entwurf."
     scheduled: "Der Versand ist für das gewählte Datum freigegeben."
-    title: "Kalender"
-    undated: "Ohne Datum"
     views: "Newsletter-Ansichten"
-    week: "Woche"
-    year: "Jahr"
   campaign:
     action:
       cancelSchedule: "Planung aufheben"

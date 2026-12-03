@@ -67,6 +67,10 @@ adminLabelConversation: Conversation
 adminLabelGitStatus: "Git Status"
 adminMediaPreviewUnavailable: "Preview unavailable"
 adminMediaReplaceFileHelp: "Leave empty to keep the current file."
+adminPageCalendarDated: With a date
+adminPageCalendarDrafts: View undated drafts
+adminPageCalendarEmpty: No pages with a publication date in this period.
+adminPageCalendarViews: Page views
 adminPageCustomPropertiesFieldLabel: "Other properties (YAML)"
 adminPageRedirectionTargetHelp: "Enter a URL or path, for example /new-page. Append a status code such as 302 for a temporary redirect."
 flatGitStatusConfig: Configuration

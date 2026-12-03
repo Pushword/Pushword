@@ -10,6 +10,8 @@ use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\OptimisticLockException;
 use Doctrine\ORM\QueryBuilder;
 use EasyCorp\Bundle\EasyAdminBundle\Attribute\AdminRoute;
+use EasyCorp\Bundle\EasyAdminBundle\Collection\ActionCollection;
+use EasyCorp\Bundle\EasyAdminBundle\Collection\EntityCollection;
 use EasyCorp\Bundle\EasyAdminBundle\Collection\FieldCollection;
 use EasyCorp\Bundle\EasyAdminBundle\Collection\FilterCollection;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Action;
@@ -20,8 +22,14 @@ use EasyCorp\Bundle\EasyAdminBundle\Config\KeyValueStore;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Option\TextAlign;
 use EasyCorp\Bundle\EasyAdminBundle\Context\AdminContext;
 use EasyCorp\Bundle\EasyAdminBundle\Contracts\Field\FieldInterface;
+use EasyCorp\Bundle\EasyAdminBundle\Dto\CrudDto;
 use EasyCorp\Bundle\EasyAdminBundle\Dto\EntityDto;
 use EasyCorp\Bundle\EasyAdminBundle\Dto\SearchDto;
+use EasyCorp\Bundle\EasyAdminBundle\Event\AfterCrudActionEvent;
+use EasyCorp\Bundle\EasyAdminBundle\Event\BeforeCrudActionEvent;
+use EasyCorp\Bundle\EasyAdminBundle\Exception\ForbiddenActionException;
+use EasyCorp\Bundle\EasyAdminBundle\Factory\ActionFactory;
+use EasyCorp\Bundle\EasyAdminBundle\Factory\FilterFactory;
 use EasyCorp\Bundle\EasyAdminBundle\Field\AssociationField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\DateTimeField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\FormField;
@@ -29,14 +37,17 @@ use EasyCorp\Bundle\EasyAdminBundle\Field\IntegerField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\TextField;
 use EasyCorp\Bundle\EasyAdminBundle\Filter\ChoiceFilter;
 use EasyCorp\Bundle\EasyAdminBundle\Filter\EntityFilter;
+use EasyCorp\Bundle\EasyAdminBundle\Filter\NullFilter;
 use EasyCorp\Bundle\EasyAdminBundle\Filter\TextFilter;
 use EasyCorp\Bundle\EasyAdminBundle\Router\AdminUrlGenerator;
+use EasyCorp\Bundle\EasyAdminBundle\Security\Permission;
 use Exception;
 use LogicException;
 use Override;
 use Pushword\Admin\Crud\PageCrudExtensionInterface;
 use Pushword\Admin\Filter\PageHoldFilter;
 use Pushword\Admin\Filter\PageSearchFilter;
+use Pushword\Admin\Service\PageCalendar;
 use Pushword\Admin\Service\PageViewUrlGenerator;
 use Pushword\Core\Controller\PageController;
 use Pushword\Core\Entity\Page;
@@ -58,6 +69,9 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\Session\Flash\FlashBagInterface;
 use Symfony\Component\Routing\Attribute\Route;
+
+use function Symfony\Component\Translation\t;
+
 use Twig\Error\RuntimeError;
 use Twig\Error\SyntaxError;
 
@@ -65,6 +79,8 @@ use Twig\Error\SyntaxError;
 class PageCrudController extends AbstractAdminCrudController
 {
     protected const string FORM_FIELD_KEY = 'admin_page_form_fields';
+
+    protected const bool CALENDAR_AVAILABLE = true;
 
     private const string REVISION_FIELD = '_pwRevision';
 
@@ -83,9 +99,79 @@ class PageCrudController extends AbstractAdminCrudController
     ) {
     }
 
+    #[Override]
+    public static function getSubscribedServices(): array
+    {
+        return parent::getSubscribedServices() + [PageCalendar::class => PageCalendar::class];
+    }
+
     public static function getEntityFqcn(): string
     {
         return Page::class;
+    }
+
+    #[Override]
+    public function index(AdminContext $context): KeyValueStore|Response
+    {
+        $request = $context->getRequest();
+        if (! static::CALENDAR_AVAILABLE || 'calendar' !== $request->query->getString('view')) {
+            return parent::index($context);
+        }
+
+        $dispatcher = $this->container->get('event_dispatcher');
+        $before = new BeforeCrudActionEvent($context);
+        $dispatcher->dispatch($before);
+        if ($before->isPropagationStopped()) {
+            return $before->getResponse();
+        }
+
+        $entity = $context->getEntity();
+        if (! $this->isGranted(Permission::EA_EXECUTE_ACTION, ['action' => Action::INDEX, 'entity' => null, 'entityFqcn' => $entity->getFqcn()])) {
+            throw new ForbiddenActionException($context);
+        }
+
+        $crud = $context->getCrud();
+        assert($crud instanceof CrudDto);
+        $fields = new FieldCollection($this->configureFields(Crud::PAGE_INDEX));
+        $filters = $this->container->get(FilterFactory::class)->create($crud->getFiltersConfig(), $fields, $entity);
+
+        if ($request->query->getBoolean('calendarFeed')) {
+            $search = $context->getSearch();
+            assert($search instanceof SearchDto);
+            $query = $this->createIndexQueryBuilder($search, $entity, $fields, $filters);
+            $editUrl = $this->getAdminUrlGenerator()->unsetAll()->setController(static::class)->setAction(Action::EDIT);
+
+            return $this->container->get(PageCalendar::class)->events(
+                $request,
+                $query,
+                $entity,
+                static fn (int $id): string => (clone $editUrl)->setEntityId($id)->generateUrl(),
+            );
+        }
+
+        // The calendar needs EasyAdmin's filters and global actions, but no list rows or paginator.
+        $response = $this->configureResponseParameters(KeyValueStore::new([
+            'pageName' => Crud::PAGE_INDEX,
+            'templateName' => 'crud/index',
+            'calendarView' => true,
+            'entities' => new EntityCollection(),
+            'global_actions' => $this->container->get(ActionFactory::class)->processGlobalActions($crud->getActionsConfig())->getGlobalActions(),
+            'batch_actions' => new ActionCollection(),
+            'filters' => $filters,
+        ]));
+        $after = new AfterCrudActionEvent($context, $response);
+        $dispatcher->dispatch($after);
+
+        return $after->isPropagationStopped() ? $after->getResponse() : $response;
+    }
+
+    #[Override]
+    public function configureResponseParameters(KeyValueStore $responseParameters): KeyValueStore
+    {
+        $responseParameters = parent::configureResponseParameters($responseParameters);
+        $responseParameters->set('calendarAvailable', static::CALENDAR_AVAILABLE);
+
+        return $responseParameters;
     }
 
     /** @return FormBuilderInterface<Page> */
@@ -343,6 +429,11 @@ class PageCrudController extends AbstractAdminCrudController
             ->add(TextFilter::new('tags', 'adminPageTagsSearchLabel'))
             ->add(TextFilter::new('slug', 'adminPageSlugLabel'))
             ->add(TextFilter::new('mainContent', 'adminPageMainContentLabel'));
+
+        if (static::CALENDAR_AVAILABLE) {
+            $filters->add(NullFilter::new('publishedAt', 'adminPagePublishedAtLabel')
+                ->setChoiceLabels(t('adminCalendarUndated', domain: 'calendar'), 'adminPageCalendarDated'));
+        }
 
         $localeChoices = $this->getLocaleChoices();
         if ([] !== $localeChoices) {

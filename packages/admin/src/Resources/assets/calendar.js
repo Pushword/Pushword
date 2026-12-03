@@ -14,16 +14,12 @@ const element = document.querySelector('[data-admin-calendar]')
 if (element) {
   const config = element.dataset
   const feedback = document.querySelector('[data-calendar-feedback]')
-  const events = JSON.parse(config.events)
   const palette = ['#365d88', '#645388', '#386b59', '#86563c', '#786420']
   const colorFor = (group) => {
     if (!group) return palette[0]
     let hash = 0
     for (const letter of group) hash = ((hash * 31) + letter.codePointAt(0)) >>> 0
     return palette[hash % palette.length]
-  }
-  for (const event of events) {
-    event.color = colorFor(event.extendedProps.group)
   }
   let saving = false
   const createDraft = (date) => {
@@ -71,7 +67,23 @@ if (element) {
       navLinkDayClick: (date) => createDraft(calendar.formatIso(date, true)),
       dateClick: ({ dateStr }) => createDraft(dateStr),
     }),
-    events,
+    events: config.eventsUrl || JSON.parse(config.events),
+    eventDataTransform: (event) => ({ ...event, color: colorFor(event.extendedProps.group) }),
+    ...(config.eventsUrl && {
+      loading(isLoading) {
+        if (isLoading) {
+          element.setAttribute('aria-busy', 'true')
+          feedback.hidden = true
+        } else {
+          element.removeAttribute('aria-busy')
+        }
+      },
+      eventSourceFailure() {
+        feedback.textContent = config.loadError
+        feedback.className = 'pw-calendar-feedback alert alert-danger'
+        feedback.hidden = false
+      },
+    }),
     eventDidMount({ event, el, timeText }) {
       const { state, group, source } = event.extendedProps
       const label = [event.title, timeText, state, group, source].filter(Boolean).join(' · ')

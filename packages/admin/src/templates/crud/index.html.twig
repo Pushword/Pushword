@@ -2,7 +2,7 @@
 
 {% block main %}
   <div class="d-flex justify-content-end mb-2">
-    {% if pageSizeOptions is defined %}
+    {% if pageSizeOptions is defined and not calendarView|default(false) %}
       {{ include('@pwAdmin/components/page_size_selector.html.twig', {
         pageSizeOptions: pageSizeOptions,
         currentPageSize: currentPageSize,

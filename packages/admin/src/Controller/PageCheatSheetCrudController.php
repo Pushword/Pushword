@@ -16,6 +16,8 @@ class PageCheatSheetCrudController extends PageCrudController
 
     protected const string FORM_FIELD_KEY = 'admin_redirection_form_fields';
 
+    protected const bool CALENDAR_AVAILABLE = false;
+
     #[Override]
     public function configureCrud(Crud $crud): Crud
     {

@@ -1,0 +1,62 @@
+{% trans_default_domain 'calendar' %}
+
+{% macro stylesheet() %}
+  <link rel="stylesheet" href="{{ versionedAsset('/bundles/pushwordadmin/calendar.css') }}">
+{% endmacro %}
+
+{% macro script() %}
+  <script type="module" src="{{ versionedAsset('/bundles/pushwordadmin/calendar.js') }}"></script>
+{% endmacro %}
+
+{% macro views(listUrl, calendarUrl, active, label, class = '') %}
+  <div class="btn-group {{ class }}" role="group" aria-label="{{ label }}">
+    <a class="btn btn-secondary{{ not active ? ' active fw-semibold' }}" href="{{ listUrl }}"{% if not active %} aria-current="page"{% endif %}>{{ 'adminCalendarList'|trans }}</a>
+    <a class="btn btn-secondary{{ active ? ' active fw-semibold' }}" href="{{ calendarUrl }}"{% if active %} aria-current="page"{% endif %}>{{ 'adminCalendarTitle'|trans }}</a>
+  </div>
+{% endmacro %}
+
+{% macro widget(listUrl, empty, options) %}
+  {% if options.token is defined or options.eventsUrl is defined %}
+    <div class="pw-calendar-feedback" role="status" data-calendar-feedback hidden></div>
+  {% endif %}
+  <div data-admin-calendar
+    {% if options.eventsUrl is defined %}
+      data-events-url="{{ options.eventsUrl }}"
+      data-load-error="{{ 'adminCalendarLoadError'|trans }}"
+    {% else %}
+      data-events="{{ options.events|json_encode }}"
+    {% endif %}
+    {% if options.createUrl is defined %}
+      data-create-url="{{ options.createUrl }}"
+      data-create-hint="{{ options.createHint }}"
+    {% endif %}
+    {% if options.token is defined %}
+      data-token="{{ options.token }}"
+      data-saved="{{ options.saved }}"
+      data-error="{{ options.error }}"
+      data-conflict="{{ options.conflict }}"
+    {% endif %}
+    data-timezone="{{ options.timezone|default(editorial_timezone.timezone.name) }}"
+    data-locale="{{ app.request.locale }}"
+    data-empty="{{ empty }}"
+    data-year="{{ 'adminCalendarYear'|trans }}"
+    data-month="{{ 'adminCalendarMonth'|trans }}"
+    data-week="{{ 'adminCalendarWeek'|trans }}"
+    data-agenda="{{ 'adminCalendarAgenda'|trans }}"></div>
+  <noscript><p>{{ 'adminCalendarJavascript'|trans }} <a href="{{ listUrl }}">{{ 'adminCalendarList'|trans }}</a></p></noscript>
+{% endmacro %}
+
+{% macro undated(entries, hint = null) %}
+  <section class="pw-calendar-undated" aria-labelledby="calendar-undated">
+    <h2 id="calendar-undated">{{ 'adminCalendarUndated'|trans }} <span class="text-muted">({{ entries|length }})</span></h2>
+    {% if hint %}<p class="text-muted">{{ hint }}</p>{% endif %}
+    <ul>
+      {% for entry in entries %}
+        <li{% if entry.key is defined %} data-campaign-key="{{ entry.key }}"{% endif %}>
+          {% if entry.url %}<a href="{{ entry.url }}">{{ entry.title }}</a>{% else %}{{ entry.title }}{% endif %}
+          <span class="text-muted">{{ entry.details|filter(value => value is not empty)|join(' · ') }}</span>
+        </li>
+      {% endfor %}
+    </ul>
+  </section>
+{% endmacro %}

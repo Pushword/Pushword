@@ -57,6 +57,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 // Keep ID after host to preserve the existing host-index scan order for unsorted lists.
 #[ORM\Index(name: 'idx_page_corpus_state', columns: ['host', 'id', 'published_at', 'slug', 'updated_at'])]
 #[ORM\Index(name: 'idx_page_updated_at_id', columns: ['updated_at', 'id'])]
+#[ORM\Index(name: 'idx_page_published_at', columns: ['published_at'])]
 class Page implements IdInterface, Taggable, Stringable, Weightable, CustomPropertiesInterface
 {
     use IdTrait;

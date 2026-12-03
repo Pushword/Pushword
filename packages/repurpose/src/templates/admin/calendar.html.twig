@@ -1,4 +1,5 @@
 {% extends '@PushwordRepurpose/admin/index.html.twig' %}
+{% import '@pwAdmin/components/calendar.html.twig' as calendar %}
 
 {% set posts = calendarPosts|filter(entity => entity.isAccessible)|map(entity => entity.instance) %}
 {% set entries = posts|map(post => {
@@ -18,14 +19,14 @@
 {% block configured_stylesheets %}
   {{ parent() }}
   {% if entries is not empty %}
-    <link rel="stylesheet" href="{{ versionedAsset('/bundles/pushwordadmin/calendar.css') }}">
+    {{ calendar.stylesheet() }}
   {% endif %}
 {% endblock %}
 
 {% block configured_javascripts %}
   {{ parent() }}
   {% if events is not empty %}
-    <script type="module" src="{{ versionedAsset('/bundles/pushwordadmin/calendar.js') }}"></script>
+    {{ calendar.script() }}
   {% endif %}
 {% endblock %}
 
@@ -39,32 +40,14 @@
   {% endif %}
 
   {% if events is not empty %}
-    <div data-admin-calendar
-      data-events="{{ events|json_encode }}"
-      data-timezone="{{ editorial_timezone.timezone.name }}"
-      data-locale="{{ app.request.locale }}"
-      data-empty="{{ 'repurposeCalendarEmpty'|trans }}"
-      data-year="{{ 'repurposeCalendarYear'|trans }}"
-      data-month="{{ 'repurposeCalendarMonth'|trans }}"
-      data-week="{{ 'repurposeCalendarWeek'|trans }}"
-      data-agenda="{{ 'repurposeCalendarAgenda'|trans }}"></div>
-    <noscript><p>{{ 'repurposeCalendarJavascript'|trans }} <a href="{{ ea_url().unset('view').unset('page') }}">{{ 'repurposeCalendarList'|trans }}</a></p></noscript>
+    {{ calendar.widget(ea_url().unset('view').unset('page'), 'repurposeCalendarEmpty'|trans, {events: events}) }}
   {% endif %}
 
   {% if undated is not empty %}
-    <section class="pw-calendar-undated" aria-labelledby="calendar-undated">
-      <h2 id="calendar-undated">{{ 'repurposeCalendarUndated'|trans }} <span class="text-muted">({{ undated|length }})</span></h2>
-      {% if events is empty %}
-        <p class="text-muted">{{ 'repurposeCalendarScheduleHint'|trans }}</p>
-      {% endif %}
-      <ul>
-        {% for entry in undated %}
-          <li>
-            <a href="{{ entry.url }}">{{ entry.title }}</a>
-            <span class="text-muted">{{ [entry.extendedProps.group, entry.extendedProps.source, entry.extendedProps.state]|filter(value => value is not empty)|join(' · ') }}</span>
-          </li>
-        {% endfor %}
-      </ul>
-    </section>
+    {{ calendar.undated(undated|map(entry => {
+      title: entry.title,
+      url: entry.url,
+      details: [entry.extendedProps.group, entry.extendedProps.source, entry.extendedProps.state],
+    }), events is empty ? 'repurposeCalendarScheduleHint'|trans : null) }}
   {% endif %}
 {% endblock %}

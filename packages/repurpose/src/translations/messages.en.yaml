@@ -40,17 +40,9 @@ repurposeAudioVoice: "Voice / narration"
 repurposeAudioVoiceEmpty: "No voice recording selected"
 repurposeAudioVoiceHint: "Plays once, from the start of the video."
 repurposeAudioVolume: "Volume"
-repurposeCalendarAgenda: Agenda
 repurposeCalendarEmpty: No carousels on these dates.
-repurposeCalendarJavascript: Enable JavaScript to use the calendar, or open the list.
-repurposeCalendarList: List
-repurposeCalendarMonth: Month
 repurposeCalendarScheduleHint: Open a carousel below and set its planned date in Studio.
-repurposeCalendarTitle: Calendar
-repurposeCalendarUndated: Without a date
 repurposeCalendarViews: Carousel views
-repurposeCalendarWeek: Week
-repurposeCalendarYear: Year
 repurposeCanvasActions: "Editing actions"
 repurposeCanvasAddImage: "Add an image"
 repurposeCanvasConvertText: "Convert to free text"

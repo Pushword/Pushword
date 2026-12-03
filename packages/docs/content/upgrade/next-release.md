@@ -1,7 +1,9 @@
 ---
-title: ''
+title: 'the page calendar uses a publication-date index'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
+run:
+  - doctrine:schema:update --force
 ---
 
 <!--
@@ -34,3 +36,9 @@ belongs in the feature doc, which you link to instead.
 
 Several changes land here between two tags: append to the file, do not replace it.
 -->
+
+**Concerns:** `pushword/admin`, `pushword/core`
+
+## Page calendar index
+
+Update the database schema so the calendar can look up pages by publication date using the new index.

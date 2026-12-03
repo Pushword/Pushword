@@ -1,4 +1,42 @@
 {% extends '@pwAdmin/crud/index.html.twig' %}
+{% import '@pwAdmin/components/calendar.html.twig' as calendar %}
+
+{% set calendarView = calendarView|default(false) %}
+
+{% block configured_stylesheets %}
+  {{ parent() }}
+  {% if calendarView %}{{ calendar.stylesheet() }}{% endif %}
+{% endblock %}
+
+{% block configured_javascripts %}
+  {{ parent() }}
+  {% if calendarView %}{{ calendar.script() }}{% endif %}
+{% endblock %}
+
+{% block global_actions %}
+  {% if calendarAvailable|default(false) %}
+    {% set calendarUrl = ea_url().set('view', 'calendar').unset('page') %}
+    {% set appliedFilters = app.request.query.all('filters') %}
+    {% if appliedFilters.publishedAt|default(null) == 'null' %}
+      {% set calendarUrl = calendarUrl.set('filters', appliedFilters|filter((value, key) => key != 'publishedAt')) %}
+    {% endif %}
+    {{ calendar.views(ea_url().unset('view').unset('page'), calendarUrl, calendarView, 'adminPageCalendarViews'|trans) }}
+  {% endif %}
+  {{ parent() }}
+{% endblock %}
+
+{% block datagrid %}
+  {% if calendarView %}
+    {{ calendar.widget(ea_url().unset('view').unset('page'), 'adminPageCalendarEmpty'|trans, {
+      eventsUrl: ea_url().set('calendarFeed', 1).unset('page').unset('sort'),
+    }) }}
+    <p class="pw-calendar-help">
+      <a href="{{ ea_url().unset('view').unset('page').set('filters', app.request.query.all('filters')|merge({publishedAt: 'null'})) }}">{{ 'adminPageCalendarDrafts'|trans }}</a>
+    </p>
+  {% else %}
+    {{ parent() }}
+  {% endif %}
+{% endblock %}
 
 {% block entity_actions %}
   <td class="actions actions-as-dropdown">

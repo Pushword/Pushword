@@ -93,23 +93,15 @@ newsletter:
     singular: "Herbruikbaar blok"
     source: "Bron"
   calendar:
-    agenda: "Agenda"
     conflict: "Deze nieuwsbrief is gewijzigd. Herlaad de pagina voordat je deze verplaatst."
     createHelp: "Klik op een dag of tijdstip om een concept te maken."
     createHint: "Maak een nieuwsbrief voor %date%"
     empty: "Geen nieuwsbrieven in deze periode."
     error: "De datum kon niet worden opgeslagen. De vorige datum is hersteld."
     help: "Versleep een concept of open het om de datum in het formulier te wijzigen. Alleen Verzenden geeft toestemming. Geplande, verzonden en externe nieuwsbrieven zijn hier alleen-lezen."
-    javascript: "Schakel JavaScript in voor de kalender of gebruik de lijst."
-    list: "Lijst"
-    month: "Maand"
     saved: "Datum opgeslagen. Deze nieuwsbrief blijft een concept."
     scheduled: "Verzending is toegestaan op de gekozen datum."
-    title: "Kalender"
-    undated: "Zonder datum"
     views: "Nieuwsbriefweergaven"
-    week: "Week"
-    year: "Jaar"
   campaign:
     action:
       cancelSchedule: "Planning annuleren"

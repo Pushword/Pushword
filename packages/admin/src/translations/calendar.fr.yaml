@@ -1,0 +1,9 @@
+adminCalendarAgenda: "Agenda"
+adminCalendarJavascript: "Activez JavaScript pour utiliser le calendrier, ou utilisez la liste."
+adminCalendarList: "Liste"
+adminCalendarLoadError: Le calendrier n’a pas pu être chargé. Rechargez la page pour réessayer.
+adminCalendarMonth: "Mois"
+adminCalendarTitle: "Calendrier"
+adminCalendarUndated: "Sans date"
+adminCalendarWeek: "Semaine"
+adminCalendarYear: "Année"

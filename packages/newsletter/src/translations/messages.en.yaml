@@ -93,23 +93,15 @@ newsletter:
     singular: "Reusable block"
     source: "Source"
   calendar:
-    agenda: "Agenda"
     conflict: "This newsletter has changed. Reload the page before moving it again."
     createHelp: "Click a day or time slot to create a draft."
     createHint: "Create a newsletter for %date%"
     empty: "No newsletters in this period."
     error: "The date could not be saved. The previous date has been restored."
     help: "Drag a draft to change its date, or open it to edit the date with the form. Only Send authorizes delivery. Scheduled, sent and external newsletters are read-only here."
-    javascript: "Enable JavaScript to use the calendar, or use the list."
-    list: "List"
-    month: "Month"
     saved: "Date saved. This newsletter remains a draft."
     scheduled: "Sending is authorized for the selected date."
-    title: "Calendar"
-    undated: "Without a date"
     views: "Newsletter views"
-    week: "Week"
-    year: "Year"
   campaign:
     label:
       plural: Newsletters

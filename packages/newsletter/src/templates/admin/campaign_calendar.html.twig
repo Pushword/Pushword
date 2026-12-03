@@ -1,18 +1,19 @@
 {% extends '@PushwordNewsletter/admin/campaign_catalogue.html.twig' %}
+{% import '@pwAdmin/components/calendar.html.twig' as calendar %}
 
 {% set showCalendar = items is not empty or not hasFilters %}
 
 {% block configured_stylesheets %}
   {{ parent() }}
   {% if showCalendar %}
-    <link rel="stylesheet" href="{{ versionedAsset('/bundles/pushwordadmin/calendar.css') }}">
+    {{ calendar.stylesheet() }}
   {% endif %}
 {% endblock %}
 
 {% block configured_javascripts %}
   {{ parent() }}
   {% if showCalendar %}
-    <script type="module" src="{{ versionedAsset('/bundles/pushwordadmin/calendar.js') }}"></script>
+    {{ calendar.script() }}
   {% endif %}
 {% endblock %}
 
@@ -54,23 +55,16 @@
     {{ block('undated_campaigns') }}
   {% endif %}
   <p class="pw-calendar-create-help">{{ 'newsletter.calendar.createHelp'|trans }}</p>
-  <div class="pw-calendar-feedback" role="status" aria-live="polite" data-calendar-feedback hidden></div>
-  <div data-admin-calendar
-    data-events="{{ events|json_encode }}"
-    data-create-url="{{ path('admin_newsletter_campaign_new') }}"
-    data-create-hint="{{ 'newsletter.calendar.createHint'|trans }}"
-    data-timezone="{{ timezone }}"
-    data-locale="{{ app.request.locale }}"
-    data-token="{{ csrf_token('newsletter_calendar') }}"
-    data-saved="{{ 'newsletter.calendar.saved'|trans }}"
-    data-error="{{ 'newsletter.calendar.error'|trans }}"
-    data-conflict="{{ 'newsletter.calendar.conflict'|trans }}"
-    data-empty="{{ 'newsletter.calendar.empty'|trans }}"
-    data-year="{{ 'newsletter.calendar.year'|trans }}"
-    data-month="{{ 'newsletter.calendar.month'|trans }}"
-    data-week="{{ 'newsletter.calendar.week'|trans }}"
-    data-agenda="{{ 'newsletter.calendar.agenda'|trans }}"></div>
-  <noscript><p>{{ 'newsletter.calendar.javascript'|trans }} <a href="{{ path('admin_newsletter_campaign_catalogue', viewFilters) }}">{{ 'newsletter.calendar.list'|trans }}</a></p></noscript>
+  {{ calendar.widget(path('admin_newsletter_campaign_catalogue', viewFilters), 'newsletter.calendar.empty'|trans, {
+    events: events,
+    timezone: timezone,
+    createUrl: path('admin_newsletter_campaign_new'),
+    createHint: 'newsletter.calendar.createHint'|trans,
+    token: csrf_token('newsletter_calendar'),
+    saved: 'newsletter.calendar.saved'|trans,
+    error: 'newsletter.calendar.error'|trans,
+    conflict: 'newsletter.calendar.conflict'|trans,
+  }) }}
   {% if events is not empty %}
     <p class="pw-calendar-help">{{ 'newsletter.calendar.help'|trans }}</p>
     {% if undated is not empty %}
@@ -80,20 +74,10 @@
 {% endblock %}
 
 {% block undated_campaigns %}
-  <section class="pw-calendar-undated" aria-labelledby="calendar-undated">
-    <h2 id="calendar-undated">{{ 'newsletter.calendar.undated'|trans }} <span class="text-muted">({{ undated|length }})</span></h2>
-    <ul>
-      {% for item in undated %}
-        {% set details = [
-          item.audience,
-          item.source|capitalize,
-          item.editorialStage ? ('newsletter.editorial.' ~ item.editorialStage)|trans : null,
-        ] %}
-        <li data-campaign-key="{{ item.key }}">
-          {% if item.actions is not empty %}<a href="{{ item.source == 'pushword' and item.status == 'draft' ? path('admin_newsletter_campaign_edit', {entityId: item.id}) : item.actions|first }}">{{ item.subject }}</a>{% else %}{{ item.subject }}{% endif %}
-          <span class="text-muted">{{ details|filter(value => value is not empty)|join(' · ') }}</span>
-        </li>
-      {% endfor %}
-    </ul>
-  </section>
+  {{ calendar.undated(undated|map(item => {
+    key: item.key,
+    title: item.subject,
+    url: item.actions is empty ? null : (item.source == 'pushword' and item.status == 'draft' ? path('admin_newsletter_campaign_edit', {entityId: item.id}) : item.actions|first),
+    details: [item.audience, item.source|capitalize, item.editorialStage ? ('newsletter.editorial.' ~ item.editorialStage)|trans : null],
+  })) }}
 {% endblock %}

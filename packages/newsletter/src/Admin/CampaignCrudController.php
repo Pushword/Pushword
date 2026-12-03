@@ -61,6 +61,9 @@ use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+
+use function Symfony\Component\Translation\t;
+
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use Throwable;
@@ -269,7 +272,7 @@ class CampaignCrudController extends RevisionedNewsletterCrudController
             ->linkToUrl(fn (Campaign $campaign): string => $this->urlGenerator->generate('admin_newsletter_campaign_new', ['duplicate' => $campaign->id]))
             ->setCssClass('btn btn-outline-secondary');
 
-        $calendar = Action::new('calendar', 'newsletter.calendar.title', 'fa fa-calendar')
+        $calendar = Action::new('calendar', t('adminCalendarTitle', domain: 'calendar'), 'fa fa-calendar')
             ->linkToRoute('admin_newsletter_campaign_calendar')
             ->createAsGlobalAction();
 

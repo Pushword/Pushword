@@ -119,13 +119,38 @@ test('calendar groups have stable colors and ungrouped events use the default', 
     extendedProps: { group },
   }))
   const { options } = await openCalendar({ events: JSON.stringify(events) })
-  const colors = options.events.map(({ color }) => color)
+  const colors = options.events.map((event) => options.eventDataTransform(event).color)
 
   for (const color of colors) expect(color).toMatch(/^#[\da-f]{6}$/i)
   expect(new Set(colors.slice(0, 5)).size).toBe(5)
   expect(colors[0]).toBe('#365d88')
   expect(colors[5]).toBe(colors[2])
   expect(colors.slice(6)).toEqual([colors[0], colors[0]])
+})
+
+test('a calendar can load a date-range feed and report a failed request', async () => {
+  const feedback = document.createElement('div')
+  feedback.setAttribute('data-calendar-feedback', '')
+  feedback.hidden = true
+  document.body.append(feedback)
+  const { element, options } = await openCalendar({
+    events: undefined,
+    eventsUrl: '/admin/page?view=calendar&calendarFeed=1&query=guides',
+    loadError: 'Could not load the calendar',
+  })
+
+  expect(options.events).toBe('/admin/page?view=calendar&calendarFeed=1&query=guides')
+  options.loading(true)
+  expect(element.getAttribute('aria-busy')).toBe('true')
+  options.eventSourceFailure()
+  options.loading(false)
+  expect(element.hasAttribute('aria-busy')).toBe(false)
+  expect(feedback.hidden).toBe(false)
+  expect(feedback.classList.contains('alert-danger')).toBe(true)
+  expect(feedback.textContent).toBe('Could not load the calendar')
+
+  options.loading(true)
+  expect(feedback.hidden).toBe(true)
 })
 
 test('Newsletter still opens a draft for the selected day or time slot', async () => {
