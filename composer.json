@@ -153,6 +153,11 @@
     "vincentlanglet/twig-cs-fixer": "*",
     "webklex/php-imap": "^6.2"
   },
+  "conflict": {
+    "phpstan/phpstan": ">=2.4",
+    "phpunit/phpunit": ">=13.5",
+    "rector/rector": "2.9.3"
+  },
   "extra": {
     "branch-alias": {
       "dev-main": "1.0.x-dev"
