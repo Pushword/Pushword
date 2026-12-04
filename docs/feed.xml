@@ -1,0 +1,44 @@
+<?xml version="1.0"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:atom="http://www.w3.org/2005/Atom">
+    <channel>
+                <title>Pushword - The Modern CMS for Developers (ready for AI era)</title>
+        <link>https://pushword.piedweb.com/</link>
+        <description><![CDATA[Pushword is an open-source PHP CMS for content sites. Edit in the browser, sync Markdown with Git and publish a dynamic or static site.]]></description>
+        <atom:link
+            href="https://pushword.piedweb.com/feed.xml"
+            rel="self"
+            type="application/rss+xml"
+        />
+                                                            <item>
+                    <title><![CDATA[Upgrade to 1.0.140]]></title>
+                    <link>https://pushword.piedweb.com/upgrade/1.0.140</link>
+                    <guid>https://pushword.piedweb.com/upgrade/1.0.140</guid>
+                    <pubDate>Thu, 03 Dec 2026 11:51:00 +0000</pubDate>
+                </item>
+                                                                <item>
+                    <title><![CDATA[Upgrade to 1.0.139]]></title>
+                    <link>https://pushword.piedweb.com/upgrade/1.0.139</link>
+                    <guid>https://pushword.piedweb.com/upgrade/1.0.139</guid>
+                    <pubDate>Thu, 03 Dec 2026 06:40:00 +0000</pubDate>
+                </item>
+                                                                <item>
+                    <title><![CDATA[Upgrade to 1.0.138]]></title>
+                    <link>https://pushword.piedweb.com/upgrade/1.0.138</link>
+                    <guid>https://pushword.piedweb.com/upgrade/1.0.138</guid>
+                    <pubDate>Wed, 02 Dec 2026 18:09:00 +0000</pubDate>
+                </item>
+                                                                <item>
+                    <title><![CDATA[Upgrade to 1.0.137]]></title>
+                    <link>https://pushword.piedweb.com/upgrade/1.0.137</link>
+                    <guid>https://pushword.piedweb.com/upgrade/1.0.137</guid>
+                    <pubDate>Wed, 02 Dec 2026 04:27:00 +0000</pubDate>
+                </item>
+                                                                <item>
+                    <title><![CDATA[Upgrade to 1.0.136]]></title>
+                    <link>https://pushword.piedweb.com/upgrade/1.0.136</link>
+                    <guid>https://pushword.piedweb.com/upgrade/1.0.136</guid>
+                    <pubDate>Tue, 01 Dec 2026 14:08:00 +0000</pubDate>
+                </item>
+                            
+    </channel>
+</rss>
