@@ -53,6 +53,7 @@ export default class Paragraph extends ParagraphTool {
 
     // These inline tools export HTML because Markdown has no equivalent.
     if (/^<(?:mark|small)>/i.test(trimmed)) return true
+    if (MarkdownUtils.startsWithWebAutolink(trimmed)) return true
 
     // starts with '<' = probably html
     // starts with '{' = probably twig function

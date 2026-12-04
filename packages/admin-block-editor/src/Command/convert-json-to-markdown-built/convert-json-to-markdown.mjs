@@ -4832,6 +4832,9 @@ function loadMonaco() {
 	return globalThis.window.pwMonacoLoading;
 }
 // src/assets/tools/utils/MarkdownUtils.ts
+var webAutolink = /(?<!\\)<(https?:\/\/[^<>"\s]+)>/i;
+var htmlMarkup = /<!--[\s\S]*?-->|<[a-zA-Z/!?][^>"']*(?:(?:"[^"]*"|'[^']*')[^>"']*)*>/;
+var inlineLinksAndTags = new RegExp(`${/(#?)\[([^\]]+)\]\(([^){]+?)(?:\s+"([^"]*)")?\)(?:\{([^}]+)\})?/.source}|${webAutolink.source}|${htmlMarkup.source}`, "gi");
 /**
 * Utilitaires pour l'export Markdown
 */
@@ -5244,6 +5247,8 @@ var MarkdownUtils = class MarkdownUtils {
 	static convertAnchorToMarkdown(attrString, text) {
 		const attrs = MarkdownUtils.parseHtmlAttributes(attrString);
 		const href = attrs.href || "#";
+		const autolink = `<${href}>`;
+		if (text === href && Object.keys(attrs).length === 1 && webAutolink.exec(autolink)?.[1] === href) return autolink;
 		const extras = [];
 		let obfuscate = false;
 		if (attrs.rel && attrs.rel === "obfuscate") obfuscate = true;
@@ -5285,7 +5290,7 @@ var MarkdownUtils = class MarkdownUtils {
 		return MarkdownUtils.mapHtmlText(text, (prose) => prose.replace(new RegExp(`([^\\d\\s]+)${space}+,`, "gmu"), "$1,").replace(new RegExp(`([^\\d\\s]),${space}*(?=[^\\r\\n])`, "gmu"), "$1, ").replace(new RegExp(`([^\\d\\s]+)${space}+\\.(?=${space})`, "gmu"), "$1.").replace(new RegExp(`([^\\d\\s])\\.${space}+(?=[^\\r\\n])`, "gmu"), "$1. ").replace(/ &amp; /gi, " & ").replace(/&shy;/g, "").replace(new RegExp(`(\\S)${space}{2,}(?!\\n)`, "gmu"), "$1 "));
 	}
 	static mapHtmlText(text, transform) {
-		return text.split(/(<!--[\s\S]*?-->|<[a-zA-Z/!?][^>"']*(?:(?:"[^"]*"|'[^']*')[^>"']*)*>)/g).map((part, index) => index % 2 === 1 ? part : transform(part)).join("");
+		return text.split(new RegExp(`(${htmlMarkup.source})`, "g")).map((part, index) => index % 2 === 1 ? part : transform(part)).join("");
 	}
 	static convertInlineHtmlToMarkdown(html, cleanup = true) {
 		if (cleanup) html = MarkdownUtils.fixer(html);
@@ -5448,6 +5453,9 @@ var MarkdownUtils = class MarkdownUtils {
 		}
 		return `<a ${attributes.join(" ")}>`;
 	}
+	static startsWithWebAutolink(markdown) {
+		return markdown.search(webAutolink) === 0;
+	}
 	/**
 	* Code spans, images and link tags are held out while emphasis is converted:
 	* an underscore in a URL, an alt or a code span must not open an <i>. An
@@ -5461,7 +5469,14 @@ var MarkdownUtils = class MarkdownUtils {
 		const held = [];
 		const hold = (html) => `\u0000${held.push(html) - 1}\u0000`;
 		const restore = (text) => text.replace(/\u0000(\d+)\u0000/g, (_match, index) => restore(held[Number(index)] ?? ""));
-		return restore(markdown.replace(/!\[[^\]]*\]\([^)]*\)/g, (image) => hold(image)).replace(/`(.+?)`/g, (_match, code) => hold(`<code class="inline-code">${code}</code>`)).replace(/\\([\\*])/g, (_match, literal) => hold(literal)).replace(/(#?)\[([^\]]+)\]\(([^){]+?)(?:\s+"([^"]*)")?\)(?:\{([^}]+)\})?/g, (_match, hash, text, href, title, attrs) => hold(MarkdownUtils.anchorOpeningTag(href, title, attrs, hash === "#")) + text + hold("</a>")).replace(/\*\*([\s\S]+?)\*\*/g, "<b>$1</b>").replace(/(?<![\p{L}\p{N}_])_(?!\s)([\s\S]+?)(?<!\s)_(?![\p{L}\p{N}_])/gu, "<i>$1</i>").replace(/~~([\s\S]+?)~~/g, "<s class=\"cdx-strikethrough\">$1</s>").replace(/(?: {2,}|\\)\n/g, "<br>"));
+		return restore(markdown.replace(/!\[[^\]]*\]\([^)]*\)/g, (image) => hold(image)).replace(/`(.+?)`/g, (_match, code) => hold(`<code class="inline-code">${code}</code>`)).replace(/\\([\\*])/g, (_match, literal) => hold(literal)).replace(inlineLinksAndTags, (markup, hash, text, href, title, attrs, autolink) => {
+			if (autolink !== void 0) {
+				const url = escape(autolink);
+				return hold(`<a href="${url}">${url}</a>`);
+			}
+			if (href === void 0) return markup;
+			return hold(MarkdownUtils.anchorOpeningTag(href, title, attrs, hash === "#")) + text + hold("</a>");
+		}).replace(/\*\*([\s\S]+?)\*\*/g, "<b>$1</b>").replace(/(?<![\p{L}\p{N}_])_(?!\s)([\s\S]+?)(?<!\s)_(?![\p{L}\p{N}_])/gu, "<i>$1</i>").replace(/~~([\s\S]+?)~~/g, "<s class=\"cdx-strikethrough\">$1</s>").replace(/(?: {2,}|\\)\n/g, "<br>"));
 	}
 	static async loadPrettier() {
 		await Promise.all([loadScriptOnce("/bundles/pushwordadminblockeditor/prettier/standalone.js"), loadScriptOnce("/bundles/pushwordadminblockeditor/prettier/markdown.js")]);
@@ -5885,6 +5900,7 @@ var Paragraph = class extends r$1 {
 	static isItMarkdownExported(markdown) {
 		const trimmed = markdown.trim();
 		if (/^<(?:mark|small)>/i.test(trimmed)) return true;
+		if (MarkdownUtils.startsWithWebAutolink(trimmed)) return true;
 		return ![
 			"<",
 			"{",

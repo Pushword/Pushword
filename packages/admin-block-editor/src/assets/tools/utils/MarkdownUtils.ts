@@ -4,6 +4,11 @@ import * as he from 'he'
 import { jsonrepair } from 'jsonrepair'
 import { loadScriptOnce } from './loadScript'
 
+const webAutolink = /(?<!\\)<(https?:\/\/[^<>"\s]+)>/i
+const htmlMarkup = /<!--[\s\S]*?-->|<[a-zA-Z/!?][^>"']*(?:(?:"[^"]*"|'[^']*')[^>"']*)*>/
+const markdownLink = /(#?)\[([^\]]+)\]\(([^){]+?)(?:\s+"([^"]*)")?\)(?:\{([^}]+)\})?/
+const inlineLinksAndTags = new RegExp(`${markdownLink.source}|${webAutolink.source}|${htmlMarkup.source}`, 'gi')
+
 export interface BlockTuneDataPushword extends BlockTuneData {
   anchor?: string
   textAlign?: string
@@ -594,6 +599,10 @@ export class MarkdownUtils {
   private static convertAnchorToMarkdown(attrString: string, text: string): string {
     const attrs = MarkdownUtils.parseHtmlAttributes(attrString)
     const href = attrs.href || '#'
+    const autolink = `<${href}>`
+    if (text === href && Object.keys(attrs).length === 1 && webAutolink.exec(autolink)?.[1] === href) {
+      return autolink
+    }
     const extras: string[] = []
     let obfuscate = false
     if (attrs.rel && attrs.rel === 'obfuscate') {
@@ -678,11 +687,8 @@ export class MarkdownUtils {
   }
 
   private static mapHtmlText(text: string, transform: (prose: string) => string): string {
-    const markup =
-      /(<!--[\s\S]*?-->|<[a-zA-Z/!?][^>"']*(?:(?:"[^"]*"|'[^']*')[^>"']*)*>)/g
-
     return text
-      .split(markup)
+      .split(new RegExp(`(${htmlMarkup.source})`, 'g'))
       .map((part, index) => (index % 2 === 1 ? part : transform(part)))
       .join('')
   }
@@ -927,6 +933,10 @@ export class MarkdownUtils {
     return `<a ${attributes.join(' ')}>`
   }
 
+  static startsWithWebAutolink(markdown: string): boolean {
+    return markdown.search(webAutolink) === 0
+  }
+
   /**
    * Code spans, images and link tags are held out while emphasis is converted:
    * an underscore in a URL, an alt or a code span must not open an <i>. An
@@ -952,9 +962,15 @@ export class MarkdownUtils {
       // consume each other so only an odd backslash run escapes the star.
       .replace(/\\([\\*])/g, (_match, literal: string) => hold(literal))
       .replace(
-        /(#?)\[([^\]]+)\]\(([^){]+?)(?:\s+"([^"]*)")?\)(?:\{([^}]+)\})?/g,
-        (_match, hash: string, text: string, href: string, title?: string, attrs?: string) =>
-          hold(MarkdownUtils.anchorOpeningTag(href, title, attrs, hash === '#')) + text + hold('</a>'),
+        inlineLinksAndTags,
+        (markup, hash, text, href, title, attrs, autolink: string | undefined) => {
+          if (autolink !== undefined) {
+            const url = he.escape(autolink)
+            return hold(`<a href="${url}">${url}</a>`)
+          }
+          if (href === undefined) return markup
+          return hold(MarkdownUtils.anchorOpeningTag(href, title, attrs, hash === '#')) + text + hold('</a>')
+        },
       )
       .replace(/\*\*([\s\S]+?)\*\*/g, '<b>$1</b>')
       .replace(/(?<![\p{L}\p{N}_])_(?!\s)([\s\S]+?)(?<!\s)_(?![\p{L}\p{N}_])/gu, '<i>$1</i>')

@@ -139,9 +139,47 @@ describe('MarkdownUtils.convertInlineMarkdownToHtml', () => {
   })
 
   it('carries a link title into the anchor', () => {
-    expect(convert('[le site](https://x.fr "Le titre")')).toBe(
+    expect(convert('[le site](https://x.fr   "Le titre")')).toBe(
       '<a href="https://x.fr" title="Le titre">le site</a>',
     )
+  })
+
+  it('displays a web autolink after a hard break and escapes its query for HTML', () => {
+    expect(convert('Discover our activities:\\\n<https://example.test/guide_one?a=1&b=2>')).toBe(
+      'Discover our activities:<br><a href="https://example.test/guide_one?a=1&amp;b=2">https://example.test/guide_one?a=1&amp;b=2</a>',
+    )
+  })
+
+  it('keeps bare autolink destinations with parentheses intact on export and reimport', () => {
+    const markdown = '<HTTP://example.test/a_(b)>'
+    const html = '<a href="HTTP://example.test/a_(b)">HTTP://example.test/a_(b)</a>'
+
+    expect(convert(markdown)).toBe(html)
+    expect(MarkdownUtils.convertInlineHtmlToMarkdown(html, false)).toBe(markdown)
+  })
+
+  it('keeps link attributes when a web link has its destination as its label', () => {
+    expect(MarkdownUtils.convertInlineHtmlToMarkdown(
+      '<a href="https://example.test" target="_blank">https://example.test</a>', false,
+    )).toBe('[https://example.test](https://example.test){target="_blank"}')
+  })
+
+  it('keeps a relative link in Markdown bracket notation when its label matches the destination', () => {
+    expect(MarkdownUtils.convertInlineHtmlToMarkdown('<a href="/activities">/activities</a>', false))
+      .toBe('[/activities](/activities)')
+  })
+
+  it('does not turn escaped autolinks or code spans into links', () => {
+    expect(convert(String.raw`\<https://literal.test>`)).not.toContain('<a ')
+    expect(convert('`<https://code.test>`')).not.toContain('<a ')
+  })
+
+  it.each([
+    '<span title="<https://title.test>">Details</span>',
+    "<span title='<https://title.test>'>Details</span>",
+    '<!--\n Example: 2 > 1. See <https://comment.test>\n-->',
+  ])('leaves autolinks inside HTML markup in %s alone', (markup) => {
+    expect(convert(markup)).toBe(markup)
   })
 
   it('keeps an image as markdown text', () => {
