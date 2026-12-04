@@ -603,12 +603,6 @@ export class MarkdownUtils {
   private static convertAnchorToMarkdown(attrString: string, text: string): string {
     const attrs = MarkdownUtils.parseHtmlAttributes(attrString)
     const href = attrs.href || '#'
-    const autolink = `<${text}>`
-    const match = autolinkPattern.exec(autolink)
-    if (match?.[0] === autolink && Object.keys(attrs).length === 1 &&
-      (match[1] === href || (match[2] !== undefined && emailHref(match[2]) === href))) {
-      return autolink
-    }
     const extras: string[] = []
     let obfuscate = false
     if (attrs.rel && attrs.rel === 'obfuscate') {
@@ -700,6 +694,18 @@ export class MarkdownUtils {
   }
 
   static convertInlineHtmlToMarkdown(html: string, cleanup = true): string {
+    // A plain autolink must keep its URL through prose cleanup and typography.
+    const autolinks: string[] = []
+    html = html.replace(/<a\s+href="([^"]*)">([^<]+)<\/a>/gi, (anchor, href, label) => {
+      const autolink = `<${he.decode(label)}>`
+      const match = autolinkPattern.exec(autolink)
+      if (match?.[0] !== autolink) return anchor
+
+      const destination = match[1] ?? emailHref(match[2]!)
+      if (destination !== he.decode(href)) return anchor
+
+      return `<!--\u0000${autolinks.push(autolink) - 1}\u0000-->`
+    })
     if (cleanup) {
       html = MarkdownUtils.fixer(html)
     }
@@ -735,6 +741,8 @@ export class MarkdownUtils {
     // Straighten AFTER the <code> conversion so code spans (converted
     // elements and literal backticks alike) keep their bytes.
     return MarkdownUtils.normalizeTypography(markdown)
+      // eslint-disable-next-line no-control-regex -- The placeholder uses NUL delimiters absent from HTML.
+      .replace(/<!--\u0000(\d+)\u0000-->/g, (_placeholder, index) => autolinks[Number(index)]!)
   }
 
   private static escapeLiteralMarkdownText(html: string): string {

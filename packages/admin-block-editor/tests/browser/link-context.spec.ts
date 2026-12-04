@@ -3,14 +3,16 @@ import { test, expect, render, saveAndReload } from './fixtures'
 
 const text = "example mon texte sélectionné suite de l'ancre"
 
-test('Markdown web autolinks are visible as links inside paragraphs', async ({ editorPage: page }) => {
-  const markdown = 'Discover our activities:\\\n<https://example.test/activities>\n\n<https://example.test/contact>'
+test('Markdown web autolinks remain intact after saving and reopening a paragraph', async ({ editorPage: page }) => {
+  const markdown = 'Discover our activities:\\\n<https://example.test/activities_(a,b)?view=*&lang=en>\n\n<https://example.test/contact>'
   await page.evaluate(async source => {
     const holder = document.querySelector<HTMLElement>('.editorjs-holder')!
     await new window.EditorJsParseMarkdown(window.editors[holder.id], source).parseMarkdown()
   }, markdown)
 
-  for (const address of ['https://example.test/activities', 'https://example.test/contact']) {
+  await saveAndReload(page)
+
+  for (const address of ['https://example.test/activities_(a,b)?view=*&lang=en', 'https://example.test/contact']) {
     const link = page.locator('.ce-paragraph').getByRole('link', { name: address })
     await expect(link).toBeVisible()
     await expect(link).toHaveAttribute('href', address)

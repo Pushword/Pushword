@@ -5250,9 +5250,6 @@ var MarkdownUtils = class MarkdownUtils {
 	static convertAnchorToMarkdown(attrString, text) {
 		const attrs = MarkdownUtils.parseHtmlAttributes(attrString);
 		const href = attrs.href || "#";
-		const autolink = `<${text}>`;
-		const match = autolinkPattern.exec(autolink);
-		if (match?.[0] === autolink && Object.keys(attrs).length === 1 && (match[1] === href || match[2] !== void 0 && emailHref(match[2]) === href)) return autolink;
 		const extras = [];
 		let obfuscate = false;
 		if (attrs.rel && attrs.rel === "obfuscate") obfuscate = true;
@@ -5297,12 +5294,20 @@ var MarkdownUtils = class MarkdownUtils {
 		return text.split(new RegExp(`(${htmlMarkup.source})`, "g")).map((part, index) => index % 2 === 1 ? part : transform(part)).join("");
 	}
 	static convertInlineHtmlToMarkdown(html, cleanup = true) {
+		const autolinks = [];
+		html = html.replace(/<a\s+href="([^"]*)">([^<]+)<\/a>/gi, (anchor, href, label) => {
+			const autolink = `<${decode(label)}>`;
+			const match = autolinkPattern.exec(autolink);
+			if (match?.[0] !== autolink) return anchor;
+			if ((match[1] ?? emailHref(match[2])) !== decode(href)) return anchor;
+			return `<!--\u0000${autolinks.push(autolink) - 1}\u0000-->`;
+		});
 		if (cleanup) html = MarkdownUtils.fixer(html);
 		html = decode(html);
 		html = html.replace(/<code(?: [^>]*)?>(.+?)<\/code>/gi, "`$1`");
 		html = MarkdownUtils.escapeLiteralMarkdownText(html);
 		const markdown = html.replace(/<(b|strong|em|i|a[^>]*)> /gi, " <$1>").replace(/ <\/(b|strong|em|i|a[^>]*)>/gi, "</$1> ").replace(/<(b|strong)(?: [^>]*)?>([\s\S]+?)<\/(b|strong)>/gi, "**$2**").replace(/<(i|em)(?: [^>]*)?>([\s\S]+?)<\/(i|em)>/gi, "_$2_").replace(/<s(?: [^>]*)?>([\s\S]+?)<\/s>/gi, "~~$1~~").replace(/<sup(?: [^>]*)?>([\s\S]+?)<\/sup>/gi, "^$1^").replace(/<sub(?: [^>]*)?>([\s\S]+?)<\/sub>/gi, "~$1~").replace(/<u(?: [^>]*)?>([\s\S]+?)<\/u>/gi, "<u>$1</u>").replace(/<small(?: [^>]*)?>([\s\S]+?)<\/small>/gi, "<small>$1</small>").replace(/<mark(?: [^>]*)?>([\s\S]+?)<\/mark>/gi, "<mark>$1</mark>").replace(/<a>([\s\S]*?)<\/a>/gi, "$1").replace(/<a\s+([^>]+)>([\s\S]+?)<\/a>/gi, (_match, attrString, text) => MarkdownUtils.convertAnchorToMarkdown(attrString, text)).replace(/<br\s*\/?>/gi, "\n").replace(/<div>/gi, "\n").replace(/<\/div>/gi, "");
-		return MarkdownUtils.normalizeTypography(markdown);
+		return MarkdownUtils.normalizeTypography(markdown).replace(/<!--\u0000(\d+)\u0000-->/g, (_placeholder, index) => autolinks[Number(index)]);
 	}
 	static escapeLiteralMarkdownText(html) {
 		return MarkdownUtils.mapUnprotected(html, (text) => MarkdownUtils.mapHtmlText(text, (prose) => prose.replace(/(!\[[^\]]*\]\([^)]*\))|([\\*])/g, (match, image) => image ?? "\\" + match)));

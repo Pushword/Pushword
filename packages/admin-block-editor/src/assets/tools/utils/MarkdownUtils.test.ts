@@ -182,6 +182,30 @@ describe('MarkdownUtils.convertInlineMarkdownToHtml', () => {
     expect(MarkdownUtils.convertInlineHtmlToMarkdown(html, false)).toBe(markdown)
   })
 
+  it('round-trips autolinks through normal cleanup without rewriting their destinations', () => {
+    vi.stubGlobal('pageHost', 'example.test')
+    try {
+      const markdown = 'See <https://offsite.test/guide_(a,b)?view=*&lang=en> or <https://example.test/guide_(test)>.'
+      const html = convert(markdown)
+
+      expect(MarkdownUtils.convertInlineHtmlToMarkdown(html)).toBe(markdown)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('restores every autolink in a paragraph with more than ten links', () => {
+    const markdown = Array.from({ length: 12 }, (_, index) => `<https://example.test/guide_(${index})>`).join(' ')
+
+    expect(MarkdownUtils.convertInlineHtmlToMarkdown(convert(markdown))).toBe(markdown)
+  })
+
+  it('recognizes plain autolink anchors with extra space before the href', () => {
+    expect(MarkdownUtils.convertInlineHtmlToMarkdown(
+      '<a  href="https://example.test/guide_(a,b)">https://example.test/guide_(a,b)</a>',
+    )).toBe('<https://example.test/guide_(a,b)>')
+  })
+
   it('keeps link attributes when a web link has its destination as its label', () => {
     expect(MarkdownUtils.convertInlineHtmlToMarkdown(
       '<a href="https://example.test" target="_blank">https://example.test</a>', false,
