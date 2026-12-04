@@ -55,8 +55,8 @@ export default class Quote extends QuoteTool {
     editor.blocks.update(
       block.id,
       {
-        text: quoteText,
-        caption: caption,
+        text: MarkdownUtils.convertAutolinksToHtml(quoteText),
+        caption: MarkdownUtils.convertAutolinksToHtml(caption),
       },
       tunes,
     )

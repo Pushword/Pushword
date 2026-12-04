@@ -5,6 +5,7 @@ import { MarkdownUtils } from '../utils/MarkdownUtils'
 describe('Paragraph.isItMarkdownExported', () => {
   it('claims a standalone web autolink while leaving HTML blocks to their tools', () => {
     expect(Paragraph.isItMarkdownExported('  <https://example.test/activities>')).toBe(true)
+    expect(Paragraph.isItMarkdownExported('<bookings@example.test>')).toBe(true)
     expect(Paragraph.isItMarkdownExported('<div><https://example.test/activities></div>')).toBe(false)
   })
 })

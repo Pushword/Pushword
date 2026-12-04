@@ -71,11 +71,26 @@ function importQuote(markdown: string): QuoteData {
 }
 
 /**
- * Quote keeps its text as it comes, markdown or HTML: unlike Notice it does not
- * run it through convertInlineHtmlToMarkdown(), which decodes entities and would
- * turn a quoted `&lt;div&gt;` into a real tag.
+ * Quote preserves inline Markdown and HTML other than autolinks. Decoding the
+ * entire quote would turn text such as `&lt;div&gt;` into a real tag.
  */
 describe('Quote markdown round trip', () => {
+  it('renders autolinks in the quote and attribution and can reopen the exported links', () => {
+    const data = importQuote('> **Source** <https://example.test/source> [details](/page)\n> — <cite><guide@example.test></cite>')
+
+    expect(data).toEqual({
+      text: '**Source** <a href="https://example.test/source">https://example.test/source</a> [details](/page)',
+      caption: '<a href="mailto:guide@example.test">guide@example.test</a>',
+    })
+    expect(importQuote(Quote.exportToMarkdown(data))).toEqual(data)
+  })
+
+  it('does not open a link inside quoted code or an HTML attribute', () => {
+    const text = '`<https://example.test/code>` and <span title="<https://example.test/title>">a note</span>'
+
+    expect(importQuote(`> ${text}`).text).toBe(text)
+  })
+
   it('keeps a caption when the selected quote body has been emptied', async () => {
     const { format } = await import('prettier')
     const markdown = await format(Quote.exportToMarkdown({ text: '', caption: 'Author' }), { parser: 'markdown' })

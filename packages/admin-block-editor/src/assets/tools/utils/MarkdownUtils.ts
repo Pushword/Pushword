@@ -4,10 +4,14 @@ import * as he from 'he'
 import { jsonrepair } from 'jsonrepair'
 import { loadScriptOnce } from './loadScript'
 
-const webAutolink = /(?<!\\)<(https?:\/\/[^<>"\s]+)>/i
+const autolinkPattern = /(?<!\\)<(?:(https?:\/\/[^<>"\s]+)|([a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*))>/i
 const htmlMarkup = /<!--[\s\S]*?-->|<[a-zA-Z/!?][^>"']*(?:(?:"[^"]*"|'[^']*')[^>"']*)*>/
 const markdownLink = /(#?)\[([^\]]+)\]\(([^){]+?)(?:\s+"([^"]*)")?\)(?:\{([^}]+)\})?/
-const inlineLinksAndTags = new RegExp(`${markdownLink.source}|${webAutolink.source}|${htmlMarkup.source}`, 'gi')
+const inlineLinksAndTags = new RegExp(`${markdownLink.source}|${autolinkPattern.source}|${htmlMarkup.source}`, 'gi')
+
+function emailHref(address: string): string {
+  return `mailto:${encodeURI(address).replace(/[?#&]/g, encodeURIComponent)}`
+}
 
 export interface BlockTuneDataPushword extends BlockTuneData {
   anchor?: string
@@ -599,8 +603,10 @@ export class MarkdownUtils {
   private static convertAnchorToMarkdown(attrString: string, text: string): string {
     const attrs = MarkdownUtils.parseHtmlAttributes(attrString)
     const href = attrs.href || '#'
-    const autolink = `<${href}>`
-    if (text === href && Object.keys(attrs).length === 1 && webAutolink.exec(autolink)?.[1] === href) {
+    const autolink = `<${text}>`
+    const match = autolinkPattern.exec(autolink)
+    if (match?.[0] === autolink && Object.keys(attrs).length === 1 &&
+      (match[1] === href || (match[2] !== undefined && emailHref(match[2]) === href))) {
       return autolink
     }
     const extras: string[] = []
@@ -933,8 +939,33 @@ export class MarkdownUtils {
     return `<a ${attributes.join(' ')}>`
   }
 
-  static startsWithWebAutolink(markdown: string): boolean {
-    return markdown.search(webAutolink) === 0
+  static startsWithAutolink(markdown: string): boolean {
+    return markdown.search(autolinkPattern) === 0
+  }
+
+  static containsAutolink(markdown: string): boolean {
+    return MarkdownUtils.convertAutolinksToHtml(markdown) !== markdown
+  }
+
+  static convertAutolinksToHtml(markdown: string): string {
+    if (!autolinkPattern.test(markdown)) return markdown
+
+    return MarkdownUtils.mapUnprotected(markdown, (text) => MarkdownUtils.renderInlineLinks(text, (link) => link))
+  }
+
+  private static renderInlineLinks(
+    markdown: string,
+    renderAutolink: (link: string) => string,
+    renderMarkdownLink?: (openingTag: string, text: string) => string,
+  ): string {
+    return markdown.replace(inlineLinksAndTags, (markup, hash, text, href, title, attrs, url, email) => {
+      if (url !== undefined || email !== undefined) {
+        const destination = url ?? emailHref(email)
+        return renderAutolink(`<a href="${he.escape(destination)}">${he.escape(url ?? email)}</a>`)
+      }
+      if (href === undefined || renderMarkdownLink === undefined) return markup
+      return renderMarkdownLink(MarkdownUtils.anchorOpeningTag(href, title, attrs, hash === '#'), text)
+    })
   }
 
   /**
@@ -955,23 +986,16 @@ export class MarkdownUtils {
 
     // Images before code spans: backticks in an alt stay text, and a code span
     // around an image still gets it back because restore() recurses.
-    const html = markdown
+    const withoutLiterals = markdown
       .replace(/!\[[^\]]*\]\([^)]*\)/g, (image) => hold(image))
       .replace(/`(.+?)`/g, (_match, code: string) => hold(`<code class="inline-code">${code}</code>`))
       // A literal star must stay out of the emphasis rules; paired backslashes
       // consume each other so only an odd backslash run escapes the star.
       .replace(/\\([\\*])/g, (_match, literal: string) => hold(literal))
-      .replace(
-        inlineLinksAndTags,
-        (markup, hash, text, href, title, attrs, autolink: string | undefined) => {
-          if (autolink !== undefined) {
-            const url = he.escape(autolink)
-            return hold(`<a href="${url}">${url}</a>`)
-          }
-          if (href === undefined) return markup
-          return hold(MarkdownUtils.anchorOpeningTag(href, title, attrs, hash === '#')) + text + hold('</a>')
-        },
-      )
+
+    const html = MarkdownUtils.renderInlineLinks(
+      withoutLiterals, hold, (openingTag, text) => hold(openingTag) + text + hold('</a>'),
+    )
       .replace(/\*\*([\s\S]+?)\*\*/g, '<b>$1</b>')
       .replace(/(?<![\p{L}\p{N}_])_(?!\s)([\s\S]+?)(?<!\s)_(?![\p{L}\p{N}_])/gu, '<i>$1</i>')
       .replace(/~~([\s\S]+?)~~/g, '<s class="cdx-strikethrough">$1</s>')

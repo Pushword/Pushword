@@ -1,5 +1,23 @@
 import { test, expect, render, saveAndReload } from './fixtures'
 
+test('pasting a Markdown autolink creates a visible link in the editor', async ({ editorPage: page }) => {
+  await render(page, [{ type: 'paragraph', data: { text: 'Source' } }])
+  const field = page.locator('.ce-paragraph')
+  await field.focus()
+  await field.evaluate(element => {
+    getSelection()!.collapse(element.firstChild!, 6)
+    const clipboardData = new DataTransfer()
+    clipboardData.setData('text/plain', '<https://example.test/voyage>')
+    element.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }))
+  })
+
+  const link = page.getByRole('link', { name: 'https://example.test/voyage' })
+  await expect(link).toBeVisible()
+  await expect(link).toHaveAttribute('href', 'https://example.test/voyage')
+  await saveAndReload(page)
+  await expect(link).toBeVisible()
+})
+
 for (const sample of [
   { name: 'plain text', text: "le voyage et la personne qui l'a imaginé", href: null },
   { name: 'an absolute URL', text: 'https://example.com/voyage', href: 'https://example.com/voyage' },

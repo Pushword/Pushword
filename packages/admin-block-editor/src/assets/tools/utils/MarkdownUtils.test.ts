@@ -150,6 +150,30 @@ describe('MarkdownUtils.convertInlineMarkdownToHtml', () => {
     )
   })
 
+  it('round-trips an email autolink without treating address characters as mailto headers', () => {
+    const markdown = '<bookings?walks+fr@example.test>'
+    const html = '<a href="mailto:bookings%3Fwalks+fr@example.test">bookings?walks+fr@example.test</a>'
+
+    expect(convert(markdown)).toBe(html)
+    expect(MarkdownUtils.convertInlineHtmlToMarkdown(html, false)).toBe(markdown)
+  })
+
+  it('does not render a malformed email address as an autolink', () => {
+    expect(convert('<bookings@example-.test>')).toBe('<bookings@example-.test>')
+  })
+
+  it('accepts single-character domain labels in email autolinks', () => {
+    expect(convert('<guide@x.y.example.test>')).toBe('<a href="mailto:guide@x.y.example.test">guide@x.y.example.test</a>')
+  })
+
+  it.each([
+    ['https://example.test/actual', 'https://example.test/label'],
+    ['mailto:actual@example.test', 'label@example.test'],
+  ])('keeps a different autolink-shaped label on %s', (href, label) => {
+    expect(MarkdownUtils.convertInlineHtmlToMarkdown(`<a href="${href}">${label}</a>`, false))
+      .toBe(`[${label}](${href})`)
+  })
+
   it('keeps bare autolink destinations with parentheses intact on export and reimport', () => {
     const markdown = '<HTTP://example.test/a_(b)>'
     const html = '<a href="HTTP://example.test/a_(b)">HTTP://example.test/a_(b)</a>'

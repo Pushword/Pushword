@@ -17,6 +17,22 @@ test('Markdown web autolinks are visible as links inside paragraphs', async ({ e
   }
 })
 
+test('Markdown autolinks are visible in a quote and its attribution', async ({ editorPage: page }) => {
+  await page.evaluate(async () => {
+    const holder = document.querySelector<HTMLElement>('.editorjs-holder')!
+    await new window.EditorJsParseMarkdown(window.editors[holder.id],
+      '> Source <https://example.test/source>\n> — <cite><guide@example.test></cite>',
+    ).parseMarkdown()
+  })
+
+  const source = page.locator('.cdx-quote__text').getByRole('link', { name: 'https://example.test/source' })
+  const email = page.locator('.cdx-quote__caption').getByRole('link', { name: 'guide@example.test' })
+  await expect(source).toBeVisible()
+  await expect(source).toHaveAttribute('href', 'https://example.test/source')
+  await expect(email).toBeVisible()
+  await expect(email).toHaveAttribute('href', 'mailto:guide@example.test')
+})
+
 async function selectLink(page: Page, start = 8, end = 29, backward = false): Promise<void> {
   const field = page.locator('.ce-paragraph').first()
   await field.focus()

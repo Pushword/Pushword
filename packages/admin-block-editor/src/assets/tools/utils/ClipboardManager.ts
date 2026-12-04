@@ -815,7 +815,7 @@ export default class ClipboardManager {
             /^{#[^}]+}$/m,                   // Block attributes {#id.class}
         ]
 
-        return markdownPatterns.some(pattern => pattern.test(trimmed))
+        return MarkdownUtils.containsAutolink(trimmed) || markdownPatterns.some(pattern => pattern.test(trimmed))
     }
 
     /**

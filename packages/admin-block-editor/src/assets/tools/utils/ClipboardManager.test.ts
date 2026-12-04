@@ -97,6 +97,15 @@ describe('ClipboardManager – pure helpers', () => {
       expect(cm.detectMarkdownPatterns('## Title')).toBe(true)
     })
 
+    it.each(['<https://example.test/page>', 'Contact <bookings@example.test>'])('detects a pasted autolink in %s', (text) => {
+      expect(cm.clipboardMarkdown(text, '')).toBe(text)
+    })
+
+    it('does not treat an escaped autolink or one in an HTML attribute as clipboard Markdown', () => {
+      expect(cm.clipboardMarkdown(String.raw`\<https://example.test/page>`, '')).toBeNull()
+      expect(cm.clipboardMarkdown('<span title="<https://example.test/page>">Details</span>', '')).toBeNull()
+    })
+
     it('returns false for plain single-line text', () => {
       expect(cm.detectMarkdownPatterns('just some words')).toBe(false)
     })
