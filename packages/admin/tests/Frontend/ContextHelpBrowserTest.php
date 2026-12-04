@@ -34,7 +34,6 @@ final class ContextHelpBrowserTest extends AbstractPantherAdminTest
 
         $button->sendKeys(WebDriverKeys::ESCAPE);
         self::assertTrue($this->pollUntilTrue($client, 'return !document.querySelector("#Page_title_reference_help").matches(":popover-open")'));
-        self::assertSame('false', $button->getAttribute('aria-expanded'));
         self::assertTrue($client->executeScript('return document.activeElement.matches("[data-pw-help-id=Page_title_reference_help] button")'));
     }
 }

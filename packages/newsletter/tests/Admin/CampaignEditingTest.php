@@ -16,6 +16,20 @@ use Symfony\Component\HttpFoundation\Request;
 #[Group('integration')]
 final class CampaignEditingTest extends AbstractNewsletterTestCase
 {
+    public function testTheSchedulingPanelCanBeToggledAndStartsOpen(): void
+    {
+        $this->loginEditor();
+        $campaign = $this->createCampaign($this->createAudience());
+
+        $page = $this->client->request(Request::METHOD_GET, '/admin/newsletter/campaign/'.$campaign->id.'/edit');
+        self::assertResponseIsSuccessful();
+        $body = $page->filter('#Campaign_scheduledAt')->closest('.form-fieldset-body.collapse.show');
+        self::assertNotNull($body);
+        $id = $body->attr('id');
+        self::assertNotNull($id);
+        self::assertSelectorTextContains('a[data-bs-toggle="collapse"][aria-expanded="true"][aria-controls="'.$id.'"][href="#'.$id.'"]', 'Prepare to send');
+    }
+
     public function testShortcutSavesAndRejectsAnOlderForm(): void
     {
         $this->loginEditor();

@@ -16,6 +16,10 @@
   width: auto;
   flex: 0 1 auto;
 }
+.form-fieldset-header.collapsible .pw-help-heading > .pw-help-button {
+  position: relative;
+  z-index: 1;
+}
 .pw-help-button {
   display: inline-flex;
   align-items: center;
@@ -40,7 +44,8 @@
   stroke-linecap: round;
 }
 .pw-help-button:hover,
-.pw-help-button[aria-expanded='true'] {
+.pw-help-button:has(+ .pw-help-panel:popover-open),
+[data-pw-help]:has(> .pw-help-panel:popover-open) > legend .pw-help-button {
   color: var(--color-primary, #0369a1);
   background: var(--table-thead-marker-color, #eef4f8);
 }

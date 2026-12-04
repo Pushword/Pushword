@@ -30,7 +30,6 @@ function initContextHelp(root = document) {
     button.type = 'button'
     button.className = 'pw-help-button'
     button.setAttribute('aria-label', row.dataset.pwHelp)
-    button.setAttribute('aria-expanded', 'false')
     button.innerHTML =
       '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.25"/><path d="M8 7.4a2.1 2.1 0 0 1 4 .9c0 1.4-2 1.7-2 3"/><path d="M10 14h.01"/></svg>'
 
@@ -38,6 +37,7 @@ function initContextHelp(root = document) {
     panel.id = row.dataset.pwHelpId || `pw-reference-help-${++nextId}`
     panel.className = 'pw-help-panel'
     panel.setAttribute('popover', 'auto')
+    // The browser exposes the popover state. EasyAdmin uses explicit aria-expanded on fieldset toggles.
     button.setAttribute('popovertarget', panel.id)
     button.setAttribute('aria-controls', panel.id)
 
@@ -85,7 +85,6 @@ function initContextHelp(root = document) {
     row.dataset.pwHelpInitialized = 'true'
 
     panel.addEventListener('beforetoggle', (event) => {
-      button.setAttribute('aria-expanded', String(event.newState === 'open'))
       if (event.newState === 'open') positionHelp(panel, button)
     })
     panel.addEventListener('toggle', () => {

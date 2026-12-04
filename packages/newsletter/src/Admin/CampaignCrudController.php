@@ -456,7 +456,8 @@ class CampaignCrudController extends RevisionedNewsletterCrudController
             ->setFormTypeOption('context_help', true);
         yield FormField::addFieldset('newsletter.campaign.fieldset.schedule')->setIcon('fa fa-clock')
             ->setHelp('newsletter.campaign.fieldset.scheduleHelp')
-            ->setFormTypeOption('context_help', true);
+            ->setFormTypeOption('context_help', true)
+            ->collapsible();
         yield DateTimeField::new('scheduledAt', 'newsletter.campaign.field.scheduledAt')->hideOnIndex()
             ->setTimezone($this->timezone->timezone->getName())
             ->setFormTypeOption('view_timezone', $this->timezone->timezone->getName())

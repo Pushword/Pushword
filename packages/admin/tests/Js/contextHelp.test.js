@@ -116,7 +116,7 @@ describe('contextual admin help', () => {
     expect(new Set(panels.map((panel) => panel.id)).size).toBe(2)
   })
 
-  it('keeps checkbox labels next to their input and reflects native popover state', () => {
+  it('keeps checkbox labels next to their input', () => {
     document.body.innerHTML = `<div data-pw-help="Help: Enabled"><div class="form-widget"><div class="form-check">
       <input id="enabled" type="checkbox"><label for="enabled">Enabled</label></div><small class="form-help">Pause and resume.</small></div></div>`
     initContextHelp()
@@ -124,24 +124,24 @@ describe('contextual admin help', () => {
     document.querySelector('label').click()
     expect(input.checked).toBe(true)
     expect(input.nextElementSibling.tagName).toBe('LABEL')
-    const panel = document.querySelector('[popover]')
-    const button = document.querySelector('button')
-    for (const state of ['open', 'closed']) {
-      const event = new Event('beforetoggle')
-      Object.defineProperty(event, 'newState', { value: state })
-      panel.dispatchEvent(event)
-      expect(button.getAttribute('aria-expanded')).toBe(String(state === 'open'))
-    }
   })
 
   it('preserves a collection legend and a collapsible section link as help is attached', () => {
     document.body.innerHTML = `<fieldset data-pw-help="Help: Translations"><legend>Translations</legend><div class="form-widget"><small class="form-help">One per line.</small></div></fieldset>
-      <section data-pw-help="Help: Schedule"><div class="form-fieldset-title"><a class="form-fieldset-title-content" href="#schedule">Schedule</a><div class="form-fieldset-help">Save then schedule.</div></div></section>`
+      <section data-pw-help="Help: Schedule"><div class="form-fieldset-header"><div class="form-fieldset-title"><a class="form-fieldset-title-content" href="#schedule" aria-expanded="true">Schedule</a><div class="form-fieldset-help">Save then schedule.</div></div></div></section>`
     initContextHelp()
     expect(document.querySelector('fieldset').firstElementChild.tagName).toBe('LEGEND')
     expect(document.querySelector('legend button')).not.toBeNull()
     expect(document.querySelector('a').getAttribute('href')).toBe('#schedule')
     expect(document.querySelector('a button')).toBeNull()
-    expect(document.querySelector('.pw-help-heading button')).not.toBeNull()
+    const helpButton = document.querySelector('.pw-help-heading button')
+    const helpPanel = document.querySelector('.pw-help-heading [popover]')
+    expect(helpButton.getAttribute('popovertarget')).toBe(helpPanel.id)
+    for (const newState of ['open', 'closed']) {
+      const event = new Event('beforetoggle')
+      Object.defineProperty(event, 'newState', { value: newState })
+      helpPanel.dispatchEvent(event)
+      expect(document.querySelectorAll('.form-fieldset-header [aria-expanded]')).toHaveLength(1)
+    }
   })
 })
