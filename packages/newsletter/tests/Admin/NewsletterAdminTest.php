@@ -1085,6 +1085,43 @@ final class NewsletterAdminTest extends AbstractAdminTestClass
         }
     }
 
+    public function testTheCampaignIndexSortsByTheDisplayedSendDate(): void
+    {
+        $client = $this->loginUser();
+        $audience = $this->seed();
+        $now = new DateTimeImmutable();
+        $sent = $this->campaign($audience, 'Date sorting actual')
+            ->schedule($now->modify('-2 days'))
+            ->markSent();
+        $later = $this->campaign($audience, 'Date sorting later')->schedule($now->modify('+1 day'));
+        $earlier = $this->campaign($audience, 'Date sorting earlier')->schedule($now->modify('-1 day'));
+        $sameDate = $this->campaign($audience, 'Date sorting same')->schedule($now->modify('-1 day'));
+        $draft = $this->campaign($audience, 'Date sorting unknown');
+        $this->campaign($audience, 'Another campaign');
+        $this->entityManager()->flush();
+
+        $ids = static fn (Campaign ...$campaigns): array => array_map(static fn (Campaign $campaign): string => (string) $campaign->id, $campaigns);
+        $rows = static fn (Crawler $crawler): array => $crawler->filter('tbody tr[data-id]')->each(static fn (Crawler $row): ?string => $row->attr('data-id'));
+        $ascending = $ids($sameDate, $earlier, $sent, $later, $draft);
+        $descending = $ids($later, $sent, $sameDate, $earlier, $draft);
+
+        $url = '/admin/newsletter/campaign';
+        $search = ['query' => 'Date sorting'];
+        $crawler = $client->request(Request::METHOD_GET, $url, $search);
+        self::assertSame($ids($draft, $sameDate, $earlier, $later, $sent), $rows($crawler));
+
+        foreach ([$descending, $ascending] as $expectedOrder) {
+            $crawler = $client->click($crawler->filter('th[data-column="sendDate"] a')->link());
+
+            self::assertResponseIsSuccessful();
+            self::assertSame($expectedOrder, $rows($crawler));
+        }
+
+        $crawler = $client->request(Request::METHOD_GET, $url, $search + ['sort' => ['sendDate' => 'asc']]);
+        self::assertResponseIsSuccessful();
+        self::assertSame($ascending, $rows($crawler));
+    }
+
     /**
      * The switch that sends without a way off the list exists at three levels,
      * and it is worth nothing on a form nobody can reach it from.

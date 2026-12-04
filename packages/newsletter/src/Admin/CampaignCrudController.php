@@ -7,14 +7,19 @@ namespace Pushword\Newsletter\Admin;
 use DateTimeImmutable;
 use DateTimeInterface;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\QueryBuilder;
 use EasyCorp\Bundle\EasyAdminBundle\Attribute\AdminRoute;
 use EasyCorp\Bundle\EasyAdminBundle\Collection\EntityCollection;
+use EasyCorp\Bundle\EasyAdminBundle\Collection\FieldCollection;
+use EasyCorp\Bundle\EasyAdminBundle\Collection\FilterCollection;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Action;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Actions;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Crud;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Filters;
 use EasyCorp\Bundle\EasyAdminBundle\Config\KeyValueStore;
 use EasyCorp\Bundle\EasyAdminBundle\Context\AdminContext;
+use EasyCorp\Bundle\EasyAdminBundle\Dto\EntityDto;
+use EasyCorp\Bundle\EasyAdminBundle\Dto\SearchDto;
 use EasyCorp\Bundle\EasyAdminBundle\Field\AssociationField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\BooleanField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\ChoiceField;
@@ -55,6 +60,7 @@ use Pushword\Newsletter\Trigger\PlaceholderRenderer;
 use Pushword\Newsletter\Utm\UtmTag;
 use Pushword\Newsletter\Validation\CampaignPreflight;
 use Pushword\Newsletter\Validation\CampaignValidationFailed;
+use SortDirection;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -186,6 +192,31 @@ class CampaignCrudController extends RevisionedNewsletterCrudController
     public function configureFilters(Filters $filters): Filters
     {
         return $filters->add('audience')->add('status')->add('editorialStage');
+    }
+
+    #[Override]
+    public function createIndexQueryBuilder(
+        SearchDto $searchDto,
+        EntityDto $entityDto,
+        FieldCollection $fields,
+        FilterCollection $filters,
+    ): QueryBuilder {
+        $queryBuilder = parent::createIndexQueryBuilder($searchDto, $entityDto, $fields, $filters);
+        $direction = match (strtoupper($searchDto->getCustomSort()['sendDate'] ?? '')) {
+            'ASC' => SortDirection::Ascending,
+            'DESC' => SortDirection::Descending,
+            default => null,
+        };
+        if (null === $direction) {
+            return $queryBuilder;
+        }
+
+        return $queryBuilder
+            ->addSelect('COALESCE(entity.sentAt, entity.scheduledAt) AS HIDDEN campaignSendDate')
+            ->addSelect('CASE WHEN entity.sentAt IS NULL AND entity.scheduledAt IS NULL THEN 1 ELSE 0 END AS HIDDEN campaignSendDateMissing')
+            ->orderBy('campaignSendDateMissing', SortDirection::Ascending)
+            ->addOrderBy('campaignSendDate', $direction)
+            ->addOrderBy('entity.id', SortDirection::Descending);
     }
 
     #[Override]
@@ -363,7 +394,7 @@ class CampaignCrudController extends RevisionedNewsletterCrudController
             ])
             ->hideOnForm();
         yield Crud::PAGE_INDEX === $pageName ? $statusField->setTemplatePath('@PushwordNewsletter/admin/_campaign_index_status.html.twig') : $statusField;
-        yield DateTimeField::new('sendDate', 'newsletter.campaign.field.sendDate')->onlyOnIndex()->setSortable(false)->formatValue(
+        yield DateTimeField::new('sendDate', 'newsletter.campaign.field.sendDate')->onlyOnIndex()->setSortable(true)->formatValue(
             static fn (mixed $value): string => $value instanceof DateTimeInterface ? $value->format('d/m/Y H:i') : '—',
         );
         yield TextField::new('preheader', 'newsletter.campaign.field.preheader')->setFormTypeOption('disabled', ! $preparing)->hideOnIndex()->setColumns('col-12')
