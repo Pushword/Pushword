@@ -132,7 +132,7 @@ final class EmailTemplateAdminTest extends AbstractAdminTestClass
         $contactCount = $this->entityManager()->getRepository(Contact::class)->count([]);
         $crawler = $client->request(Request::METHOD_GET, '/admin/newsletter/campaign/new');
         $token = $crawler->filter('[data-preview-token]')->attr('data-preview-token');
-        self::assertSelectorExists('[data-preview-kind="campaign"][data-viewport="mobile"] iframe[sandbox=""]');
+        self::assertSelectorExists('[data-preview-kind="campaign"][data-viewport="mobile"] iframe[sandbox="allow-same-origin"]');
         $data = [
             'audience' => (string) $audienceId,
             'emailLayout' => 'twig:pushword',

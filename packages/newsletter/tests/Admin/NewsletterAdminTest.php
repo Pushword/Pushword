@@ -67,7 +67,8 @@ final class NewsletterAdminTest extends AbstractAdminTestClass
         self::assertStringNotContainsString('newsletter.personalization.', $help->text());
         if ('campaign' === $section) {
             self::assertSelectorExists('[data-pw-editor-widget="editorjs_Campaign_bodyMarkdown"]');
-            self::assertSelectorExists('[data-preview-url="/admin/newsletter/campaign-preview"] iframe[srcdoc=""]');
+            self::assertSelectorExists('[data-preview-url="/admin/newsletter/campaign-preview"] iframe[sandbox="allow-same-origin"][srcdoc=""]');
+            self::assertSelectorExists('script[type="module"][src^="/bundles/pushwordnewsletter/campaign-review.js?"]');
         }
     }
 

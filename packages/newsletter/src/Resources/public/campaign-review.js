@@ -1,4 +1,12 @@
-const frame = document.querySelector('.pw-campaign-preview iframe')
+const reviewFrame = document.querySelector('.pw-campaign-preview iframe')
+const frame = reviewFrame ?? document.querySelector('[data-preview-kind="campaign"] iframe')
+
+function openPreviewLink(event) {
+  const link = event.target.closest('a[href]')
+  if (!link || link.getAttribute('href').startsWith('#') || !/^https?:/.test(link.href)) return
+  event.preventDefault()
+  window.open(link.href, '_blank', 'noopener,noreferrer')
+}
 
 if (frame) {
   const resize = () => {
@@ -6,18 +14,14 @@ if (frame) {
     if (!document?.body) return
     frame.style.blockSize = `${Math.ceil(document.documentElement.getBoundingClientRect().height)}px`
   }
-  const observeEmail = () => {
+  const setupPreview = () => {
     const body = frame.contentDocument?.body
     if (!body) return
+    body.addEventListener('click', openPreviewLink)
+    if (!reviewFrame) return
     new ResizeObserver(resize).observe(body)
-    body.addEventListener('click', (event) => {
-      const link = event.target.closest('a[href]')
-      if (!link || link.getAttribute('href').startsWith('#') || !/^https?:/.test(link.href)) return
-      event.preventDefault()
-      window.open(link.href, '_blank', 'noopener,noreferrer')
-    })
     resize()
   }
-  frame.addEventListener('load', observeEmail)
-  if (frame.contentDocument?.readyState === 'complete') observeEmail()
+  frame.addEventListener('load', setupPreview)
+  if (frame.contentDocument?.readyState === 'complete') setupPreview()
 }

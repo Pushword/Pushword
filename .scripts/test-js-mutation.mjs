@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path'
 
 const repoDir = dirname(import.meta.dirname)
 const packagesDir = join(repoDir, 'packages')
+const campaignPreviewSource = 'src/Resources/public/campaign-review.js'
 const studioSource = 'src/Resources/public/repurpose.js'
 const projects = {
   admin: {
@@ -30,8 +31,8 @@ const projects = {
     vitest: { configFile: 'vitest.config.mjs' },
   },
   newsletter: {
-    sources: ['src/Resources/assets/**/*.js'],
-    entries: ['src/Resources/assets'],
+    sources: ['src/Resources/assets/**/*.js', campaignPreviewSource],
+    entries: ['src/Resources/assets', campaignPreviewSource],
     command: 'node --test src/Resources/assets/*.test.js',
   },
   quiz: {
