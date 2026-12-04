@@ -7,13 +7,13 @@ const script = readFileSync(new URL('../public/campaign-review.js', import.meta.
 const livePreview = '[data-preview-kind="campaign"] iframe'
 const reviewPreview = '.pw-campaign-preview iframe'
 
-function renderPreview(selector) {
+function renderPreview(selector, readyState = 'complete') {
   const opened = []
   const observed = []
   const frame = Object.assign(new EventTarget(), {
-    contentDocument: {
+    contentDocument: readyState === null ? null : {
       body: new EventTarget(),
-      readyState: 'complete',
+      readyState,
       documentElement: { getBoundingClientRect: () => ({ height: 300.5 }) },
     },
     style: {},
@@ -66,6 +66,28 @@ test('campaign editor leaves anchors and non-web clicks to the browser', () => {
   assert.equal(click(body, 'mailto:contact@example.test?body=https://example.test'), false)
   assert.equal(click(body), false)
   assert.deepEqual(opened, [])
+})
+
+test('campaign editor waits for the initial preview to load', () => {
+  const { frame, opened } = renderPreview(livePreview, 'loading')
+  const { body } = frame.contentDocument
+
+  assert.equal(click(body, '/details'), false)
+  assert.deepEqual(opened, [])
+
+  frame.dispatchEvent(new Event('load'))
+  assert.equal(click(body, '/details'), true)
+})
+
+test('campaign editor can start before its preview document is available', () => {
+  const { frame, opened } = renderPreview(livePreview, null)
+  const body = new EventTarget()
+
+  frame.contentDocument = { body }
+  frame.dispatchEvent(new Event('load'))
+
+  assert.equal(click(body, '/details'), true)
+  assert.deepEqual(opened, [['https://newsletter.test/details', '_blank', 'noopener,noreferrer']])
 })
 
 test('campaign review still opens web links and resizes its preview', () => {

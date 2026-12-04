@@ -375,7 +375,8 @@ and consent record.
 
 In the admin, the **audience** select on a contact *moves* that subscription; it
 does not add one. **Subscriptions**, at the bottom of the contact page, lists
-every row for the same address, whatever its audience and status.
+every row for the same address, whatever its audience and status. In **Contacts**,
+click a tag or enter its full, case-sensitive name in **Filters** to find matching contacts.
 
 Mailing the same address from two hosts separately therefore takes two audiences.
 `optinHost` is provenance, never scope: an audience spanning several locale hosts
@@ -538,6 +539,8 @@ with `markdownModel`. The client merges edits with the editor's live session.
 Both share site, audience, source, delivery status, preparation stage and search
 filters. Undated newsletters appear below the calendar when there are dated results.
 When only undated newsletters match, they appear above the calendar for quick access.
+In the list, click **Send date** to sort by the actual or planned send date.
+Undated campaigns appear last in either direction.
 
 Click an empty date or time slot to open an unsaved draft with that date filled in.
 Saving creates the draft; opening the form sends nothing and writes no campaign.
@@ -599,7 +602,8 @@ sender profile, subject, preview text, body and transactional setting, and Alex 
 the sample recipient. Selecting an audience starts it. On narrow screens,
 **Write newsletter / Live preview** switches views while preserving edits.
 Returning from audience settings in another tab refreshes the design choices
-and the inherited audience layout without discarding the campaign draft.
+and the inherited audience layout without discarding the campaign draft. Web links
+in the live preview open in a new tab.
 
 In **Newsletter → Audiences**, open **Email design** for the audience. Choose
 **Without a frame** for a simple email or **With a frame** for centered content
