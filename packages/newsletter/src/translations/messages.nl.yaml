@@ -252,10 +252,12 @@ newsletter:
   contact:
     action:
       confirm: "Handmatig bevestigen"
+      filterByTag: "Filteren op tag %tag%"
       merge: "De twee samenvoegen"
       more: "Meer acties"
       optIn: "Contact aanmelden"
       optInAnother: "Aan een andere lijst toevoegen"
+      removeTagFilter: "Filter voor tag %tag% verwijderen"
       resubscribe: "Opnieuw op de lijst zetten"
       unsubscribe: "Afmelden"
     events:

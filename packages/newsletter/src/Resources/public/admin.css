@@ -629,6 +629,14 @@ body[data-newsletter] :is(.form-text, .form-help) {
   text-decoration: underline;
 }
 
+.pw-newsletter-contact-tags {
+  max-inline-size: 16rem;
+}
+
+.pw-newsletter-contact-tag {
+  overflow-wrap: anywhere;
+}
+
 .pw-newsletter-delay {
   display: block;
   margin-block-start: 0.5rem;

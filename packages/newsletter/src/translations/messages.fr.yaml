@@ -255,10 +255,12 @@ newsletter:
       singular: Contact
     action:
       confirm: Confirmer à la main
+      filterByTag: 'Filtrer par tag %tag%'
       merge: Fusionner les deux
       more: Autres actions
       optIn: Inscrire un contact
       optInAnother: Ajouter à une autre liste
+      removeTagFilter: 'Retirer le filtre par tag %tag%'
       resubscribe: Réinscrire
       unsubscribe: Désinscrire
     events:

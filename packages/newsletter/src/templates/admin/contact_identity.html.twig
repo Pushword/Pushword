@@ -3,3 +3,15 @@
   <strong>{{ contact.name ?: contact.identifier }}</strong>
   {% if contact.name %}<span>{{ contact.identifier }}</span>{% endif %}
 </a>
+{% if contact.tagList is not empty %}
+  {% set filters = app.request.query.all('filters') %}
+  <ul class="pw-newsletter-contact-tags d-flex flex-wrap gap-1 mt-2 mb-0 list-unstyled" role="list" aria-label="{{ 'newsletter.contact.field.tags'|trans }}">
+    {% for tag in contact.tagList|sort %}
+      <li class="mw-100">
+        <a class="pw-newsletter-contact-tag btn btn-sm btn-secondary mw-100 text-wrap text-start"
+           href="{{ ea_url().set('filters', filters|merge({tags: tag})).set('page', 1) }}"
+           aria-label="{{ 'newsletter.contact.action.filterByTag'|trans({'%tag%': tag}) }}">{{ tag }}</a>
+      </li>
+    {% endfor %}
+  </ul>
+{% endif %}

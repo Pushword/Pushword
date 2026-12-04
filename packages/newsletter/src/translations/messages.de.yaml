@@ -252,10 +252,12 @@ newsletter:
   contact:
     action:
       confirm: "Manuell bestätigen"
+      filterByTag: "Nach Tag %tag% filtern"
       merge: "Beide zusammenführen"
       more: "Weitere Aktionen"
       optIn: "Kontakt anmelden"
       optInAnother: "Zu einer weiteren Liste hinzufügen"
+      removeTagFilter: "Filter für Tag %tag% entfernen"
       resubscribe: "Wieder anmelden"
       unsubscribe: "Abmelden"
     events:

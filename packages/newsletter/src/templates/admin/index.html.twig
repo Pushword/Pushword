@@ -21,6 +21,19 @@
 {% block main %}
   {% if section in ['automation', 'campaign'] and not isInitialEmpty %}
     {{ include('@PushwordNewsletter/admin/_status_filters.html.twig') }}
+  {% elseif section == 'contact' %}
+    {% set appliedFilters = app.request.query.all('filters') %}
+    {% set tag = (appliedFilters.tags ?? '') is iterable ? '' : (appliedFilters.tags ?? '')|trim %}
+    {% if tag is not empty %}
+      <div class="d-flex align-items-baseline gap-2 mb-2">
+        <span>{{ 'newsletter.contact.field.tags'|trans }}</span>
+        <a class="pw-newsletter-contact-tag btn btn-sm btn-secondary text-wrap text-start"
+           href="{{ ea_url().set('filters', appliedFilters|filter((value, key) => key != 'tags')).set('page', 1) }}"
+           aria-label="{{ 'newsletter.contact.action.removeTagFilter'|trans({'%tag%': tag}) }}">
+          {{ tag }} <i class="fa fa-xmark ms-1" aria-hidden="true"></i>
+        </a>
+      </div>
+    {% endif %}
   {% endif %}
   <div data-pw-newsletter-index data-select-all="{{ 'newsletter.workspace.selectAll'|trans }}" data-select-row="{{ 'newsletter.workspace.selectRow'|trans }}" data-row-actions="{{ 'newsletter.workspace.rowActions'|trans }}">
     {{ parent() }}

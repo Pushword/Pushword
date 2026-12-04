@@ -27,6 +27,7 @@ use EasyCorp\Bundle\EasyAdminBundle\Field\TextField;
 use EasyCorp\Bundle\EasyAdminBundle\Router\AdminUrlGenerator;
 use InvalidArgumentException;
 use Override;
+use Pushword\Newsletter\Admin\Filter\ContactTagFilter;
 use Pushword\Newsletter\Entity\Audience;
 use Pushword\Newsletter\Entity\Contact;
 use Pushword\Newsletter\Enum\ContactStatus;
@@ -118,6 +119,7 @@ class ContactCrudController extends AbstractCrudController
     public function configureFilters(Filters $filters): Filters
     {
         return $filters
+            ->add(ContactTagFilter::new())
             ->add('audience')
             ->add('status')
             ->add('locale')
