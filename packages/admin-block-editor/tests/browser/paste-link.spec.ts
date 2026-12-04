@@ -1,15 +1,26 @@
+import type { Page } from '@playwright/test'
 import { test, expect, render, saveAndReload } from './fixtures'
+
+async function copyText(page: Page, text: string): Promise<void> {
+  await page.evaluate(text => {
+    const source = document.createElement('textarea')
+    source.id = 'clipboard-source'
+    source.value = text
+    document.body.append(source)
+  }, text)
+  const source = page.locator('#clipboard-source')
+  await source.focus()
+  await page.keyboard.press('Control+a')
+  await page.keyboard.press('Control+c')
+  await source.evaluate(element => element.remove())
+}
 
 test('pasting a Markdown autolink creates a visible link in the editor', async ({ editorPage: page }) => {
   await render(page, [{ type: 'paragraph', data: { text: 'Source' } }])
-  const field = page.locator('.ce-paragraph')
-  await field.focus()
-  await field.evaluate(element => {
-    getSelection()!.collapse(element.firstChild!, 6)
-    const clipboardData = new DataTransfer()
-    clipboardData.setData('text/plain', '<https://example.test/voyage>')
-    element.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }))
-  })
+  await copyText(page, '<https://example.test/voyage>')
+  await page.locator('.ce-paragraph').click()
+  await page.keyboard.press('End')
+  await page.keyboard.press('Control+v')
 
   const link = page.getByRole('link', { name: 'https://example.test/voyage' })
   await expect(link).toBeVisible()
@@ -25,16 +36,7 @@ for (const sample of [
 ]) {
   test(`pasting ${sample.name} over selected text preserves the expected content`, async ({ editorPage: page }) => {
     await render(page, [{ type: 'paragraph', data: { text: 'mon mot' } }])
-    await page.evaluate(text => {
-      const source = document.createElement('textarea')
-      source.id = 'clipboard-source'
-      source.value = text
-      document.body.append(source)
-    }, sample.text)
-    await page.locator('#clipboard-source').focus()
-    await page.keyboard.press('Control+a')
-    await page.keyboard.press('Control+c')
-    await page.locator('#clipboard-source').evaluate(element => element.remove())
+    await copyText(page, sample.text)
 
     const field = page.locator('.ce-paragraph')
     await field.click()
