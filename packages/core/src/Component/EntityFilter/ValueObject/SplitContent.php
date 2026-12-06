@@ -25,8 +25,11 @@ final readonly class SplitContent implements Stringable
     /** Comments after which headings are left out of the TOC. */
     private const array TOC_CUTOFF_MARKERS = ['stop-toc', 'end-toc'];
 
+    /** Match PHP 8.6's default trim mask on all supported runtimes. */
+    private const string MARKER_WHITESPACE = " \t\n\r\0\x0B\f";
+
     /** Bump when fixHeadings()'s output changes (MarkupFixer behaviour, heading extraction). */
-    private const int TOC_CACHE_VERSION = 2;
+    private const int TOC_CACHE_VERSION = 3;
 
     /** Every heading, plus the comments a cutoff marker could hide in, in document order. */
     private const string TOC_NODES_XPATH = '//*[local-name() = "h1" or local-name() = "h2" or local-name() = "h3"'
@@ -95,7 +98,7 @@ final readonly class SplitContent implements Stringable
         $content = isset($contentParts[1]) ? '<h'.$contentParts[1] : $contentParts[0];
 
         // Fix split
-        if (str_ends_with(trim($intro), '<!--break-->')) {
+        if (str_ends_with(trim($intro, self::MARKER_WHITESPACE), '<!--break-->')) {
             $content = '<!--break-->'.$content;
         }
 
@@ -167,7 +170,7 @@ final readonly class SplitContent implements Stringable
         $headings = '';
         foreach ($nodes as $node) {
             if ($node instanceof DOMComment) {
-                if (\in_array(trim($node->textContent), self::TOC_CUTOFF_MARKERS, true)) {
+                if (\in_array(trim($node->textContent, self::MARKER_WHITESPACE), self::TOC_CUTOFF_MARKERS, true)) {
                     break;
                 }
 

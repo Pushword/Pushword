@@ -20,7 +20,7 @@ final class SplitContentTocCacheTest extends TestCase
     public function testCachedTocResultMatchesFreshComputation(): void
     {
         $html = '<p>my intro</p><h2>First Title</h2><p>text</p><h3>Child</h3><p>more</p>'
-            .'<!--stop-toc--><h2>Hidden Title</h2><p>end</p>';
+            ."<!--\fstop-toc\f--><h2>Hidden Title</h2><p>end</p>";
 
         $page = new Page();
         $page->host = 'localhost';
@@ -28,8 +28,13 @@ final class SplitContentTocCacheTest extends TestCase
 
         $fresh = new SplitContent($html, $page);
         $pool = new ArrayAdapter();
+        $stale = $pool->getItem('pw_toc.'.hash('xxh3', '2|'.$html));
+        $stale->set([$html, '<h2 id="hidden-title">Hidden Title</h2>']);
+
+        $pool->save($stale);
+
         $miss = new SplitContent($html, $page, $pool);
-        self::assertNotSame([], $pool->getValues(), 'the computed result must be stored in the pool');
+        self::assertCount(2, $pool->getValues(), 'the computed result must have its own cache key');
         $hit = new SplitContent($html, $page, $pool);
 
         foreach (['miss' => $miss, 'hit' => $hit] as $label => $cached) {
@@ -64,5 +69,16 @@ final class SplitContentTocCacheTest extends TestCase
         self::assertIsString($toc);
         self::assertStringContainsString('#my-title', $toc);
         self::assertStringContainsString('id="my-title"', $splitContent->getBody());
+    }
+
+    public function testFormFeedAfterIntroBreakKeepsHeadingsInTheNextPart(): void
+    {
+        $page = new Page();
+        $page->setCustomProperty('toc', true);
+
+        $split = new SplitContent("<p>Lede</p><!--break--><p>Intro</p><!--break-->\f<h2>Main</h2>", $page);
+
+        self::assertSame('', $split->getContent());
+        self::assertSame(['<h2 id="main">Main</h2>'], $split->getContentParts());
     }
 }

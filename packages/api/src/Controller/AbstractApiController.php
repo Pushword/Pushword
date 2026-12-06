@@ -151,9 +151,8 @@ abstract class AbstractApiController extends AbstractController implements ApiCo
      */
     protected function paginationParams(Request $request, int $defaultPerPage = 25, int $maxPerPage = 100): array
     {
-        $page = max(1, $request->query->getInt('page', 1));
-        $perPage = $request->query->getInt('per_page', $defaultPerPage);
-        $perPage = max(1, min($maxPerPage, $perPage));
+        $perPage = clamp($request->query->getInt('per_page', $defaultPerPage), 1, max(1, $maxPerPage));
+        $page = clamp($request->query->getInt('page', 1), 1, intdiv(\PHP_INT_MAX, $perPage));
 
         return [
             'page' => $page,

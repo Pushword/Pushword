@@ -7,13 +7,13 @@ parentPage: installation
 toc: true
 ---
 
-Pushword ships a Docker setup built on [FrankenPHP](https://frankenphp.dev/): PHP 8.5
+Pushword ships a Docker setup built on [FrankenPHP](https://frankenphp.dev/): PHP 8.6
 with every extension Pushword needs, Caddy in front, and the image tooling the media
 pipeline shells out to.
 
 It is **optional**: use it when installing the [required extensions](/installation) is
-the hard part. A native PHP 8.5 setup runs faster and keeps `bin/console`, the profiler
-and Xdebug one command away.
+the hard part. A native PHP setup keeps `bin/console`, the profiler and Xdebug one
+command away.
 
 ## Getting the files
 
@@ -31,9 +31,9 @@ It writes `Dockerfile`, `compose.yaml`, `compose.prod.yaml`,
 `compose.postgresql.yaml`, `.dockerignore` and
 `docker/`, and never overwrites an existing file unless you pass `--force`.
 
-The generated `Dockerfile` pins FrankenPHP to a version and digest. Updating Pushword
-does not update files already copied into your project: compare its `FROM` line with
-`vendor/pushword/dev-app/docker-skeleton/Dockerfile`, update it, then rebuild the image.
+The generated `Dockerfile` pins FrankenPHP to a version and digest. To update a Dockerfile
+already copied into your project, compare it with `vendor/pushword/dev-app/docker-skeleton/Dockerfile`,
+apply the changes to the base image and PHP extensions, then rebuild the image.
 
 ## Development
 

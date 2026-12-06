@@ -639,14 +639,28 @@ final class PageApiControllerTest extends WebTestCase
         self::assertSame('Hello', $body['frontmatter']['h1']);
     }
 
-    public function testSearchReturnsPaginatedResults(): void
+    #[TestWith(['', 1, 25])]
+    #[TestWith(['?page=2&per_page=2', 2, 2])]
+    #[TestWith(['?page=0&per_page=0', 1, 1])]
+    public function testSearchReturnsPaginatedResults(string $query, int $page, int $perPage): void
     {
-        $this->request('GET', '/api/page/search?per_page=2');
+        $this->request('GET', '/api/page/search'.$query);
         self::assertResponseIsSuccessful();
         $body = $this->decode();
         self::assertArrayHasKey('items', $body);
         self::assertArrayHasKey('total', $body);
-        self::assertSame(2, $body['per_page']);
+        self::assertSame($page, $body['page']);
+        self::assertSame($perPage, $body['per_page']);
+    }
+
+    public function testSearchClampsPaginationBeforeComputingTheOffset(): void
+    {
+        $this->request('GET', '/api/page/search?page='.\PHP_INT_MAX.'&per_page=101');
+        self::assertResponseIsSuccessful();
+        $body = $this->decode();
+        self::assertSame(intdiv(\PHP_INT_MAX, 100), $body['page']);
+        self::assertSame(100, $body['per_page']);
+        self::assertSame([], $body['items']);
     }
 
     public function testSearchFiltersHeldPages(): void

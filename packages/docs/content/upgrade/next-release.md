@@ -1,5 +1,5 @@
 ---
-title: ''
+title: 'the Docker setup uses PHP 8.6'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -34,3 +34,9 @@ belongs in the feature doc, which you link to instead.
 
 Several changes land here between two tags: append to the file, do not replace it.
 -->
+
+**Concerns:** `pushword/dev-app`
+
+## Docker uses PHP 8.6
+
+**Existing Docker installations.** Copy the base image and PHP extension changes from `vendor/pushword/dev-app/docker-skeleton/Dockerfile` into your project's `Dockerfile`, then [rebuild the image](/docker).

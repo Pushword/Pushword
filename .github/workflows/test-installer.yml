@@ -32,6 +32,7 @@ on:
       - '.scripts/test-partial-install'
       - '.scripts/test-monolith-install'
       - '.scripts/test-create-project'
+      - '.github/workflows/test-installer.yml'
       - 'README.md'
       - 'packages/docs/content/installation.md'
       - 'packages/docs/content/homepage.md'
@@ -42,10 +43,10 @@ jobs:
   test:
     runs-on: ${{ matrix.os }}
     strategy:
-      fail-fast: true
+      fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        php: [8.5]
+        php: [8.5, 8.6]
 
     name: Installer P${{ matrix.php }} - ${{ matrix.os }}
 
@@ -57,8 +58,9 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
+          coverage: none
           tools: pecl
-          extensions: dom, curl, libxml, mbstring, zip, pdo, sqlite, pdo_sqlite, bcmath, soap, intl, gd, exif, iconv, imagick, fileinfo, xdebug
+          extensions: dom, curl, libxml, mbstring, zip, pdo, sqlite, pdo_sqlite, bcmath, soap, intl, gd, exif, iconv, imagick, fileinfo, ffi
 
       - name: Setup problem matchers
         run: |

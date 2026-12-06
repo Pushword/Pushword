@@ -103,6 +103,16 @@ for attempt in 1 2 3; do
     sleep 5
 done
 
+echo
+echo "=== Checking the production PHP version and extensions ==="
+docker run --rm --entrypoint php "$IMAGE" -r '
+    echo PHP_VERSION, PHP_EOL;
+    if (PHP_MAJOR_VERSION !== 8 || PHP_MINOR_VERSION !== 6 || !extension_loaded("mbstring") || !extension_loaded("ffi")) {
+        fwrite(STDERR, "The Docker image requires PHP 8.6 with mbstring and FFI.\n");
+        exit(1);
+    }
+'
+
 fail() {
     echo -e "${RED}Error: $1${NC}"
     echo "--- container logs ---"

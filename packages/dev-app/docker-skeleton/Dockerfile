@@ -5,7 +5,7 @@
 # https://pushword.piedweb.com/docker
 
 # Pin the multi-platform release index, including its patched Go dependencies.
-FROM dunglas/frankenphp:1.13.5-php8.5@sha256:667c5fffd348d9c3c260803d75956f1d9aace7e4b7331d8893de6f101d7e0e57 AS pushword_base
+FROM dunglas/frankenphp:1.14.1-php8.6@sha256:73beb7cdadacdd8bfd1872de5c73ae8c7511a75fd07d98127ec1ac1a4560e9fe AS pushword_base
 
 WORKDIR /app
 
@@ -22,20 +22,30 @@ RUN apt-get update && apt-get upgrade -y && apt-get install --no-install-recomme
 	&& rm -rf /var/lib/apt/lists/* \
 	&& setcap cap_net_bind_service=+ep /usr/local/bin/frankenphp
 
-# curl, dom, fileinfo, iconv, libxml, mbstring, opcache, pdo, pdo_sqlite and sqlite3
+# curl, dom, fileinfo, iconv, libxml, opcache, pdo, pdo_sqlite and sqlite3
 # already ship with the base image; this is the rest of what /installation asks for.
 # imagick makes ImageReader pick a driver faster than gd without needing FFI.
-RUN install-php-extensions \
+# Pin the upstream APCu and Imagick revisions compatible with PHP 8.6.
+# PECL rejects the hyphen in APCu's development version metadata.
+RUN apcu_src=$(mktemp -d) \
+	&& curl -fsSL https://codeload.github.com/krakjoe/apcu/tar.gz/5f76aa6322da038885e4eeb2b59f9708a4266206 -o "$apcu_src/source.tar.gz" \
+	&& tar -xzf "$apcu_src/source.tar.gz" -C "$apcu_src" --strip-components=1 \
+	&& sed -i 's/<release>5\.1\.29-dev<\/release>/<release>5.1.29dev<\/release>/' "$apcu_src/package.xml" \
+	&& install-php-extensions \
 		@composer \
-		apcu \
+		"$apcu_src" \
 		bcmath \
 		exif \
 		gd \
-		imagick \
+		Imagick/imagick@892c82d3ae3cbdc88d7949e0bab089f64313ed86 \
 		intl \
 		pdo_pgsql \
 		soap \
-		zip
+		zip \
+	&& rm -rf "$apcu_src"
+
+# Pushword needs mbstring, and the monolith's libvips driver requires FFI.
+RUN install-php-extensions mbstring ffi
 
 # The same Caddyfile a native `frankenphp run` uses: the container only overrides its
 # placeholders through the environment.
@@ -64,7 +74,8 @@ ENV APP_ENV=dev XDEBUG_MODE=off
 
 COPY --link docker/php.dev.ini /usr/local/etc/php/conf.d/pushword.ini
 
-RUN install-php-extensions xdebug
+# Xdebug 3.6.0alpha1 adds PHP 8.6 support.
+RUN install-php-extensions xdebug/xdebug@653e0443683790877b99e4e7a8adedf84b8e298b
 
 
 # --- Production --------------------------------------------------------------------
