@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace Pushword\Search\Tests;
 
 use Doctrine\DBAL\Exception\DriverException;
+use Loupe\Loupe\BrowseParameters;
+use Loupe\Loupe\Configuration;
+use Loupe\Loupe\LoupeFactory;
 use PDO;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Pushword\Core\Site\SiteRegistry;
 use Pushword\Search\Service\IndexManager;
@@ -47,6 +51,122 @@ final class IndexManagerTest extends KernelTestCase
             $this->varDir.'/search/localhost.dev_8080/loupe.db',
             $this->indexManager()->getIndexFile('localhost.dev:8080'),
         );
+    }
+
+    /**
+     * @param array{int|string, int|string, int|string} $ids
+     */
+    #[DataProvider('documentIds')]
+    public function testReplaceAllReusesRowsWhenUpdatingAndAppendingDocuments(array $ids): void
+    {
+        $indexManager = $this->indexManager();
+        $documents = $this->documents(3);
+        foreach ($ids as $offset => $id) {
+            $documents[$offset]['id'] = $id;
+        }
+
+        $indexManager->replaceAll(self::HOST, \array_slice($documents, 0, 2));
+        $originalRows = $this->rowIds($indexManager);
+
+        $documents[0]['title'] = 'Changed title';
+        $indexManager->replaceAll(self::HOST, $documents);
+
+        $loupe = $indexManager->getLoupe(self::HOST);
+        self::assertSame('Changed title', $loupe->getDocument($ids[0])['title'] ?? null);
+        self::assertSame(3, $loupe->countDocuments());
+        self::assertSame($originalRows, \array_slice($this->rowIds($indexManager), 0, 2));
+    }
+
+    /**
+     * @return iterable<string, array{array{int|string, int|string, int|string}}>
+     */
+    public static function documentIds(): iterable
+    {
+        yield 'integer IDs' => [[1, 2, 3]];
+        yield 'string IDs' => [['page-1', 'page-2', 'page-3']];
+    }
+
+    /**
+     * @param list<int> $requestedIds
+     */
+    #[DataProvider('replacementOrders')]
+    public function testReplaceAllRebuildsWhenExistingIdsAreNotAPrefix(array $requestedIds): void
+    {
+        $indexManager = $this->indexManager();
+        $indexManager->replaceAll(self::HOST, [$this->document(1), $this->document(3)]);
+
+        $indexManager->replaceAll(self::HOST, array_map($this->document(...), $requestedIds));
+
+        $hits = $indexManager->getLoupe(self::HOST)->browse(BrowseParameters::create()->withAttributesToRetrieve(['id']))->getHits();
+        self::assertSame($requestedIds, array_column($hits, 'id'));
+    }
+
+    /**
+     * @return iterable<string, array{list<int>}>
+     */
+    public static function replacementOrders(): iterable
+    {
+        yield 'removal' => [[1]];
+        yield 'insertion' => [[1, 2, 3]];
+        yield 'reorder' => [[3, 1]];
+    }
+
+    public function testReplaceAllHandlesRepeatedIdsLikeARebuild(): void
+    {
+        $indexManager = $this->indexManager();
+        $original = $this->document();
+        $indexManager->replaceAll(self::HOST, [$original]);
+
+        $changed = $original;
+        $changed['title'] = 'Changed title';
+        $indexManager->replaceAll(self::HOST, [$changed, $original]);
+
+        self::assertSame($original['title'], $indexManager->getLoupe(self::HOST)->getDocument(1)['title'] ?? null);
+    }
+
+    public function testReplaceAllChecksForObsoleteDocumentsOnTheThirdPage(): void
+    {
+        $indexManager = $this->indexManager();
+        $documents = array_map(
+            static fn (int $id): array => ['id' => $id, 'title' => 'Same title'],
+            range(1, 2 * BrowseParameters::MAX_LIMIT + 1),
+        );
+        $indexManager->replaceAll(self::HOST, $documents);
+
+        array_pop($documents);
+        $indexManager->replaceAll(self::HOST, $documents);
+
+        self::assertSame(2 * BrowseParameters::MAX_LIMIT, $indexManager->getLoupe(self::HOST)->countDocuments());
+    }
+
+    public function testReplaceAllLetsLoupeHandleFractionalIdsDuringARebuild(): void
+    {
+        $indexManager = $this->indexManager();
+        $document = $this->document();
+        $document['id'] = 1.5;
+
+        $indexManager->replaceAll(self::HOST, [$document]);
+        $originalRows = $this->rowIds($indexManager);
+        $indexManager->replaceAll(self::HOST, [$document]);
+
+        self::assertSame(1.5, $indexManager->getLoupe(self::HOST)->getDocument('1.5')['id'] ?? null);
+        self::assertNotSame($originalRows, $this->rowIds($indexManager));
+    }
+
+    public function testReplaceAllRebuildsWhenLoupeNeedsToMigrateTheIndex(): void
+    {
+        $indexManager = $this->indexManager();
+        $previousConfig = Configuration::create()->withSearchableAttributes(['tags']);
+        $previous = new LoupeFactory()->create($indexManager->getIndexPath(self::HOST), $previousConfig);
+        $previous->addDocuments([['id' => 1, 'tags' => ['old']]]);
+
+        $loupe = $indexManager->getLoupe(self::HOST);
+        self::assertTrue($loupe->needsReindex());
+
+        $indexManager->replaceAll(self::HOST, [['id' => 1, 'tags' => 'new']]);
+
+        self::assertFalse($loupe->needsReindex());
+        self::assertSame('new', $loupe->getDocument(1)['tags'] ?? null);
     }
 
     /**
@@ -150,6 +270,19 @@ final class IndexManagerTest extends KernelTestCase
         $this->indexManager()->checkpoint(self::HOST);
 
         self::assertFalse($this->indexManager()->exists(self::HOST));
+    }
+
+    /** @return list<int> */
+    private function rowIds(IndexManager $indexManager): array
+    {
+        $pdo = new PDO('sqlite:'.$indexManager->getIndexFile(self::HOST));
+        $statement = $pdo->query('SELECT _id FROM documents ORDER BY _id');
+        self::assertNotFalse($statement);
+
+        $rows = array_values($statement->fetchAll(PDO::FETCH_COLUMN));
+        self::assertContainsOnlyInt($rows);
+
+        return $rows;
     }
 
     /**

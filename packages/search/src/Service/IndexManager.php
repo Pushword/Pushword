@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pushword\Search\Service;
 
 use Doctrine\DBAL\Exception\DriverException;
+use Loupe\Loupe\BrowseParameters;
 use Loupe\Loupe\Configuration as LoupeConfiguration;
 use Loupe\Loupe\Loupe;
 use Loupe\Loupe\LoupeFactory;
@@ -91,7 +92,7 @@ final class IndexManager
     }
 
     /**
-     * Rebuild a host index from scratch with the given documents.
+     * Synchronize a host index with the complete list of documents.
      *
      * @param list<array<string, mixed>> $documents
      */
@@ -107,7 +108,7 @@ final class IndexManager
             // Damage confined to the interior of the file gets past the check in
             // openIndex(): the pages it reads are intact, and SQLite only trips
             // over the torn ones once a statement reaches them. Resetting from
-            // here costs nothing — we are replacing every document anyway.
+            // here is safe because we already have the complete corpus.
             $this->logger?->warning(
                 'Search: the index of {host} was unreadable and has been rebuilt from scratch.',
                 ['host' => $host],
@@ -149,11 +150,50 @@ final class IndexManager
     private function write(string $host, array $documents): void
     {
         $loupe = $this->getLoupe($host);
-        $loupe->deleteAllDocuments();
+        if ([] === $documents || ! $this->canReuseDocuments($loupe, $documents)) {
+            $loupe->deleteAllDocuments();
+        }
 
         if ([] !== $documents) {
             $loupe->addDocuments(array_map($this->prepareForIndex(...), $documents));
         }
+    }
+
+    /**
+     * @param list<array<string, mixed>> $documents
+     */
+    private function canReuseDocuments(Loupe $loupe, array $documents): bool
+    {
+        if ($loupe->needsReindex()) {
+            return false;
+        }
+
+        $requestedIds = [];
+        foreach ($documents as $document) {
+            $id = $document['id'] ?? null;
+            if ((! \is_int($id) && ! \is_string($id)) || isset($requestedIds[$id])) {
+                return false;
+            }
+
+            $requestedIds[$id] = $id;
+        }
+
+        $requestedIds = array_values($requestedIds);
+        $browse = BrowseParameters::create()->withAttributesToRetrieve(['id'])->withLimit(BrowseParameters::MAX_LIMIT);
+        $offset = 0;
+        do {
+            // Loupe breaks ranking ties by row ID. New rows can follow the existing
+            // rows without changing that order only when the existing IDs form a prefix.
+            $hits = $loupe->browse($browse->withOffset($offset))->getHits();
+            $count = \count($hits);
+            if (array_column($hits, 'id') !== \array_slice($requestedIds, $offset, $count)) {
+                return false;
+            }
+
+            $offset += $count;
+        } while (BrowseParameters::MAX_LIMIT === $count);
+
+        return true;
     }
 
     /**

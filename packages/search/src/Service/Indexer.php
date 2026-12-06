@@ -32,7 +32,7 @@ final readonly class Indexer
     }
 
     /**
-     * Rebuild the whole index for a host from scratch.
+     * Synchronize the whole index for a host.
      *
      * @return int the number of indexed pages
      */
