@@ -31,7 +31,7 @@ plain text. `title`, `h1` and `tags` weigh more than the body.
 
 ## Building the index
 
-- `pw:search:index [host]` rebuilds one or every host (on demand, cron, deploy).
+- `pw:search:index [host]` refreshes the index for one host or all hosts (on demand, cron, deploy).
 - Each page save or delete reindexes that page through Messenger (`incremental`).
   Unrouted, the message runs synchronously: the save absorbs one content render, and the
   page is searchable at once.

@@ -1,5 +1,5 @@
 ---
-title: 'the Docker setup uses PHP 8.6'
+title: 'the Docker setup uses PHP 8.6, API pagination is bounded, and split markers accept form feeds'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -35,8 +35,16 @@ belongs in the feature doc, which you link to instead.
 Several changes land here between two tags: append to the file, do not replace it.
 -->
 
-**Concerns:** `pushword/dev-app`
+**Concerns:** `pushword/api`, `pushword/core`, `pushword/dev-app`
 
 ## Docker uses PHP 8.6
 
 **Existing Docker installations.** Copy the base image and PHP extension changes from `vendor/pushword/dev-app/docker-skeleton/Dockerfile` into your project's `Dockerfile`, then [rebuild the image](/docker).
+
+## API pagination bounds
+
+Very large page numbers are now capped to keep the offset in range. Clients using ordinary page numbers need no changes.
+
+## Content split markers
+
+A form feed after `<!--break-->` or inside a `stop-toc` or `end-toc` comment now counts as whitespace on both PHP versions.
