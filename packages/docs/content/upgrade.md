@@ -16,6 +16,7 @@ Package names omit `pushword/`; `js-helper` is the npm package
 
 | Version | Packages | What changed |
 | --- | --- | --- |
+| [1.0.145](/upgrade/1.0.145) | `core` `page-scanner` `repurpose` `static-generator` | optional Rust binaries need rebuilding; motion rendering needs Node.js 22.19+ |
 | [1.0.144](/upgrade/1.0.144) | `api` `core` `dev-app` | the Docker setup uses PHP 8.6, API pagination is bounded, and split markers accept form feeds |
 | [1.0.140](/upgrade/1.0.140) | `admin` `core` | the page calendar uses a publication-date index; renamed image replacements keep their uploaded file; image renames reuse stored metadata — run `doctrine:schema:update --force` |
 | [1.0.139](/upgrade/1.0.139) | `static-generator` | static exports use Brotli quality 7 by default |

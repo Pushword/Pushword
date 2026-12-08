@@ -1,5 +1,5 @@
 ---
-title: 'optional Rust binaries need rebuilding; motion rendering needs Node.js 22.19+'
+title: ''
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -34,14 +34,3 @@ belongs in the feature doc, which you link to instead.
 
 Several changes land here between two tags: append to the file, do not replace it.
 -->
-
-**Concerns:** `pushword/core`, `pushword/page-scanner`, `pushword/repurpose`, `pushword/static-generator`
-
-## Optional Rust binaries
-
-Rebuild and redeploy any [optional Rust binaries](/native-acceleration#enable-an-integration) you use to pick up the `serde_json` security fixes.
-Building `pushword-content-analyzer` now requires Rust 1.89 or later.
-
-## Motion rendering
-
-Upgrade the render machine to Node.js 22.19+ before installing dependencies in a newly [exported motion project](/extension/repurpose#motion-design-and-agent-authored-videos).
