@@ -43,12 +43,12 @@
     {% if entity.actions.count > 0 %}
       {% set hasAnyActionWithIcon = entity.actions|filter(item => item.isActionGroup ? false : item.icon is not null)|length > 0 %}
       <twig:ea:ActionMenu class="dropdown-actions pw-page-actions pw-row-menu">
-        <twig:ea:ActionMenu:Button withoutDropdownToggleMarker aria-label="{{ 'adminPageActionsLabel'|trans }}">
+        <twig:ea:ActionMenu:Button withoutDropdownToggleMarker data-bs-popper-config='{"strategy":"fixed"}' aria-label="{{ 'adminPageActionsLabel'|trans }}">
           <twig:ea:Icon name="internal:dots-horizontal" />
         </twig:ea:ActionMenu:Button>
 
         <twig:ea:ActionMenu:Overlay>
-          <twig:ea:ActionMenu:ActionList hasSubmenus="{{ entity.actions|filter(item => item.isActionGroup)|length > 0 }}">
+          <twig:ea:ActionMenu:ActionList align="end" hasSubmenus="{{ entity.actions|filter(item => item.isActionGroup)|length > 0 }}">
             {% for item in entity.actions %}
               {% if item.isActionGroup %}
                 <twig:ea:ActionMenu:ActionList:ItemGroup

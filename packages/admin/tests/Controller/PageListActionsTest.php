@@ -32,6 +32,20 @@ final class PageListActionsTest extends AbstractAdminTestClass
         self::assertCount(0, $menu->filter('.btn'));
     }
 
+    public function testRowActionsKeepTheFixedEndAlignedPositioningContract(): void
+    {
+        $client = $this->loginUser();
+        $crawler = $client->request(Request::METHOD_GET, $this->generateAdminUrl('admin_page_list'));
+
+        $toggle = $crawler->filter('.pw-page-actions .dropdown-toggle')->first();
+        self::assertCount(1, $toggle);
+        self::assertSame('{"strategy":"fixed"}', $toggle->attr('data-bs-popper-config'));
+
+        $menu = $crawler->filter('.pw-page-actions .dropdown-menu')->first();
+        self::assertCount(1, $menu);
+        self::assertStringContainsString('dropdown-menu-end', (string) $menu->attr('class'));
+    }
+
     public function testColumnsAreOrderedTitleThenHoldThenWeight(): void
     {
         $client = $this->loginUser();
