@@ -64,6 +64,37 @@ describe('MarkdownUtils.fixer', () => {
 describe('MarkdownUtils.convertInlineMarkdownToHtml', () => {
   const convert = (markdown: string) => MarkdownUtils.convertInlineMarkdownToHtml(markdown)
 
+  it.each(['** Option C**', '**Option C **', '** Option C **'])(
+    'keeps the asterisks visible when there is whitespace inside the delimiters in %s',
+    (markdown) => {
+      expect(convert(markdown + ' and **Option D**')).toBe(markdown + ' and <b>Option D</b>')
+    },
+  )
+
+  it.each([
+    ['*Option*', '<i>Option</i>'],
+    ['***Option***', '<b><i>Option</i></b>'],
+    ['op*tion*nel', 'op<i>tion</i>nel'],
+    ['**Op****tion C**', '<b>Op</b><b>tion C</b>'],
+    [String.raw`**Op\****tion C**`, '<b>Op*</b><i>tion C</i>*'],
+  ])('imports asterisk emphasis in %s like the site renderer', (markdown, html) => {
+    expect(convert(markdown)).toBe(html)
+  })
+
+  it('keeps bold around text containing a single literal star', () => {
+    expect(convert('**Hôtel 3* en B&B**')).toBe('<b>Hôtel 3* en B&B</b>')
+  })
+
+  it('keeps literal stars in hotel ratings, HTML attributes and Twig expressions', () => {
+    expect(convert('Hôtel 2*/3*, <span title="*literal*">*texte*</span> <small title="*label*">*note*</small> et {{ 2*3*4 }}')).toBe(
+      'Hôtel 2*/3*, <span title="*literal*"><i>texte</i></span> <small title="*label*"><i>note</i></small> et {{ 2*3*4 }}',
+    )
+  })
+
+  it('does not open italics on a star between a word and punctuation', () => {
+    expect(convert('mot*,*italique*')).toBe('mot*,<i>italique</i>')
+  })
+
   it('displays escaped hotel stars without their Markdown backslashes', () => {
     expect(convert(String.raw`Nuit en hôtel 2\* ou 3\* en B&B à Moissac.`)).toBe(
       'Nuit en hôtel 2* ou 3* en B&B à Moissac.',

@@ -164,6 +164,24 @@ test('editing one block saves the untouched list and table back as written', asy
   expect(exported).toBe(`Intro edited\n\n${list}\n\n${table}`)
 })
 
+test('malformed emphasis remains visible and editable in a list', async ({ editorPage: page }) => {
+  const markdown = '- **Option B** Via the cable car\n- ** Option C ** On foot'
+  const exported = await page.evaluate(async (source) => {
+    const holder = document.querySelector<HTMLElement>('.editorjs-holder')!
+    const editor = window.editors[holder.id]
+    await new window.EditorJsParseMarkdown(editor, source).parseMarkdown()
+    return new window.EditorJsExportMarkdown(editor, await editor.saver.save()).exportToMarkdown()
+  }, markdown)
+  expect(exported).toBe(markdown)
+
+  const items = page.locator('.cdx-list__item-content')
+  await expect(items.first().locator('b,strong')).toHaveText('Option B')
+  await expect(items.nth(1)).toHaveText('** Option C ** On foot')
+  await items.nth(1).fill('Option C On foot')
+  await saveAndReload(page)
+  await expect(items.nth(1)).toHaveText('Option C On foot')
+})
+
 test('a failed block import shows an error while keeping the source and the other blocks', async ({ editorPage: page }) => {
   const paragraphs = Array.from({ length: 30 }, (_, index) => `Paragraph ${index}`).join('\n\n')
   const markdown = `${paragraphs}\n\n* one\n* two\n\n| A |\n| --- |\n| 1 |`

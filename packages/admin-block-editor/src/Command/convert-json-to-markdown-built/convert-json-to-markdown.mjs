@@ -4835,6 +4835,7 @@ function loadMonaco() {
 var autolinkPattern = /(?<!\\)<(?:(https?:\/\/[^<>"\s]+)|([a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*))>/i;
 var htmlMarkup = /<!--[\s\S]*?-->|<[a-zA-Z/!?][^>"']*(?:(?:"[^"]*"|'[^']*')[^>"']*)*>/;
 var inlineLinksAndTags = new RegExp(`${/(#?)\[([^\]]+)\]\(([^){]+?)(?:\s+"([^"]*)")?\)(?:\{([^}]+)\})?/.source}|${autolinkPattern.source}|${htmlMarkup.source}`, "gi");
+var asteriskEmphasis = new RegExp(`${/(\*{2,3})(?![\s*])((?:[^*]|\*(?!\*))+?)(?<!\s)\1/.source}|${/(?:(?<![\p{L}\p{N}])\*|\*(?![\p{P}\p{S}]))(?![\s*])([^*]+)(?<!\s)\*/u.source}`, "gu");
 function emailHref(address) {
 	return `mailto:${encodeURI(address).replace(/[?#&]/g, encodeURIComponent)}`;
 }
@@ -5328,12 +5329,12 @@ var MarkdownUtils = class MarkdownUtils {
 	static normalizeTypography(markdown) {
 		return MarkdownUtils.mapUnprotected(markdown, (text) => MarkdownUtils.straightenTypography(text));
 	}
-	/** Applies `transform` to the text between protectedRanges(), which keep their bytes. */
-	static mapUnprotected(markdown, transform) {
+	/** Applies `transform` to the text between protected ranges. */
+	static mapUnprotected(markdown, transform, protect = (text) => text) {
 		let result = "";
 		let cursor = 0;
 		for (const [from, to] of MarkdownUtils.protectedRanges(markdown)) {
-			result += transform(markdown.slice(cursor, from)) + markdown.slice(from, to);
+			result += transform(markdown.slice(cursor, from)) + protect(markdown.slice(from, to));
 			cursor = to;
 		}
 		return result + transform(markdown.slice(cursor));
@@ -5492,8 +5493,13 @@ var MarkdownUtils = class MarkdownUtils {
 		const held = [];
 		const hold = (html) => `\u0000${held.push(html) - 1}\u0000`;
 		const restore = (text) => text.replace(/\u0000(\d+)\u0000/g, (_match, index) => restore(held[Number(index)] ?? ""));
-		const withoutLiterals = markdown.replace(/!\[[^\]]*\]\([^)]*\)/g, (image) => hold(image)).replace(/`(.+?)`/g, (_match, code) => hold(`<code class="inline-code">${code}</code>`)).replace(/\\([\\*])/g, (_match, literal) => hold(literal));
-		return restore(MarkdownUtils.renderInlineLinks(withoutLiterals, hold, (openingTag, text) => hold(openingTag) + text + hold("</a>")).replace(/\*\*([\s\S]+?)\*\*/g, "<b>$1</b>").replace(/(?<![\p{L}\p{N}_])_(?!\s)([\s\S]+?)(?<!\s)_(?![\p{L}\p{N}_])/gu, "<i>$1</i>").replace(/~~([\s\S]+?)~~/g, "<s class=\"cdx-strikethrough\">$1</s>").replace(/(?: {2,}|\\)\n/g, "<br>"));
+		const withCodeAndImagesHeld = markdown.replace(/!\[[^\]]*\]\([^)]*\)/g, (image) => hold(image)).replace(/`(.+?)`/g, (_match, code) => hold(`<code class="inline-code">${code}</code>`));
+		const withoutLiterals = MarkdownUtils.mapUnprotected(withCodeAndImagesHeld, (text) => text.replace(/\\([\\*])/g, (_match, literal) => hold(literal)), hold);
+		return restore(MarkdownUtils.renderInlineLinks(withoutLiterals, hold, (openingTag, text) => hold(openingTag) + text + hold("</a>")).replace(new RegExp(htmlMarkup.source, "g"), hold).replace(asteriskEmphasis, (_match, delimiter, strong, italic) => {
+			if (italic !== void 0) return `<i>${italic}</i>`;
+			if (delimiter.length === 2) return `<b>${strong}</b>`;
+			return `<b><i>${strong}</i></b>`;
+		}).replace(/(?<![\p{L}\p{N}_])_(?!\s)([\s\S]+?)(?<!\s)_(?![\p{L}\p{N}_])/gu, "<i>$1</i>").replace(/~~([\s\S]+?)~~/g, "<s class=\"cdx-strikethrough\">$1</s>").replace(/(?: {2,}|\\)\n/g, "<br>"));
 	}
 	static async loadPrettier() {
 		await Promise.all([loadScriptOnce("/bundles/pushwordadminblockeditor/prettier/standalone.js"), loadScriptOnce("/bundles/pushwordadminblockeditor/prettier/markdown.js")]);

@@ -8,6 +8,11 @@ const autolinkPattern = /(?<!\\)<(?:(https?:\/\/[^<>"\s]+)|([a-z0-9.!#$%&'*+/=?^
 const htmlMarkup = /<!--[\s\S]*?-->|<[a-zA-Z/!?][^>"']*(?:(?:"[^"]*"|'[^']*')[^>"']*)*>/
 const markdownLink = /(#?)\[([^\]]+)\]\(([^){]+?)(?:\s+"([^"]*)")?\)(?:\{([^}]+)\})?/
 const inlineLinksAndTags = new RegExp(`${markdownLink.source}|${autolinkPattern.source}|${htmlMarkup.source}`, 'gi')
+// Markers with whitespace just inside them remain visible. A single star
+// between a word and punctuation cannot open italics, as in "2*/3*".
+const asteriskStrong = /(\*{2,3})(?![\s*])((?:[^*]|\*(?!\*))+?)(?<!\s)\1/
+const asteriskItalic = /(?:(?<![\p{L}\p{N}])\*|\*(?![\p{P}\p{S}]))(?![\s*])([^*]+)(?<!\s)\*/u
+const asteriskEmphasis = new RegExp(`${asteriskStrong.source}|${asteriskItalic.source}`, 'gu')
 
 function emailHref(address: string): string {
   return `mailto:${encodeURI(address).replace(/[?#&]/g, encodeURIComponent)}`
@@ -773,12 +778,16 @@ export class MarkdownUtils {
     return MarkdownUtils.mapUnprotected(markdown, (text) => MarkdownUtils.straightenTypography(text))
   }
 
-  /** Applies `transform` to the text between protectedRanges(), which keep their bytes. */
-  private static mapUnprotected(markdown: string, transform: (text: string) => string): string {
+  /** Applies `transform` to the text between protected ranges. */
+  private static mapUnprotected(
+    markdown: string,
+    transform: (text: string) => string,
+    protect: (text: string) => string = (text) => text,
+  ): string {
     let result = ''
     let cursor = 0
     for (const [from, to] of MarkdownUtils.protectedRanges(markdown)) {
-      result += transform(markdown.slice(cursor, from)) + markdown.slice(from, to)
+      result += transform(markdown.slice(cursor, from)) + protect(markdown.slice(from, to))
       cursor = to
     }
     return result + transform(markdown.slice(cursor))
@@ -994,17 +1003,26 @@ export class MarkdownUtils {
 
     // Images before code spans: backticks in an alt stay text, and a code span
     // around an image still gets it back because restore() recurses.
-    const withoutLiterals = markdown
+    const withCodeAndImagesHeld = markdown
       .replace(/!\[[^\]]*\]\([^)]*\)/g, (image) => hold(image))
       .replace(/`(.+?)`/g, (_match, code: string) => hold(`<code class="inline-code">${code}</code>`))
+    const withoutLiterals = MarkdownUtils.mapUnprotected(
+      withCodeAndImagesHeld,
       // A literal star must stay out of the emphasis rules; paired backslashes
       // consume each other so only an odd backslash run escapes the star.
-      .replace(/\\([\\*])/g, (_match, literal: string) => hold(literal))
+      (text) => text.replace(/\\([\\*])/g, (_match, literal: string) => hold(literal)),
+      hold,
+    )
 
     const html = MarkdownUtils.renderInlineLinks(
       withoutLiterals, hold, (openingTag, text) => hold(openingTag) + text + hold('</a>'),
     )
-      .replace(/\*\*([\s\S]+?)\*\*/g, '<b>$1</b>')
+      .replace(new RegExp(htmlMarkup.source, 'g'), hold)
+      .replace(asteriskEmphasis, (_match, delimiter: string, strong: string, italic: string | undefined) => {
+        if (italic !== undefined) return `<i>${italic}</i>`
+        if (delimiter.length === 2) return `<b>${strong}</b>`
+        return `<b><i>${strong}</i></b>`
+      })
       .replace(/(?<![\p{L}\p{N}_])_(?!\s)([\s\S]+?)(?<!\s)_(?![\p{L}\p{N}_])/gu, '<i>$1</i>')
       .replace(/~~([\s\S]+?)~~/g, '<s class="cdx-strikethrough">$1</s>')
       .replace(/(?: {2,}|\\)\n/g, '<br>')

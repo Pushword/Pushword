@@ -1,5 +1,5 @@
 ---
-title: ''
+title: 'asterisk emphasis is visible consistently in the block editor'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -34,3 +34,9 @@ belongs in the feature doc, which you link to instead.
 
 Several changes land here between two tags: append to the file, do not replace it.
 -->
+
+**Concerns:** `pushword/admin-block-editor`
+
+## Asterisk emphasis in the block editor
+
+The block editor supports asterisk italics and bold italics, and keeps broken emphasis markers visible. Update the editor's public assets with the package.
