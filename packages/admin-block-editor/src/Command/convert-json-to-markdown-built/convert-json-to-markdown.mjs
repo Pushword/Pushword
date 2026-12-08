@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // node_modules/@codexteam/icons/dist/index.mjs
-var l = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" fill=\"none\" viewBox=\"0 0 24 24\"><path stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"2\" d=\"M18 7L6 7\"/><path stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"2\" d=\"M18 17H6\"/><path stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"2\" d=\"M16 12L8 12\"/></svg>";
+var l$1 = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" fill=\"none\" viewBox=\"0 0 24 24\"><path stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"2\" d=\"M18 7L6 7\"/><path stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"2\" d=\"M18 17H6\"/><path stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"2\" d=\"M16 12L8 12\"/></svg>";
 var d = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" fill=\"none\" viewBox=\"0 0 24 24\"><path stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"2\" d=\"M17 7L5 7\"/><path stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"2\" d=\"M17 17H5\"/><path stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"2\" d=\"M13 12L5 12\"/></svg>";
 var k$2 = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" fill=\"none\" viewBox=\"0 0 24 24\"><path stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"2\" d=\"M19 7L7 7\"/><path stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"2\" d=\"M19 17H7\"/><path stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"2\" d=\"M19 12L11 12\"/></svg>";
 var a$1 = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" fill=\"none\" viewBox=\"0 0 24 24\"><path stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"2\" d=\"M7 10L11.8586 14.8586C11.9367 14.9367 12.0633 14.9367 12.1414 14.8586L17 10\"/></svg>";
@@ -5731,12 +5731,17 @@ var Header = class {
 		console.error("vite-plugin-css-injected-by-js", a);
 	}
 })();
-var a = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" fill=\"none\" viewBox=\"0 0 24 24\"><path stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"2\" d=\"M8 9V7.2C8 7.08954 8.08954 7 8.2 7L12 7M16 9V7.2C16 7.08954 15.9105 7 15.8 7L12 7M12 7L12 17M12 17H10M12 17H14\"/></svg>";
+var l = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" fill=\"none\" viewBox=\"0 0 24 24\"><path stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"2\" d=\"M8 9V7.2C8 7.08954 8.08954 7 8.2 7L12 7M16 9V7.2C16 7.08954 15.9105 7 15.8 7L12 7M12 7L12 17M12 17H10M12 17H14\"/></svg>";
 function o$1(i) {
-	const t = globalThis.document.createElement("div");
-	t.innerHTML = i.trim();
-	const e = globalThis.document.createDocumentFragment();
-	return e.append(...Array.from(t.childNodes)), e;
+	const e = globalThis.document.createElement("div");
+	e.innerHTML = i.trim();
+	const t = globalThis.document.createDocumentFragment();
+	return t.append(...Array.from(e.childNodes)), t;
+}
+function s(i) {
+	if ((i.textContent || "").trim() !== "") return !1;
+	const t = Array.from(i.children);
+	return t.length === 0 || t.length === 1 && t[0].tagName === "BR" ? !0 : t.every((n) => s(n));
 }
 /**
 * Base Paragraph Block for the Editor.js.
@@ -5746,7 +5751,7 @@ function o$1(i) {
 * @copyright CodeX 2018
 * @license The MIT License (MIT)
 */
-var r$1 = class r$1 {
+var a = class a {
 	/**
 	* Default placeholder for Paragraph Tool
 	*
@@ -5765,11 +5770,11 @@ var r$1 = class r$1 {
 	* @param {object} params.api - editor.js api
 	* @param {boolean} readOnly - read only mode flag
 	*/
-	constructor({ data: t, config: e, api: n, readOnly: s }) {
-		this.api = n, this.readOnly = s, this._CSS = {
+	constructor({ data: e, config: t, api: n, readOnly: r }) {
+		this.api = n, this.readOnly = r, this._CSS = {
 			block: this.api.styles.block,
 			wrapper: "ce-paragraph"
-		}, this.readOnly || (this.onKeyUp = this.onKeyUp.bind(this)), this._placeholder = e.placeholder ? e.placeholder : r$1.DEFAULT_PLACEHOLDER, this._data = t ?? {}, this._element = null, this._preserveBlank = e.preserveBlank ?? !1;
+		}, this.readOnly || (this.onKeyUp = this.onKeyUp.bind(this)), this._placeholder = t.placeholder ? t.placeholder : a.DEFAULT_PLACEHOLDER, this._data = e ?? {}, this._element = null, this._preserveBlank = t.preserveBlank ?? !1;
 	}
 	/**
 	* Check if text content is empty and set empty string to inner html.
@@ -5777,10 +5782,10 @@ var r$1 = class r$1 {
 	*
 	* @param {KeyboardEvent} e - key up event
 	*/
-	onKeyUp(t) {
-		if (t.code !== "Backspace" && t.code !== "Delete" || !this._element) return;
-		const { textContent: e } = this._element;
-		e === "" && (this._element.innerHTML = "");
+	onKeyUp(e) {
+		if (e.code !== "Backspace" && e.code !== "Delete" || !this._element) return;
+		const { textContent: t } = this._element;
+		t === "" && (this._element.innerHTML = "");
 	}
 	/**
 	* Create Tool's view
@@ -5789,8 +5794,8 @@ var r$1 = class r$1 {
 	* @private
 	*/
 	drawView() {
-		const t = globalThis.document.createElement("DIV");
-		return t.classList.add(this._CSS.wrapper, this._CSS.block), t.contentEditable = "false", t.dataset.placeholderActive = this.api.i18n.t(this._placeholder), this._data.text && (t.innerHTML = this._data.text), this.readOnly || (t.contentEditable = "true", t.addEventListener("keyup", this.onKeyUp)), t;
+		const e = globalThis.document.createElement("DIV");
+		return e.classList.add(this._CSS.wrapper, this._CSS.block), e.contentEditable = "false", e.dataset.placeholderActive = this.api.i18n.t(this._placeholder), this._data.text && (e.innerHTML = this._data.text), this.readOnly || (e.contentEditable = "true", e.addEventListener("keyup", this.onKeyUp)), e;
 	}
 	/**
 	* Return Tool's view
@@ -5807,11 +5812,21 @@ var r$1 = class r$1 {
 	* @param {ParagraphData} data
 	* @public
 	*/
-	merge(t) {
+	merge(e) {
 		if (!this._element) return;
-		this._data.text += t.text;
-		const e = o$1(t.text);
-		this._element.appendChild(e), this._element.normalize();
+		this._data.text += e.text;
+		const t = o$1(e.text), n = this._element.lastChild;
+		if (n) {
+			if (n.nodeType === Node.ELEMENT_NODE && n.tagName === "DIV" && s(n)) {
+				this._element.insertBefore(t, n), this._element.removeChild(n), this._element.normalize();
+				return;
+			}
+			if (n.nodeType === Node.ELEMENT_NODE && n.tagName === "BR" && n.previousSibling && n.previousSibling.nodeType === Node.ELEMENT_NODE) {
+				this._element.insertBefore(t, n), this._element.removeChild(n), this._element.normalize();
+				return;
+			}
+		}
+		this._element.appendChild(t), this._element.normalize();
 	}
 	/**
 	* Validate Paragraph block data:
@@ -5821,8 +5836,8 @@ var r$1 = class r$1 {
 	* @returns {boolean} false if saved data is not correct, otherwise true
 	* @public
 	*/
-	validate(t) {
-		return !(t.text.trim() === "" && !this._preserveBlank);
+	validate(e) {
+		return !(e.text.trim() === "" && !this._preserveBlank);
 	}
 	/**
 	* Extract Tool's data from the view
@@ -5831,8 +5846,8 @@ var r$1 = class r$1 {
 	* @returns {ParagraphData} - saved data
 	* @public
 	*/
-	save(t) {
-		return { text: t.innerHTML };
+	save(e) {
+		return { text: e.innerHTML };
 	}
 	/**
 	* On paste callback fired from Editor.
@@ -5840,9 +5855,9 @@ var r$1 = class r$1 {
 	* @param {HTMLPasteEvent} event - event with pasted data
 	* @returns {Promise<void>} resolves when the pasted content is rendered
 	*/
-	onPaste(t) {
-		const e = { text: t.detail.data.innerHTML };
-		return this._data = e, new Promise((n) => {
+	onPaste(e) {
+		const t = { text: e.detail.data.innerHTML };
+		return this._data = t, new Promise((n) => {
 			globalThis.window.requestAnimationFrame(() => {
 				this._element && (this._element.innerHTML = this._data.text || ""), n();
 			});
@@ -5889,13 +5904,13 @@ var r$1 = class r$1 {
 	*/
 	static get toolbox() {
 		return {
-			icon: a,
+			icon: l,
 			title: "Text"
 		};
 	}
 };
 // src/assets/tools/Paragraph/Paragraph.ts
-var Paragraph = class extends r$1 {
+var Paragraph = class extends a {
 	save(content) {
 		const data = super.save(content);
 		if (data.text === "<br>") data.text = "";
@@ -11576,7 +11591,7 @@ var Table = class {
 				},
 				{
 					label: this.api.i18n.t("Align center"),
-					icon: l,
+					icon: l$1,
 					isActive: () => this.columnAlignments[this.hoveredColumn - 1] === "center",
 					onClick: () => {
 						this.setColumnAlignment(this.selectedColumn, "center");

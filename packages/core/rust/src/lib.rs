@@ -1151,10 +1151,9 @@ fn render_compact_table_row(
     if entering {
         if header {
             context.write_str("<thead>")?;
-        } else if node
-            .previous_sibling()
-            .is_some_and(|previous| matches!(previous.data().value, NodeValue::TableRow(true)))
-        {
+        } else if node.previous_sibling().is_some_and(
+            |previous| matches!(previous.data().value, NodeValue::TableRow(ref row) if row.header),
+        ) {
             context.write_str("<tbody>")?;
         }
         context.write_str("<tr>")?;
@@ -1174,7 +1173,7 @@ fn render_table_cell(
     span: usize,
 ) -> fmt::Result {
     let row = node.parent().expect("table cells have a row");
-    let header = matches!(row.data().value, NodeValue::TableRow(true));
+    let header = matches!(row.data().value, NodeValue::TableRow(ref row) if row.header);
     let tag = if header { "th" } else { "td" };
     if entering {
         if !context.user.compact_table.get() {
@@ -1209,10 +1208,10 @@ fn render_table_cell(
 }
 
 fn triple_emphasis(node: Node<'_>, settings: &RenderSettings<'_>) -> bool {
-    matches!(node.data().value, NodeValue::Emph)
+    matches!(node.data().value, NodeValue::Emph(_))
         && node
             .first_child()
-            .is_some_and(|child| matches!(child.data().value, NodeValue::Strong))
+            .is_some_and(|child| matches!(child.data().value, NodeValue::Strong(_)))
         && settings
             .source_span(node.data().sourcepos)
             .is_some_and(|source| source.starts_with("***") && source.ends_with("***"))
@@ -1338,14 +1337,14 @@ fn render(
                 context.write_str("</code></pre>\n")?;
             }
         }
-        NodeValue::Emph if triple_emphasis(node, context.user) => {
+        NodeValue::Emph(_) if triple_emphasis(node, context.user) => {
             context.write_str(if entering {
                 "<strong><em>"
             } else {
                 "</em></strong>"
             })?;
         }
-        NodeValue::Strong
+        NodeValue::Strong(_)
             if node
                 .parent()
                 .is_some_and(|parent| triple_emphasis(parent, context.user)) => {}
@@ -1384,7 +1383,7 @@ fn render(
                 && parent
                     .first_child()
                     .is_some_and(|first| first.same_node(node))
-                && let NodeValue::TaskItem(task) = parent.data().value
+                && let NodeValue::TaskItem(ref task) = parent.data().value
             {
                 checkbox(context, task.symbol.is_some())?;
             }
@@ -1426,11 +1425,11 @@ fn render(
         NodeValue::Table(_) if !entering && context.user.compact_table.replace(false) => {
             context.write_str("</tbody></table>\n")?;
         }
-        NodeValue::TableRow(true) if empty_table_head(node) => {
+        NodeValue::TableRow(row) if row.header && empty_table_head(node) => {
             return Ok(ChildRendering::Skip);
         }
-        NodeValue::TableRow(header) if context.user.compact_table.get() => {
-            render_compact_table_row(context, node, entering, *header)?;
+        NodeValue::TableRow(row) if context.user.compact_table.get() => {
+            render_compact_table_row(context, node, entering, row.header)?;
         }
         NodeValue::TableCell => {
             if colspan_marker(node)

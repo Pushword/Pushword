@@ -8,6 +8,7 @@ use Cocur\Slugify\Slugify;
 use DateTime;
 use DateTimeInterface;
 use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\DBAL\Schema\DefaultExpression\CurrentTimestamp;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Exception;
@@ -199,7 +200,7 @@ class Page implements IdInterface, Taggable, Stringable, Weightable, CustomPrope
         return preg_replace('@<a[^>]+"></a>@U', '', $content) ?? throw new Exception();
     }
 
-    #[ORM\Column(type: Types::DATETIME_MUTABLE, nullable: true, options: ['default' => 'CURRENT_TIMESTAMP'])]
+    #[ORM\Column(type: Types::DATETIME_MUTABLE, nullable: true, options: ['default' => new CurrentTimestamp()])]
     public ?DateTimeInterface $publishedAt = null;
 
     /**

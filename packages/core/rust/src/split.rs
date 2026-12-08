@@ -296,12 +296,11 @@ impl Walker {
                 let heading = tag.len() == 2
                     && tag.starts_with('h')
                     && matches!(tag.as_bytes()[1], b'1'..=b'6');
-                let html_namespace =
-                    element.value().name.ns.as_ref() == "http://www.w3.org/1999/xhtml";
+                let html_namespace = &*element.value().name.ns == "http://www.w3.org/1999/xhtml";
                 if element.value().attrs.keys().any(|name| {
                     name.prefix
                         .as_ref()
-                        .is_some_and(|prefix| prefix.as_ref() == "xlink")
+                        .is_some_and(|prefix| &**prefix == "xlink")
                 }) {
                     return Err(DeclineReason::UnsupportedAttribute);
                 }

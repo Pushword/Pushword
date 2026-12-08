@@ -161,7 +161,7 @@ impl TokenSink for AnchorSink {
         }
 
         for attribute in &tag.attrs {
-            if attribute.name.local.as_ref() == "id" || attribute.name.local.as_ref() == "name" {
+            if matches!(&*attribute.name.local, "id" | "name") {
                 state.anchors.insert(attribute.value.to_string());
             }
         }

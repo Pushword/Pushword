@@ -5,7 +5,7 @@ route, a constellation, staggered words and a circular outro. This example ships
 with `pushword/repurpose`, including its two demo photos, which are AI-generated,
 royalty-free images. Preparation uses the package's bundled fonts and HyperFrames
 template; it needs no PHP, database, media library or development app. Rendering
-requires Node.js 22+, npm and FFmpeg (including ffprobe).
+requires Node.js 22.19+, npm and FFmpeg (including ffprobe).
 
 From a Composer site's root, prepare a **new** directory (its parent must exist):
 

@@ -16,7 +16,7 @@ class SocialPostRevision
 {
     #[ORM\Id]
     #[ORM\ManyToOne(targetEntity: SocialPost::class)]
-    #[ORM\JoinColumn(name: 'post_id', nullable: false, onDelete: 'CASCADE')]
+    #[ORM\JoinColumn(name: 'post_id', onDelete: 'CASCADE')]
     public SocialPost $post;
 
     #[ORM\Id]

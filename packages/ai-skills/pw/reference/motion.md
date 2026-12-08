@@ -13,7 +13,7 @@ social network. For static slides only, use [carousel.md](carousel.md).
 | Feature docs | `packages/docs/content/extension/repurpose.md` | `vendor/pushword/docs/content/extension/repurpose.md` |
 | Media API docs | `packages/docs/content/media-api.md` | `vendor/pushword/docs/content/media-api.md` |
 
-Rendering needs Node.js 22+, npm, FFmpeg (including ffprobe) and Chromium's system libraries. The CMS needs
+Rendering needs Node.js 22.19+, npm, FFmpeg (including ffprobe) and Chromium's system libraries. The CMS needs
 none of the Node dependencies: install them in the generated project. Read its
 README for the pinned runtime and render commands. Keep authored projects and
 their npm lockfiles outside `vendor/`; Composer updates replace package files.

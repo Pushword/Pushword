@@ -7,11 +7,11 @@ license = "MIT"
 description = "Optional Pushword content analysis and Markdown compatibility probe"
 
 [dependencies]
-comrak = { version = "0.55", default-features = false, features = ["attributes"] }
+comrak = { version = "1.3", default-features = false, features = ["attributes"] }
 regex = "1"
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["raw_value"] }
-scraper = { version = "0.27", default-features = false, features = ["deterministic", "errors"] }
+serde_json = { version = "1.0.157", features = ["raw_value"] }
+scraper = { version = "0.29", default-features = false, features = ["deterministic", "errors"] }
 ego-tree = "0.11"
 
 [dev-dependencies]

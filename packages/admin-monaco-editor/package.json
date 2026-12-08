@@ -24,6 +24,6 @@
     "webpack-cli": "^7.3.1"
   },
   "resolutions": {
-    "monaco-editor/dompurify": "3.5.0"
+    "monaco-editor/dompurify": "3.5.1"
   }
 }

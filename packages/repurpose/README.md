@@ -37,7 +37,7 @@ It covers the brief, scene authoring, visual checks, video render, upload and
 attachment to an admin draft.
 
 Try the complete [NORD. motion example](examples/nord/README.md), shipped with
-this package. From a Composer site's root (Node.js 22+ and FFmpeg):
+this package. From a Composer site's root (Node.js 22.19+ and FFmpeg):
 
 ```sh
 node vendor/pushword/repurpose/examples/nord/prepare.mjs /tmp/nord-motion

@@ -228,6 +228,9 @@ loaded from the site's assets only when a diagram is present. Without JavaScript
 or if rendering fails, the code stays readable. Mermaid's strict security mode
 disables diagram click actions and encodes HTML labels.
 
+For flowcharts that need explicit row and column placement, set `layout: grid`
+in the [diagram configuration](https://mermaid.js.org/syntax/grid-layout.html#enable-the-layout).
+
 Custom themes overriding the base template's `css_stylesheets` or `script` blocks
 must retain `parent()` or include these assets through Twig's `asset()` function:
 

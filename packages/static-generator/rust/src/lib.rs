@@ -111,8 +111,8 @@ fn serialize(
     let xmlns = "http://www.w3.org/2000/xmlns/";
     let ordered = attrs
         .iter()
-        .filter(|(name, _)| name.ns.as_ref() == xmlns)
-        .chain(attrs.iter().filter(|(name, _)| name.ns.as_ref() != xmlns));
+        .filter(|(name, _)| &*name.ns == xmlns)
+        .chain(attrs.iter().filter(|(name, _)| &*name.ns != xmlns));
     for (name, value) in ordered {
         // DOMDocument rejects Alpine's @event shorthand attribute names.
         if name.local.contains('@') {
@@ -123,7 +123,7 @@ fn serialize(
         if let Some(prefix) = name.prefix.as_ref().filter(|prefix| {
             !prefix.is_empty()
                 && !(profile == Serialization::Html5
-                    && prefix.as_ref() == "xml"
+                    && &**prefix == "xml"
                     && matches!(name.local.as_ref(), "lang" | "space"))
         }) {
             output.push_str(prefix);
@@ -150,7 +150,7 @@ fn serialize(
         }
         let uri = name.prefix.is_none()
             && (matches!(name.local.as_ref(), "href" | "src" | "action")
-                || (tag == "a" && name.local.as_ref() == "name"));
+                || (tag == "a" && &*name.local == "name"));
         let mut escaped = if profile.is_html5() && uri {
             escape_uri(value, profile)
         } else {

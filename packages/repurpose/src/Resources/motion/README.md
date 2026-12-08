@@ -7,7 +7,7 @@ does not need the Pushword site to be running.
 
 ## Preview and render
 
-Use Node.js 22 or later with npm and FFmpeg:
+Use Node.js 22.19 or later with npm and FFmpeg:
 
 ```sh
 npm install

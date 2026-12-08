@@ -81,7 +81,7 @@ final class EditorialTimezoneTest extends TestCase
     {
         $date = new DateTime('2026-09-30 14:00:00 UTC');
 
-        new EditorialTimezone('Europe/Paris')->format($date);
+        self::assertSame('2026-09-30 16:00+02:00', new EditorialTimezone('Europe/Paris')->format($date));
 
         self::assertSame('2026-09-30 14:00:00 UTC', $date->format('Y-m-d H:i:s T'));
     }

@@ -274,7 +274,7 @@ npm run still -- --frame=45
 npm run render
 ```
 
-Requires Node.js 22+, npm and FFmpeg (including ffprobe) on the rendering machine.
+Requires Node.js 22.19+, npm and FFmpeg (including ffprobe) on the rendering machine.
 HyperFrames finds or downloads a headless browser; Chromium's system libraries
 must be installed. No Node dependency is added to the CMS. The resulting H.264
 video is `out/video.mp4`.

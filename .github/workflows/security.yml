@@ -27,6 +27,7 @@ jobs:
         run: |
           make -C packages/static-generator/rust audit
           make -C packages/core/rust audit
+          cargo audit --deny warnings --file packages/page-scanner/rust/Cargo.lock
 
   sast:
     name: JavaScript SAST
