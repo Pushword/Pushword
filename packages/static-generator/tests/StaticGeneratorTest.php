@@ -491,6 +491,69 @@ final class StaticGeneratorTest extends KernelTestCase
         return new CommandTester($application->find('pw:static'));
     }
 
+    public function testIncrementalRegeneratesParentFeedWhenScheduledChildBecomesPublished(): void
+    {
+        self::bootKernel();
+        $this->overrideStaticDir();
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $staticDir = $this->getStaticDir();
+
+        $parent = $this->makeProbePage('incremental-scheduled-parent');
+        $existing = $this->makeProbePage('incremental-scheduled-existing');
+        $existing->parentPage = $parent;
+
+        $scheduled = $this->makeProbePage('incremental-scheduled-new');
+        $scheduled->parentPage = $parent;
+        $scheduled->publishedAt = new DateTime('+1 day');
+
+        foreach ([$parent, $existing, $scheduled] as $page) {
+            $em->persist($page);
+        }
+        $em->flush();
+
+        try {
+            $options = ['host' => 'localhost.dev', '--workers' => 1, '--format' => 'text'];
+            $tester = $this->rebootStaticCommandTester();
+            self::assertSame(0, $tester->execute($options), $tester->getDisplay());
+
+            $feed = $staticDir.'/incremental-scheduled-parent.xml';
+            $scheduledOutput = $staticDir.'/incremental-scheduled-new.html';
+            self::assertFileExists($feed);
+            $initialFeed = (string) file_get_contents($feed);
+            self::assertStringContainsString('/incremental-scheduled-existing', $initialFeed);
+            self::assertStringNotContainsString('/incremental-scheduled-new', $initialFeed);
+            self::assertFileDoesNotExist($scheduledOutput);
+
+            // Simulate the deadline passing without an ORM write or an epoch bump.
+            $epoch = self::getContainer()->get(RenderEpoch::class)->get('localhost.dev');
+            self::getContainer()->get(EntityManagerInterface::class)->getConnection()->update(
+                'page',
+                ['published_at' => new DateTime('-1 minute')->format('Y-m-d H:i:s')],
+                ['id' => $scheduled->id],
+            );
+
+            $tester = $this->rebootStaticCommandTester();
+            self::assertSame($epoch, self::getContainer()->get(RenderEpoch::class)->get('localhost.dev'));
+            $options['--incremental'] = true;
+            self::assertSame(0, $tester->execute($options), $tester->getDisplay());
+            self::assertFileExists($scheduledOutput);
+            self::assertStringContainsString('/incremental-scheduled-new', (string) file_get_contents($feed));
+
+            $tester = $this->rebootStaticCommandTester();
+            self::assertSame(0, $tester->execute($options), $tester->getDisplay());
+            self::assertStringContainsString('Skipped localhost.dev/incremental-scheduled-parent (unchanged)', $tester->getDisplay());
+        } finally {
+            $em = self::getContainer()->get(EntityManagerInterface::class);
+            foreach ([$scheduled, $existing, $parent] as $page) {
+                $stored = $em->find(Page::class, $page->id);
+                if ($stored instanceof Page) {
+                    $em->remove($stored);
+                }
+            }
+            $em->flush();
+        }
+    }
+
     public function testIncrementalPrunesDeletedAndUnpublishedPages(): void
     {
         self::bootKernel();
