@@ -377,6 +377,7 @@ In the admin, the **audience** select on a contact *moves* that subscription; it
 does not add one. **Subscriptions**, at the bottom of the contact page, lists
 every row for the same address, whatever its audience and status. In **Contacts**,
 click a tag or enter its full, case-sensitive name in **Filters** to find matching contacts.
+When editing a contact, search **Tags** to reuse a tag or type a new one.
 
 Mailing the same address from two hosts separately therefore takes two audiences.
 `optinHost` is provenance, never scope: an audience spanning several locale hosts
@@ -464,6 +465,7 @@ automation's trigger, its recipients, its stop condition — is edited as rows
 offered come from the rule's own vocabulary, so choosing `page` as an
 automation's source swaps them, and values are suggested from what the site
 already has: its tags, templates, section slugs and property keys in use.
+The **Campaigns** list shows tag conditions under each audience, including excluded tags.
 
 **Edit as text** switches to the JSON at any time. A rule the builder cannot show
 (a `pages_list` search) stays text. Both write the same field and pass the same
