@@ -1588,16 +1588,16 @@
         },
         {
             "name": "firebase/php-jwt",
-            "version": "v7.2.3",
+            "version": "v7.3.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/googleapis/php-jwt.git",
-                "reference": "ecdd27ef66427d8c2e9f143d034a0cb8618e4612"
+                "reference": "80013d089d8de1b69c8cf4b495d44c11738d8ef3"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/googleapis/php-jwt/zipball/ecdd27ef66427d8c2e9f143d034a0cb8618e4612",
-                "reference": "ecdd27ef66427d8c2e9f143d034a0cb8618e4612",
+                "url": "https://api.github.com/repos/googleapis/php-jwt/zipball/80013d089d8de1b69c8cf4b495d44c11738d8ef3",
+                "reference": "80013d089d8de1b69c8cf4b495d44c11738d8ef3",
                 "shasum": ""
             },
             "require": {
@@ -1606,7 +1606,7 @@
             "require-dev": {
                 "guzzlehttp/guzzle": "^7.4||^8.0",
                 "phpfastcache/phpfastcache": "^9.2",
-                "phpseclib/phpseclib": "~3.0",
+                "phpseclib/phpseclib": "^3.0||^4.0.1",
                 "phpspec/prophecy-phpunit": "^2.2",
                 "phpunit/phpunit": "^9.5",
                 "psr/cache": "^2.0||^3.0",
@@ -1656,9 +1656,9 @@
             ],
             "support": {
                 "issues": "https://github.com/googleapis/php-jwt/issues",
-                "source": "https://github.com/googleapis/php-jwt/tree/v7.2.3"
+                "source": "https://github.com/googleapis/php-jwt/tree/v7.3.0"
             },
-            "time": "2026-12-07T23:48:04+00:00"
+            "time": "2026-12-09T00:57:42+00:00"
         },
         {
             "name": "fortawesome/font-awesome",
@@ -3438,16 +3438,16 @@
         },
         {
             "name": "masterminds/html5",
-            "version": "2.12.0",
+            "version": "2.13.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/Masterminds/html5-php.git",
-                "reference": "15e16663bd6f512352209d0e3a789c0a691c0d9b"
+                "reference": "a0d4fa584963d60c6abef6606e1f11ad91df07fd"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/Masterminds/html5-php/zipball/15e16663bd6f512352209d0e3a789c0a691c0d9b",
-                "reference": "15e16663bd6f512352209d0e3a789c0a691c0d9b",
+                "url": "https://api.github.com/repos/Masterminds/html5-php/zipball/a0d4fa584963d60c6abef6606e1f11ad91df07fd",
+                "reference": "a0d4fa584963d60c6abef6606e1f11ad91df07fd",
                 "shasum": ""
             },
             "require": {
@@ -3500,9 +3500,9 @@
             ],
             "support": {
                 "issues": "https://github.com/Masterminds/html5-php/issues",
-                "source": "https://github.com/Masterminds/html5-php/tree/2.12.0"
+                "source": "https://github.com/Masterminds/html5-php/tree/2.13.0"
             },
-            "time": "2026-10-25T08:57:58+00:00"
+            "time": "2026-12-08T21:56:46+00:00"
         },
         {
             "name": "mjaschen/phpgeo",
@@ -4587,16 +4587,16 @@
         },
         {
             "name": "pushword/dev-app",
-            "version": "1.0.145",
+            "version": "1.0.146",
             "source": {
                 "type": "git",
                 "url": "https://github.com/Pushword/dev-app.git",
-                "reference": "54a214b18f1a47b3041d7a464035bde95eb8fb2c"
+                "reference": "dd725c1c61a6b70a13cdc14c5db5a61e1a88fda7"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/Pushword/dev-app/zipball/54a214b18f1a47b3041d7a464035bde95eb8fb2c",
-                "reference": "54a214b18f1a47b3041d7a464035bde95eb8fb2c",
+                "url": "https://api.github.com/repos/Pushword/dev-app/zipball/dd725c1c61a6b70a13cdc14c5db5a61e1a88fda7",
+                "reference": "dd725c1c61a6b70a13cdc14c5db5a61e1a88fda7",
                 "shasum": ""
             },
             "require": {
@@ -4637,7 +4637,7 @@
                     "type": "liberapay"
                 }
             ],
-            "time": "2026-12-08T10:22:32+00:00"
+            "time": "2026-12-08T16:59:58+00:00"
         },
         {
             "name": "sensiolabs/ansi-to-html",
@@ -14927,16 +14927,16 @@
         },
         {
             "name": "phpstan/phpstan-doctrine",
-            "version": "2.1.7",
+            "version": "2.1.8",
             "source": {
                 "type": "git",
                 "url": "https://github.com/phpstan/phpstan-doctrine.git",
-                "reference": "38a169d224186d9184f3275c8b76972efe69357b"
+                "reference": "10d8f1ac27613dbb01907037b8862e4b63535801"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/phpstan/phpstan-doctrine/zipball/38a169d224186d9184f3275c8b76972efe69357b",
-                "reference": "38a169d224186d9184f3275c8b76972efe69357b",
+                "url": "https://api.github.com/repos/phpstan/phpstan-doctrine/zipball/10d8f1ac27613dbb01907037b8862e4b63535801",
+                "reference": "10d8f1ac27613dbb01907037b8862e4b63535801",
                 "shasum": ""
             },
             "require": {
@@ -14998,9 +14998,9 @@
             ],
             "support": {
                 "issues": "https://github.com/phpstan/phpstan-doctrine/issues",
-                "source": "https://github.com/phpstan/phpstan-doctrine/tree/2.1.7"
+                "source": "https://github.com/phpstan/phpstan-doctrine/tree/2.1.8"
             },
-            "time": "2026-12-08T10:09:00+00:00"
+            "time": "2026-12-09T08:56:35+00:00"
         },
         {
             "name": "phpstan/phpstan-phpunit",
@@ -19047,16 +19047,16 @@
         },
         {
             "name": "webmozart/assert",
-            "version": "2.5.1",
+            "version": "2.6.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/webmozarts/assert.git",
-                "reference": "e578132c01bd0c64108386ab20d8217cd175ddec"
+                "reference": "b0d359fa709f74e89a1bd1e83c502aed6209f4eb"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/webmozarts/assert/zipball/e578132c01bd0c64108386ab20d8217cd175ddec",
-                "reference": "e578132c01bd0c64108386ab20d8217cd175ddec",
+                "url": "https://api.github.com/repos/webmozarts/assert/zipball/b0d359fa709f74e89a1bd1e83c502aed6209f4eb",
+                "reference": "b0d359fa709f74e89a1bd1e83c502aed6209f4eb",
                 "shasum": ""
             },
             "require": {
@@ -19107,9 +19107,9 @@
             ],
             "support": {
                 "issues": "https://github.com/webmozarts/assert/issues",
-                "source": "https://github.com/webmozarts/assert/tree/2.5.1"
+                "source": "https://github.com/webmozarts/assert/tree/2.6.0"
             },
-            "time": "2026-11-15T13:41:13+00:00"
+            "time": "2026-12-09T11:00:09+00:00"
         }
     ],
     "aliases": [],

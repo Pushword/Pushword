@@ -92,17 +92,17 @@
     flru "1.0.2"
     verkit "^0.5.0"
 
-"@babel/helper-create-class-features-plugin@^8.0.1", "@babel/helper-create-class-features-plugin@^8.1.5":
-  version "8.1.5"
-  resolved "https://registry.yarnpkg.com/@babel/helper-create-class-features-plugin/-/helper-create-class-features-plugin-8.1.5.tgz#12c3cd3a84f4ee6fb65aafa2768677c7f3d49518"
-  integrity sha512-NwrJMZx5NzlXIusYPgAKBgma6kUE1bPjA5ll6NyTPuOriBlUQJZL91WG6pZjuL+KHDTh3v93DyxqBsDiUKt72Q==
+"@babel/helper-create-class-features-plugin@^8.0.1", "@babel/helper-create-class-features-plugin@^8.1.6":
+  version "8.1.6"
+  resolved "https://registry.yarnpkg.com/@babel/helper-create-class-features-plugin/-/helper-create-class-features-plugin-8.1.6.tgz#400879cbcf56e64ea1bc0e161b8975fee969e047"
+  integrity sha512-shk+UVdNuZqO1doQ3gbknIgQbVgl4SGetgJh/a1uO33ikyKM/yZweER+Vo74+Gxt34AZ/OgjDbcZfWu1EpMllg==
   dependencies:
     "@babel/helper-annotate-as-pure" "^8.1.5"
-    "@babel/helper-member-expression-to-functions" "^8.1.5"
+    "@babel/helper-member-expression-to-functions" "^8.1.6"
     "@babel/helper-optimise-call-expression" "^8.1.5"
     "@babel/helper-replace-supers" "^8.1.5"
     "@babel/helper-skip-transparent-expression-wrappers" "^8.1.5"
-    "@babel/traverse" "^8.1.5"
+    "@babel/traverse" "^8.1.6"
     verkit "^0.5.0"
 
 "@babel/helper-globals@^8.0.6", "@babel/helper-globals@^8.1.5":
@@ -110,14 +110,14 @@
   resolved "https://registry.yarnpkg.com/@babel/helper-globals/-/helper-globals-8.1.5.tgz#f2bbc4df039dabb94a39e168f8b0ff2de483a1e1"
   integrity sha512-gT1y8qmSMjjwPYN+2KfnQhEwRLOqxUQaH/iYSkNX+GNzeAY42S/j8ZalzPs9+lJ0SebL3TYqN36JtDQe19LQcA==
 
-"@babel/helper-member-expression-to-functions@^8.1.5":
-  version "8.1.5"
-  resolved "https://registry.yarnpkg.com/@babel/helper-member-expression-to-functions/-/helper-member-expression-to-functions-8.1.5.tgz#a1e943870a7e6ce2a282a65724f8d0f6ae3f947c"
-  integrity sha512-hlH1YO/h3XHQEy6jfGx72/rwxb2xmuh/5u54fVpaxhd1CHnygME966e3b+iuckLEmAFdvwHiwNrgW80xDoOuTw==
+"@babel/helper-member-expression-to-functions@^8.1.5", "@babel/helper-member-expression-to-functions@^8.1.6":
+  version "8.1.6"
+  resolved "https://registry.yarnpkg.com/@babel/helper-member-expression-to-functions/-/helper-member-expression-to-functions-8.1.6.tgz#8e1ce00c2abd6ab2d44dadc28846e959474f640d"
+  integrity sha512-nc9PLYb1BN5Rbb+f/3Gq5rXehrEK5rUaXyy3pfYmQ7PySPMMQjohBJbZzRGkvVozoMb6Gg0cnxJcgpTfVfHB9g==
   dependencies:
     "@babel/helper-skip-transparent-expression-wrappers" "^8.1.5"
-    "@babel/traverse" "^8.1.5"
-    "@babel/types" "^8.1.5"
+    "@babel/traverse" "^8.1.6"
+    "@babel/types" "^8.1.6"
 
 "@babel/helper-module-imports@^8.1.5":
   version "8.1.5"
@@ -188,12 +188,12 @@
     "@babel/template" "^8.1.5"
     "@babel/types" "^8.1.5"
 
-"@babel/parser@^8.0.10", "@babel/parser@^8.1.5":
-  version "8.1.5"
-  resolved "https://registry.yarnpkg.com/@babel/parser/-/parser-8.1.5.tgz#6e7e95590dc1241853ebde782b64000a1043b812"
-  integrity sha512-pP3FUZPDnwLHcOIRwVV18efLXxgU/b8NeRTqV/MEzKVNS4L+YmYZCFZfhTK+bG5L0WXRzbPabt12PnmVo18GgQ==
+"@babel/parser@^8.0.10", "@babel/parser@^8.1.5", "@babel/parser@^8.1.6":
+  version "8.1.6"
+  resolved "https://registry.yarnpkg.com/@babel/parser/-/parser-8.1.6.tgz#615f5e927c0c5115e54f46469549daa66883d35a"
+  integrity sha512-ewaBwtMMn8yE9QWL1HFqeLuUYn+x99czIYeK+zy0Be6RvVsSLbXf8T9/MO4u9WUHBtmAfjLbIBNbQUvPuDRE/Q==
   dependencies:
-    "@babel/types" "^8.1.5"
+    "@babel/types" "^8.1.6"
 
 "@babel/parser@~8.0.0":
   version "8.0.10"
@@ -289,12 +289,12 @@
     "@babel/helper-plugin-utils" "^8.1.5"
 
 "@babel/plugin-transform-typescript@^8.0.6":
-  version "8.1.5"
-  resolved "https://registry.yarnpkg.com/@babel/plugin-transform-typescript/-/plugin-transform-typescript-8.1.5.tgz#51283b9a90171920017c317a806548137c7d7897"
-  integrity sha512-2Xh4x4LJhxKGf4aJWeFoR3gscwJN3EDHBVRwEujKDPsZtl3AON51cfqJqWdIEJ2Zvl4oE/bK0wShOqXGTWRaAA==
+  version "8.1.6"
+  resolved "https://registry.yarnpkg.com/@babel/plugin-transform-typescript/-/plugin-transform-typescript-8.1.6.tgz#6beb92398ae78ce38ca8c44462d0e3b980bd12e5"
+  integrity sha512-/1PBsa40OXjjfkOAtpfaCKPFH0yB7Ce4GG4gQwMQElUzuqXJHHwYiRCn6iSiVIVN0sugQU3oF/yIaJ35HtZ73w==
   dependencies:
     "@babel/helper-annotate-as-pure" "^8.1.5"
-    "@babel/helper-create-class-features-plugin" "^8.1.5"
+    "@babel/helper-create-class-features-plugin" "^8.1.6"
     "@babel/helper-plugin-utils" "^8.1.5"
     "@babel/helper-skip-transparent-expression-wrappers" "^8.1.5"
     "@babel/plugin-syntax-typescript" "^8.1.5"
@@ -330,17 +330,17 @@
     "@babel/parser" "^8.1.5"
     "@babel/types" "^8.1.5"
 
-"@babel/traverse@^8.0.10", "@babel/traverse@^8.1.5":
-  version "8.1.5"
-  resolved "https://registry.yarnpkg.com/@babel/traverse/-/traverse-8.1.5.tgz#f99b966888649ac744501bad59dc2fc7bb24044e"
-  integrity sha512-isbSapmIVe8ZgZqPLJ5HDBJyMMDm50GaWDbrk1Lq/TC/76Ua+1dFC2dsRFLM1R0PCBWLsynZyzHuWO30Ps+4Kg==
+"@babel/traverse@^8.0.10", "@babel/traverse@^8.1.5", "@babel/traverse@^8.1.6":
+  version "8.1.6"
+  resolved "https://registry.yarnpkg.com/@babel/traverse/-/traverse-8.1.6.tgz#e47eb2369567af24ea41854e9f6fa632933346ab"
+  integrity sha512-ozfaqpVaO4yW7GxTV8JirKIW0ZrAilzfm/7RpoLo1K1OlZCpJAnUISrcwn7fMaIF/5IB0VVVF8HuKTrAaCg5YA==
   dependencies:
     "@babel/code-frame" "^8.1.5"
     "@babel/generator" "^8.1.5"
     "@babel/helper-globals" "^8.1.5"
-    "@babel/parser" "^8.1.5"
+    "@babel/parser" "^8.1.6"
     "@babel/template" "^8.1.5"
-    "@babel/types" "^8.1.5"
+    "@babel/types" "^8.1.6"
     obug "^3.0.0"
 
 "@babel/traverse@~8.0.4":
@@ -356,10 +356,10 @@
     "@babel/types" "^8.0.10"
     obug "^3.0.0"
 
-"@babel/types@^8.0.10", "@babel/types@^8.1.5":
-  version "8.1.5"
-  resolved "https://registry.yarnpkg.com/@babel/types/-/types-8.1.5.tgz#bff20590c5dfa0d9b848af7bb06c1658a597b243"
-  integrity sha512-mhkINmhKZEvtLntIA9t/ZT1x+1ESsywcPqoJz8gYfJLyn7R4MPiJrXTWb0u6dC0l3ztVmZTUirvs6GpIRq1StQ==
+"@babel/types@^8.0.10", "@babel/types@^8.1.5", "@babel/types@^8.1.6":
+  version "8.1.6"
+  resolved "https://registry.yarnpkg.com/@babel/types/-/types-8.1.6.tgz#280fc9b5217ae7e84a6accc666832c2f284944e6"
+  integrity sha512-lEAb30uuZWs3Ws32qKeh6nWBFz5j9z+Ek8U64bNGkK1VDfd262tjPEFd6c11N9nHFvFGEnAEDTgYcM5VV+AQdA==
   dependencies:
     "@babel/helper-string-parser" "^8.1.5"
     "@babel/helper-validator-identifier" "^8.1.5"
@@ -980,9 +980,9 @@
   integrity sha512-5o9rlhYacTJjg6lmW/FxDNzVUhXja0OIsEZ0eexT5aauCaFlWu4bv5zCt2ZcXq3Wq2C6RWSEHjBemldmwIOj4A==
 
 "@rolldown/pluginutils@^1.0.0":
-  version "1.1.1"
-  resolved "https://registry.yarnpkg.com/@rolldown/pluginutils/-/pluginutils-1.1.1.tgz#bdb13954851dc43ef5b03992618e0ed5e03c0598"
-  integrity sha512-glFIJDvLNDtJhT9qrMFWLPbvS+skxgt4L0K8Ei2YtnhPysAJnsI7nyxSJxKj4ADeKX0OLjC4ntRkwpLOoS3rwA==
+  version "1.1.2"
+  resolved "https://registry.yarnpkg.com/@rolldown/pluginutils/-/pluginutils-1.1.2.tgz#938f93995261db0ba95104e81a6e3524b6eb5697"
+  integrity sha512-9r1cDtD0TxNBF9lVoW3Xj29xy+K+6581w4SN++wpqCDp+PG7i6hL1iU6H3pxy0ULkApALahn4s8uvN/AsKAIWA==
 
 "@rollup/pluginutils@^5.1.0":
   version "5.6.0"
@@ -2201,9 +2201,9 @@ dunder-proto@^1.0.1:
     gopd "^1.2.0"
 
 electron-to-chromium@^1.5.486:
-  version "1.5.502"
-  resolved "https://registry.yarnpkg.com/electron-to-chromium/-/electron-to-chromium-1.5.502.tgz#023fe0a76e6e9385f1c0f08805eee1b5913b4dc8"
-  integrity sha512-mqv/yBd8LSKEYWH0Nbn4LvRLsb6AKTo/0EaUYQDG8Jv+UF5e94eHNka+gpf8IBQbftXiYe3l/yEn9mBCcN4X5w==
+  version "1.5.504"
+  resolved "https://registry.yarnpkg.com/electron-to-chromium/-/electron-to-chromium-1.5.504.tgz#f9dca85b437654a7fc6fe695d5932765acb6b9ce"
+  integrity sha512-O0cyU+BBK9YG23S9lMVw0fshIhB/RKuQCs8pgeefj7YltmFlSrqLMDyiQHBP8xWlg+mhdE3lZsmwTrQm9CtTWA==
 
 elkjs@^0.12.0:
   version "0.12.2"
@@ -2967,9 +2967,9 @@ minimatch@11.0.10, minimatch@~10.2.4:
     brace-expansion "^5.0.12"
 
 minimatch@^11.0.1, minimatch@^11.0.5:
-  version "11.0.11"
-  resolved "https://registry.yarnpkg.com/minimatch/-/minimatch-11.0.11.tgz#4fd14693ea2b301972b21eef21b489af4cedd5ff"
-  integrity sha512-GGZfWn3zoRfFgA8C/jQuw2NYC9NRF8T9NpQARab2t1QDZg5zTnfOMtq/1RzIVv0/L5AAdtEZOguGVfQYCws6bQ==
+  version "11.0.12"
+  resolved "https://registry.yarnpkg.com/minimatch/-/minimatch-11.0.12.tgz#39457022d518aa122861b4506288d7b26ea63eaa"
+  integrity sha512-dGyog28vhmnAFXZovYZ1g2HRZoWBXiVSkNSttBGkPU/1u33JN7ZX/iY+xsXbrDcTkkFfeG9kLrJ89IuHZvoxRg==
   dependencies:
     "@isaacs/nonrecursive-glob-match" "^1.1.0"
     brace-expansion "^5.0.12"
