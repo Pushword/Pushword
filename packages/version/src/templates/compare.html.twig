@@ -9,6 +9,8 @@
   {{ parent() }}
   <style>
     .version-control { min-width: 0; }
+    .version-control .form-range, .version-control .form-select { min-block-size: 2rem; }
+    .version-editor { min-block-size: 1.5em; overflow-wrap: anywhere; }
     #version-status:not(:empty) { margin-top: .5rem; }
     #diff-container { height: clamp(20rem, 48vh, 34rem); }
     #cp-diff-container { height: 14rem; }
@@ -41,22 +43,24 @@
 {% block main %}
 <div class="card mb-3">
   <div class="card-body py-3">
-    <div class="row g-3 align-items-start">
+    <div class="row g-3 gx-lg-4 align-items-start">
       <div class="col-sm-6 version-control">
         <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-1 mb-1">
           <label for="version-slider" class="small fw-semibold">{{ 'versionReference'|trans }}</label>
           <span id="version-left-label" class="small text-body-secondary" aria-hidden="true"></span>
         </div>
-        <input type="range" class="form-range" id="version-slider" min="0" max="{{ allVersions|length - 1 }}" step="1" disabled>
+        <input type="range" class="form-range d-block mb-0" id="version-slider" min="0" max="{{ allVersions|length - 1 }}" step="1" aria-describedby="version-left-editor" disabled>
+        <p id="version-left-editor" class="version-editor small mt-1 mb-0" data-editor="{{ leftEditor }}">{{ leftEditor ? 'versionEditedBy'|trans({'%editor%': leftEditor}) : 'versionEditorUnknown'|trans }}</p>
       </div>
       <div class="col-sm-6 version-control">
-        <label for="version-right-select" class="small fw-semibold mb-1">{{ 'versionCompareTo'|trans }}</label>
-        <select id="version-right-select" class="form-select form-select-sm w-100" disabled>
+        <label for="version-right-select" class="d-block small fw-semibold mb-1">{{ 'versionCompareTo'|trans }}</label>
+        <select id="version-right-select" class="form-select form-select-sm w-100" aria-describedby="version-right-editor" disabled>
           <option value="current" {{ versionRight == 'current' ? 'selected' : '' }}>{{ 'versionCurrent'|trans }}</option>
           {% for version in allVersions %}
             <option value="{{ version }}" {{ version == versionRight ? 'selected' : '' }}>{{ version|slice(0, 13) }}</option>
           {% endfor %}
         </select>
+        <p id="version-right-editor" class="version-editor small mt-1 mb-0" data-editor="{{ rightEditor }}">{{ rightEditor ? 'versionEditedBy'|trans({'%editor%': rightEditor}) : 'versionEditorUnknown'|trans }}</p>
       </div>
     </div>
     <p id="version-status" class="small text-body-secondary mb-0" role="status">{{ 'versionLoading'|trans }}</p>
@@ -153,12 +157,18 @@
     editable: 'versionEditable'|trans,
     loading: 'versionLoading'|trans,
     loadError: 'versionLoadError'|trans,
+    editedBy: 'versionEditedBy'|trans,
     editorError: 'versionEditorError'|trans,
+    editorUnknown: 'versionEditorUnknown'|trans,
   }|json_encode|raw }};
 
   const slider = document.getElementById('version-slider');
   const leftLabel = document.getElementById('version-left-label');
   const rightSelect = document.getElementById('version-right-select');
+  const editorLabels = {
+    left: document.getElementById('version-left-editor'),
+    right: document.getElementById('version-right-editor'),
+  };
   const status = document.getElementById('version-status');
   const saveButton = document.getElementById('save-changes-btn');
   const restoreButton = document.getElementById('restore-version-btn');
@@ -245,6 +255,21 @@
     leftLabel.textContent = numberedLabel(version, versionLabel(version));
     leftLabel.title = title;
     slider.setAttribute('aria-valuetext', title);
+    syncEditorLabels();
+  }
+
+  function syncEditorLabels() {
+    const selected = { left: allVersions[slider.value], right: rightSelect.value };
+    for (const side of Object.keys(selected)) {
+      const label = editorLabels[side];
+      if (selected[side] !== applied[side]) {
+        label.textContent = '';
+        continue;
+      }
+
+      const editor = versionCache[applied[side]].editor;
+      label.textContent = editor ? labels.editedBy.replace('%editor%', () => editor) : labels.editorUnknown;
+    }
   }
 
   // Live scrubbing: fetch a version's fields as JSON and feed them to the
@@ -257,7 +282,7 @@
   }
 
   function readSide(side) {
-    const data = {};
+    const data = { editor: editorLabels[side].dataset.editor };
     data[contentField] = 'left' === side ? leftContent : rightContent;
     data[cpField] = 'left' === side ? leftCp : rightCp;
     smallFields.forEach(function(field) {
@@ -312,6 +337,7 @@
     const request = Symbol();
     pending.set(side, request);
     saveButton.disabled = restoreButton.disabled = true;
+    syncEditorLabels();
     setStatus(labels.loading);
 
     try {
@@ -340,6 +366,7 @@
     } finally {
       if (pending.get(side) === request) {
         pending.delete(side);
+        syncEditorLabels();
         saveButton.disabled = restoreButton.disabled = pending.size > 0;
         if (pending.size === 0 && status.textContent === labels.loading) setStatus('');
       }

@@ -8,12 +8,14 @@ use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\Group;
 use Pushword\Admin\Tests\AbstractAdminTestClass;
 use Pushword\Core\Entity\Page;
+use Pushword\Core\Entity\User;
 use Pushword\Core\Service\RevisionCalculator;
 use Pushword\Snippet\Entity\Snippet;
 use Pushword\Version\Versionner;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Symfony\Component\Serializer\Encoder\JsonEncoder;
 use Symfony\Component\Serializer\Normalizer\DateTimeNormalizer;
 use Symfony\Component\Serializer\Normalizer\ObjectNormalizer;
@@ -118,7 +120,15 @@ final class ControllerTest extends AbstractAdminTestClass
         $page->h1 = 'Archived page title';
         $page->mainContent = 'fourth';
 
+        $latestEditor = new User();
+        $latestEditor->email = 'diff-editor-'.uniqid().'@example.test';
+
+        $em->persist($latestEditor);
+        $tokenStorage = self::getContainer()->get('security.token_storage');
+        $previousToken = $tokenStorage->getToken();
+        $tokenStorage->setToken(new UsernamePasswordToken($latestEditor, 'main', $latestEditor->getRoles()));
         $em->flush(); // v3 — mirrors current
+        $tokenStorage->setToken($previousToken);
 
         $versions = $versionner->getVersions('page', $id);
         sort($versions);
@@ -147,6 +157,30 @@ final class ControllerTest extends AbstractAdminTestClass
         $client->followRedirect();
         self::assertResponseIsSuccessful();
         self::assertSelectorExists('#version-slider');
+        self::assertSelectorTextSame('#version-left-editor', 'By admin@example.tld');
+        self::assertSelectorTextSame('#version-right-editor', 'By '.$latestEditor->email);
+
+        $client->request(Request::METHOD_GET, $router->generate('admin_version_compare', [
+            'type' => 'page',
+            'id' => $id,
+            'versionLeft' => $versions[2],
+            'versionRight' => $versions[0],
+        ]));
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextSame('#version-left-editor', 'By '.$latestEditor->email);
+        self::assertSelectorTextSame('#version-right-editor', 'By admin@example.tld');
+
+        foreach ([$versions[0] => 'admin@example.tld', 'current' => $latestEditor->email] as $version => $editor) {
+            $client->request(Request::METHOD_GET, $router->generate('admin_version_data', [
+                'type' => 'page',
+                'id' => $id,
+                'version' => $version,
+            ]));
+            self::assertResponseIsSuccessful();
+            $data = json_decode((string) $client->getResponse()->getContent(), true);
+            self::assertIsArray($data);
+            self::assertSame($editor, $data['editor']);
+        }
 
         $reviewUrl = $router->generate('admin_version_review', ['type' => 'page', 'id' => $id]);
         $client->request(Request::METHOD_GET, $reviewUrl);
@@ -163,6 +197,10 @@ final class ControllerTest extends AbstractAdminTestClass
         $versionner->reset('page', $id);
         $em = self::getContainer()->get('doctrine.orm.default_entity_manager');
         $em->remove($em->getRepository(Page::class)->find($id) ?? $page);
+
+        $persistedEditor = $em->getRepository(User::class)->findOneBy(['email' => $latestEditor->email]);
+        self::assertNotNull($persistedEditor);
+        $em->remove($persistedEditor);
         $em->flush();
     }
 
@@ -196,6 +234,43 @@ final class ControllerTest extends AbstractAdminTestClass
         self::assertSelectorNotExists('#main table');
         self::assertSame($this->generateAdminUrl('admin_page_edit', ['id' => $id]), $crawler->selectLink('Edit page')->attr('href'));
 
+        $em = self::getContainer()->get('doctrine.orm.default_entity_manager');
+        $em->remove($em->getRepository(Page::class)->find($id) ?? $page);
+        $em->flush();
+    }
+
+    public function testCurrentPageWithoutAnEditorShowsUnknownAuthor(): void
+    {
+        $client = $this->loginUser();
+        $em = self::getContainer()->get('doctrine.orm.default_entity_manager');
+        $tokenStorage = self::getContainer()->get('security.token_storage');
+        $token = $tokenStorage->getToken();
+        $tokenStorage->setToken(null);
+
+        $page = new Page();
+        $page->host = 'localhost.dev';
+        $page->slug = 'version-without-editor-'.uniqid();
+
+        $em->persist($page);
+        $em->flush();
+
+        $tokenStorage->setToken($token);
+
+        $id = (int) $page->id;
+        $versionner = self::getContainer()->get(Versionner::class);
+        $version = $versionner->getLatestVersion('page', $id);
+        self::assertNotNull($version);
+
+        $client->request(Request::METHOD_GET, self::getContainer()->get('router')->generate('admin_version_compare', [
+            'type' => 'page',
+            'id' => $id,
+            'versionLeft' => $version,
+            'versionRight' => 'current',
+        ]));
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextSame('#version-right-editor', 'Unknown author');
+
+        $versionner->reset('page', $id);
         $em = self::getContainer()->get('doctrine.orm.default_entity_manager');
         $em->remove($em->getRepository(Page::class)->find($id) ?? $page);
         $em->flush();
@@ -250,6 +325,8 @@ final class ControllerTest extends AbstractAdminTestClass
         $compareUrl = $router->generate('admin_version_compare', ['type' => 'snippet', 'id' => $snippet->id, 'versionLeft' => $versions[0], 'versionRight' => 'current']);
         $client->request(Request::METHOD_GET, $compareUrl);
         self::assertSame(200, $client->getResponse()->getStatusCode(), (string) $client->getResponse()->getContent());
+        self::assertSelectorTextSame('#version-left-editor', 'Unknown author');
+        self::assertSelectorTextSame('#version-right-editor', 'Unknown author');
 
         $dataUrl = $router->generate('admin_version_data', ['type' => 'snippet', 'id' => $snippet->id, 'version' => $versions[0]]);
         $client->request(Request::METHOD_GET, $dataUrl);
@@ -257,6 +334,8 @@ final class ControllerTest extends AbstractAdminTestClass
         $payload = json_decode((string) $client->getResponse()->getContent(), true);
         self::assertIsArray($payload);
         self::assertSame('first', $payload['content'], 'version_data returns the snippet content of the requested version');
+        self::assertArrayHasKey('editor', $payload);
+        self::assertNull($payload['editor']);
         self::assertArrayHasKey('unmanagedPropertiesAsYaml', $payload, 'version_data exposes custom properties as YAML');
 
         $currentDataUrl = $router->generate('admin_version_data', ['type' => 'snippet', 'id' => $snippet->id, 'version' => 'current']);
@@ -265,6 +344,8 @@ final class ControllerTest extends AbstractAdminTestClass
         $currentPayload = json_decode((string) $client->getResponse()->getContent(), true);
         self::assertIsArray($currentPayload);
         self::assertSame('second', $currentPayload['content'], 'version_data with `current` returns the live entity content');
+        self::assertArrayHasKey('editor', $currentPayload);
+        self::assertNull($currentPayload['editor']);
 
         $loadUrl = $router->generate('admin_version_load', ['type' => 'snippet', 'id' => $snippet->id, 'version' => $versions[0]]);
         $client->request(Request::METHOD_POST, $loadUrl, ['_token' => $token]);

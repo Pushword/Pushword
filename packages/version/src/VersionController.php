@@ -8,6 +8,7 @@ use EasyCorp\Bundle\EasyAdminBundle\Attribute\AdminRoute;
 use EasyCorp\Bundle\EasyAdminBundle\Contracts\Provider\AdminContextProviderInterface;
 use Exception;
 use InvalidArgumentException;
+use Pushword\Core\Entity\Page;
 use Pushword\Core\Entity\SharedTrait\CustomPropertiesInterface;
 use Pushword\Core\Entity\SharedTrait\IdInterface;
 use Pushword\Version\Entity\VersionLog;
@@ -124,6 +125,8 @@ class VersionController extends AbstractController
             'entity' => $entity,
             'leftEntity' => $left,
             'rightEntity' => $right,
+            'leftEditor' => $this->versionner->editorOf($type, $id, $versionLeft),
+            'rightEditor' => $this->comparisonEditor($type, $id, $versionRight, $right),
             'fields' => self::TYPES[$type]['fields'],
             'versionLeft' => $versionLeft,
             'versionRight' => $versionRight,
@@ -176,7 +179,7 @@ class VersionController extends AbstractController
 
         $accessor = PropertyAccess::createPropertyAccessor();
 
-        $data = [];
+        $data = ['editor' => $this->comparisonEditor($type, $id, $version, $entity)];
         foreach (array_keys(self::TYPES[$type]['fields']) as $field) {
             $value = $accessor->getValue($entity, $field);
             $data[$field] = \is_scalar($value) ? (string) $value : '';
@@ -187,6 +190,15 @@ class VersionController extends AbstractController
         }
 
         return new JsonResponse($data);
+    }
+
+    private function comparisonEditor(string $type, string $id, string $version, object $entity): ?string
+    {
+        if ('current' === $version) {
+            return $entity instanceof Page ? $entity->editedBy?->getUserIdentifier() : null;
+        }
+
+        return $this->versionner->editorOf($type, $id, $version);
     }
 
     /**
