@@ -447,7 +447,7 @@ class CampaignCrudController extends RevisionedNewsletterCrudController
 
         yield FormField::addFieldset('newsletter.campaign.fieldset.audience')->setIcon('fa fa-users');
         if (! $isForm) {
-            yield $audienceField;
+            yield Crud::PAGE_INDEX === $pageName ? $audienceField->setTemplatePath('@PushwordNewsletter/admin/_campaign_index_audience.html.twig') : $audienceField;
         }
 
         yield CriteriaField::new('segmentAsJson', 'newsletter.campaign.field.segment', CriteriaController::SIDE_CONTACT, $this->urlGenerator)->setFormTypeOption('disabled', ! $preparing)

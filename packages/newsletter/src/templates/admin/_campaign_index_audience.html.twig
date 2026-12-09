@@ -1,0 +1,22 @@
+{% macro tag_badges(segment) %}
+  {% for condition in segment.any ?? segment.all ?? segment %}
+    {% if condition.field|default(null) == 'tag' %}
+      <li>
+        <span class="badge badge-secondary text-wrap text-break text-start">
+          {{ condition.op == 'hasNot' ? 'newsletter.campaign.segment.withoutTag'|trans({'%tag%': condition.value}) : condition.value }}
+        </span>
+      </li>
+    {% elseif condition.any is defined or condition.all is defined %}
+      {{ _self.tag_badges(condition) }}
+    {% endif %}
+  {% endfor %}
+{% endmacro %}
+
+{{ include(field.formattedValue is null ? ea().templatePath('label/null') : '@EasyAdmin/crud/field/association.html.twig') }}
+
+{% set tags = _self.tag_badges(entity.instance.segment) %}
+{% if tags|trim is not empty %}
+  <ul class="list-unstyled d-flex flex-wrap gap-1 mt-1 mb-0" role="list" aria-label="{{ 'newsletter.contact.field.tags'|trans }}">
+    {{ tags }}
+  </ul>
+{% endif %}

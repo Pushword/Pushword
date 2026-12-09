@@ -203,6 +203,8 @@ newsletter:
         sent: Inviata
       summary: Destinatari e invio
     revisionConflict: "Questa campagna è cambiata da quando l’hai aperta. Apri la versione più recente prima di salvare le modifiche."
+    segment:
+      withoutTag: 'Senza %tag%'
     status:
       draft: "Bozze"
       scheduled: "Programmate"

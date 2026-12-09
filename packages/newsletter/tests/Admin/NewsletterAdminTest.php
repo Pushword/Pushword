@@ -1049,14 +1049,47 @@ final class NewsletterAdminTest extends AbstractAdminTestClass
         $client = $this->loginUser();
         $audience = $this->seed();
         $this->campaign($audience, 'Audience on index');
+        $draft = $this->campaign($audience, 'Draft without audience');
+        $draft->audience = null;
+        $this->entityManager()->flush();
+
+        try {
+            $crawler = $client->request(Request::METHOD_GET, '/admin/newsletter/campaign');
+
+            self::assertResponseIsSuccessful();
+            $audienceLink = $crawler->filter('td.field-association a[href$="/admin/newsletter/audience/'.$audience->id.'"]');
+            self::assertCount(1, $audienceLink);
+            self::assertSame('Admin test (localhost.dev)', $audienceLink->text());
+            self::assertSame('—', $crawler->filter('tr[data-id="'.$draft->id.'"] td[data-column="audience"]')->text());
+        } finally {
+            $this->entityManager()->getConnection()->delete('newsletter_campaign', ['id' => $draft->id]);
+        }
+    }
+
+    public function testTheCampaignIndexShowsOnlyTagConditionsUnderItsAudience(): void
+    {
+        $client = $this->loginUser();
+        $audience = $this->seed();
+        $campaign = $this->campaign($audience, 'Tagged audience');
+        $campaign->segment = ['all' => [
+            ['field' => 'tag', 'op' => 'has', 'value' => 'Hiking & camping'],
+            ['any' => [
+                ['field' => 'tag', 'op' => 'hasNot', 'value' => '<partners>'],
+                ['field' => 'tag', 'op' => 'has', 'value' => 'VIP'],
+            ]],
+            ['field' => 'locale', 'op' => '=', 'value' => 'fr'],
+        ]];
+        $untagged = $this->campaign($audience, 'Locale only');
+        $untagged->segment = [['field' => 'locale', 'op' => '=', 'value' => 'fr']];
         $this->entityManager()->flush();
 
         $crawler = $client->request(Request::METHOD_GET, '/admin/newsletter/campaign');
 
-        self::assertSame(200, $client->getResponse()->getStatusCode());
-        $audienceLink = $crawler->filter('td.field-association a[href$="/admin/newsletter/audience/'.$audience->id.'"]');
-        self::assertCount(1, $audienceLink);
-        self::assertSame('Admin test (localhost.dev)', $audienceLink->text());
+        self::assertResponseIsSuccessful();
+        $audienceCell = $crawler->filter('tr[data-id="'.$campaign->id.'"] td[data-column="audience"]');
+        $tags = $audienceCell->filter('ul[aria-label="Tags"]');
+        self::assertSame(['Hiking & camping', 'Without <partners>', 'VIP'], $tags->filter('li')->each(static fn (Crawler $tag): string => $tag->text()));
+        self::assertCount(0, $crawler->filter('tr[data-id="'.$untagged->id.'"] td[data-column="audience"] ul'));
     }
 
     public function testTheCampaignIndexShowsTheActualOrScheduledSendDate(): void

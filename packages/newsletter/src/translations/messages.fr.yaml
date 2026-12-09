@@ -203,6 +203,8 @@ newsletter:
         sent: Envoyée
       summary: Destinataires et envoi
     revisionConflict: "Cette campagne a changé depuis son ouverture. Ouvrez la dernière version avant d’enregistrer vos retouches."
+    segment:
+      withoutTag: 'Sans %tag%'
     status:
       draft: Brouillons
       scheduled: Programmées

@@ -203,6 +203,8 @@ newsletter:
         sent: Sent
       summary: Recipients and delivery
     revisionConflict: "This campaign changed since you opened it. Open the latest version before saving your edits."
+    segment:
+      withoutTag: 'Without %tag%'
     status:
       draft: Drafts
       scheduled: Scheduled
