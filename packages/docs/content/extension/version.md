@@ -26,7 +26,8 @@ pushword_version:
 Each create or update stores a gzip-compressed JSON snapshot. Older JSON snapshots
 can also be compared and restored. The page form links to the page's
 version list (under the *created at* field), where you compare two versions side by side
-or restore one.
+or restore one. The comparison shows the recorded author for each revision and updates
+the labels as you select different revisions.
 
 Restoring leaves the page's current relations (main image, parent, translations and
 inherited-from page) unchanged. Restoring an older slug creates no redirect from the
@@ -47,11 +48,11 @@ hold, the reference is the last recorded live revision when available.
 Otherwise a published page is compared with its previous saved revision.
 A new draft can be submitted without a reference.
 
-A review keeps its own copy of both revisions. The assigned editor can mark the
-submission as reviewed or request changes, with an optional note. Find the
-response in the page's **Review requests**. After further edits, the older
-review stays in the history and a new request can cover the new revision.
-Publish the page through the normal page controls.
+A review keeps a copy of both revisions with their authors, when known. It names the
+requester and the assigned editor, who can mark the submission as reviewed or request
+changes with an optional note. Find the response in the page's **Review requests**.
+After further edits, the older review stays in the history and a new request can cover
+the new revision. Publish the page through the normal page controls.
 
 If mail delivery is unavailable, share the saved review link with the assigned
 editor. Use a configured mail transport to send review links automatically.
