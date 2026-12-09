@@ -11,7 +11,9 @@ use Pushword\Core\Entity\EntityClassRegistry;
 use Pushword\Core\Entity\Page;
 use Pushword\Core\Entity\User;
 use Pushword\Version\Entity\PageReview;
+use Pushword\Version\Versionner;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 
 #[Group('integration')]
 final class PageReviewControllerTest extends AbstractAdminTestClass
@@ -21,6 +23,10 @@ final class PageReviewControllerTest extends AbstractAdminTestClass
         $client = $this->loginUser();
         $em = self::getContainer()->get('doctrine.orm.default_entity_manager');
         $reviewer = $this->createReviewer($em);
+        $tokenStorage = self::getContainer()->get('security.token_storage');
+        $requesterToken = $tokenStorage->getToken();
+        $tokenStorage->setToken(null);
+
         $page = new Page(false);
         $page->host = 'localhost.dev';
         $page->slug = 'first-review-'.bin2hex(random_bytes(5));
@@ -34,6 +40,8 @@ final class PageReviewControllerTest extends AbstractAdminTestClass
         $page->mainContent = 'Draft for review.';
 
         $em->flush();
+        $tokenStorage->setToken($requesterToken);
+
         $id = $page->id;
         $reviewerId = $reviewer->id;
         self::assertNotNull($id);
@@ -55,6 +63,8 @@ final class PageReviewControllerTest extends AbstractAdminTestClass
             self::assertResponseRedirects();
             $client->followRedirect();
             self::assertSelectorTextContains('#review-reference-label', 'No reference revision');
+            self::assertSelectorNotExists('#review-reference-editor');
+            self::assertSelectorTextSame('#review-submitted-editor', 'Unknown author');
             self::assertSelectorTextSame('#review-original', '');
             self::assertSelectorTextContains('#review-submitted', 'Draft for review.');
         } finally {
@@ -68,6 +78,7 @@ final class PageReviewControllerTest extends AbstractAdminTestClass
         $em = self::getContainer()->get('doctrine.orm.default_entity_manager');
         $userClass = EntityClassRegistry::getUserClass();
         $reviewer = $this->createReviewer($em);
+        $editor = $this->createReviewer($em);
 
         $page = new Page();
         $page->host = 'localhost.dev';
@@ -80,13 +91,19 @@ final class PageReviewControllerTest extends AbstractAdminTestClass
 
         $id = $page->id;
         $reviewerId = $reviewer->id;
+        $editorId = $editor->id;
         self::assertNotNull($id);
         self::assertNotNull($reviewerId);
+        self::assertNotNull($editorId);
 
         try {
             $page->setHoldPublication(true);
             $page->mainContent = 'The submitted version.';
+            $tokenStorage = self::getContainer()->get('security.token_storage');
+            $requesterToken = $tokenStorage->getToken();
+            $tokenStorage->setToken(new UsernamePasswordToken($editor, 'main', $editor->getRoles()));
             $em->flush();
+            $tokenStorage->setToken($requesterToken);
 
             $edit = $client->request(Request::METHOD_GET, $this->generateAdminUrl('admin_page_edit', ['id' => $id]));
             $requestLink = $edit->filter('a[href*="/version/page-reviews/"]')->link();
@@ -104,6 +121,10 @@ final class PageReviewControllerTest extends AbstractAdminTestClass
 
             $client->followRedirect();
             self::assertResponseIsSuccessful();
+            self::assertSelectorTextSame('#review-reference-editor', 'By admin@example.tld');
+            self::assertSelectorTextSame('#review-submitted-editor', 'By '.$editor->email);
+            self::assertSelectorTextContains('#main', 'Requested by admin@example.tld');
+            self::assertSelectorTextContains('#main', 'Assigned to '.$reviewer->email);
             self::assertSelectorTextContains('#review-original', 'The published version.');
             self::assertSelectorTextContains('#review-submitted', 'The submitted version.');
             self::assertSelectorNotExists('button[name="decision"]');
@@ -125,11 +146,14 @@ final class PageReviewControllerTest extends AbstractAdminTestClass
             self::assertInstanceOf(User::class, $assignee);
             $saved->mainContent = 'A later edit.';
             $em->flush();
+            self::getContainer()->get(Versionner::class)->reset('page', $id);
 
             $client->loginUser($assignee);
             $client->request(Request::METHOD_GET, $reviewUrl);
             self::assertSelectorTextContains('#main', 'Earlier revision');
             self::assertSelectorTextContains('#review-submitted', 'The submitted version.');
+            self::assertSelectorTextSame('#review-reference-editor', 'By admin@example.tld');
+            self::assertSelectorTextSame('#review-submitted-editor', 'By '.$editor->email);
             $client->request(Request::METHOD_POST, $reviewUrl, [
                 '_token' => $this->csrfToken($client, 'page-review-response-'.basename($reviewUrl)),
                 'decision' => 'publish',
@@ -152,7 +176,7 @@ final class PageReviewControllerTest extends AbstractAdminTestClass
             self::assertCount(1, $requests);
             self::assertSame('Check the date.', $requests[0]->response);
         } finally {
-            $this->removeReviewFixtures($id, $reviewerId);
+            $this->removeReviewFixtures($id, $reviewerId, $editorId);
         }
     }
 
@@ -168,16 +192,18 @@ final class PageReviewControllerTest extends AbstractAdminTestClass
         return $reviewer;
     }
 
-    private function removeReviewFixtures(int $pageId, int $reviewerId): void
+    private function removeReviewFixtures(int $pageId, int ...$userIds): void
     {
         $em = self::getContainer()->get('doctrine.orm.default_entity_manager');
         $page = $em->find(Page::class, $pageId);
         if ($page instanceof Page) {
             $em->remove($page);
         }
-        $reviewer = $em->find(EntityClassRegistry::getUserClass(), $reviewerId);
-        if ($reviewer instanceof User) {
-            $em->remove($reviewer);
+        foreach ($userIds as $userId) {
+            $user = $em->find(EntityClassRegistry::getUserClass(), $userId);
+            if ($user instanceof User) {
+                $em->remove($user);
+            }
         }
         $em->flush();
     }

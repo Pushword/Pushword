@@ -69,14 +69,20 @@ class PageReview
     }
 
     /** @return array<string, string> */
-    public static function snapshot(Page $page): array
+    public static function snapshot(Page $page, ?string $editor = null): array
     {
-        return [
+        $snapshot = [
             'mainContent' => $page->mainContent,
             'h1' => $page->h1,
             'title' => $page->title,
             'slug' => $page->slug,
             'properties' => $page->getUnmanagedPropertiesAsYaml(),
         ];
+
+        if (null !== $editor) {
+            $snapshot['editor'] = $editor;
+        }
+
+        return $snapshot;
     }
 }

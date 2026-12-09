@@ -16,7 +16,9 @@
 {% block main %}
   <div class="d-flex flex-wrap align-items-baseline gap-2 mb-4">
     {{ include('@PushwordVersion/review_status.html.twig', {status: review.status}, with_context: false) }}
-    <span class="text-break">{{ review.requestedBy }} → {{ review.reviewer ? review.reviewer.username ?: review.reviewer.email : 'versionReviewDeletedReviewer'|trans }}</span>
+    {% set reviewer = review.reviewer ? review.reviewer.username ?: review.reviewer.email : 'versionReviewDeletedReviewer'|trans %}
+    <span class="text-break">{{ 'versionReviewRequestedBy'|trans({'%requester%': review.requestedBy}) }}</span>
+    <span class="text-break">{{ 'versionReviewAssignedTo'|trans({'%reviewer%': reviewer}) }}</span>
     <time class="text-body-secondary small" datetime="{{ review.requestedAt|date('c') }}">{{ review.requestedAt|format_datetime('medium', 'short') }}</time>
     {% if not current %}
       <span class="text-body-secondary small">{{ 'versionReviewEarlierRevision'|trans }}</span>
@@ -26,8 +28,24 @@
   <section class="mb-4" aria-labelledby="review-body-heading">
     <h2 id="review-body-heading" class="h5">{{ 'versionMainContent'|trans }}</h2>
     <div class="row g-2 small mb-2">
-      <div class="col-12 col-md-6"><span class="badge bg-danger-subtle text-danger-emphasis me-1" aria-hidden="true">−</span> <span id="review-reference-label">{{ referenceLabel|trans }}</span></div>
-      <div class="col-12 col-md-6"><span class="badge bg-success-subtle text-success-emphasis me-1" aria-hidden="true">+</span> <span id="review-submitted-label">{{ 'versionReviewSubmitted'|trans }}</span></div>
+      <div class="col-12 col-md-6 d-flex align-items-baseline gap-2">
+        <span class="badge bg-danger-subtle text-danger-emphasis" aria-hidden="true">−</span>
+        <div id="review-reference-label" class="text-break">
+          <span class="fw-semibold">{{ referenceLabel|trans }}</span>
+          {% if review.reference is not empty %}
+            {% set editor = review.reference.editor|default(null) %}
+            <div id="review-reference-editor" class="text-body-secondary">{{ editor ? 'versionEditedBy'|trans({'%editor%': editor}) : 'versionEditorUnknown'|trans }}</div>
+          {% endif %}
+        </div>
+      </div>
+      <div class="col-12 col-md-6 d-flex align-items-baseline gap-2">
+        <span class="badge bg-success-subtle text-success-emphasis" aria-hidden="true">+</span>
+        <div id="review-submitted-label" class="text-break">
+          <span class="fw-semibold">{{ 'versionReviewSubmitted'|trans }}</span>
+          {% set editor = review.submitted.editor|default(null) %}
+          <div id="review-submitted-editor" class="text-body-secondary">{{ editor ? 'versionEditedBy'|trans({'%editor%': editor}) : 'versionEditorUnknown'|trans }}</div>
+        </div>
+      </div>
     </div>
     {% set lines = max(review.reference.mainContent|default('')|split('\n')|length, review.submitted.mainContent|split('\n')|length) %}
     <div id="review-diff" class="border rounded overflow-hidden" style="height: clamp(11rem, calc({{ min(lines, 30) }} * 1.25rem + 5rem), min(48dvh, 32rem))" hidden></div>

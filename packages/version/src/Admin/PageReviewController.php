@@ -118,13 +118,15 @@ final class PageReviewController extends AbstractController
         ]);
     }
 
-    private function requestReview(Page $page, User $reviewer, User $author, string $revision): RedirectResponse
+    private function requestReview(Page $page, User $reviewer, User $requester, string $revision): RedirectResponse
     {
         $previous = $this->versionner->pickComparisonVersion('page', (int) $page->id);
         $reference = null;
+        $referenceEditor = null;
         if ($page->isPublished() && null !== $previous && ! str_ends_with($previous, '_'.$revision)) {
             $reference = new Page(false);
             $this->versionner->populate($reference, 'page', (int) $page->id, $previous);
+            $referenceEditor = $this->versionner->editorOf('page', (int) $page->id, $previous);
         }
 
         $referenceIsLive = $page->isHoldPublication() && $reference instanceof Page && $reference->isPublished() && ! $reference->isHoldPublication();
@@ -135,10 +137,10 @@ final class PageReviewController extends AbstractController
         $review = new PageReview(
             $page,
             $reviewer,
-            $author->email,
+            $requester->email,
             $revision,
-            $reference instanceof Page ? PageReview::snapshot($reference) : [],
-            PageReview::snapshot($page),
+            $reference instanceof Page ? PageReview::snapshot($reference, $referenceEditor) : [],
+            PageReview::snapshot($page, $page->editedBy?->getUserIdentifier()),
             $referenceIsLive,
         );
         $this->entityManager->persist($review);
@@ -164,9 +166,9 @@ final class PageReviewController extends AbstractController
         return $this->redirectToRoute('admin_page_review', ['id' => $review->id]);
     }
 
-    private function eligibleReviewer(User $candidate, User $author): bool
+    private function eligibleReviewer(User $candidate, User $requester): bool
     {
-        return $candidate->id !== $author->id
+        return $candidate->id !== $requester->id
             && \in_array('ROLE_EDITOR', $this->roles->getReachableRoleNames($candidate->getRoles()), true);
     }
 }
