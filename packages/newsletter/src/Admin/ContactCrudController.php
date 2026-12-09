@@ -113,6 +113,7 @@ class ContactCrudController extends AbstractCrudController
             ->setPageTitle(Crud::PAGE_DETAIL, static fn (Contact $contact): string => (string) $contact)
             ->overrideTemplate('label/null', '@PushwordNewsletter/admin/empty_value.html.twig')
             ->setDefaultSort(['id' => 'DESC'])
+            ->addFormTheme('@pwAdmin/form/admin_form_theme.html.twig')
             ->setFormOptions(['attr' => ['class' => 'pw-compact-form']])
             ->setSearchFields(['email', 'phone', 'name', 'tags'])
             ->overrideTemplates([
@@ -221,6 +222,7 @@ class ContactCrudController extends AbstractCrudController
             yield ChoiceField::new('tags', 'newsletter.contact.field.tags')
                 ->allowMultipleChoices()
                 ->setRequired(false)
+                ->setHelp('newsletter.contact.field.tags.help')
                 ->setColumns('col-12')
                 ->setChoices($this->contactRepository->getAllTags())
                 ->setFormTypeOption('choice_label', static fn (string $tag): string => $tag)

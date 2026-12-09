@@ -299,6 +299,7 @@ newsletter:
       source: "Bron"
       status: "Status"
       tags: "Tags"
+      tags.help: Zoek een tag of typ een nieuwe.
       unsubscribedAt: "Afgemeld op"
     fieldset:
       consent: "Toestemming"
@@ -314,8 +315,6 @@ newsletter:
       resubscribed: "Weer op de lijst."
       subscribed: "Aangemeld."
       unsubscribed: "Afgemeld."
-    identifier:
-      missing: "Een contact heeft een e-mailadres of een telefoonnummer nodig."
     label:
       plural: "Contacten"
       singular: "Contact"

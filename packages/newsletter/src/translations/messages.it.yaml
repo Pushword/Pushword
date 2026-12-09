@@ -299,6 +299,7 @@ newsletter:
       source: "Fonte"
       status: "Stato"
       tags: "Tag"
+      tags.help: Cerca un tag o digitane uno nuovo.
       unsubscribedAt: "Disiscritto il"
     fieldset:
       consent: "Consenso"
@@ -314,8 +315,6 @@ newsletter:
       resubscribed: "Di nuovo nella lista."
       subscribed: "Iscritto."
       unsubscribed: "Disiscritto."
-    identifier:
-      missing: "Un contatto ha bisogno di un indirizzo email o di un numero di telefono."
     label:
       plural: "Contatti"
       singular: "Contatto"

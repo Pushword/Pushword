@@ -305,6 +305,7 @@ newsletter:
       source: Source
       status: Statut
       tags: Tags
+      tags.help: Recherchez un tag ou saisissez-en un nouveau.
       unsubscribedAt: Désinscrit le
     flash:
       confirmationSent: Inscription ouverte — un mail de confirmation part.
@@ -317,8 +318,6 @@ newsletter:
       resubscribed: Réinscrit.
       subscribed: Inscrit.
       unsubscribed: Désinscrit.
-    identifier:
-      missing: Un contact a besoin d'une adresse email ou d'un numéro de téléphone.
     merge:
       help: "%kept% et %dropped% semblent être la même personne. La fusion garde %kept% — son inscription, son lien de désinscription et tout ce qui lui a été envoyé — et lui ajoute le numéro. %dropped% disparaît."
       title: La même personne, saisie deux fois ?

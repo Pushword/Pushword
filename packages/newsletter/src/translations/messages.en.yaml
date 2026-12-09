@@ -305,6 +305,7 @@ newsletter:
       source: Source
       status: Status
       tags: Tags
+      tags.help: Search for a tag or type a new one.
       unsubscribedAt: Unsubscribed at
     flash:
       confirmationSent: Opt-in opened — a confirmation mail is on its way.
@@ -317,8 +318,6 @@ newsletter:
       resubscribed: Back on the list.
       subscribed: Subscribed.
       unsubscribed: Unsubscribed.
-    identifier:
-      missing: A contact needs an email address or a phone number.
     merge:
       help: "%kept% and %dropped% look like one person. Merging keeps %kept% — its subscription, its unsubscribe link and everything it was sent — and gives it the number. %dropped% disappears."
       title: The same person, entered twice?

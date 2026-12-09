@@ -40,6 +40,7 @@ final class ContactEditTest extends AbstractAdminTestClass
         $crawler = $client->request(Request::METHOD_GET, $url);
         self::assertResponseIsSuccessful();
         self::assertSelectorExists('#Contact_tags[multiple][data-ea-widget="ea-autocomplete"][data-ea-autocomplete-allow-item-create="true"]:not([required])');
+        self::assertSelectorTextSame('.form-group:has(#Contact_tags) .form-help', 'Search for a tag or type a new one.');
         self::assertSelectorTextSame('#Contact_tags option[value="Trail, winter"]', 'Trail, winter');
         self::assertSelectorTextSame('#Contact_tags option[value="0"]', '0');
         self::assertSelectorExists('#Contact_tags option[value="Existing tag"][selected]');
@@ -50,6 +51,7 @@ final class ContactEditTest extends AbstractAdminTestClass
         $form['Contact[email]'] = '';
         $crawler = $client->submit($form);
         self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
+        self::assertSelectorTextSame('.global-invalid-feedback[role="alert"]', 'A contact needs an email address or a phone number.');
         self::assertSelectorExists('#Contact_tags option[value="New tag"][selected]');
         self::assertSelectorTextSame('#Contact_tags option[value="newsletter.contact.field.tags"]', 'newsletter.contact.field.tags');
 

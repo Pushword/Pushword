@@ -299,6 +299,7 @@ newsletter:
       source: "Quelle"
       status: "Status"
       tags: "Tags"
+      tags.help: Suchen Sie nach einem Tag oder geben Sie einen neuen ein.
       unsubscribedAt: "Abgemeldet am"
     fieldset:
       consent: "Einwilligung"
@@ -314,8 +315,6 @@ newsletter:
       resubscribed: "Wieder angemeldet."
       subscribed: "Angemeldet."
       unsubscribed: "Abgemeldet."
-    identifier:
-      missing: "Ein Kontakt braucht eine E-Mail-Adresse oder eine Telefonnummer."
     label:
       plural: "Kontakte"
       singular: "Kontakt"

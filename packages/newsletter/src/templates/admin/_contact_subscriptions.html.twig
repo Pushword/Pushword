@@ -5,31 +5,31 @@
    panel frame comes from `.form-column .form-fieldset`, not from the fieldset. #}
 {% set badges = {prospect: 'secondary', pending: 'warning', subscribed: 'success', unsubscribed: 'secondary', bounced: 'danger'} %}
 
-<div class="row">
+<div class="row pw-newsletter-contact-records">
   <div class="form-column form-column-no-header col-12">
     <div class="form-fieldset">
       <div class="form-fieldset-header">
         <div class="form-fieldset-title">
-          <span class="not-collapsible form-fieldset-title-content">
-            <i class="fa fa-layer-group form-fieldset-icon"></i> {{ 'newsletter.contact.subscriptions.title'|trans }}
-          </span>
+          <h2 id="contact-subscriptions-title" class="not-collapsible form-fieldset-title-content mb-0">
+            <i class="fa fa-layer-group form-fieldset-icon" aria-hidden="true"></i> {{ 'newsletter.contact.subscriptions.title'|trans }}
+          </h2>
         </div>
       </div>
 
       <div class="form-fieldset-body">
-        <table class="table datagrid">
+        <table class="table datagrid" aria-labelledby="contact-subscriptions-title">
           <thead>
             <tr>
-              <th>{{ 'newsletter.contact.field.audience'|trans }}</th>
-              <th>{{ 'newsletter.audience.field.mainHost'|trans }}</th>
-              <th>{{ 'newsletter.contact.field.status'|trans }}</th>
-              <th>{{ 'newsletter.contact.field.registeredAt'|trans }}</th>
+              <th scope="col">{{ 'newsletter.contact.field.audience'|trans }}</th>
+              <th scope="col">{{ 'newsletter.audience.field.mainHost'|trans }}</th>
+              <th scope="col">{{ 'newsletter.contact.field.status'|trans }}</th>
+              <th scope="col">{{ 'newsletter.contact.field.registeredAt'|trans }}</th>
             </tr>
           </thead>
           <tbody>
             {% for subscription in subscriptions %}
               {% set contact = subscription.contact %}
-              <tr class="{{ subscription.current ? 'table-active' }}">
+              <tr{% if subscription.current %} class="table-active" aria-current="true"{% endif %}>
                 <td data-label="{{ 'newsletter.contact.field.audience'|trans }}">
                   {% if subscription.current %}
                     <strong>{{ contact.audience.name }}</strong>
