@@ -30,6 +30,7 @@ final class ContactRepositoryTest extends AbstractNewsletterTestCase
         $this->createContact($audience, 'late-tag@example.tld', tags: ['Late tag']);
 
         $tags = $this->repository()->getAllTags();
+        self::assertIsList($tags);
         self::assertContains('Late tag', $tags);
         self::assertCount(1, array_keys($tags, 'Shared early tag', true));
     }
