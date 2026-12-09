@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pushword\Newsletter\Tests\Repository;
 
 use PHPUnit\Framework\Attributes\Group;
+use Pushword\Newsletter\Entity\Contact;
 use Pushword\Newsletter\Repository\ContactRepository;
 use Pushword\Newsletter\Tests\AbstractNewsletterTestCase;
 
@@ -17,6 +18,22 @@ use Pushword\Newsletter\Tests\AbstractNewsletterTestCase;
 #[Group('integration')]
 final class ContactRepositoryTest extends AbstractNewsletterTestCase
 {
+    public function testTagSuggestionsIncludeTagsFromLaterContacts(): void
+    {
+        $audience = $this->createAudience();
+        for ($index = 0; $index < 5000; ++$index) {
+            $contact = new Contact($audience, 'early-tag-'.$index.'@example.tld');
+            $contact->setTags(['Shared early tag']);
+            $this->entityManager->persist($contact);
+        }
+
+        $this->createContact($audience, 'late-tag@example.tld', tags: ['Late tag']);
+
+        $tags = $this->repository()->getAllTags();
+        self::assertContains('Late tag', $tags);
+        self::assertCount(1, array_keys($tags, 'Shared early tag', true));
+    }
+
     public function testNoAddressMeansNoSubscriptionList(): void
     {
         $audience = $this->createAudience();

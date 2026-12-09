@@ -13,7 +13,9 @@ use EasyCorp\Bundle\EasyAdminBundle\Config\Crud;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Filters;
 use EasyCorp\Bundle\EasyAdminBundle\Config\KeyValueStore;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Option\EA;
+use EasyCorp\Bundle\EasyAdminBundle\Context\AdminContext;
 use EasyCorp\Bundle\EasyAdminBundle\Controller\AbstractCrudController;
+use EasyCorp\Bundle\EasyAdminBundle\Dto\EntityDto;
 use EasyCorp\Bundle\EasyAdminBundle\Field\AssociationField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\BooleanField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\ChoiceField;
@@ -38,6 +40,10 @@ use Pushword\Newsletter\Repository\ContactRepository;
 use Pushword\Newsletter\Service\ContactManager;
 use Pushword\Newsletter\Service\ContactMerger;
 use Pushword\Newsletter\Sms\SmsSettings;
+use Symfony\Component\Form\Event\PreSubmitEvent;
+use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
+use Symfony\Component\Form\FormBuilderInterface;
+use Symfony\Component\Form\FormEvents;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -211,7 +217,22 @@ class ContactCrudController extends AbstractCrudController
                 ContactStatus::Bounced->value => 'danger',
             ])
             ->hideOnForm();
-        yield TextField::new('tags', 'newsletter.contact.field.tags')->setRequired(false)->hideOnIndex();
+        if (Crud::PAGE_EDIT === $pageName) {
+            yield ChoiceField::new('tags', 'newsletter.contact.field.tags')
+                ->allowMultipleChoices()
+                ->setRequired(false)
+                ->setColumns('col-12')
+                ->setChoices($this->contactRepository->getAllTags())
+                ->setFormTypeOption('choice_label', static fn (string $tag): string => $tag)
+                ->setFormTypeOption('choice_translation_domain', false)
+                ->setFormTypeOption('getter', static fn (Contact $contact): array => $contact->getTagList())
+                ->setFormTypeOption('setter', static function (Contact $contact, array $tags): void {
+                    $contact->setTags(array_filter($tags, is_string(...)));
+                })
+                ->setFormTypeOption('attr.data-ea-autocomplete-allow-item-create', 'true');
+        } else {
+            yield TextField::new('tags', 'newsletter.contact.field.tags')->onlyOnDetail();
+        }
         yield TextareaField::new('unmanagedPropertiesAsYaml', 'newsletter.contact.field.customProperties')
             ->hideOnIndex()
             ->setHelp('newsletter.contact.field.customProperties.help')
@@ -243,6 +264,28 @@ class ContactCrudController extends AbstractCrudController
                 ->setHelp('newsletter.sms.consentHelp');
             yield BooleanField::new('smsDoNotContact', 'newsletter.sms.doNotContact')->hideOnIndex()->renderAsSwitch(false);
         }
+    }
+
+    /** @return FormBuilderInterface<Contact> */
+    #[Override]
+    public function createEditFormBuilder(EntityDto $entityDto, KeyValueStore $formOptions, AdminContext $context): FormBuilderInterface
+    {
+        $builder = parent::createEditFormBuilder($entityDto, $formOptions, $context);
+        $builder->addEventListener(FormEvents::PRE_SUBMIT, static function (PreSubmitEvent $event): void {
+            $data = $event->getData();
+            if (! \is_array($data) || ! \is_array($data['tags'] ?? null)) {
+                return;
+            }
+
+            // The autocomplete can create tags, so accept its new choices on submit.
+            $form = $event->getForm();
+            /** @var array{choices: string[]} $options */
+            $options = $form->get('tags')->getConfig()->getOptions();
+            $options['choices'] = array_unique([...$options['choices'], ...array_filter($data['tags'], is_string(...))]);
+            $form->add('tags', ChoiceType::class, $options);
+        });
+
+        return $builder;
     }
 
     /**

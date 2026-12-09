@@ -18,11 +18,7 @@ class ContactRepository extends ServiceEntityRepository
 {
     use TagsRepositoryTrait;
 
-    /**
-     * What the three methods below read at most. They answer "what has been
-     * written here already" for the segment editor, so a base too large to scan
-     * gives a shorter list of suggestions rather than a slow page.
-     */
+    /** Maximum number of contacts scanned for custom property suggestions. */
     private const int SUGGESTION_SCAN = 5000;
 
     public function __construct(ManagerRegistry $registry)
@@ -31,18 +27,18 @@ class ContactRepository extends ServiceEntityRepository
     }
 
     /**
-     * The tags the base carries, for the segment editor to offer.
+     * The tags used by newsletter contacts, for the contact and segment editors.
      *
      * @return string[]
      */
     public function getAllTags(): array
     {
-        /** @var array{tags: string[]}[] $rows */
+        /** @var iterable<array{tags: string[]}> $rows */
         $rows = $this->createQueryBuilder('c')
             ->select('c.tags')
-            ->setMaxResults(self::SUGGESTION_SCAN)
+            ->where("JSON_TEXT(c.tags) <> '[]'")
             ->getQuery()
-            ->getResult();
+            ->toIterable();
 
         return $this->flattenTags($rows);
     }

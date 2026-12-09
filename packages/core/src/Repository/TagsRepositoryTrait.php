@@ -18,11 +18,11 @@ trait TagsRepositoryTrait
      * key, is returned, so a numeric-looking tag ("2024") stays the string it
      * was instead of being coerced by PHP's array-key rules.
      *
-     * @param array{tags: string[]}[] $tagsResult Query result with tags arrays
+     * @param iterable<array{tags: string[]}> $tagsResult Query result with tags arrays
      *
      * @return string[] Unique, flattened list of tags, in first-seen order
      */
-    protected function flattenTags(array $tagsResult): array
+    protected function flattenTags(iterable $tagsResult): array
     {
         $allTags = [];
         foreach ($tagsResult as $entity) {
