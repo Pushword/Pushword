@@ -16,6 +16,7 @@ Package names omit `pushword/`; `js-helper` is the npm package
 
 | Version | Packages | What changed |
 | --- | --- | --- |
+| [1.0.149](/upgrade/1.0.149) | `newsletter` | newsletter campaigns can be paused |
 | [1.0.146](/upgrade/1.0.146) | `admin-block-editor` | asterisk emphasis is visible consistently in the block editor |
 | [1.0.145](/upgrade/1.0.145) | `core` `page-scanner` `repurpose` `static-generator` | optional Rust binaries need rebuilding; motion rendering needs Node.js 22.19+ |
 | [1.0.144](/upgrade/1.0.144) | `api` `core` `dev-app` | the Docker setup uses PHP 8.6, API pagination is bounded, and split markers accept form feeds |
