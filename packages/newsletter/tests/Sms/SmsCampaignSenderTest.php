@@ -91,6 +91,58 @@ final class SmsCampaignSenderTest extends AbstractNewsletterTestCase
         self::assertSame('sent', $campaign->status->value);
     }
 
+    public function testPausedCampaignSmsKeepTheirQueueAndLetOtherCampaignsSend(): void
+    {
+        $this->configure();
+        $audience = $this->createAudience();
+        $contact = $this->phone($audience);
+        $paused = $this->campaign($audience);
+        $other = $this->campaign($audience);
+        $sender = self::getContainer()->get(CampaignSender::class);
+        $sender->arm($paused);
+        $sender->arm($other);
+
+        $waiting = $this->sends($paused)[0];
+        $sender->setPaused($paused, true);
+
+        $now = new DateTimeImmutable('2026-11-13 12:00 UTC');
+        $report = $this->sender()->drain(1, $now);
+        self::assertSame(1, $report['smsAccepted']);
+        self::assertSame(0, $report['smsSkipped']);
+        self::assertSame(SmsState::Pending, $waiting->state);
+        self::assertSame(SmsState::Accepted, $this->sends($other)[0]->state);
+        self::assertTrue($paused->isPaused());
+
+        // A newly eligible contact has no queued SMS and is outside resume preflight.
+        $newContact = $this->phone($audience, '+33612345679');
+        $newContact->locale = 'fr';
+        $newContact->name = str_repeat('x', 170);
+
+        $paused->mergeTranslations(['fr' => ['smsContent' => '%name% %name% %name%']]);
+        $contact->name = 'Updated name';
+        $this->entityManager->flush();
+        $sender->setPaused($paused, false);
+        self::assertSame(1, $this->sender()->drain(1, $now->modify('+24 hours'))['smsAccepted']);
+        self::assertSame([$waiting], $this->sends($paused));
+        self::assertSame('Hello Test', $waiting->content);
+        self::assertSame(SmsState::Accepted, $waiting->state);
+        self::assertSame('sent', $paused->status->value);
+    }
+
+    public function testPausingCampaignDeliveryLeavesItsSmsTestIndependent(): void
+    {
+        $this->configure();
+        $campaign = $this->campaign($this->createAudience());
+        $test = $this->sender()->queueTest($campaign, '+33612345678', Uuid::v7()->toRfc4122());
+        $sender = self::getContainer()->get(CampaignSender::class);
+        $sender->arm($campaign);
+        $sender->setPaused($campaign, true);
+
+        self::assertSame(1, $this->sender()->drain(1)['smsAccepted']);
+        self::assertSame(SmsState::Accepted, $test->state);
+        self::assertTrue($campaign->isPaused());
+    }
+
     public function testQueuedTestWaitsUntilTheCampaignReservationExpires(): void
     {
         $this->configure(limit: 1);

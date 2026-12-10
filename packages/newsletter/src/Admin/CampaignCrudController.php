@@ -7,6 +7,7 @@ namespace Pushword\Newsletter\Admin;
 use DateTimeImmutable;
 use DateTimeInterface;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\OptimisticLockException;
 use Doctrine\ORM\QueryBuilder;
 use EasyCorp\Bundle\EasyAdminBundle\Attribute\AdminRoute;
 use EasyCorp\Bundle\EasyAdminBundle\Collection\EntityCollection;
@@ -246,7 +247,7 @@ class CampaignCrudController extends RevisionedNewsletterCrudController
         }
 
         $campaign = $this->getContext()?->getEntity()->getInstance();
-        if (! $campaign instanceof Campaign || (Crud::PAGE_EDIT === $pageName && $campaign->isDraft())) {
+        if (! $campaign instanceof Campaign || (Crud::PAGE_EDIT === $pageName && $campaign->canEditEmail())) {
             return $responseParameters;
         }
 
@@ -323,6 +324,18 @@ class CampaignCrudController extends RevisionedNewsletterCrudController
             ->displayIf(static fn (Campaign $campaign): bool => $campaign->isScheduled())
             ->setCssClass('btn btn-outline-warning');
 
+        $pause = Action::new('pause', 'newsletter.campaign.action.pause', 'fa fa-pause')
+            ->linkToCrudAction('pause')
+            ->setTemplatePath('@pwAdmin/crud/action_post.html.twig')
+            ->displayIf(static fn (Campaign $campaign): bool => $campaign->isSending())
+            ->setCssClass('btn btn-outline-warning');
+
+        $resume = Action::new('resume', 'newsletter.campaign.action.resume', 'fa fa-play')
+            ->linkToCrudAction('resume')
+            ->setTemplatePath('@pwAdmin/crud/action_post.html.twig')
+            ->displayIf(static fn (Campaign $campaign): bool => $campaign->isPaused())
+            ->setCssClass('btn btn-success');
+
         $preview = Action::new('previewSegment', 'newsletter.campaign.action.previewSegment', 'fa fa-users')
             ->linkToCrudAction('previewSegment')
             ->displayIf(static fn (Campaign $campaign): bool => $campaign->isDraft())
@@ -352,6 +365,8 @@ class CampaignCrudController extends RevisionedNewsletterCrudController
         }
 
         return $actions
+            ->add(Crud::PAGE_DETAIL, $pause)
+            ->add(Crud::PAGE_DETAIL, $resume)
             ->disable(Action::SAVE_AND_ADD_ANOTHER)
             ->update(Crud::PAGE_NEW, Action::SAVE_AND_RETURN, static fn (Action $action): Action => $action->setLabel('newsletter.campaign.action.saveDraft'))
             ->update(Crud::PAGE_INDEX, Action::NEW, static fn (Action $action): Action => $action
@@ -372,6 +387,7 @@ class CampaignCrudController extends RevisionedNewsletterCrudController
         $isForm = \in_array($pageName, [Crud::PAGE_NEW, Crud::PAGE_EDIT], true);
         $campaign = $this->getContext()?->getEntity()->getInstance();
         $preparing = ! $campaign instanceof Campaign || $campaign->isDraft();
+        $editingEmail = ! $campaign instanceof Campaign || $campaign->canEditEmail();
         $audienceField = AssociationField::new('audience', 'newsletter.campaign.field.audience')->setFormTypeOption('disabled', ! $preparing)
             ->setRequired(false)
             ->setFormTypeOption('label_attr', ['id' => 'newsletter-campaign-audience-label'])
@@ -384,12 +400,13 @@ class CampaignCrudController extends RevisionedNewsletterCrudController
             yield $audienceField->setColumns('col-12');
         }
 
-        yield TextField::new('subject', 'newsletter.campaign.field.subject')->setFormTypeOption('disabled', ! $preparing)->setRequired(false)->hideOnIndex()->setColumns('col-12');
+        yield TextField::new('subject', 'newsletter.campaign.field.subject')->setFormTypeOption('disabled', ! $editingEmail)->setRequired(false)->hideOnIndex()->setColumns('col-12');
         $statusField = ChoiceField::new('status', 'newsletter.campaign.field.status')
             ->renderAsBadges([
                 CampaignStatus::Draft->value => 'secondary',
                 CampaignStatus::Scheduled->value => 'info',
                 CampaignStatus::Sending->value => 'warning',
+                CampaignStatus::Paused->value => 'secondary',
                 CampaignStatus::Sent->value => 'success',
             ])
             ->hideOnForm();
@@ -397,14 +414,14 @@ class CampaignCrudController extends RevisionedNewsletterCrudController
         yield DateTimeField::new('sendDate', 'newsletter.campaign.field.sendDate')->onlyOnIndex()->setSortable(true)->formatValue(
             static fn (mixed $value): string => $value instanceof DateTimeInterface ? $value->format('d/m/Y H:i') : '—',
         );
-        yield TextField::new('preheader', 'newsletter.campaign.field.preheader')->setFormTypeOption('disabled', ! $preparing)->hideOnIndex()->setColumns('col-12')
+        yield TextField::new('preheader', 'newsletter.campaign.field.preheader')->setFormTypeOption('disabled', ! $editingEmail)->hideOnIndex()->setColumns('col-12')
             ->setHelp('newsletter.campaign.field.preheader.help')
             ->setFormTypeOption('context_help', true);
-        yield $this->bodyField()->setFormTypeOption('disabled', ! $preparing);
+        yield $this->bodyField()->setFormTypeOption('disabled', ! $editingEmail);
 
         if ($isForm) {
             yield FormField::addFieldset('newsletter.campaign.fieldset.design')->setIcon('fa fa-palette');
-            yield ChoiceField::new('emailLayout', 'newsletter.campaign.design.label')->setFormTypeOption('disabled', ! $preparing)
+            yield ChoiceField::new('emailLayout', 'newsletter.campaign.design.label')->setFormTypeOption('disabled', ! $editingEmail)
                 ->setChoices([
                     'newsletter.campaign.design.inherit' => '',
                     'newsletter.design.simple' => 'simple',
@@ -469,7 +486,7 @@ class CampaignCrudController extends RevisionedNewsletterCrudController
             ->hideOnIndex()
             ->collapsible()
             ->renderCollapsed();
-        yield TextareaField::new('translationsAsJson', 'newsletter.campaign.field.translations')->setFormTypeOption('disabled', ! $preparing)
+        yield TextareaField::new('translationsAsJson', 'newsletter.campaign.field.translations')->setFormTypeOption('disabled', ! $editingEmail)
             ->hideOnIndex()
             ->setRequired(false)
             ->setNumOfRows(10)
@@ -673,6 +690,42 @@ class CampaignCrudController extends RevisionedNewsletterCrudController
         }
 
         return new RedirectResponse($this->indexUrl());
+    }
+
+    #[AdminRoute(path: '/{entityId}/pause', name: 'pause', options: ['methods' => ['POST']])]
+    public function pause(Request $request): RedirectResponse
+    {
+        return $this->changeDelivery($request, paused: true);
+    }
+
+    #[AdminRoute(path: '/{entityId}/resume', name: 'resume', options: ['methods' => ['POST']])]
+    public function resume(Request $request): RedirectResponse
+    {
+        return $this->changeDelivery($request, paused: false);
+    }
+
+    private function changeDelivery(Request $request, bool $paused): RedirectResponse
+    {
+        $this->denyAccessUnlessGranted('ROLE_EDITOR');
+        $campaign = $this->campaign();
+        if (! $campaign instanceof Campaign) {
+            return new RedirectResponse($this->indexUrl());
+        }
+
+        $this->assertActionToken($request, $paused ? 'pause' : 'resume', (int) $campaign->id);
+
+        try {
+            $this->campaignSender->setPaused($campaign, $paused);
+            $this->addFlash('success', $paused ? 'newsletter.campaign.flash.paused' : 'newsletter.campaign.flash.resumed');
+        } catch (CampaignValidationFailed) {
+            $this->addFlash('danger', 'newsletter.preflight.blocked');
+        } catch (OptimisticLockException) {
+            $this->addFlash('warning', 'newsletter.campaign.revisionConflict');
+        } catch (LogicException $exception) {
+            $this->addFlash('warning', $exception->getMessage());
+        }
+
+        return new RedirectResponse($this->detailUrl($campaign), Response::HTTP_SEE_OTHER);
     }
 
     private function assertActionToken(Request $request, string $action, int $id): void

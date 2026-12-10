@@ -17,6 +17,7 @@ use Pushword\Core\Collaboration\LivePresence;
 use Pushword\Core\Service\EditorialTimezone;
 use Pushword\Newsletter\Entity\Audience;
 use Pushword\Newsletter\Entity\Campaign;
+use Pushword\Newsletter\Enum\CampaignStatus;
 use Pushword\Newsletter\Enum\EditorialStage;
 use Pushword\Newsletter\Event\CampaignIssue;
 use Pushword\Newsletter\Repository\AudienceRepository;
@@ -549,7 +550,7 @@ final class CampaignApiController extends AbstractApiController
                         'summary' => 'List campaigns',
                         'parameters' => [
                             ['name' => 'audience', 'in' => 'query', 'schema' => ['type' => 'string']],
-                            ['name' => 'status', 'in' => 'query', 'schema' => ['type' => 'string', 'enum' => ['draft', 'scheduled', 'sending', 'sent']]],
+                            ['name' => 'status', 'in' => 'query', 'schema' => ['type' => 'string', 'enum' => array_column(CampaignStatus::cases(), 'value')]],
                         ],
                         'responses' => ['200' => ['description' => 'OK']],
                     ],

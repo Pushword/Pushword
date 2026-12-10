@@ -580,6 +580,21 @@ class Campaign implements IdInterface, Stringable
         return CampaignStatus::Sending === $this->status;
     }
 
+    public function isPaused(): bool
+    {
+        return CampaignStatus::Paused === $this->status;
+    }
+
+    public function canEditEmail(): bool
+    {
+        return $this->isDraft() || $this->isPaused();
+    }
+
+    public function setPaused(bool $paused): void
+    {
+        $this->status = $paused ? CampaignStatus::Paused : CampaignStatus::Sending;
+    }
+
     /** Arm a draft: the tick materialises its recipients once the date has passed. */
     public function schedule(DateTimeImmutable $when): self
     {

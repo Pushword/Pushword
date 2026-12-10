@@ -17,7 +17,7 @@
 
 {% block content_title %}
   {{ campaign.title }}
-  <span class="badge badge-{{ {draft: 'secondary', scheduled: 'info', sending: 'warning', sent: 'success'}[campaign.status.value] }} pw-campaign-status">{{ ('newsletter.campaign.review.status.' ~ campaign.status.value)|trans }}</span>
+  <span class="badge badge-{{ {draft: 'secondary', scheduled: 'info', sending: 'warning', paused: 'secondary', sent: 'success'}[campaign.status.value] }} pw-campaign-status">{{ ('newsletter.campaign.review.status.' ~ campaign.status.value)|trans }}</span>
 {% endblock %}
 
 {% block page_actions %}
@@ -39,7 +39,10 @@
 {% endblock %}
 
 {% block main %}
-  {% if (campaign.isDraft or campaign.isScheduled) and not (preflight_issues is empty and campaign.sendIssues is empty) %}
+  {% if campaign.isPaused %}
+    <p class="alert alert-info" data-campaign-paused>{{ 'newsletter.campaign.review.pausedHelp'|trans }}</p>
+  {% endif %}
+  {% if (campaign.canEditEmail or campaign.isScheduled) and not (preflight_issues is empty and campaign.sendIssues is empty) %}
     <section class="pw-campaign-preflight alert {{ preflight_issues|filter(issue => issue.severity == 'error') is empty ? 'alert-info' : 'alert-warning' }}" aria-labelledby="campaign-preflight-title">
       <h2 class="h6" id="campaign-preflight-title">{{ 'newsletter.preflight.title'|trans }}</h2>
       {% if campaign.sendIssues is not empty %}<p>{{ 'newsletter.preflight.blocked'|trans }}</p>{% endif %}
@@ -54,7 +57,7 @@
         </ul>
       {% endif %}
     </section>
-  {% elseif campaign.isDraft or campaign.isScheduled %}
+  {% elseif campaign.canEditEmail or campaign.isScheduled %}
     <p class="pw-campaign-check-passed"><i class="fa fa-circle-check" aria-hidden="true"></i> {{ 'newsletter.preflight.passed'|trans }}</p>
   {% endif %}
   <div class="pw-campaign-review">

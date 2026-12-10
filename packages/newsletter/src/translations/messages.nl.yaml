@@ -108,8 +108,10 @@ newsletter:
       create: "Nieuwsbrief maken"
       duplicate: Dupliceren als concept
       fromPage: Nieuwsbrief voorbereiden
+      pause: "Verzending pauzeren"
       previewSegment: "Doelgroep tellen"
       recipients: "Ontvangers"
+      resume: "Verzending hervatten"
       review: "Controleren en verzenden"
       saveDraft: "Concept opslaan"
       send: "Verzenden"
@@ -168,10 +170,14 @@ newsletter:
       scheduleHelp: "Sla het concept op en verstuur een test. Alleen Verzenden geeft toestemming op de gekozen datum of direct."
     flash:
       backToDraft: "Planning geannuleerd — terug naar concept."
+      deliveryBusy: "Er wordt een verzendronde uitgevoerd. Probeer het zo opnieuw."
+      deliveryStatusChanged: "De verzendstatus is gewijzigd. Controleer de huidige status."
       invalidToken: "Ongeldig token, probeer het opnieuw."
       noDate: "Vul eerst een datum bij “Gepland voor” in en kies daarna Inplannen."
       notDraft: "Deze nieuwsbrief is geen concept meer."
       notFound: "Nieuwsbrief niet gevonden."
+      paused: "Verzending gepauzeerd."
+      resumed: "De verzending wordt bij de volgende ronde hervat."
     label:
       plural: "Nieuwsbrieven"
       singular: "Nieuwsbrief"
@@ -194,10 +200,12 @@ newsletter:
       emptyBodyTitle: Deze e-mail heeft nog geen inhoud
       filteredContacts: Gefilterde contacten
       moreActions: Meer acties
+      pausedHelp: "Je kunt de e-mail bewerken en opslaan. Bij hervatting worden alleen wachtende berichten verwerkt."
       settings: Geavanceerde opties
       source: Markdown-bron
       status:
         draft: Concept
+        paused: "Gepauzeerd"
         scheduled: Gepland
         sending: Wordt verzonden
         sent: Verzonden
@@ -207,6 +215,7 @@ newsletter:
       withoutTag: 'Zonder %tag%'
     status:
       draft: "Concepten"
+      paused: "Gepauzeerd"
       scheduled: "Gepland"
       sending: "Wordt verzonden"
       sent: "Verzonden"

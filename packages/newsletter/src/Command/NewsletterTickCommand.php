@@ -61,7 +61,7 @@ final class NewsletterTickCommand
         $this->agentMode = $this->isAgentFormat($format);
         $io = new SymfonyStyle($input, $output);
 
-        $lock = $this->lockFactory->createLock('pushword_newsletter_tick');
+        $lock = $this->lockFactory->createLock(CampaignSender::TICK_LOCK);
         if (! $lock->acquire()) {
             if ($this->agentMode) {
                 $this->writeAgentJson($output, ['tool' => 'pw:newsletter:tick', 'result' => 'blocked', 'locked' => true]);

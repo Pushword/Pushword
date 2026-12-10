@@ -4,7 +4,15 @@
 
 {% block content_title %}{{ campaign.subject }}{% endblock %}
 {% block page_title %}{{ 'newsletter.statistics.title'|trans }} · {{ campaign.subject }}{% endblock %}
-{% block page_actions %}<a class="btn btn-outline-secondary pw-statistics-back" href="{{ path('admin_newsletter_statistics', backFilters) }}"><i class="fa fa-arrow-left" aria-hidden="true"></i> {{ 'newsletter.statistics.back'|trans }}</a>{% endblock %}
+{% block page_actions %}
+  <a class="btn btn-outline-secondary pw-statistics-back" href="{{ path('admin_newsletter_statistics', backFilters) }}"><i class="fa fa-arrow-left" aria-hidden="true"></i> {{ 'newsletter.statistics.back'|trans }}</a>
+  {% if campaign.status == 'sending' %}
+    <form method="post" action="{{ path('admin_newsletter_campaign_pause', {entityId: campaign.id}) }}">
+      <input type="hidden" name="_token" value="{{ csrf_token('admin_action_pause_' ~ campaign.id) }}">
+      <button class="btn btn-outline-warning" type="submit"><i class="fa fa-pause" aria-hidden="true"></i> {{ 'newsletter.campaign.action.pause'|trans }}</button>
+    </form>
+  {% endif %}
+{% endblock %}
 
 {% block main %}
   <div class="pw-statistics">

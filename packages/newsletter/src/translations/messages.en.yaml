@@ -111,8 +111,10 @@ newsletter:
       create: Create newsletter
       duplicate: Duplicate as draft
       fromPage: Prepare a newsletter
+      pause: "Pause sending"
       previewSegment: Count audience
       recipients: Recipients
+      resume: "Resume sending"
       review: Review and send
       saveDraft: Save draft
       send: Send
@@ -171,10 +173,14 @@ newsletter:
       unsubscribed: Unsubscribed
     flash:
       backToDraft: Schedule cancelled — back to draft.
+      deliveryBusy: "A delivery run is in progress. Try again in a moment."
+      deliveryStatusChanged: "The delivery status changed. Check the current status."
       invalidToken: Invalid token, please retry.
       noDate: Set a "Scheduled for" date first, then Schedule.
       notDraft: This newsletter is not a draft any more.
       notFound: Newsletter not found.
+      paused: "Sending paused."
+      resumed: "Sending will resume on the next run."
     progress:
       accepted: "%count% with gateway"
       bounced: "incl. %count% bounced"
@@ -194,10 +200,12 @@ newsletter:
       emptyBodyTitle: This email has no content yet
       filteredContacts: Filtered contacts
       moreActions: More actions
+      pausedHelp: "You can edit and save the email. Resuming processes only messages still in the queue."
       settings: Advanced options
       source: Markdown source
       status:
         draft: Draft
+        paused: "Paused"
         scheduled: Scheduled
         sending: Sending
         sent: Sent
@@ -207,6 +215,7 @@ newsletter:
       withoutTag: 'Without %tag%'
     status:
       draft: Drafts
+      paused: "Paused"
       scheduled: Scheduled
       sending: Sending
       sent: Sent

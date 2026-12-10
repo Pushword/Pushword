@@ -8,10 +8,13 @@ use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\Group;
 use Pushword\Newsletter\Entity\Campaign;
 use Pushword\Newsletter\Enum\CampaignStatus;
+use Pushword\Newsletter\Service\CampaignSender;
 use Pushword\Newsletter\Tests\AbstractNewsletterTestCase;
+use Pushword\Newsletter\Validation\CampaignValidationFailed;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\MailerAssertionsTrait;
 use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\Mime\Email;
 
 #[Group('integration')]
 final class NewsletterTickCommandTest extends AbstractNewsletterTestCase
@@ -75,6 +78,71 @@ final class NewsletterTickCommandTest extends AbstractNewsletterTestCase
         self::assertSame(0, $report['armed']);
         self::assertEmailCount(0);
         self::assertSame(CampaignStatus::Scheduled, $this->reload($campaign)->status);
+    }
+
+    public function testAPartiallySentCampaignResumesItsOriginalQueueWithTheCorrectedEmail(): void
+    {
+        $audience = $this->createAudience();
+        $this->createContact($audience, 'first@example.tld');
+        $this->createContact($audience, 'second@example.tld');
+        $unsubscribed = $this->createContact($audience, 'unsubscribed@example.tld');
+        $campaign = $this->createCampaign($audience, subject: 'Original subject');
+        $campaign->schedule(new DateTimeImmutable('-1 day'));
+
+        $this->entityManager->flush();
+
+        self::assertSame(1, $this->tick()['campaignMails']);
+        $slug = $campaign->slug;
+        $sender = self::getContainer()->get(CampaignSender::class);
+        $sender->setPaused($campaign, true);
+
+        $unsubscribed->unsubscribe();
+        $this->createContact($audience, 'late@example.tld');
+        $this->entityManager->getConnection()->executeStatement(
+            'UPDATE newsletter_campaign_recipient SET sent_at = :sentAt WHERE campaign_id = :campaign AND sent_at IS NOT NULL',
+            ['sentAt' => date('Y-m-d H:i:s', time() - 600), 'campaign' => $campaign->id],
+        );
+
+        $campaign->bodyMarkdown = '[Broken]()';
+        $this->entityManager->flush();
+
+        try {
+            $sender->setPaused($campaign, false);
+            self::fail('An invalid revision must not resume sending.');
+        } catch (CampaignValidationFailed) {
+            self::assertSame(CampaignStatus::Paused, $campaign->status);
+            self::assertSame('link.invalid', $campaign->sendIssues[0]['code']);
+        }
+
+        self::assertSame(0, $sender->drain($campaign, 10));
+        $report = $this->tick();
+        self::assertSame(0, $report['armed']);
+        self::assertSame(0, $report['campaignMails']);
+        self::assertEmailCount(1);
+
+        $campaign->subject = 'Corrected subject';
+        $campaign->bodyMarkdown = 'Corrected copy.';
+
+        $this->entityManager->flush();
+        $sender->setPaused($campaign, false);
+        self::assertSame([], $campaign->sendIssues);
+        self::assertSame(1, $this->tick()['campaignMails']);
+        self::assertEmailCount(2);
+        $original = self::getMailerMessage(0);
+        $corrected = self::getMailerMessage(1);
+        self::assertInstanceOf(Email::class, $original);
+        self::assertInstanceOf(Email::class, $corrected);
+        self::assertSame('first@example.tld', $original->getTo()[0]->getAddress());
+        self::assertSame('Original subject', $original->getSubject());
+        self::assertSame('second@example.tld', $corrected->getTo()[0]->getAddress());
+        self::assertSame('Corrected subject', $corrected->getSubject());
+        self::assertStringContainsString('Corrected copy.', (string) $corrected->getHtmlBody());
+
+        $campaign = $this->reload($campaign);
+        self::assertSame(CampaignStatus::Sent, $campaign->status);
+        self::assertSame($slug, $campaign->slug);
+        self::assertSame(3, $campaign->recipientCount);
+        self::assertSame(2, $campaign->sentCount);
     }
 
     public function testAnAutomationEnrollsAndSendsInOneRun(): void

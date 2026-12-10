@@ -32,7 +32,8 @@ final readonly class CampaignPreflight
     /** @return list<CampaignIssue> */
     public function check(Campaign $campaign): array
     {
-        $issues = $this->sms?->issues($campaign) ?? [];
+        // A paused campaign already has its SMS recipients and messages queued.
+        $issues = $campaign->isPaused() ? [] : ($this->sms?->issues($campaign) ?? []);
         $contents = ['' => $campaign->contentFor('')];
         foreach ($campaign->translatedLocales() as $locale) {
             $contents[$locale] = $campaign->contentFor($locale);

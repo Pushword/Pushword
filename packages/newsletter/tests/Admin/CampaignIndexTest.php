@@ -7,6 +7,7 @@ namespace Pushword\Newsletter\Tests\Admin;
 use App\Entity\User;
 use DateTimeImmutable;
 use InvalidArgumentException;
+use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Pushword\Core\Service\EditorialTimezone;
@@ -150,6 +151,7 @@ final class CampaignIndexTest extends AbstractNewsletterTestCase
         yield 'draft opens review' => [CampaignStatus::Draft, 'campaign'];
         yield 'scheduled opens review' => [CampaignStatus::Scheduled, 'campaign'];
         yield 'sending opens statistics' => [CampaignStatus::Sending, 'statistics/campaign'];
+        yield 'paused opens review' => [CampaignStatus::Paused, 'campaign'];
         yield 'sent opens statistics' => [CampaignStatus::Sent, 'statistics/campaign'];
     }
 
@@ -162,6 +164,7 @@ final class CampaignIndexTest extends AbstractNewsletterTestCase
             CampaignStatus::Draft => null,
             CampaignStatus::Scheduled => $campaign->schedule(new DateTimeImmutable('+1 day')),
             CampaignStatus::Sending => $campaign->markSending(0),
+            CampaignStatus::Paused => $campaign->markSending(0)->setPaused(true),
             CampaignStatus::Sent => $campaign->markSent(),
         };
         $this->entityManager->flush();
@@ -194,17 +197,17 @@ final class CampaignIndexTest extends AbstractNewsletterTestCase
         $this->login();
         self::getContainer()->get(EventDispatcherInterface::class)->addListener(CollectCampaignIndex::class, static function (CollectCampaignIndex $index): void {
             $index->items = [];
-            $index->add(new CampaignIndexItem('external', 'paused', 'Remote paused', 'paused'));
+            $index->add(new CampaignIndexItem('external', 'hold', 'Remote on hold', 'on-hold'));
             $index->add(new CampaignIndexItem('external', 'sent', 'Remote sent', 'sent'));
         });
 
         $crawler = $this->client->request(Request::METHOD_GET, '/admin/newsletter/campaigns');
         self::assertResponseIsSuccessful();
-        self::assertSame('paused', $crawler->filter('[data-campaign-key="external:paused"] td')->eq(1)->text());
+        self::assertSame('on-hold', $crawler->filter('[data-campaign-key="external:hold"] td')->eq(1)->text());
         self::assertSame('Sent', $crawler->filter('[data-campaign-key="external:sent"] td')->eq(1)->text());
-        self::assertSame(['All', 'paused', 'Sent'], $crawler->filter('[name="status"] option')->extract(['_text']));
+        self::assertSame(['All', 'on-hold', 'Sent'], $crawler->filter('[name="status"] option')->extract(['_text']));
         self::assertCount(0, $crawler->filter('[data-campaign-key] th a'));
-        self::assertSame(['Remote paused', 'Remote sent'], $crawler->filter('[data-campaign-key] .pw-catalogue-subject')->extract(['_text']));
+        self::assertSame(['Remote on hold', 'Remote sent'], $crawler->filter('[data-campaign-key] .pw-catalogue-subject')->extract(['_text']));
     }
 
     public function testFiltersUseTheWholeCatalogueAndRetainTheSelection(): void
@@ -651,11 +654,13 @@ final class CampaignIndexTest extends AbstractNewsletterTestCase
         $campaign = $this->createCampaign($this->createAudience());
         $date = new DateTimeImmutable('+1 day');
         $campaign->schedule($date);
-        if (CampaignStatus::Sending === $status) {
-            $campaign->markSending(0);
-        } elseif (CampaignStatus::Sent === $status) {
-            $campaign->markSent();
-        }
+        match ($status) {
+            CampaignStatus::Scheduled => null,
+            CampaignStatus::Sending => $campaign->markSending(0),
+            CampaignStatus::Paused => $campaign->markSending(0)->setPaused(true),
+            CampaignStatus::Sent => $campaign->markSent(),
+            CampaignStatus::Draft => throw new LogicException('Expected a locked campaign status.'),
+        };
 
         $this->entityManager->flush();
         $crawler = $this->client->request('GET', '/admin/newsletter/calendar');
@@ -677,6 +682,7 @@ final class CampaignIndexTest extends AbstractNewsletterTestCase
     {
         yield 'scheduled' => [CampaignStatus::Scheduled];
         yield 'sending' => [CampaignStatus::Sending];
+        yield 'paused' => [CampaignStatus::Paused];
         yield 'sent' => [CampaignStatus::Sent];
     }
 

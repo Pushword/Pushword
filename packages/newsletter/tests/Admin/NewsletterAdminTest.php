@@ -26,6 +26,7 @@ use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Mime\Email;
 use Twig\Environment;
 
@@ -409,7 +410,7 @@ final class NewsletterAdminTest extends AbstractAdminTestClass
             CampaignStatus::Scheduled => $campaign->schedule(new DateTimeImmutable('+1 day')),
             CampaignStatus::Sending => $campaign->markSending(1),
             CampaignStatus::Sent => $campaign->markSending(1)->markSent(),
-            CampaignStatus::Draft => throw new LogicException('Expected a locked campaign status.'),
+            CampaignStatus::Draft, CampaignStatus::Paused => throw new LogicException('Expected a locked campaign status.'),
         };
         $this->entityManager()->flush();
 
@@ -1446,6 +1447,70 @@ final class NewsletterAdminTest extends AbstractAdminTestClass
         // Why it failed is only ever legible here: `failedCount` sums the rows
         // and loses the transport's answer.
         self::assertStringContainsString('Mailbox unavailable', $html);
+    }
+
+    public function testCampaignCanBePausedFromStatisticsEditedAndResumedFromReview(): void
+    {
+        $client = $this->loginUser();
+        $campaign = $this->campaign($this->seed(), 'Before correction');
+        $this->recipient($campaign, 'waiting@example.tld');
+        $campaign->markSending(1);
+        $this->entityManager()->flush();
+        $id = $campaign->id;
+        $review = '/admin/newsletter/campaign/'.$id;
+
+        $client->request('GET', $review);
+        self::assertSelectorExists('form[action$="/pause"]');
+        self::assertSelectorNotExists('form[action$="/resume"]');
+        $client->request('GET', $review.'/pause');
+        self::assertContains($client->getResponse()->getStatusCode(), [Response::HTTP_NOT_FOUND, Response::HTTP_METHOD_NOT_ALLOWED]);
+        $client->request('POST', $review.'/pause', ['_token' => 'invalid']);
+        self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
+
+        $lock = self::getContainer()->get(LockFactory::class)->createLock(CampaignSender::TICK_LOCK);
+        self::assertTrue($lock->acquire());
+
+        try {
+            $client->request('GET', '/admin/newsletter/statistics/campaign/'.$id);
+            $client->submitForm('Pause sending');
+            $client->followRedirect();
+            self::assertSelectorTextContains('.alert-warning', 'A delivery run is in progress.');
+            self::assertSelectorExists('form[action$="/pause"]');
+        } finally {
+            $lock->release();
+        }
+
+        $client->request('GET', '/admin/newsletter/statistics/campaign/'.$id);
+        $client->submitForm('Pause sending');
+        self::assertResponseRedirects($review, Response::HTTP_SEE_OTHER);
+        $client->followRedirect();
+        self::assertSelectorExists('[data-campaign-paused]');
+        self::assertSelectorNotExists('form[action$="/pause"]');
+
+        $client->request('GET', $review.'/resume');
+        self::assertContains($client->getResponse()->getStatusCode(), [Response::HTTP_NOT_FOUND, Response::HTTP_METHOD_NOT_ALLOWED]);
+
+        $crawler = $client->request('GET', $review.'/edit');
+        self::assertSelectorExists('select[name="Campaign[audience]"][disabled]');
+        self::assertSelectorExists('input[name="Campaign[slug]"][disabled]');
+        $form = $crawler->selectButton('Save changes')->form();
+        $form['Campaign[subject]'] = 'Corrected subject';
+        $form['Campaign[emailLayout]'] = 'framed';
+        $client->submit($form);
+        self::assertResponseRedirects();
+
+        $client->request('GET', $review);
+        $client->submitForm('Resume sending');
+        self::assertResponseRedirects($review, Response::HTTP_SEE_OTHER);
+        $client->followRedirect();
+        self::assertSelectorNotExists('[data-campaign-paused]');
+        $this->entityManager()->clear();
+        $saved = $this->entityManager()->find(Campaign::class, $id);
+        self::assertInstanceOf(Campaign::class, $saved);
+        self::assertSame(CampaignStatus::Sending, $saved->status);
+        self::assertSame('Corrected subject', $saved->subject);
+        self::assertSame('framed', $saved->emailLayout);
+        self::assertSame(1, $saved->recipientCount);
     }
 
     /** One campaign's rows, not every campaign's — the link carries the filter. */

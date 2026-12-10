@@ -108,8 +108,10 @@ newsletter:
       create: "Crea newsletter"
       duplicate: Duplica come bozza
       fromPage: Prepara una newsletter
+      pause: "Metti in pausa l’invio"
       previewSegment: "Conta il pubblico"
       recipients: "Destinatari"
+      resume: "Riprendi l’invio"
       review: "Verifica e invia"
       saveDraft: "Salva bozza"
       send: "Invia"
@@ -168,10 +170,14 @@ newsletter:
       scheduleHelp: "Salva la bozza e invia un test. Solo Invia autorizza l’invio alla data scelta o immediatamente."
     flash:
       backToDraft: "Programmazione annullata — di nuovo in bozza."
+      deliveryBusy: "È in corso un ciclo di invio. Riprova tra poco."
+      deliveryStatusChanged: "Lo stato dell’invio è cambiato. Controlla lo stato attuale."
       invalidToken: "Token non valido, riprova."
       noDate: "Imposta prima una data in «Programmata per», poi Programma."
       notDraft: "Questa newsletter non è più una bozza."
       notFound: "Newsletter non trovata."
+      paused: "Invio in pausa."
+      resumed: "L’invio riprenderà al prossimo ciclo."
     label:
       plural: "Newsletter"
       singular: "Newsletter"
@@ -194,10 +200,12 @@ newsletter:
       emptyBodyTitle: Questa email è ancora vuota
       filteredContacts: Contatti filtrati
       moreActions: Altre azioni
+      pausedHelp: "Puoi modificare e salvare l’e-mail. Alla ripresa verranno elaborati solo i messaggi in attesa."
       settings: Opzioni avanzate
       source: Sorgente Markdown
       status:
         draft: Bozza
+        paused: "In pausa"
         scheduled: Programmata
         sending: Invio in corso
         sent: Inviata
@@ -207,6 +215,7 @@ newsletter:
       withoutTag: 'Senza %tag%'
     status:
       draft: "Bozze"
+      paused: "In pausa"
       scheduled: "Programmate"
       sending: "In invio"
       sent: "Inviate"

@@ -12,6 +12,7 @@ use Pushword\Newsletter\Entity\Audience;
 use Pushword\Newsletter\Entity\Campaign;
 use Pushword\Newsletter\Entity\Contact;
 use Pushword\Newsletter\Entity\SmsSend;
+use Pushword\Newsletter\Enum\CampaignStatus;
 use Pushword\Newsletter\Enum\SmsState;
 use Pushword\Newsletter\Event\CampaignIssue;
 use Pushword\Newsletter\Repository\CampaignRecipientRepository;
@@ -139,8 +140,11 @@ final readonly class SmsCampaignSender
         $now ??= new DateTimeImmutable('now', new DateTimeZone('UTC'));
         /** @var list<SmsSend> $sends */
         $sends = $this->em->createQueryBuilder()->select('s')->from(SmsSend::class, 's')
+            ->leftJoin('s.campaign', 'c')
             ->where('s.state = :state')->andWhere('s.nextAttemptAt IS NULL OR s.nextAttemptAt <= :now')
+            ->andWhere('s.isTest = true OR c.status IS NULL OR c.status != :paused')
             ->setParameter('state', SmsState::Pending)->setParameter('now', $now)
+            ->setParameter('paused', CampaignStatus::Paused)
             ->orderBy('s.id', 'ASC')->setMaxResults($budget)->getQuery()->getResult();
         foreach ($sends as $send) {
             if (! $this->eligible($send)) {

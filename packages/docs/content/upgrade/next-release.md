@@ -1,5 +1,5 @@
 ---
-title: ''
+title: 'newsletter campaigns can be paused'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -34,3 +34,9 @@ belongs in the feature doc, which you link to instead.
 
 Several changes land here between two tags: append to the file, do not replace it.
 -->
+
+**Concerns:** `pushword/newsletter`
+
+## Newsletter campaign status
+
+Campaign lists and the API can now report `paused`. Include it in custom status maps and treat it as a campaign that has already started delivery.

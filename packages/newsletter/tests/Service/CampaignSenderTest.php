@@ -21,6 +21,7 @@ use Pushword\Newsletter\Tests\AbstractNewsletterTestCase;
 use Pushword\Newsletter\Validation\CampaignValidationFailed;
 use Symfony\Bundle\FrameworkBundle\Test\MailerAssertionsTrait;
 use Symfony\Component\EventDispatcher\EventDispatcher;
+use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Mailer\Event\MessageEvent;
 use Symfony\Component\Mailer\Transport\NullTransport;
 use Symfony\Component\Mailer\Transport\TransportInterface;
@@ -164,6 +165,44 @@ final class CampaignSenderTest extends AbstractNewsletterTestCase
         $this->expectException(LogicException::class);
 
         $this->sender()->arm($campaign);
+    }
+
+    public function testCampaignDeliveryCannotChangeWhileATickHoldsTheLock(): void
+    {
+        $campaign = $this->createCampaign($this->createAudience());
+        $this->sender()->arm($campaign);
+        $lock = self::getContainer()->get(LockFactory::class)->createLock(CampaignSender::TICK_LOCK);
+        self::assertTrue($lock->acquire());
+
+        try {
+            $this->expectException(LogicException::class);
+            $this->expectExceptionMessageIsOrContains('newsletter.campaign.flash.deliveryBusy');
+            $this->sender()->setPaused($campaign, true);
+        } finally {
+            $lock->release();
+            $this->entityManager->refresh($campaign);
+            self::assertSame(CampaignStatus::Sending, $campaign->status);
+        }
+    }
+
+    #[DataProvider('invalidPauseTransitions')]
+    public function testOnlySendingCanBePausedAndOnlyPausedCanResume(bool $pause): void
+    {
+        $campaign = $this->createCampaign($this->createAudience());
+        if (! $pause) {
+            $this->sender()->arm($campaign);
+        }
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessageIsOrContains('newsletter.campaign.flash.deliveryStatusChanged');
+        $this->sender()->setPaused($campaign, $pause);
+    }
+
+    /** @return iterable<string, array{bool}> */
+    public static function invalidPauseTransitions(): iterable
+    {
+        yield 'pause a draft' => [true];
+        yield 'resume a sending campaign' => [false];
     }
 
     public function testDrainingSendsAndClosesTheCampaign(): void

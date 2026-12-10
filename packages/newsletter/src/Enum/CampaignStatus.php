@@ -14,5 +14,7 @@ enum CampaignStatus: string
     /** Recipients materialised, mails going out at the configured cadence. */
     case Sending = 'sending';
 
+    case Paused = 'paused';
+
     case Sent = 'sent';
 }

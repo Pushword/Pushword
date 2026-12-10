@@ -108,8 +108,10 @@ newsletter:
       create: "Newsletter erstellen"
       duplicate: Als Entwurf duplizieren
       fromPage: Newsletter vorbereiten
+      pause: "Versand pausieren"
       previewSegment: "Empfänger zählen"
       recipients: "Empfänger"
+      resume: "Versand fortsetzen"
       review: "Prüfen und senden"
       saveDraft: "Entwurf speichern"
       send: "Senden"
@@ -168,10 +170,14 @@ newsletter:
       scheduleHelp: "Entwurf speichern und einen Test senden. Nur Senden gibt den Versand zum gewählten Datum oder sofort frei."
     flash:
       backToDraft: "Planung aufgehoben – wieder ein Entwurf."
+      deliveryBusy: "Ein Versandlauf ist aktiv. Versuchen Sie es gleich erneut."
+      deliveryStatusChanged: "Der Versandstatus hat sich geändert. Prüfen Sie den aktuellen Status."
       invalidToken: "Ungültiges Token, bitte erneut versuchen."
       noDate: "Legen Sie zuerst ein Datum unter „Geplant für“ fest und klicken Sie dann auf „Planen“."
       notDraft: "Dieser Newsletter ist kein Entwurf mehr."
       notFound: "Newsletter nicht gefunden."
+      paused: "Der Versand wurde pausiert."
+      resumed: "Der Versand wird beim nächsten Lauf fortgesetzt."
     label:
       plural: "Newsletter"
       singular: "Newsletter"
@@ -194,10 +200,12 @@ newsletter:
       emptyBodyTitle: Diese E-Mail hat noch keinen Inhalt
       filteredContacts: Gefilterte Kontakte
       moreActions: Weitere Aktionen
+      pausedHelp: "Bearbeiten und speichern Sie die E-Mail. Beim Fortsetzen werden nur wartende Nachrichten verarbeitet."
       settings: Erweiterte Optionen
       source: Markdown-Quelltext
       status:
         draft: Entwurf
+        paused: "Pausiert"
         scheduled: Geplant
         sending: Wird gesendet
         sent: Gesendet
@@ -207,6 +215,7 @@ newsletter:
       withoutTag: 'Ohne %tag%'
     status:
       draft: "Entwürfe"
+      paused: "Pausiert"
       scheduled: "Geplant"
       sending: "Wird gesendet"
       sent: "Gesendet"

@@ -51,6 +51,15 @@ final class DocsApiControllerTest extends WebTestCase
         self::assertArrayHasKey('Page', $doc['components']['schemas']);
         self::assertArrayHasKey('Media', $doc['components']['schemas']);
 
+        $campaigns = $doc['paths']['/api/newsletter/campaign'] ?? null;
+        self::assertIsArray($campaigns);
+        $list = $campaigns['get'] ?? null;
+        self::assertIsArray($list);
+        $filters = $list['parameters'] ?? null;
+        self::assertIsArray($filters);
+        $status = array_column($filters, 'schema', 'name')['status'] ?? null;
+        self::assertSame(['type' => 'string', 'enum' => ['draft', 'scheduled', 'sending', 'paused', 'sent']], $status);
+
         $writes = [
             '/api/newsletter/campaign/{id}' => ['patch', 'delete'],
             '/api/page/{host}/{slug}' => ['delete'],

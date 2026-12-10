@@ -111,8 +111,10 @@ newsletter:
       create: Créer une newsletter
       duplicate: Dupliquer en brouillon
       fromPage: Préparer une newsletter
+      pause: "Mettre l’envoi en pause"
       previewSegment: Compter l'audience
       recipients: Destinataires
+      resume: "Reprendre l’envoi"
       review: Vérifier et envoyer
       saveDraft: Enregistrer le brouillon
       send: Envoyer
@@ -171,10 +173,14 @@ newsletter:
       unsubscribed: Désinscrits
     flash:
       backToDraft: Programmation annulée — retour au brouillon.
+      deliveryBusy: "Un lot est en cours de traitement. Réessayez dans quelques instants."
+      deliveryStatusChanged: "Le statut de l’envoi a changé. Vérifiez son état actuel."
       invalidToken: Jeton invalide, veuillez réessayer.
       noDate: Renseignez d'abord une date « Programmée pour », puis Programmer.
       notDraft: Cette newsletter n'est plus un brouillon.
       notFound: Newsletter introuvable.
+      paused: "L’envoi est en pause."
+      resumed: "L’envoi reprendra au prochain passage."
     progress:
       accepted: "%count% chez la passerelle"
       bounced: "dont %count% en rejet"
@@ -194,10 +200,12 @@ newsletter:
       emptyBodyTitle: Votre email est encore vide
       filteredContacts: Contacts filtrés
       moreActions: Autres actions
+      pausedHelp: "Vous pouvez modifier et enregistrer l’e-mail. La reprise traite uniquement les messages encore en attente."
       settings: Options avancées
       source: Source Markdown
       status:
         draft: Brouillon
+        paused: "En pause"
         scheduled: Programmée
         sending: En cours d’envoi
         sent: Envoyée
@@ -207,6 +215,7 @@ newsletter:
       withoutTag: 'Sans %tag%'
     status:
       draft: Brouillons
+      paused: "En pause"
       scheduled: Programmées
       sending: En cours d'envoi
       sent: Envoyées

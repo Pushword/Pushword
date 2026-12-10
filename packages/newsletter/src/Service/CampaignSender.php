@@ -14,6 +14,7 @@ use Pushword\Newsletter\Segment\SegmentResolver;
 use Pushword\Newsletter\Sms\SmsCampaignSender;
 use Pushword\Newsletter\Validation\CampaignPreflight;
 use Pushword\Newsletter\Validation\CampaignValidationFailed;
+use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\RateLimiter\Exception\RateLimitExceededException;
 use Throwable;
 
@@ -27,6 +28,8 @@ use Throwable;
  */
 final readonly class CampaignSender
 {
+    public const string TICK_LOCK = 'pushword_newsletter_tick';
+
     public function __construct(
         private SegmentResolver $segmentResolver,
         private CampaignRecipientRepository $recipientRepository,
@@ -34,6 +37,7 @@ final readonly class CampaignSender
         private NewsletterMailer $mailer,
         private CampaignPreflight $preflight,
         private SmsCampaignSender $sms,
+        private LockFactory $lockFactory,
     ) {
     }
 
@@ -66,11 +70,44 @@ final readonly class CampaignSender
             $campaign->scheduledAt = $when;
         }
 
+        $this->checkBeforeDelivery($campaign);
+    }
+
+    public function setPaused(Campaign $campaign, bool $paused): void
+    {
+        // A tick can already hold a campaign and its pending recipients in memory.
+        $lock = $this->lockFactory->createLock(self::TICK_LOCK);
+        if (! $lock->acquire()) {
+            throw new LogicException('newsletter.campaign.flash.deliveryBusy');
+        }
+
+        try {
+            $this->entityManager->refresh($campaign);
+            if ($paused ? ! $campaign->isSending() : ! $campaign->isPaused()) {
+                throw new LogicException('newsletter.campaign.flash.deliveryStatusChanged');
+            }
+
+            if (! $paused) {
+                $this->checkBeforeDelivery($campaign);
+            }
+
+            $campaign->setPaused($paused);
+            $this->entityManager->flush();
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function checkBeforeDelivery(Campaign $campaign): void
+    {
         try {
             $this->preflight->assertCanSend($campaign);
         } catch (CampaignValidationFailed $campaignValidationFailed) {
             $campaign->recordSendIssues($campaignValidationFailed->issues);
-            $campaign->revertToDraft();
+            if ($campaign->isScheduled()) {
+                $campaign->revertToDraft();
+            }
+
             $this->entityManager->flush();
 
             throw $campaignValidationFailed;

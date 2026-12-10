@@ -513,6 +513,16 @@ interrupted run, a deploy or a crash cannot double-send. A contact who
 unsubscribed between arming and sending is recorded as `skipped`, not as a
 failure.
 
+Use **Pause sending** from campaign review or statistics while delivery is in
+progress. If a delivery run holds the lock, retry once it finishes. A pause keeps
+the existing queue, delivery results and tracking identity. Edit and save the
+email's subject, preheader, body, translations or design, then choose **Resume
+sending** on the review screen when the correction is ready. Pushword runs the
+preflight again and continues on the next tick. Pending email recipients receive
+the revised message. Pending SMS keep the content prepared at the original start.
+The resume action uses the existing queue and never adds new contacts or retries
+failed or skipped recipients.
+
 **Send test** mails a copy to any addresses with a `[TEST]` subject prefix,
 touching no contact and no counter. Once the campaign carries translations, it
 asks which language to send.
@@ -569,7 +579,7 @@ a month-cell drop retains the original wall-clock time across daylight-saving ch
 CSRF, editor permissions and
 an optimistic version check protect calendar writes; stale moves fail with a reload
 message. Scheduled campaigns must first be cancelled before changing their date.
-Sending/sent campaigns and generated broadcasts cannot be moved. External items retain
+Sending, paused and sent campaigns and generated broadcasts cannot be moved. External items retain
 their `source:id` identity and owning links and are always read-only.
 
 The campaign API accepts `workingTitle`, `internalNotes`, `editorialStage`
