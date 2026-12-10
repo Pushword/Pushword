@@ -34,7 +34,7 @@ final class PagePreviewControllerTest extends AbstractAdminTestClass
                 ->filter('[data-pw-page-preview]');
             $url = (string) $panel->attr('data-url');
             $token = (string) $panel->attr('data-token');
-            self::assertSelectorExists('[data-pw-page-preview] iframe[sandbox]');
+            self::assertSelectorExists('[data-pw-page-preview] iframe[sandbox="allow-same-origin"]');
 
             $data = [
                 'h1' => 'Unsaved heading',

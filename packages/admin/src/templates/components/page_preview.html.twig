@@ -17,8 +17,9 @@
         <p class="small text-body-secondary mb-2" role="status" hidden></p>
         <div class="flex-grow-1 overflow-hidden" data-pw-preview-viewport>
             <template>
+                {# Same-origin stylesheets and fonts need the admin origin. Scripts stay sandboxed. #}
                 <iframe class="border rounded bg-body mx-auto d-block" style="width: 64rem; height: 100%"
-                        sandbox title="{{ 'adminPagePreview'|trans }}"></iframe>
+                        sandbox="allow-same-origin" title="{{ 'adminPagePreview'|trans }}"></iframe>
             </template>
         </div>
     </div>
