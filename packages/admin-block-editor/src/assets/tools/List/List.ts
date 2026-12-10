@@ -1,6 +1,7 @@
-import ListTool from '@editorjs/list'
-import { API, BlockToolData } from '@editorjs/editorjs'
-import { BlockTuneData } from '@editorjs/editorjs/types/block-tunes/block-tune-data'
+import { IconText } from '@codexteam/icons'
+import { type API, type BlockToolData, type OutputBlockData } from '@editorjs/editorjs'
+import { type BlockTuneData } from '@editorjs/editorjs/types/block-tunes/block-tune-data'
+import ListTool, { type ListParams } from '@editorjs/list'
 import { MarkdownUtils } from '../utils/MarkdownUtils'
 import Raw from '../Raw/Raw'
 
@@ -75,8 +76,94 @@ function placeCaret(field: HTMLElement, offset: number): void {
 }
 
 export default class List extends ListTool {
+  constructor(private readonly options: ListParams) {
+    super(options)
+  }
+
   private get tabulator(): Tabulator {
     return (this as unknown as { list: Tabulator }).list
+  }
+
+  render(): HTMLElement {
+    // update() replaces the block without a rendered() hook. During render(),
+    // Editor.js is still composing the holder that will receive the key.
+    queueMicrotask(() => this.options.block.holder?.addEventListener('keydown', this.handleShiftTab, true))
+    return super.render()
+  }
+
+  private readonly handleShiftTab = (event: KeyboardEvent): void => {
+    if (event.key !== 'Tab' || !event.shiftKey || event.isComposing || this.options.api.readOnly.isEnabled) return
+    const selection = window.getSelection()
+    if (!selection?.isCollapsed) return
+    const current = this.rootItemAtCaret()
+    if (!current) return
+
+    event.preventDefault()
+    event.stopPropagation()
+    void this.turnIntoParagraph(current.item, current.offset)
+  }
+
+  renderSettings(): ReturnType<ListTool['renderSettings']> {
+    const settings = super.renderSettings()
+    // Editor.js clears the selection when it opens Block Settings. The field
+    // still has focus while the menu is being built.
+    const current = this.rootItemAtCaret(true)
+    if (current) {
+      settings.push({
+        label: this.options.api.i18n.t('Turn this item into a paragraph'),
+        icon: IconText,
+        closeOnActivate: true,
+        onActivate: () => { void this.turnIntoParagraph(current.item, current.offset) },
+      })
+    }
+    return settings
+  }
+
+  private rootItemAtCaret(allowFocusedField = false): { item: Element; offset: number } | null {
+    const selection = window.getSelection()
+    const range = selection?.rangeCount ? selection.getRangeAt(0) : null
+    const node = range?.startContainer ?? (allowFocusedField ? document.activeElement : null)
+    const element = node instanceof Element ? node : node?.parentElement
+    const field = element?.closest(ITEM_CONTENT)
+    const item = field?.closest(ITEM)
+    if (!field || item?.parentElement !== this.tabulator.listWrapper) return null
+    if (!range) return { item, offset: field.textContent?.length ?? 0 }
+
+    const before = range.cloneRange()
+    before.selectNodeContents(field)
+    before.setEnd(range.startContainer, range.startOffset)
+    return { item, offset: before.toString().length }
+  }
+
+  private async turnIntoParagraph(item: Element, offset: number): Promise<void> {
+    const { api, block } = this.options
+    const itemIndex = Array.from(this.tabulator.listWrapper.querySelectorAll(`:scope > ${ITEM}`)).indexOf(item)
+    const saved = await block.save()
+    if (!saved || !item.isConnected || itemIndex < 0) return
+    const data = saved.data as Required<ListData>
+    const { content, items: children } = data.items[itemIndex]
+    const before = data.items.slice(0, itemIndex)
+    const after = [...children, ...data.items.slice(itemIndex + 1)]
+    const replacement: OutputBlockData[] = []
+    if (before.length) replacement.push({ type: block.name, data: { ...data, items: before } })
+    const paragraphIndex = replacement.length
+    replacement.push({ type: 'paragraph', data: { text: content } })
+    // A paragraph cannot carry a sublist. Its children lead the following list.
+    if (after.length) {
+      const meta = data.style === 'ordered' ? { ...data.meta, start: 1 } : data.meta
+      replacement.push({ type: block.name, data: { ...data, meta, items: after } })
+    }
+
+    const index = api.blocks.getBlockIndex(block.id)
+    const inserted = replacement.map(({ type, data }, position) =>
+      api.blocks.insert(type, data, undefined, index + position, false, position === 0, position === 0 ? block.id : undefined),
+    )
+    // Carry the original block's tunes (including its anchor) exactly once.
+    const { tunes } = saved as typeof saved & Pick<OutputBlockData, 'tunes'>
+    if (tunes && Object.keys(tunes).length) inserted[0] = await api.blocks.update(block.id, undefined, tunes)
+    const paragraph = inserted[paragraphIndex]!
+    api.caret.setToBlock(paragraph.id, 'start')
+    placeCaret(paragraph.holder.querySelector<HTMLElement>('.ce-paragraph')!, offset)
   }
 
   /**

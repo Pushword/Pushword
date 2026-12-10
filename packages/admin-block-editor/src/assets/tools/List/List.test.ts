@@ -494,3 +494,214 @@ describe('List Delete at the end of an item', () => {
     expect(outline()).toEqual(['One', 'Two'])
   })
 })
+
+describe('List top-level item to paragraph', () => {
+  type ConversionSetup = {
+    list: List
+    holder: HTMLElement
+    field: (text: string) => HTMLElement
+    blocks: {
+      getBlockIndex: ReturnType<typeof vi.fn>
+      insert: ReturnType<typeof vi.fn>
+      update: ReturnType<typeof vi.fn>
+    }
+    caret: ReturnType<typeof vi.fn>
+  }
+
+  async function mountConvertibleList(
+    style: 'ordered' | 'unordered' | 'checklist',
+    items: any[],
+    tunes: Record<string, unknown> = {},
+    readOnly = false,
+  ): Promise<ConversionSetup> {
+    const holder = document.createElement('div')
+    document.body.replaceChildren(holder)
+    const data = { style, meta: style === 'ordered' ? { start: 4, counterType: 'numeric' } : {}, items }
+    const blocks = {
+      getBlockIndex: vi.fn(() => 2),
+      insert: vi.fn((type: string, blockData: any) => {
+        const blockHolder = document.createElement('div')
+        if (type === 'paragraph') {
+          const paragraph = document.createElement('div')
+          paragraph.className = 'ce-paragraph'
+          paragraph.innerHTML = blockData.text
+          blockHolder.append(paragraph)
+        }
+        return { id: `${type}-id`, holder: blockHolder }
+      }),
+      update: vi.fn(async (_id: string, _data: unknown, blockTunes: unknown) => ({
+        id: 'list-id',
+        holder,
+        tunes: blockTunes,
+      })),
+    }
+    const caret = vi.fn()
+    const api = {
+      blocks,
+      caret: { setToBlock: caret },
+      i18n: { t: (label: string) => label },
+      readOnly: { isEnabled: readOnly },
+    } as any
+    const block = {
+      holder,
+      id: 'list-id',
+      name: 'list',
+      save: vi.fn(async () => ({ data, tunes })),
+    }
+    const list = new List({ data, config: {}, api, readOnly, block } as any)
+    holder.append(list.render())
+    await Promise.resolve()
+
+    const field = (text: string) =>
+      Array.from(holder.querySelectorAll<HTMLElement>('.cdx-list__item-content')).find(
+        element => element.textContent === text,
+      )!
+
+    return { list, holder, field, blocks, caret }
+  }
+
+  const flush = () => new Promise(resolve => setTimeout(resolve, 0))
+
+  it('splits around the focused top-level item and carries its inline content, order, and tunes', async () => {
+    const { holder, field, blocks, caret: setToBlock } = await mountConvertibleList(
+      'ordered',
+      [
+        item('Before'),
+        item('Middle <a href="#anchor">link</a>', [item('Child one'), item('Child two')]),
+        item('After'),
+      ],
+      { anchor: 'keep-me', textAlign: 'right' },
+    )
+    const target = field('Middle link')
+    caret(target.firstChild!, 7)
+
+    const event = new KeyboardEvent('keydown', {
+      key: 'Tab',
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    })
+    const outerKeydown = vi.fn()
+    holder.parentElement!.addEventListener('keydown', outerKeydown, { once: true })
+    target.dispatchEvent(event)
+    await flush()
+    holder.parentElement!.removeEventListener('keydown', outerKeydown)
+
+    expect(event.defaultPrevented).toBe(true)
+    expect(outerKeydown).not.toHaveBeenCalled()
+    expect(blocks.getBlockIndex).toHaveBeenCalledWith('list-id')
+    expect(blocks.insert).toHaveBeenNthCalledWith(
+      1,
+      'list',
+      expect.objectContaining({ items: [item('Before')] }),
+      undefined,
+      2,
+      false,
+      true,
+      'list-id',
+    )
+    expect(blocks.insert).toHaveBeenNthCalledWith(
+      2,
+      'paragraph',
+      { text: 'Middle <a href="#anchor">link</a>' },
+      undefined,
+      3,
+      false,
+      false,
+      undefined,
+    )
+    expect(blocks.insert).toHaveBeenNthCalledWith(
+      3,
+      'list',
+      expect.objectContaining({
+        meta: { start: 1, counterType: 'numeric' },
+        items: [item('Child one'), item('Child two'), item('After')],
+      }),
+      undefined,
+      4,
+      false,
+      false,
+      undefined,
+    )
+    expect(blocks.update).toHaveBeenCalledExactlyOnceWith(
+      'list-id',
+      undefined,
+      { anchor: 'keep-me', textAlign: 'right' },
+    )
+    expect(setToBlock).toHaveBeenCalledWith('paragraph-id', 'start')
+
+    const { holder: paragraphHolder } = blocks.insert.mock.results[1]!.value as { holder: HTMLElement }
+    const paragraph = paragraphHolder.querySelector('.ce-paragraph')!
+    expect(paragraph.innerHTML).toBe('Middle <a href="#anchor">link</a>')
+    expect(paragraph.contains(window.getSelection()!.anchorNode)).toBe(true)
+    expect(window.getSelection()!.anchorNode?.textContent).toBe('Middle ')
+    expect(window.getSelection()!.anchorOffset).toBe(7)
+  })
+
+  it('offers the conversion for the focused item after block settings clears the selection', async () => {
+    const { list, field, blocks } = await mountConvertibleList(
+      'unordered',
+      [item('Current')],
+    )
+    expect(list.renderSettings()).not.toContainEqual(expect.objectContaining({ label: 'Turn this item into a paragraph' }))
+    field('Current').focus()
+    window.getSelection()!.removeAllRanges()
+
+    const action = list.renderSettings().find(setting => 'label' in setting && setting.label === 'Turn this item into a paragraph')
+    if (!action || !('onActivate' in action) || !action.onActivate) throw new Error('Missing list item action')
+    expect(action.closeOnActivate).toBe(true)
+    action.onActivate(action)
+    await flush()
+
+    expect(blocks.insert).toHaveBeenCalledExactlyOnceWith('paragraph', { text: 'Current' }, undefined, 2, false, true, 'list-id')
+    expect(blocks.update).not.toHaveBeenCalled()
+  })
+
+  it('does not convert an item while its text is selected', async () => {
+    const { field, blocks } = await mountConvertibleList('unordered', [item('Current')])
+    const target = field('Current')
+    const range = document.createRange()
+    range.selectNodeContents(target)
+    const selection = window.getSelection()!
+    selection.removeAllRanges()
+    selection.addRange(range)
+
+    target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true }))
+    await flush()
+
+    expect(blocks.insert).not.toHaveBeenCalled()
+  })
+
+  it('abandons the conversion when the list is replaced during the save', async () => {
+    const { holder, field, blocks } = await mountConvertibleList('unordered', [item('Current')])
+    const target = field('Current')
+    caret(target.firstChild!, 3)
+
+    target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true }))
+    holder.remove()
+    await flush()
+
+    expect(blocks.insert).not.toHaveBeenCalled()
+  })
+
+  it('leaves nested Shift+Tab to the list tool, which outdents it', async () => {
+    const { list, field } = await mountConvertibleList(
+      'unordered',
+      [item('Parent', [item('Child')]), item('Sibling')],
+    )
+    const target = field('Child')
+    caret(target.firstChild!, 5)
+
+    const event = new KeyboardEvent('keydown', {
+      key: 'Tab',
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    })
+    target.dispatchEvent(event)
+    await flush()
+
+    expect(event.defaultPrevented).toBe(true)
+    expect(list.save().items.map((entry: any) => entry.content)).toEqual(['Parent', 'Child', 'Sibling'])
+  })
+})

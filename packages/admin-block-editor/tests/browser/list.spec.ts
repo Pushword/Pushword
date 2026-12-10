@@ -106,6 +106,55 @@ test('Delete at the end of an item brings the next one up with its children', as
   await expect.poll(() => outline(page)).toEqual(['Single room!210 per nightChild', 'Luggage'])
 })
 
+test('Shift+Tab moves a nested item up and then turns just that item into a paragraph', async ({ editorPage: page }) => {
+  const contents = ['First offer', 'A note', 'Another offer']
+  await render(page, [list(item('First offer', [item('A <b>note</b>')]), item('Another offer'))])
+  const note = page.locator('.cdx-list__item-content').filter({ hasText: 'A note' })
+  await note.click()
+  await page.keyboard.press('Shift+Tab')
+  await expect.poll(() => outline(page)).toEqual(contents)
+  // Give the outdent its own undo entry before converting the item.
+  await page.waitForTimeout(650)
+  await page.keyboard.press('Home')
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('Shift+Tab')
+  const paragraph = page.locator('.ce-paragraph')
+  await expect(paragraph.locator('b')).toHaveText('note')
+  await expect(paragraph).toBeFocused()
+  expect(await page.evaluate(() => getSelection()?.anchorOffset)).toBe(1)
+  await expect(page.locator('.cdx-list')).toHaveText(['First offer', 'Another offer'])
+
+  await page.keyboard.press('Control+z')
+  await expect.poll(() => outline(page)).toEqual(contents)
+  await page.keyboard.press('Control+y')
+  await expect(paragraph).toHaveText('A note')
+  await saveAndReload(page)
+  await expect(paragraph.locator('b')).toHaveText('note')
+  await expect(page.locator('.cdx-list')).toHaveText(['First offer', 'Another offer'])
+})
+
+test('the list menu extracts the item at the caret and keeps its children after it', async ({ editorPage: page }) => {
+  await render(page, [list(item('First item', [item('Child'), item('Second child', [item('Grandchild')])]), item('Following item'))])
+  await page.locator('.cdx-list__item-content').first().click()
+  await page.locator('.ce-toolbar__settings-btn').click()
+  await page.getByLabel('Turn this item into a paragraph', { exact: true }).click()
+  await expect(page.locator('.ce-block').first().locator('.ce-paragraph')).toHaveText('First item')
+  await expect.poll(() => outline(page)).toEqual(['Child', 'Second child', '  Grandchild', 'Following item'])
+})
+
+test('Shift+Tab on a one-item list produces a single paragraph and retains its anchor', async ({ editorPage: page }) => {
+  await render(page, [{ ...list(item('A note')), tunes: { anchor: 'my-note' } }])
+  await page.locator('.cdx-list__item-content').click()
+  await page.keyboard.press('Shift+Tab')
+  await expect(page.locator('.ce-paragraph')).toHaveText('A note')
+  await expect(page.locator('.ce-block')).toHaveCount(1)
+  const saved = await page.evaluate(async () => {
+    const holder = document.querySelector<HTMLElement>('.editorjs-holder')!
+    return (await window.editors[holder.id].save()).blocks[0]
+  })
+  expect(saved?.tunes?.anchor).toBe('my-note')
+})
+
 const highlighted = [
   { type: 'paragraph', data: { text: 'Intro.' } },
   list(item('First'), item('Second')),

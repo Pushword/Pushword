@@ -201,6 +201,9 @@ final readonly class EditorJsMessages
                     'Style' => 'editorStyle',
                     'Text link' => 'editorLinkText',
                 ]),
+                'list' => $this->translate([
+                    'Turn this item into a paragraph' => 'editorTurnListItemIntoParagraph',
+                ]),
                 'pages_list' => $this->translate([
                     'No parameters' => 'editorNoParameters',
                     'Say which pages to list first.' => 'editorPagesListIncomplete',
