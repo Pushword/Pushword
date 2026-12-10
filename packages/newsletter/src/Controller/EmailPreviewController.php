@@ -11,6 +11,7 @@ use Pushword\Newsletter\Entity\Audience;
 use Pushword\Newsletter\Entity\Campaign;
 use Pushword\Newsletter\Entity\Contact;
 use Pushword\Newsletter\Repository\AudienceRepository;
+use Pushword\Newsletter\Repository\CampaignRepository;
 use Pushword\Newsletter\Segment\SegmentCriteria;
 use Pushword\Newsletter\Segment\SegmentException;
 use Pushword\Newsletter\Segment\SegmentResolver;
@@ -39,15 +40,23 @@ final class EmailPreviewController extends AbstractController
     }
 
     #[Route('/admin/newsletter/campaign-preview', name: 'admin_newsletter_campaign_preview', methods: ['POST'])]
-    public function campaign(Request $request, AudienceRepository $audiences, SegmentResolver $segments): JsonResponse
+    public function campaign(Request $request, AudienceRepository $audiences, CampaignRepository $campaigns, SegmentResolver $segments): JsonResponse
     {
         $this->assertToken($request);
         $data = new InputBag(array_filter($request->request->all('Campaign'), \is_string(...), \ARRAY_FILTER_USE_KEY));
-        if ('' === $data->getString('audience')) {
-            return $this->error('newsletter.campaign.design.empty');
+        $pausedCampaign = null;
+        $audience = null;
+        if ($request->query->has('pausedCampaign')) {
+            $pausedCampaign = $campaigns->find($request->query->getInt('pausedCampaign'));
+            if (! $pausedCampaign instanceof Campaign || ! $pausedCampaign->isPaused()) {
+                return $this->error('newsletter.design.failed');
+            }
+
+            $audience = $pausedCampaign->audience;
+        } elseif ('' !== $data->getString('audience')) {
+            $audience = $audiences->find($data->getInt('audience'));
         }
 
-        $audience = $audiences->find($data->getInt('audience'));
         if (! $audience instanceof Audience) {
             return $this->error('newsletter.campaign.design.empty');
         }
@@ -67,11 +76,11 @@ final class EmailPreviewController extends AbstractController
             $design->emailLayout = $layout;
         }
 
-        $design->transactional = $design->transactional || $data->getBoolean('transactional');
+        $design->transactional = $pausedCampaign?->isTransactional() ?? ($design->transactional || $data->getBoolean('transactional'));
 
         $campaign = new Campaign();
         $campaign->audience = $design;
-        $campaign->senderProfile = $data->getString('senderProfile');
+        $campaign->senderProfile = $pausedCampaign instanceof Campaign ? $pausedCampaign->senderProfile : $data->getString('senderProfile');
 
         try {
             $context = $this->senderProfiles->resolve($campaign);
@@ -81,10 +90,12 @@ final class EmailPreviewController extends AbstractController
 
         $recipients = null;
 
-        try {
-            $recipients = $segments->countMailable($audience, SegmentCriteria::fromJson($data->getString('segmentAsJson')));
-        } catch (SegmentException) {
-            // The criteria builder reports invalid segments while the email stays previewable.
+        if (! $pausedCampaign instanceof Campaign) {
+            try {
+                $recipients = $segments->countMailable($audience, SegmentCriteria::fromJson($data->getString('segmentAsJson')));
+            } catch (SegmentException) {
+                // The criteria builder reports invalid segments while the email stays previewable.
+            }
         }
 
         $preview = $this->previewData($design, $data->getString('subject'), $data->getString('bodyMarkdown'), $data->getString('preheader'), $context);

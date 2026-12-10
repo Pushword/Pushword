@@ -1,4 +1,5 @@
-<div class="pw-newsletter-design pw-newsletter-composer" data-pw-email-preview data-preview-kind="campaign" data-preview-url="{{ path('admin_newsletter_campaign_preview') }}" data-preview-token="{{ csrf_token('newsletter_email_preview') }}" data-viewport="mobile" data-mobile-panel="settings">
+{% set preview_params = entity.instance.isPaused ? {pausedCampaign: entity.instance.id} : {} %}
+<div class="pw-newsletter-design pw-newsletter-composer" data-pw-email-preview data-preview-kind="campaign" data-preview-url="{{ path('admin_newsletter_campaign_preview', preview_params) }}" data-preview-token="{{ csrf_token('newsletter_email_preview') }}" data-viewport="mobile" data-mobile-panel="settings">
   <div class="pw-newsletter-design-switch" role="group" aria-label="{{ 'newsletter.design.view'|trans }}">
     <button type="button" class="btn btn-secondary" data-design-panel="settings" aria-controls="newsletter-design-settings" aria-pressed="true">{{ 'newsletter.campaign.editor'|trans }}</button>
     <button type="button" class="btn btn-secondary" data-design-panel="preview" aria-controls="newsletter-design-preview" aria-pressed="false">{{ 'newsletter.design.preview'|trans }}</button>

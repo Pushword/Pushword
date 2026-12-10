@@ -178,6 +178,50 @@ final class EmailTemplateAdminTest extends AbstractAdminTestClass
         self::assertEmailCount(0);
     }
 
+    public function testPausedCampaignPreviewUsesSavedDeliverySettings(): void
+    {
+        $client = $this->loginUser();
+        $campaign = new Campaign();
+        $campaign->audience = $this->audience();
+        $campaign->subject = 'Original subject';
+        $campaign->bodyMarkdown = 'Original copy';
+        $campaign->senderProfile = 'editorial';
+        $campaign->transactional = true;
+        $campaign->markSending(1)->setPaused(true);
+        $this->entityManager()->persist($campaign);
+        $this->entityManager()->flush();
+        $id = $campaign->id;
+
+        $crawler = $client->request(Request::METHOD_GET, '/admin/newsletter/campaign/'.$id.'/edit');
+        $panel = $crawler->filter('[data-preview-kind="campaign"]');
+        $url = $panel->attr('data-preview-url');
+        self::assertIsString($url);
+        $form = $crawler->selectButton('Save changes')->form();
+        $form['Campaign[subject]'] = 'Corrected subject';
+        $values = $form->getPhpValues();
+        self::assertIsArray($values['Campaign']);
+        self::assertArrayNotHasKey('audience', $values['Campaign']);
+
+        $data = [...$values, '_preview_token' => $panel->attr('data-preview-token')];
+        $client->request(Request::METHOD_POST, $url, $data);
+        self::assertResponseIsSuccessful();
+        $html = $this->previewHtml($client);
+        self::assertStringContainsString('<title>Corrected subject</title>', $html);
+        self::assertStringNotContainsString('#unsubscribe', $html);
+        $preview = json_decode((string) $client->getResponse()->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsArray($preview);
+        self::assertSame('Pushword editorial team <newsletter@localhost.dev>', $preview['sender']);
+        self::assertNull($preview['estimatedRecipients']);
+
+        $stored = $this->entityManager()->find(Campaign::class, $id);
+        self::assertInstanceOf(Campaign::class, $stored);
+        self::assertSame('Original subject', $stored->subject);
+        $stored->setPaused(false);
+        $this->entityManager()->flush();
+        $client->request(Request::METHOD_POST, $url, $data);
+        self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
+    }
+
     public function testAConfiguredTwigTemplateCanBePreviewedAndSavedAsTheAudienceDefault(): void
     {
         $client = $this->loginUser();
