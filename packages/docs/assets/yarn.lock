@@ -864,9 +864,9 @@ cytoscape-fcose@^2.2.0:
     cose-base "^2.2.0"
 
 cytoscape@^3.34.0:
-  version "3.35.0"
-  resolved "https://registry.yarnpkg.com/cytoscape/-/cytoscape-3.35.0.tgz#2049a927b5f2cf9501e23cadeb27e59d831ea750"
-  integrity sha512-sMvBIXiGMnhkCaWz2R06FwF/27MNlS+Tqvi17foO9UhnUg3XGZccKjxsvEqQFAQYMSSZmN5SxYzUYlQ0DOJJ3g==
+  version "3.35.1"
+  resolved "https://registry.yarnpkg.com/cytoscape/-/cytoscape-3.35.1.tgz#aabfb2325534e8141087406f95f653d21b886ef8"
+  integrity sha512-Eq7vF+RzjDVmUrfm/FpgVHHhnHKEjHLhbLlvbLfsUnDYgQHZ3WoQzMUWPz5F5OCDSBmoobMmL5xGqvrPOmzcAg==
 
 "d3-array@1 - 2":
   version "2.12.1"
