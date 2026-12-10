@@ -523,6 +523,14 @@ the revised message. Pending SMS keep the content prepared at the original start
 The resume action uses the existing queue and never adds new contacts or retries
 failed or skipped recipients.
 
+The API uses the same queue. Call `POST /api/newsletter/campaign/{id}/delivery/pause`,
+then `PATCH /api/newsletter/campaign/{id}` to correct the subject, preheader,
+Markdown, translations or `emailLayout`. Use a built-in layout, a configured
+`twig:` layout or `null` to inherit the audience design. Call
+`POST /api/newsletter/campaign/{id}/delivery/resume` when ready. Each write takes
+the current campaign revision in `If-Match`. A resume blocked by preflight returns
+the paused campaign with `sendIssues` and its latest `ETag`.
+
 **Send test** mails a copy to any addresses with a `[TEST]` subject prefix,
 touching no contact and no counter. Once the campaign carries translations, it
 asks which language to send.

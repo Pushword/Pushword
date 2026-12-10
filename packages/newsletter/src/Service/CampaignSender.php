@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pushword\Newsletter\Service;
 
 use DateTimeImmutable;
+use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
 use Pushword\Newsletter\Entity\Campaign;
@@ -73,7 +74,7 @@ final readonly class CampaignSender
         $this->checkBeforeDelivery($campaign);
     }
 
-    public function setPaused(Campaign $campaign, bool $paused): void
+    public function setPaused(Campaign $campaign, bool $paused, ?int $expectedVersion = null): void
     {
         // A tick can already hold a campaign and its pending recipients in memory.
         $lock = $this->lockFactory->createLock(self::TICK_LOCK);
@@ -83,6 +84,10 @@ final readonly class CampaignSender
 
         try {
             $this->entityManager->refresh($campaign);
+            if (null !== $expectedVersion) {
+                $this->entityManager->lock($campaign, LockMode::OPTIMISTIC, $expectedVersion);
+            }
+
             if ($paused ? ! $campaign->isSending() : ! $campaign->isPaused()) {
                 throw new LogicException('newsletter.campaign.flash.deliveryStatusChanged');
             }

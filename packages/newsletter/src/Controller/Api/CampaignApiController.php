@@ -27,6 +27,7 @@ use Pushword\Newsletter\Segment\SegmentCriteria;
 use Pushword\Newsletter\Segment\SegmentException;
 use Pushword\Newsletter\Segment\SegmentResolver;
 use Pushword\Newsletter\Service\CampaignSender;
+use Pushword\Newsletter\Service\EmailTemplateRegistry;
 use Pushword\Newsletter\Service\NewsletterLiveEditing;
 use Pushword\Newsletter\Service\NewsletterMailer;
 use Pushword\Newsletter\Service\SenderProfileRegistry;
@@ -44,12 +45,7 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
 use Throwable;
 
 /**
- * Campaigns over HTTP: author a broadcast, check how many it would reach, send
- * or schedule it.
- *
- * A campaign is only editable while it is a draft. Once armed, its recipient
- * rows exist and changing the body would mean two different mails going out
- * under one campaign's reporting.
+ * Author, review and manage campaign delivery over HTTP.
  */
 #[IsGranted('ROLE_EDITOR')]
 final class CampaignApiController extends AbstractApiController
@@ -69,6 +65,7 @@ final class CampaignApiController extends AbstractApiController
         private readonly SmsCampaignSender $smsSender,
         private readonly SmsSettings $smsSettings,
         private readonly ManagerRegistry $doctrine,
+        private readonly EmailTemplateRegistry $emailTemplates,
     ) {
     }
 
@@ -232,6 +229,32 @@ final class CampaignApiController extends AbstractApiController
         return $this->campaignResponse($campaign);
     }
 
+    #[Route('/api/newsletter/campaign/{id}/delivery/{operation}', name: 'pushword_api_newsletter_campaign_delivery', requirements: ['id' => '\d+', 'operation' => 'pause|resume'], methods: ['POST'])]
+    public function delivery(int $id, string $operation, Request $request): JsonResponse
+    {
+        $campaign = $this->campaignRepository->find($id);
+        if (! $campaign instanceof Campaign) {
+            return $this->notFound('Campaign not found');
+        }
+
+        $conflict = $this->checkIfMatch($request, $this->revision($campaign), fn (): array => $this->toArray($campaign));
+        if ($conflict instanceof JsonResponse) {
+            return $conflict;
+        }
+
+        try {
+            $this->campaignSender->setPaused($campaign, 'pause' === $operation, $campaign->version);
+        } catch (CampaignValidationFailed) {
+            return $this->campaignResponse($campaign, Response::HTTP_UNPROCESSABLE_ENTITY);
+        } catch (OptimisticLockException) {
+            return $this->writeConflict($request, $this->doctrine->resetManager()->find(Campaign::class, $id));
+        } catch (LogicException $error) {
+            return $this->respond(['error' => $error->getMessage()], Response::HTTP_CONFLICT);
+        }
+
+        return $this->campaignResponse($campaign);
+    }
+
     #[Route('/api/newsletter/campaign/{id}/sms/{operation}', name: 'pushword_api_newsletter_campaign_sms', requirements: ['id' => '\\d+', 'operation' => 'test|refresh|cancel'], methods: ['POST'])]
     public function sms(int $id, string $operation, Request $request): JsonResponse
     {
@@ -305,11 +328,19 @@ final class CampaignApiController extends AbstractApiController
 
     private function doUpdate(Campaign $campaign, Request $request): JsonResponse
     {
-        if (! $campaign->isDraft()) {
-            return $this->badRequest('Only a draft can be edited');
+        if (! $campaign->canEditEmail()) {
+            return $this->badRequest('Only a draft or paused campaign can be edited');
         }
 
-        $error = $this->apply($campaign, $this->decodeJson($request));
+        $data = $this->decodeJson($request);
+        if ($campaign->isPaused()) {
+            $locked = array_diff(array_keys($data), ['subject', 'preheader', 'bodyMarkdown', 'emailLayout', 'translations', 'workingTitle', 'internalNotes']);
+            if ([] !== $locked) {
+                return $this->badRequest('Fields locked while delivery is paused: '.implode(', ', $locked));
+            }
+        }
+
+        $error = $this->apply($campaign, $data);
         if ($error instanceof JsonResponse) {
             return $error;
         }
@@ -380,6 +411,23 @@ final class CampaignApiController extends AbstractApiController
             }
 
             $campaign->senderProfile = \is_string($profile) ? $profile : null;
+        }
+
+        if (\array_key_exists('emailLayout', $data)) {
+            $layout = $data['emailLayout'];
+            if (null !== $layout && ! \is_string($layout)) {
+                return $this->badRequest('Invalid emailLayout');
+            }
+
+            if (null !== $layout && '' !== $layout) {
+                try {
+                    $this->emailTemplates->assertLayout($layout);
+                } catch (InvalidArgumentException $exception) {
+                    return $this->badRequest($exception->getMessage());
+                }
+            }
+
+            $campaign->emailLayout = $layout;
         }
 
         if (\array_key_exists('editorialStage', $data)) {
@@ -488,6 +536,7 @@ final class CampaignApiController extends AbstractApiController
             'revision' => $this->revision($campaign),
             'audience' => $audience?->slug,
             'subject' => $campaign->subject,
+            'emailLayout' => $campaign->emailLayout,
             'senderProfile' => $campaign->senderProfile,
             'workingTitle' => $campaign->workingTitle,
             'internalNotes' => $campaign->internalNotes,
@@ -559,7 +608,7 @@ final class CampaignApiController extends AbstractApiController
                 '/api/newsletter/campaign/{id}' => [
                     'parameters' => [['name' => 'id', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']]],
                     'get' => ['summary' => 'Get a campaign, with the size of its segment while it is a draft and its clicks per link (clicksByUrl) once click tracking recorded any', 'responses' => ['200' => ['description' => 'OK', 'headers' => $etag]]],
-                    'patch' => ['summary' => 'Update a draft campaign at its current revision', 'parameters' => $ifMatch, 'responses' => ['200' => ['description' => 'OK', 'headers' => $etag]] + $conflicts],
+                    'patch' => ['summary' => 'Update a draft or correct the email of a paused campaign at its current revision', 'parameters' => $ifMatch, 'responses' => ['200' => ['description' => 'OK', 'headers' => $etag]] + $conflicts],
                     'delete' => ['summary' => 'Delete a campaign at its current revision', 'parameters' => $ifMatch, 'responses' => ['204' => ['description' => 'Deleted']] + $conflicts],
                 ],
                 '/api/newsletter/campaign/{id}/draft' => [
@@ -598,6 +647,21 @@ final class CampaignApiController extends AbstractApiController
                     'parameters' => [['name' => 'id', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']]],
                     'post' => ['summary' => 'Authorize delivery: schedule at a future scheduledAt, otherwise start now; the tick delivers', 'responses' => ['200' => ['description' => 'OK'], '422' => ['description' => 'Preflight blocked; issues explain corrections']]],
                 ],
+                '/api/newsletter/campaign/{id}/delivery/{operation}' => [
+                    'parameters' => [
+                        ['name' => 'id', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']],
+                        ['name' => 'operation', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string', 'enum' => ['pause', 'resume']]],
+                    ],
+                    'post' => [
+                        'summary' => 'Pause delivery or resume the existing queue at the current revision',
+                        'parameters' => $ifMatch,
+                        'responses' => [
+                            '200' => ['description' => 'Updated campaign', 'headers' => $etag],
+                            '409' => ['description' => 'Revision mismatch, incompatible campaign status or delivery run in progress'],
+                            '422' => ['description' => 'Resume blocked; sendIssues explain corrections', 'headers' => $etag],
+                        ] + $conflicts,
+                    ],
+                ],
                 '/api/newsletter/campaign/{id}/sms/{operation}' => [
                     'parameters' => [
                         ['name' => 'id', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']],
@@ -620,6 +684,7 @@ final class CampaignApiController extends AbstractApiController
                             'senderProfile' => ['type' => 'string', 'nullable' => true, 'description' => 'Configured sender profile id, or null to inherit the audience'],
                             'scheduledAt' => ['type' => 'string', 'format' => 'date-time', 'nullable' => true, 'description' => 'Planned date until Send explicitly authorizes delivery'],
                             'subject' => ['type' => 'string'],
+                            'emailLayout' => ['type' => 'string', 'nullable' => true, 'description' => 'Simple, framed, personal or a configured twig: layout. Null inherits the audience design.'],
                             'workingTitle' => ['type' => 'string', 'description' => 'Internal title; either this or subject is required to save a draft'],
                             'internalNotes' => ['type' => 'string', 'description' => 'Private preparation notes, never rendered in mail'],
                             'editorialStage' => ['type' => 'string', 'enum' => ['draft', 'review', 'ready'], 'description' => 'Optional preparation labels; never authorize sending'],

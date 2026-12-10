@@ -1253,13 +1253,90 @@ final class NewsletterApiTest extends AbstractNewsletterTestCase
         self::assertSame(Response::HTTP_BAD_REQUEST, $this->client->getResponse()->getStatusCode());
     }
 
+    public function testTheApiCanPauseCorrectAndResumeTheOriginalQueue(): void
+    {
+        $audience = $this->createAudience();
+        $this->createContact($audience, 'reader@example.tld');
+        $campaign = $this->createCampaign($audience);
+        $url = '/api/newsletter/campaign/'.$campaign->id;
+        $campaign->emailLayout = 'simple';
+        $this->entityManager->flush();
+
+        $this->request('POST', '/api/newsletter/campaign/999999/delivery/pause');
+        self::assertResponseStatusCodeSame(Response::HTTP_NOT_FOUND);
+        $this->request('POST', $url.'/delivery/pause');
+        self::assertResponseStatusCodeSame(Response::HTTP_PRECONDITION_REQUIRED);
+        $this->request('GET', $url);
+        $incompatible = $this->request('POST', $url.'/delivery/pause', revision: $this->responseRevision());
+        self::assertResponseStatusCodeSame(Response::HTTP_CONFLICT);
+        self::assertSame('newsletter.campaign.flash.deliveryStatusChanged', $incompatible['error']);
+
+        $this->request('POST', $url.'/send');
+        $paused = $this->request('POST', $url.'/delivery/pause', revision: $this->responseRevision());
+        self::assertResponseIsSuccessful();
+        self::assertSame('paused', $paused['status']);
+        $pausedRevision = $this->responseRevision();
+
+        $this->request('POST', $url.'/delivery/retry', revision: $pausedRevision);
+        self::assertResponseStatusCodeSame(Response::HTTP_NOT_FOUND);
+        $locked = $this->request('PATCH', $url, ['subject' => 'Would change', 'segment' => []], $pausedRevision);
+        self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
+        self::assertSame('Fields locked while delivery is paused: segment', $locked['error']);
+        $this->request('PATCH', $url, ['emailLayout' => 'twig:missing'], $pausedRevision);
+        self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
+        $this->request('PATCH', $url, ['emailLayout' => false], $pausedRevision);
+        self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
+
+        $edited = $this->request('PATCH', $url, ['emailLayout' => null, 'bodyMarkdown' => '[Broken]()'], $pausedRevision);
+        self::assertResponseIsSuccessful();
+        self::assertNull($edited['emailLayout']);
+        $blocked = $this->request('POST', $url.'/delivery/resume', revision: $this->responseRevision());
+        self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
+        self::assertSame('paused', $blocked['status']);
+        self::assertIsArray($blocked['sendIssues']);
+        self::assertIsArray($blocked['sendIssues'][0]);
+        self::assertSame('link.invalid', $blocked['sendIssues'][0]['code']);
+
+        $corrected = $this->request('PATCH', $url, [
+            'subject' => 'Correction',
+            'bodyMarkdown' => 'Corrected copy.',
+            'emailLayout' => 'framed',
+        ], $this->responseRevision());
+        self::assertResponseIsSuccessful();
+        self::assertSame('Corrected copy.', $corrected['bodyMarkdown']);
+        self::assertSame('framed', $corrected['emailLayout']);
+        self::assertSame($paused['slug'], $corrected['slug']);
+        $correctedRevision = $this->responseRevision();
+        $audience = $this->entityManager->find(Audience::class, $audience->id);
+        self::assertInstanceOf(Audience::class, $audience);
+        $this->createContact($audience, 'late@example.tld');
+
+        $stale = $this->request('POST', $url.'/delivery/resume', revision: $pausedRevision);
+        self::assertResponseStatusCodeSame(Response::HTTP_CONFLICT);
+        self::assertSame('revision_mismatch', $stale['error']);
+        $resumed = $this->request('POST', $url.'/delivery/resume', revision: $correctedRevision);
+        self::assertResponseIsSuccessful();
+        self::assertSame('sending', $resumed['status']);
+        self::assertSame([], $resumed['sendIssues']);
+        self::assertIsArray($resumed['stats']);
+        self::assertSame(1, $resumed['stats']['recipients']);
+        self::assertEmailCount(0, null, 'the tick delivers the queued email');
+    }
+
     #[TestWith([Request::METHOD_PATCH, false])]
     #[TestWith([Request::METHOD_PATCH, true])]
     #[TestWith([Request::METHOD_DELETE, false])]
     #[TestWith([Request::METHOD_DELETE, true])]
-    public function testCampaignWritesDetectAConcurrentChangeAfterLoading(string $method, bool $deleted): void
+    #[TestWith([Request::METHOD_POST, false, '/delivery/resume'])]
+    #[TestWith([Request::METHOD_POST, true, '/delivery/resume'])]
+    public function testCampaignWritesDetectAConcurrentChangeAfterLoading(string $method, bool $deleted, string $operation = ''): void
     {
         $campaign = $this->createCampaign($this->createAudience());
+        if ('' !== $operation) {
+            $campaign->markSending(0)->setPaused(true);
+            $this->entityManager->flush();
+        }
+
         $id = $campaign->id;
         self::assertIsInt($id);
         $url = '/api/newsletter/campaign/'.$id;
@@ -1298,7 +1375,7 @@ final class NewsletterApiTest extends AbstractNewsletterTestCase
         $events->addEventListener([Events::postLoad], $listener);
 
         try {
-            $conflict = $this->request($method, $url, ['subject' => 'Agent edit'], $revision);
+            $conflict = $this->request($method, $url.$operation, ['subject' => 'Agent edit'], $revision);
         } finally {
             $events->removeEventListener([Events::postLoad], $listener);
             $this->entityManager = self::getContainer()->get(EntityManagerInterface::class);

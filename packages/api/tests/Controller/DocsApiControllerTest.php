@@ -60,8 +60,16 @@ final class DocsApiControllerTest extends WebTestCase
         $status = array_column($filters, 'schema', 'name')['status'] ?? null;
         self::assertSame(['type' => 'string', 'enum' => ['draft', 'scheduled', 'sending', 'paused', 'sent']], $status);
 
+        $delivery = $doc['paths']['/api/newsletter/campaign/{id}/delivery/{operation}'] ?? null;
+        self::assertIsArray($delivery);
+        $parameters = $delivery['parameters'] ?? null;
+        self::assertIsArray($parameters);
+        $operation = array_column($parameters, 'schema', 'name')['operation'] ?? null;
+        self::assertSame(['type' => 'string', 'enum' => ['pause', 'resume']], $operation);
+
         $writes = [
             '/api/newsletter/campaign/{id}' => ['patch', 'delete'],
+            '/api/newsletter/campaign/{id}/delivery/{operation}' => ['post'],
             '/api/page/{host}/{slug}' => ['delete'],
             '/api/redirection/{host}/{slug}' => ['put', 'delete'],
             '/api/snippet/{host}/{slug}' => ['put', 'delete'],

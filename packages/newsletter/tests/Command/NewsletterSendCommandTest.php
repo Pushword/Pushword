@@ -6,6 +6,7 @@ namespace Pushword\Newsletter\Tests\Command;
 
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\TestWith;
 use Pushword\Newsletter\Enum\CampaignStatus;
 use Pushword\Newsletter\Tests\AbstractNewsletterTestCase;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
@@ -101,6 +102,27 @@ final class NewsletterSendCommandTest extends AbstractNewsletterTestCase
 
         self::assertSame(Command::FAILURE, $tester->getStatusCode());
         self::assertStringContainsString('sending', $tester->getDisplay());
+    }
+
+    #[TestWith([false, 'already sent', CampaignStatus::Sending])]
+    #[TestWith([true, 'delivery paused', CampaignStatus::Paused])]
+    public function testAgentOutputReportsWhyDeliveryCannotBeArmedAgain(bool $paused, string $error, CampaignStatus $status): void
+    {
+        $campaign = $this->createCampaign($this->createAudience());
+        $campaign->markSending(1)->setPaused($paused);
+        $this->entityManager->flush();
+
+        $tester = $this->runSend(['campaign' => $campaign->id, '--format' => 'agent']);
+
+        self::assertSame(Command::FAILURE, $tester->getStatusCode());
+        $report = json_decode(trim($tester->getDisplay()), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertSame([
+            'tool' => 'pw:newsletter:send',
+            'result' => 'failed',
+            'error' => $error,
+            'status' => $status->value,
+        ], $report);
+        self::assertSame(1, $campaign->recipientCount);
     }
 
     /** @param array<string, mixed> $input */

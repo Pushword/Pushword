@@ -64,7 +64,7 @@ final class NewsletterSendCommand
 
         if (! $entity->isDraft() && ! $entity->isScheduled()) {
             if ($this->agentMode) {
-                $this->writeAgentJson($output, ['tool' => 'pw:newsletter:send', 'result' => 'failed', 'error' => 'already sent', 'status' => $entity->getStatusLabel()]);
+                $this->writeAgentJson($output, ['tool' => 'pw:newsletter:send', 'result' => 'failed', 'error' => $entity->isPaused() ? 'delivery paused' : 'already sent', 'status' => $entity->getStatusLabel()]);
             } else {
                 $io->error(\sprintf('Campaign #%d is %s.', $campaign, $entity->getStatusLabel()));
             }
