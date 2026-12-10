@@ -131,6 +131,12 @@ after** in their settings. While editing code, use `Ctrl+Enter` to insert after 
 block, or `Ctrl+Shift+Enter` to insert before it (`Cmd` on macOS). Plain `Enter`
 adds a line to the code.
 
+### Turn a list item into a paragraph
+
+Place the cursor in a top-level list item and press `Shift+Tab`, or open its block
+settings and choose **Turn this item into a paragraph**. In a nested item,
+`Shift+Tab` first moves the item up one level.
+
 ### Paste text
 
 Use `Ctrl+Shift+V` (`Cmd+Shift+V` on macOS) to insert plain text at the cursor or

@@ -133,7 +133,7 @@ final class EditorJsMessagesTest extends TestCase
         self::assertArrayHasKey('Mask the link in the page source.', $messages['blockTunes']['linkTune']);
     }
 
-    public function testPopupCommandsHaveTranslatedConfirmationAndTableMenuLabels(): void
+    public function testPopupCommandsHaveTranslatedLabels(): void
     {
         $translator = new Translator('fr');
         $translator->addLoader('yaml', new YamlFileLoader());
@@ -145,6 +145,7 @@ final class EditorJsMessagesTest extends TestCase
         self::assertSame('Confirmer la suppression', $messages['tools']['table']['Confirm deletion']);
         self::assertSame('Options de colonne', $messages['tools']['table']['Column options']);
         self::assertSame('Options de ligne', $messages['tools']['table']['Row options']);
+        self::assertSame('Transformer cet élément en paragraphe', $messages['tools']['list']['Turn this item into a paragraph']);
         self::assertSame('Barré', $messages['toolNames']['Strikethrough']);
         self::assertSame('Modifier', $messages['tools']['codeBlock']['Edit diagram']);
         self::assertSame('Terminer', $messages['tools']['codeBlock']['Done']);

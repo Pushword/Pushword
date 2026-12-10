@@ -655,6 +655,9 @@ describe('List top-level item to paragraph', () => {
 
     expect(blocks.insert).toHaveBeenCalledExactlyOnceWith('paragraph', { text: 'Current' }, undefined, 2, false, true, 'list-id')
     expect(blocks.update).not.toHaveBeenCalled()
+    const selection = window.getSelection()!
+    expect(selection.anchorNode?.textContent).toBe('Current')
+    expect(selection.anchorOffset).toBe('Current'.length)
   })
 
   it('does not convert an item while its text is selected', async () => {
