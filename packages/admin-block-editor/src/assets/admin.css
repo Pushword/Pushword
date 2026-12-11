@@ -172,17 +172,19 @@
   padding-block: 8px;
 }
 
-/* Editor.js places the quiz toolbar at the block top plus the quiz's own
-   padding, so the space above is a block margin, which moves that top along,
-   and the insertion rule rises into it. */
+/* Quiz: Editor.js places its toolbar at the holder's offsetTop plus the quiz's
+   own padding-top. Padding above would misalign the toolbar by about 6px, so
+   the space above is a margin on the holder, which moves that top along. */
 .ce-block:has(> .ce-block__content > .cdx-quiz) {
   margin-top: 8px;
 }
 
+/* The space below can be padding: nothing is positioned from the bottom. */
 .ce-block__content:has(> .cdx-quiz) {
   padding-bottom: 8px;
 }
 
+/* Centre the insertion rule in the gap above the quiz. */
 .ce-block__content:has(> .cdx-quiz) > .pw-block-insertion {
   top: -12px;
 }
