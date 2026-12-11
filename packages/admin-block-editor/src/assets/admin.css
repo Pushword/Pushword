@@ -163,6 +163,15 @@
   scroll-margin-block-start: 10rem;
 }
 
+/* Notices and quotes paint a surface edge to edge: two in a row merged, and
+   the insertion rule between them fell on that shared edge. Padding inside the
+   block keeps the rule centred in the gap. Beyond 8px the first field drops
+   more than 20px below the block top and Editor.js stops aligning its toolbar
+   with it; the quiz aligns on its own padding, so this would shift it. */
+.ce-block__content:has(> .cdx-notice, > .cdx-quote) {
+  padding-block: 8px;
+}
+
 /* heading anchor size */
 .ce-header::after {
   font-size: 1rem;

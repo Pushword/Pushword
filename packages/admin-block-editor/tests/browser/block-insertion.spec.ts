@@ -118,6 +118,43 @@ for (const specimen of [
   }
 }
 
+const notice = { type: 'notice', data: { text: 'Body', title: 'Title', level: 'note' } }
+const quote = { type: 'quote', data: { text: 'Quote', caption: 'Author', alignment: 'left' } }
+for (const { name, blocks, field } of [
+  { name: 'notices', blocks: [notice, notice], field: '.cdx-notice__level' },
+  { name: 'quotes', blocks: [quote, quote], field: '.cdx-quote__text' },
+  { name: 'a notice and a quote', blocks: [notice, quote], field: '.cdx-quote__text' },
+]) {
+  test(`stacked ${name} keep a gap that offers insertion and a toolbar aligned with their first field`, async ({ editorPage: page }) => {
+    await render(page, blocks)
+    await expectInsertionPreservesLayout(page)
+    const surfaces = page.locator('.ce-block > .ce-block__content > :not(.pw-block-insertion)')
+    const first = (await surfaces.nth(0).boundingBox())!
+    const gap = (await surfaces.nth(1).boundingBox())!.y - first.y - first.height
+    expect(gap, 'Two surfaces in a row must not merge').toBeGreaterThanOrEqual(12)
+
+    // Editor.js aligns its toolbar with the first field only within 20px of the block top.
+    const secondField = page.locator('.ce-block').nth(1).locator(field)
+    await page.locator('.ce-block').nth(0).hover()
+    await secondField.hover()
+    await expect(page.locator('.ce-toolbar__plus')).toBeVisible()
+    const offset = await secondField.evaluate(element => {
+      const range = document.createRange()
+      range.selectNodeContents(element)
+      const line = element instanceof HTMLInputElement ? element.getBoundingClientRect() : range.getClientRects()[0]!
+      const plus = document.querySelector('.ce-toolbar__plus')!.getBoundingClientRect()
+      return Math.abs(line.top + line.height / 2 - (plus.top + plus.height / 2))
+    })
+    expect(offset, 'The block toolbar must face the first field').toBeLessThanOrEqual(4)
+
+    await page.mouse.move(first.x + first.width / 2, first.y + first.height + gap / 2)
+    await expect(page.locator('.pw-block-insertion')).toHaveCSS('opacity', '1')
+    await page.getByRole('button', { name: 'Add paragraph', exact: true }).click()
+    await expect(page.locator('.ce-block').nth(1).locator('.ce-paragraph')).toBeFocused()
+    await expect(page.locator('.ce-block')).toHaveCount(3)
+  })
+}
+
 test('hover reveals the separator without moving content and clicking inserts persistent text', async ({ editorPage: page }) => {
   await render(page, [raw, table])
   const button = page.getByRole('button', { name: 'Add paragraph', exact: true })
