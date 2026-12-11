@@ -124,6 +124,7 @@ for (const { name, blocks, field } of [
   { name: 'notices', blocks: [notice, notice], field: '.cdx-notice__level' },
   { name: 'quotes', blocks: [quote, quote], field: '.cdx-quote__text' },
   { name: 'a notice and a quote', blocks: [notice, quote], field: '.cdx-quote__text' },
+  { name: 'a quote and a notice', blocks: [quote, notice], field: '.cdx-notice__level' },
 ]) {
   test(`stacked ${name} keep a gap that offers insertion and a toolbar aligned with their first field`, async ({ editorPage: page }) => {
     await render(page, blocks)
