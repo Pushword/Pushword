@@ -346,6 +346,7 @@ export class editorJs {
               : null,
         labels: outlineConfig.labels,
         toolMeta: (type) => this.toolMetaOf(config, type),
+        signal: editorListeners.signal,
       })
     }
   }

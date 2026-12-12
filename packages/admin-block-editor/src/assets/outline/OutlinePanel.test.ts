@@ -56,14 +56,16 @@ function entry(
 
 /** The panel the current test built, for the change notifications an editor sends. */
 let panel: OutlinePanel
+let editorListeners: AbortController
 
-function buildPanel(list: OutlineEntry[]): StubSource {
+function buildPanel(list: OutlineEntry[], holderId = 'no-such-holder'): StubSource {
   const source = new StubSource(list)
   panel = new OutlinePanel({
-    holderId: 'no-such-holder',
+    holderId,
     source,
     labels,
     toolMeta: (type) => ({ title: 'title:' + type, icon: '' }),
+    signal: editorListeners.signal,
   })
   panel.refresh()
   return source
@@ -86,6 +88,7 @@ function focusedText(): string {
 }
 
 beforeEach(() => {
+  editorListeners = new AbortController()
   vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true, addEventListener: vi.fn() } as unknown as MediaQueryList)
   document.body.innerHTML = ''
   document.body.className = ''
@@ -116,6 +119,87 @@ describe('OutlinePanel rendering', () => {
     expect(rows()).toHaveLength(2)
     expect(rowText(rows()[0])).toBe('title:groupStart')
     expect(rows()[0]?.querySelector('.pw-outline-text--type')).not.toBeNull()
+  })
+})
+
+describe('OutlinePanel following block focus', () => {
+  const currentLabel = () => document.querySelectorAll('.pw-outline-label[aria-current="true"]')
+
+  beforeEach(() => {
+    document.body.innerHTML = `
+      <input id="title">
+      <div id="ed" data-input-id="source" tabindex="-1">
+        <div class="ce-block" data-id="heading"><h2 contenteditable="true" tabindex="0">Title</h2></div>
+        <div class="ce-block" data-id="body"><textarea>Code</textarea></div>
+      </div>
+      <input id="source" type="hidden">
+    `
+    buildPanel([
+      { ...entry(0, 'header', 'Title', 2), id: 'heading' },
+      { ...entry(1, 'raw', 'Code'), id: 'body' },
+    ], 'ed')
+  })
+
+  it('marks only the focused block and clears the marker on an outside field', () => {
+    expect(currentLabel()).toHaveLength(0)
+    const [heading, code] = document.querySelectorAll<HTMLElement>('.pw-outline-label')
+
+    document.querySelector('h2')!.focus()
+    expect([...currentLabel()]).toEqual([heading])
+    document.querySelector('textarea')!.focus()
+    expect([...currentLabel()]).toEqual([code])
+    document.querySelector<HTMLInputElement>('#title')!.focus()
+    expect(currentLabel()).toHaveLength(0)
+  })
+
+  it('clears the marker when focus moves to the editor holder itself', () => {
+    document.querySelector('textarea')!.focus()
+    expect(currentLabel()).toHaveLength(1)
+
+    document.getElementById('ed')!.focus()
+    expect(currentLabel()).toHaveLength(0)
+  })
+
+  it('keeps the active row when opening or rebuilding the outline', () => {
+    document.querySelector('textarea')!.focus()
+    document.querySelector<HTMLButtonElement>('.pw-outline-toggle')!.click()
+    const opener = document.querySelector<HTMLButtonElement>('.pw-outline-opener')!
+    opener.focus()
+    opener.click()
+    expect(document.activeElement).toBe(document.querySelector('.pw-outline-toggle'))
+    expect([...currentLabel()].map((label) => label.textContent)).toEqual(['Code'])
+
+    panel.refresh()
+    expect([...currentLabel()].map((label) => label.textContent)).toEqual(['Code'])
+  })
+
+  it('restores the marker after unfolding the section that contains the active block', () => {
+    document.querySelector('textarea')!.focus()
+    document.querySelector<HTMLButtonElement>('.pw-outline-caret[aria-expanded="true"]')!.click()
+    expect(currentLabel()).toHaveLength(0)
+
+    document.querySelector<HTMLButtonElement>('.pw-outline-caret[aria-expanded="false"]')!.click()
+    expect([...currentLabel()].map((label) => label.textContent)).toEqual(['Code'])
+  })
+
+  it('clears the marker on leaving block mode', async () => {
+    document.querySelector('textarea')!.focus()
+    const holder = document.getElementById('ed')!
+    holder.style.minHeight = '100px'
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(currentLabel()).toHaveLength(1)
+
+    document.getElementById('source')!.setAttribute('data-editor', 'markdown')
+    holder.style.display = 'none'
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(currentLabel()).toHaveLength(0)
+  })
+
+  it('stops following focus once the editor listeners are removed', () => {
+    editorListeners.abort()
+    document.querySelector('textarea')!.focus()
+
+    expect(currentLabel()).toHaveLength(0)
   })
 })
 
@@ -488,7 +572,10 @@ describe('OutlinePanel keyboard', () => {
   })
 })
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  editorListeners.abort()
+  vi.restoreAllMocks()
+})
 
 describe('OutlinePanel collapse', () => {
   it('starts closed on a narrow screen without overwriting the desktop preference', () => {
@@ -555,6 +642,7 @@ describe('OutlinePanel collapse', () => {
       source: new StubSource([]),
       labels: olderLabels,
       toolMeta: (type) => ({ title: type, icon: '' }),
+      signal: editorListeners.signal,
     })
     expect(document.querySelector('.pw-outline-toggle')!.getAttribute('aria-label')).toBe(
       'Outline',
@@ -599,6 +687,7 @@ describe('OutlinePanel following the mode switches', () => {
       source: new StubSource([]),
       labels,
       toolMeta: (type) => ({ title: type, icon: '' }),
+      signal: editorListeners.signal,
       monacoSource: (mode) => {
         asked.push(mode)
         return null

@@ -117,13 +117,19 @@ body.pw-outline-open .content-wrapper {
   display: flex;
   align-items: center;
   gap: 2px;
-  padding-left: calc(4px + 12px * var(--pw-outline-depth, 0));
+  padding-inline-start: calc(4px + 12px * var(--pw-outline-depth, 0));
   border-radius: 6px;
 }
 
 .pw-outline-row:hover,
 .pw-outline-row:focus-within {
   background: var(--bs-tertiary-bg);
+}
+
+.pw-outline-row:has(> .pw-outline-label[aria-current="true"]) {
+  background: var(--bs-primary-bg-subtle);
+  border-inline-start: 2px solid var(--bs-primary-text-emphasis);
+  padding-inline-start: calc(2px + 12px * var(--pw-outline-depth, 0));
 }
 
 .pw-outline-caret {

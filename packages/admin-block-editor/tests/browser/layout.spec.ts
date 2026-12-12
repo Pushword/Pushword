@@ -1,5 +1,31 @@
 import { test, expect, render } from './fixtures'
 
+test('the outline highlights the block focused by click or keyboard', async ({ editorPage: page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  if (await page.locator('.pw-outline').isHidden()) await page.locator('.pw-outline-opener').click()
+
+  const first = page.locator('.ce-paragraph').first()
+  const current = page.locator('.pw-outline-label[aria-current="true"]')
+  await first.click()
+  await expect(current).toHaveText('Baseline')
+
+  await page.keyboard.press('End')
+  await page.keyboard.press('Enter')
+  await page.keyboard.insertText('Second paragraph')
+  await expect(current).toHaveText('Second paragraph')
+
+  await first.click()
+  await expect(current).toHaveText('Baseline')
+
+  await page.keyboard.press('End')
+  await page.keyboard.press('ArrowDown')
+  await expect(current).toHaveText('Second paragraph')
+  await expect(current.locator('..')).toHaveCSS('border-inline-start-width', '2px')
+
+  await page.locator('[id$="_h1"]').focus()
+  await expect(current).toHaveCount(0)
+})
+
 test('writing layout stays readable across viewports and the outline releases mobile content', async ({
   editorPage: page,
 }) => {

@@ -37,6 +37,7 @@ export interface OutlinePanelOptions {
   source: OutlineSource
   labels: OutlineLabels
   toolMeta: (type: string) => OutlineToolMeta
+  signal: AbortSignal
   /** Source serving a Monaco view ('markdown' | 'json'); null hides the panel there. */
   monacoSource?: (mode: string) => OutlineSource | null
 }
@@ -68,6 +69,7 @@ export class OutlinePanel {
   /** Entry indices of sections folded in the panel; reset by structural moves is fine. */
   private readonly foldedSections = new Set<number>()
   private refreshTimer: number | null = null
+  private focusedBlockId: string | null = null
 
   /** Span being dragged from one of the panel handles, if any. */
   private dragging: DragSpan | null = null
@@ -122,6 +124,7 @@ export class OutlinePanel {
       this.setCollapsed(true, true)
     })
     this.followEditorVisibility()
+    this.followEditorFocus(options.signal)
     this.attachListDropTarget()
     this.attachListKeyboard()
   }
@@ -192,6 +195,7 @@ export class OutlinePanel {
     this.unitCount = entries.length
     this.tree = buildOutlineTree(entries)
     this.list.replaceChildren(...this.tree.map((node) => this.renderNode(node, 0)))
+    this.updateCurrentLabel()
 
     if (focused != null) {
       this.list
@@ -276,6 +280,28 @@ export class OutlinePanel {
     })
   }
 
+  private followEditorFocus(signal: AbortSignal): void {
+    const holder = document.getElementById(this.holderId)
+    if (holder === null) return
+
+    document.addEventListener('focusin', ({ target }) => {
+      // Opening the outline moves focus to its close button, including on mobile.
+      if (!(target instanceof Element) || this.root.contains(target) || target === this.opener) return
+
+      const block = holder.contains(target) ? target.closest<HTMLElement>('.ce-block') : null
+      this.focusedBlockId = block?.dataset.id ?? null
+      this.updateCurrentLabel()
+    }, { signal })
+  }
+
+  private updateCurrentLabel(): void {
+    this.list.querySelector('.pw-outline-label[aria-current="true"]')?.removeAttribute('aria-current')
+    if (this.focusedBlockId === null) return
+
+    this.list.querySelector(`[data-block-id="${CSS.escape(this.focusedBlockId)}"]`)
+      ?.setAttribute('aria-current', 'true')
+  }
+
   /** data-editor of the bound field: 'markdown' | 'json', or null for EditorJS. */
   private currentMode(): string | null {
     return boundInputOf(this.holderId)?.getAttribute('data-editor') ?? null
@@ -283,6 +309,10 @@ export class OutlinePanel {
 
   private swapSource(mode: string | null): void {
     this.source.dispose?.()
+    if (mode !== null) {
+      this.focusedBlockId = null
+      this.updateCurrentLabel()
+    }
     const next = mode === null ? this.editorSource : (this.monacoSource?.(mode) ?? null)
 
     const off = next === null
@@ -364,6 +394,7 @@ export class OutlinePanel {
     const button = document.createElement('button')
     button.type = 'button'
     button.className = 'pw-outline-label'
+    if (node.entry.id !== undefined) button.dataset.blockId = node.entry.id
     button.title = text.textContent
     button.append(icon, text)
     const renderedAt = this.generation
