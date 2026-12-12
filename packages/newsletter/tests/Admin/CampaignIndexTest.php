@@ -25,7 +25,6 @@ use Pushword\Newsletter\Event\CollectCampaignIndex;
 use Pushword\Newsletter\Repository\CampaignRepository;
 use Pushword\Newsletter\Tests\AbstractNewsletterTestCase;
 use Symfony\Component\DomCrawler\Crawler;
-use Symfony\Component\DomCrawler\Link;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
@@ -185,11 +184,12 @@ final class CampaignIndexTest extends AbstractNewsletterTestCase
         $this->login();
         $crawler = $this->client->request(Request::METHOD_GET, '/admin/newsletter/statistics');
         self::assertResponseIsSuccessful();
-        self::assertSame(['/admin/newsletter/campaign', '/admin/newsletter/campaign'], $this->campaignLinks($crawler), 'Main menu and section navigation');
+        $this->assertCampaignLinks($crawler, '/admin/newsletter/campaign');
 
         self::getContainer()->get(EventDispatcherInterface::class)->addListener(CollectCampaignIndex::class, static function (): void {});
         $crawler = $this->client->request(Request::METHOD_GET, '/admin/newsletter/statistics');
-        self::assertSame(['/admin/newsletter/campaigns', '/admin/newsletter/campaigns'], $this->campaignLinks($crawler));
+        self::assertResponseIsSuccessful();
+        $this->assertCampaignLinks($crawler, '/admin/newsletter/campaigns');
     }
 
     public function testOnlyPushwordStatusesAreTranslatedAndOthersDisplayAsGiven(): void
@@ -405,10 +405,15 @@ final class CampaignIndexTest extends AbstractNewsletterTestCase
         self::getContainer()->get(CampaignIndex::class)->collect();
     }
 
-    /** @return list<string> */
-    private function campaignLinks(Crawler $crawler): array
+    private function assertCampaignLinks(Crawler $crawler, string $path): void
     {
-        return array_values(array_map(static fn (Link $link): string => (string) parse_url($link->getUri(), \PHP_URL_PATH), $crawler->selectLink('Newsletters')->links()));
+        $sidebar = $crawler->filter('aside')->selectLink('Campaigns');
+        $section = $crawler->filter('nav.pw-newsletter-nav')->selectLink('Newsletters');
+
+        self::assertCount(1, $sidebar);
+        self::assertCount(1, $section);
+        self::assertSame($path, parse_url($sidebar->link()->getUri(), \PHP_URL_PATH));
+        self::assertSame($path, parse_url($section->link()->getUri(), \PHP_URL_PATH));
     }
 
     private function login(string $role = 'ROLE_EDITOR'): void
