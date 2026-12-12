@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { OutlineLabels, OutlinePanel } from './OutlinePanel'
 import { OutlineEntry, OutlineSource } from './OutlineModel'
 
-const labels: OutlineLabels = {
+const legacyLabels: OutlineLabels = {
   closeOutline: 'Close the outline',
   deleteBlock: 'Delete the block',
   deleteGroup: 'Delete the group',
@@ -14,6 +14,14 @@ const labels: OutlineLabels = {
   moveSection: 'Move the section',
   outline: 'Outline',
   toggleSection: 'Collapse',
+}
+
+const labels: OutlineLabels = {
+  ...legacyLabels,
+  confirmDeleteSection: 'Delete this heading and all blocks in its section?',
+  deleteActions: 'Deletion options',
+  deleteHeadingHint: 'Keeps the blocks in the section.',
+  deleteSectionHint: 'Removes the heading and all its blocks.',
 }
 
 class StubSource implements OutlineSource {
@@ -57,13 +65,18 @@ function entry(
 /** The panel the current test built, for the change notifications an editor sends. */
 let panel: OutlinePanel
 let editorListeners: AbortController
+const confirmDelete = vi.fn<(message?: string) => boolean>()
 
-function buildPanel(list: OutlineEntry[], holderId = 'no-such-holder'): StubSource {
+function buildPanel(
+  list: OutlineEntry[],
+  holderId = 'no-such-holder',
+  outlineLabels = labels,
+): StubSource {
   const source = new StubSource(list)
   panel = new OutlinePanel({
     holderId,
     source,
-    labels,
+    labels: outlineLabels,
     toolMeta: (type) => ({ title: 'title:' + type, icon: '' }),
     signal: editorListeners.signal,
   })
@@ -79,6 +92,10 @@ function rowText(row: HTMLElement | undefined): string {
   return row?.querySelector('.pw-outline-text')?.textContent ?? ''
 }
 
+function sectionActions(index: number): NodeListOf<HTMLButtonElement> {
+  return rows()[index]!.querySelectorAll<HTMLButtonElement>('.pw-outline-delete-item')
+}
+
 /** Label the focus sits on, empty when it left the rail — as a dropped focus does. */
 function focusedText(): string {
   const active = document.activeElement
@@ -89,6 +106,7 @@ function focusedText(): string {
 
 beforeEach(() => {
   editorListeners = new AbortController()
+  vi.stubGlobal('confirm', confirmDelete.mockReset())
   vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true, addEventListener: vi.fn() } as unknown as MediaQueryList)
   document.body.innerHTML = ''
   document.body.className = ''
@@ -235,11 +253,6 @@ describe('OutlinePanel actions', () => {
     expect(source.deleted).toEqual([[0, 0]])
   })
 
-  /** A header row offers both; each click gets its own render, as a user's does. */
-  function headerActionsOf(): HTMLButtonElement[] {
-    return [...(rows()[1]?.querySelectorAll<HTMLButtonElement>('.pw-outline-action') ?? [])]
-  }
-
   function sectionPanel(): StubSource {
     return buildPanel([
       entry(0, 'paragraph', 'intro'),
@@ -248,29 +261,70 @@ describe('OutlinePanel actions', () => {
     ])
   }
 
-  it('offers heading and section deletion on a section header', () => {
+  it('offers both explained deletion actions under one section trigger', () => {
     sectionPanel()
 
-    expect(headerActionsOf().map((button) => button.title)).toEqual([
-      'Delete the heading',
-      'Delete the section',
+    const row = rows()[1]!
+    const triggers = row.querySelectorAll<HTMLButtonElement>('.pw-outline-delete-trigger')
+    expect(triggers).toHaveLength(1)
+    expect(triggers[0]?.getAttribute('aria-label')).toBe('Deletion options')
+    expect(triggers[0]?.textContent).toBe('⋯')
+    expect(triggers[0]?.popoverTargetElement).toBe(
+      row.querySelector('.pw-outline-delete-menu[popover="auto"]'),
+    )
+    expect(row.querySelector('.pw-outline-action')).toBeNull()
+    const [heading, section] = sectionActions(1)
+    expect(
+      [heading, section].map((button) => [
+        button?.type,
+        button?.firstChild?.textContent,
+        button?.querySelector('small')?.textContent,
+      ]),
+    ).toEqual([
+      ['button', 'Delete the heading', 'Keeps the blocks in the section.'],
+      ['button', 'Delete the section…', 'Removes the heading and all its blocks.'],
     ])
+    expect(section?.classList.contains('pw-outline-action--span')).toBe(true)
   })
 
-  it('deletes the heading alone on the first action', () => {
+  it('uses the original translations when a copied widget lacks the new labels', () => {
+    confirmDelete.mockReturnValue(true)
+    const source = buildPanel([
+      entry(0, 'header', 'A', 2),
+      entry(1, 'paragraph', 'Body'),
+    ], undefined, legacyLabels)
+
+    expect(rows()[0]?.querySelector('.pw-outline-delete-trigger')?.getAttribute('aria-label'))
+      .toBe('Delete the heading / Delete the section')
+    expect(rows()[0]?.querySelector('.pw-outline-delete-menu small')).toBeNull()
+    sectionActions(0)[1]!.click()
+    expect(confirmDelete).toHaveBeenCalledWith('Delete the section?')
+    expect(source.deleted).toEqual([[0, 1]])
+  })
+
+  it('deletes the heading alone without a confirmation', () => {
     const source = sectionPanel()
 
-    headerActionsOf()[0]?.click()
+    sectionActions(1)[0]!.click()
 
+    expect(confirmDelete).not.toHaveBeenCalled()
     expect(source.deleted).toEqual([[1, 1]])
+    expect(rows().map(rowText)).toEqual(['intro', 'body'])
   })
 
-  it('deletes the whole section on the second action', () => {
+  it('deletes the whole section only after confirmation', () => {
+    confirmDelete.mockReturnValueOnce(false).mockReturnValueOnce(true)
     const source = sectionPanel()
 
-    headerActionsOf()[1]?.click()
+    const sectionAction = sectionActions(1)[1]!
+    sectionAction.click()
+    expect(confirmDelete).toHaveBeenLastCalledWith('Delete this heading and all blocks in its section?')
+    expect(source.deleted).toEqual([])
+    expect(rows().map(rowText)).toEqual(['intro', 'Title', 'body'])
 
+    sectionAction.click()
     expect(source.deleted).toEqual([[1, 2]])
+    expect(rows().map(rowText)).toEqual(['intro'])
   })
 
   it('pairs heading and section drag handles on a section header', () => {
@@ -318,44 +372,59 @@ describe('OutlinePanel stale rows', () => {
   }
 
   it('does not let a double-click take the section that moved up', () => {
+    confirmDelete.mockReturnValue(true)
     const list = twoSections()
     const source = buildPanel(list)
 
     // Both clicks land on the button rendered for section A, as a double-click does.
-    const deleteSection = rows()[0]?.querySelectorAll<HTMLButtonElement>(
-      '.pw-outline-action',
-    )[1]
-    deleteSection?.click()
-    deleteSection?.click()
+    const deleteSection = sectionActions(0)[1]!
+    deleteSection.click()
+    deleteSection.click()
 
+    expect(confirmDelete).toHaveBeenCalledTimes(1)
     expect(source.deleted).toEqual([[0, 1]])
     expect(list.map((kept) => kept.label)).toEqual(['B', 'b body'])
   })
 
   it('rebuilds the rows the click acted on', () => {
+    confirmDelete.mockReturnValue(true)
     const source = buildPanel(twoSections())
 
-    rows()[0]?.querySelectorAll<HTMLButtonElement>('.pw-outline-action')[1]?.click()
+    sectionActions(0)[1]!.click()
 
     expect(source.deleted).toEqual([[0, 1]])
     expect(rows().map(rowText)).toEqual(['B', 'b body'])
   })
 
   it('drops a rail action queued behind an unapplied editor edit', () => {
-    const list = twoSections()
+    const list = twoSections().map((block) => ({ ...block, id: block.label }))
     const source = buildPanel(list)
-    const deleteSection = rows()[0]?.querySelectorAll<HTMLButtonElement>(
-      '.pw-outline-action',
-    )[1]
+    const deleteSection = sectionActions(0)[1]!
 
     // The editor reports a change; the rebuild is still inside its debounce.
     list.splice(0, 1)
     list.forEach((moved, index) => (moved.index = index))
     panel.scheduleRefresh()
-    deleteSection?.click()
+    deleteSection.click()
 
+    expect(confirmDelete).not.toHaveBeenCalled()
     expect(source.deleted).toEqual([])
     expect(rows().map(rowText)).toEqual(['a body', 'B', 'b body'])
+  })
+
+  it('keeps deletion available when a pending editor refresh preserves the section indices', () => {
+    confirmDelete.mockReturnValue(true)
+    const list = twoSections().map((block) => ({ ...block, id: block.label }))
+    const source = buildPanel(list)
+    const deleteSection = sectionActions(0)[1]!
+
+    list[1]!.label = 'Updated body'
+    panel.scheduleRefresh()
+    deleteSection.click()
+
+    expect(confirmDelete).toHaveBeenCalledTimes(1)
+    expect(source.deleted).toEqual([[0, 1]])
+    expect(rows().map(rowText)).toEqual(['B', 'b body'])
   })
 
   it('refuses a keyboard move from a row the rail has redrawn', () => {
@@ -574,10 +643,30 @@ describe('OutlinePanel keyboard', () => {
 
 afterEach(() => {
   editorListeners.abort()
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 
 describe('OutlinePanel collapse', () => {
+  it('lets Tab move through the outline without forwarding it to the editor', () => {
+    buildPanel([entry(0, 'paragraph', 'A block')])
+    const documentKeydown = vi.fn()
+    document.addEventListener('keydown', documentKeydown, {
+      capture: true,
+      signal: editorListeners.signal,
+    })
+    const close = document.querySelector<HTMLButtonElement>('.pw-outline-toggle')!
+    const tab = () => new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
+    expect(close.dispatchEvent(tab())).toBe(true)
+    expect(documentKeydown).not.toHaveBeenCalled()
+
+    document.body.dispatchEvent(tab())
+    expect(documentKeydown).toHaveBeenCalledTimes(1)
+    close.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    expect(documentKeydown).toHaveBeenCalledTimes(2)
+    expect(close.closest('.pw-outline')?.classList.contains('pw-outline--collapsed')).toBe(false)
+  })
+
   it('starts closed on a narrow screen without overwriting the desktop preference', () => {
     vi.mocked(window.matchMedia).mockReturnValue({ matches: false, addEventListener: vi.fn() } as unknown as MediaQueryList)
     buildPanel([entry(0, 'paragraph', 'intro')])

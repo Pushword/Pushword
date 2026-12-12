@@ -20,10 +20,14 @@ export interface OutlineToolMeta {
 export interface OutlineLabels {
   /** Missing from widget templates copied before it existed; `outline` stands in. */
   closeOutline?: string
+  confirmDeleteSection?: string
+  deleteActions?: string
   deleteBlock: string
   deleteGroup: string
   deleteHeading: string
+  deleteHeadingHint?: string
   deleteSection: string
+  deleteSectionHint?: string
   moveBlock: string
   moveGroup: string
   moveHeading: string
@@ -119,10 +123,16 @@ export class OutlinePanel {
       this.setCollapsed(this.initialCollapsed(), false)
     })
     this.root.addEventListener('keydown', (event) => {
-      if (event.key !== 'Escape') return
+      if (event.key !== 'Escape' || this.findOpenDeleteMenu() !== null) return
       event.preventDefault()
       this.setCollapsed(true, true)
     })
+    window.addEventListener('keydown', (event) => {
+      // Editor.js captures Tab on the document even with focus outside its holder.
+      if (event.key === 'Tab' && event.target instanceof Node && this.root.contains(event.target)) {
+        event.stopPropagation()
+      }
+    }, { capture: true, signal: options.signal })
     this.followEditorVisibility()
     this.followEditorFocus(options.signal)
     this.attachListDropTarget()
@@ -214,7 +224,7 @@ export class OutlinePanel {
    * click away, correctly numbered.
    */
   private actsOnCurrentRender(renderedAt: number): boolean {
-    if (this.refreshTimer !== null) this.refresh()
+    if (this.refreshTimer !== null) this.refresh(true)
 
     return renderedAt === this.generation
   }
@@ -259,6 +269,7 @@ export class OutlinePanel {
     const open =
       !this.root.classList.contains('pw-outline--collapsed') &&
       !this.root.classList.contains('pw-outline--off')
+    if (!open) this.findOpenDeleteMenu()?.hidePopover()
     document.body.classList.toggle('pw-outline-open', open)
   }
 
@@ -448,7 +459,7 @@ export class OutlinePanel {
   }
 
   private buildActions(node: OutlineNode): HTMLElement {
-    const actions = document.createElement('span')
+    const actions = document.createElement('div')
     actions.className = 'pw-outline-actions'
 
     const start = node.entry.index
@@ -460,13 +471,10 @@ export class OutlinePanel {
         this.deleteButton(this.labels.deleteGroup, start, node.spanEnd, true),
       )
     } else if (node.entry.level !== null && isSpan) {
-      // "the heading", not "the block": next to "the section" the generic word reads
-      // as if it also covered the section's content.
       actions.append(
         this.dragHandle(this.labels.moveHeading, { start, end: start }, false),
-        this.deleteButton(this.labels.deleteHeading, start, start, false),
         this.dragHandle(this.labels.moveSection, { start, end: node.spanEnd }, true),
-        this.deleteButton(this.labels.deleteSection, start, node.spanEnd, true),
+        ...this.deleteMenu(start, node.spanEnd),
       )
     } else {
       actions.append(
@@ -476,6 +484,50 @@ export class OutlinePanel {
     }
 
     return actions
+  }
+
+  private findOpenDeleteMenu(): HTMLElement | null {
+    return this.root.querySelector('.pw-outline-delete-menu:popover-open')
+  }
+
+  private deleteMenu(start: number, end: number): [HTMLButtonElement, HTMLElement] {
+    const {
+      confirmDeleteSection,
+      deleteActions,
+      deleteHeading,
+      deleteHeadingHint,
+      deleteSection,
+      deleteSectionHint,
+    } = this.labels
+    const trigger = this.iconButton(
+      '⋯',
+      deleteActions ?? `${deleteHeading} / ${deleteSection}`,
+      'pw-outline-delete-trigger',
+    )
+    const menu = document.createElement('div')
+    menu.className = 'pw-outline-delete-menu'
+    menu.popover = 'auto'
+    trigger.popoverTargetElement = menu
+    const heading = this.deleteMenuItem(deleteHeading, deleteHeadingHint)
+    this.bindDeletion(heading, start, start)
+    const section = this.deleteMenuItem(`${deleteSection}…`, deleteSectionHint)
+    section.classList.add('pw-outline-action--span')
+    this.bindDeletion(section, start, end, confirmDeleteSection ?? `${deleteSection}?`)
+    menu.append(heading, section)
+    return [trigger, menu]
+  }
+
+  private deleteMenuItem(label: string, hint: string | undefined): HTMLButtonElement {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'pw-outline-delete-item'
+    button.textContent = label
+    if (hint !== undefined) {
+      const description = document.createElement('small')
+      description.textContent = hint
+      button.appendChild(description)
+    }
+    return button
   }
 
   private dragHandle(label: string, span: DragSpan, wholeSpan: boolean): HTMLButtonElement {
@@ -585,14 +637,24 @@ export class OutlinePanel {
       label,
       'pw-outline-action' + (wholeSpan ? ' pw-outline-action--span' : ''),
     )
+    this.bindDeletion(button, start, end)
+    return button
+  }
+
+  private bindDeletion(
+    button: HTMLButtonElement,
+    start: number,
+    end: number,
+    confirmation?: string,
+  ): void {
     const renderedAt = this.generation
     button.addEventListener('click', () => {
       if (!this.actsOnCurrentRender(renderedAt)) return
+      if (confirmation !== undefined && !window.confirm(confirmation)) return
 
       this.source.deleteSpan(start, end)
       this.refresh()
     })
-    return button
   }
 
   private iconButton(icon: string, label: string, className: string): HTMLButtonElement {
