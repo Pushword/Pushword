@@ -264,7 +264,7 @@
 
 "@pushword/js-helper@github:Pushword/js-helper":
   version "0.0.139"
-  resolved "https://codeload.github.com/Pushword/js-helper/tar.gz/21512676382d4a64e95e3848218eb984e71712cb"
+  resolved "https://codeload.github.com/Pushword/js-helper/tar.gz/5eedb4f9eb74a168e25a76952ee9a60e38f3ba92"
   dependencies:
     "140.css" "^1.0"
     "@tailwindcss/forms" "^0.5"
