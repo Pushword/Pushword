@@ -26,6 +26,69 @@ test('the outline highlights the block focused by click or keyboard', async ({ e
   await expect(current).toHaveCount(0)
 })
 
+test('one outline menu distinguishes deleting the heading from deleting its section', async ({ editorPage: page }) => {
+  await render(page, [
+    { type: 'header', data: { text: 'Draft heading', level: 2 } },
+    { type: 'paragraph', data: { text: 'Keep this paragraph.' } },
+    { type: 'header', data: { text: 'Second heading', level: 2 } },
+    { type: 'paragraph', data: { text: 'This belongs to the second section.' } },
+  ])
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const outline = page.locator('.pw-outline')
+  if (await outline.isHidden()) await page.locator('.pw-outline-opener').click()
+
+  await page.getByRole('heading', { name: 'Draft heading' }).fill('First heading')
+  const firstHeading = page.getByRole('heading', { name: 'First heading' })
+  const currentRow = outline.locator('.pw-outline-row').filter({
+    has: page.locator('[aria-current="true"]'),
+  })
+  const trigger = currentRow.getByRole('button', { name: 'Deletion options' })
+  const deleteHeading = outline.getByRole('button', { name: /^Delete the heading/ })
+  const deleteSection = outline.getByRole('button', { name: /^Delete the section…/ })
+  await expect(trigger).toBeVisible()
+  await expect(deleteHeading).toHaveCount(0)
+  await trigger.focus()
+  await page.keyboard.press('Enter')
+  await expect(deleteHeading).toContainText('Keeps the blocks in the section.')
+  await expect(deleteSection).toContainText('Removes the heading and all its blocks.')
+  await page.keyboard.press('Tab')
+  await expect(deleteHeading).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(deleteHeading).toHaveCount(0)
+  await expect(trigger).toBeFocused()
+  await expect(outline).toBeVisible()
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  await expect(firstHeading).toHaveCount(0)
+  await expect(page.locator('.ce-paragraph').filter({ hasText: 'Keep this paragraph.' })).toBeVisible()
+
+  const secondHeading = page.getByRole('heading', { name: 'Second heading' })
+  const secondRow = outline.locator('.pw-outline-row').filter({ hasText: 'Second heading' })
+  await secondRow.hover()
+  await secondRow.getByRole('button', { name: 'Deletion options' }).click()
+  const menu = secondRow.locator('.pw-outline-delete-menu')
+  await page.locator('[id$="_h1"]').click()
+  await expect(menu).toBeHidden()
+  await secondRow.hover()
+  await secondRow.getByRole('button', { name: 'Deletion options' }).click()
+
+  const canceled = page.waitForEvent('dialog')
+  const cancelClick = deleteSection.click()
+  const dialog = await canceled
+  expect(dialog.message()).toBe('Delete this heading and all blocks in its section?')
+  await dialog.dismiss()
+  await cancelClick
+  await expect(secondHeading).toBeVisible()
+  await expect(page.locator('.ce-paragraph').filter({ hasText: 'This belongs to the second section.' })).toBeVisible()
+
+  page.once('dialog', (confirmation) => confirmation.accept())
+  await deleteSection.click()
+  await expect(secondHeading).toHaveCount(0)
+  await expect(page.locator('.ce-paragraph')).toHaveText('Keep this paragraph.')
+  await expect(menu).toHaveCount(0)
+})
+
 test('writing layout stays readable across viewports and the outline releases mobile content', async ({
   editorPage: page,
 }) => {
@@ -206,6 +269,12 @@ test.describe('touch controls', () => {
     editorPage: page,
   }) => {
     await page.setViewportSize({ width: 375, height: 900 })
+    await render(page, [
+      { type: 'header', data: { text: 'Draft heading', level: 2 } },
+      { type: 'paragraph', data: { text: 'A paragraph in the section.' } },
+    ])
+    await page.getByRole('heading', { name: 'Draft heading' }).fill('Mobile heading')
+    await page.locator('[id$="_h1"]').focus()
     for (const selector of [
       '.pw-editor-mode',
       '.pw-editor-diagnostics summary',
@@ -229,5 +298,21 @@ test.describe('touch controls', () => {
       }))
     expect(size.width).toBeGreaterThanOrEqual(44)
     expect(size.height).toBeGreaterThanOrEqual(44)
+
+    const trigger = page.getByRole('button', { name: 'Deletion options' })
+    await expect(trigger).toBeVisible()
+    const bounds = (await trigger.boundingBox())!
+    expect(bounds.width).toBeGreaterThanOrEqual(44)
+    expect(bounds.height).toBeGreaterThanOrEqual(44)
+    await trigger.tap()
+    const menu = page.locator('.pw-outline-delete-menu')
+    await expect(menu).toBeInViewport({ ratio: 1 })
+    await expect(menu.getByRole('button', { name: /^Delete the heading/ })).toBeVisible()
+
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await expect(menu).toBeVisible()
+    await page.setViewportSize({ width: 375, height: 900 })
+    await expect(page.locator('.pw-outline')).toBeHidden()
+    await expect(page.locator('.pw-outline-delete-menu:popover-open')).toHaveCount(0)
   })
 })

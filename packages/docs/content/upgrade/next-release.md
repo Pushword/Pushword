@@ -1,5 +1,5 @@
 ---
-title: ''
+title: 'clearer deletion options in the block editor outline'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -34,3 +34,10 @@ belongs in the feature doc, which you link to instead.
 
 Several changes land here between two tags: append to the file, do not replace it.
 -->
+
+**Concerns:** `pushword/admin-block-editor`
+
+## Block editor outline
+
+The outline groups heading and section deletion in one menu and asks for confirmation before deleting a section.
+**If you override `editorjs_widget.html.twig` and supply your own outline labels**, copy the new deletion labels from the bundled template to display the explanations and the full confirmation prompt.

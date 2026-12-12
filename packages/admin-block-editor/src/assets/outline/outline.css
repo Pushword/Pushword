@@ -186,7 +186,7 @@ body.pw-outline-open .content-wrapper {
   font-weight: 500;
 }
 
-/* Actions surface on hover or keyboard focus only. */
+/* Drag handles and direct delete buttons surface on hover or keyboard focus. */
 .pw-outline-actions {
   display: none;
   align-items: center;
@@ -196,11 +196,28 @@ body.pw-outline-open .content-wrapper {
 }
 
 .pw-outline-row:hover .pw-outline-actions,
-.pw-outline-row:focus-within .pw-outline-actions {
+.pw-outline-row:focus-within .pw-outline-actions,
+.pw-outline-row:has(> .pw-outline-label[aria-current="true"])
+  > .pw-outline-actions:has(> .pw-outline-delete-trigger),
+.pw-outline-actions:has(> .pw-outline-delete-menu:popover-open) {
   display: inline-flex;
 }
 
-.pw-outline-action {
+.pw-outline-row:not(:hover, :focus-within)
+  > .pw-outline-actions:has(> .pw-outline-delete-trigger)
+  > .pw-outline-handle {
+  display: none;
+}
+
+@media (max-width: 1199px), (pointer: coarse) {
+  .pw-outline-actions:has(> .pw-outline-delete-trigger) {
+    display: inline-flex;
+  }
+}
+
+.pw-outline-action,
+.pw-outline-delete-trigger,
+.pw-outline-handle {
   min-width: 28px;
   min-height: 32px;
   justify-content: center;
@@ -214,13 +231,62 @@ body.pw-outline-open .content-wrapper {
   background: var(--bs-danger-bg-subtle);
 }
 
-.pw-outline-handle {
-  min-width: 28px;
-  min-height: 32px;
+.pw-outline-delete-trigger {
+  font-size: 1.15em;
+  font-weight: 600;
+}
+
+.pw-outline-delete-menu {
+  width: min(15rem, calc(100vw - 16px));
+  padding: 4px;
+  background: var(--bs-body-bg);
+  color: var(--bs-body-color);
+  border: 1px solid var(--bs-border-color);
+  border-radius: 6px;
+  box-shadow: var(--bs-box-shadow);
+}
+
+@supports (position-area: bottom span-left) {
+  .pw-outline-delete-menu {
+    inset: auto;
+    margin: 0;
+    position-area: bottom span-left;
+    position-try-fallbacks: flip-block;
+    position-visibility: anchors-visible;
+  }
+}
+
+.pw-outline .pw-outline-delete-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
   justify-content: center;
-  padding: 3px;
+  width: 100%;
+  min-height: 44px;
   border-radius: 4px;
+  padding: 6px 8px;
+  text-align: start;
+  font-weight: 600;
+}
+
+.pw-outline-delete-item small {
   color: var(--bs-secondary-color);
+  font-weight: 400;
+}
+
+.pw-outline-delete-item.pw-outline-action--span {
+  color: var(--bs-danger-text-emphasis);
+}
+
+.pw-outline-delete-item:hover {
+  background: var(--bs-tertiary-bg);
+}
+
+.pw-outline-delete-item.pw-outline-action--span:hover {
+  background: var(--bs-danger-bg-subtle);
+}
+
+.pw-outline-handle {
   cursor: grab;
 }
 
@@ -228,7 +294,9 @@ body.pw-outline-open .content-wrapper {
   cursor: grabbing;
 }
 
-.pw-outline-handle:hover {
+.pw-outline-handle:hover,
+.pw-outline-delete-trigger:hover,
+.pw-outline-actions:has(> .pw-outline-delete-menu:popover-open) > .pw-outline-delete-trigger {
   background: var(--bs-border-color);
   color: var(--bs-body-color);
 }
@@ -237,22 +305,6 @@ body.pw-outline-open .content-wrapper {
 .pw-outline-handle.pw-outline-action--span:hover {
   background: var(--bs-primary-bg-subtle);
   color: var(--bs-primary-text-emphasis);
-}
-
-/* A hairline sets the section pair apart from the heading pair. */
-.pw-outline-action + .pw-outline-handle.pw-outline-action--span {
-  margin-left: 7px;
-  position: relative;
-}
-
-.pw-outline-action + .pw-outline-handle.pw-outline-action--span::before {
-  content: '';
-  position: absolute;
-  left: -5px;
-  top: 4px;
-  bottom: 4px;
-  width: 1px;
-  background: var(--bs-border-color);
 }
 
 /* Drop indicator: a line above or below the hovered row. */
@@ -277,7 +329,8 @@ body.pw-outline-open .content-wrapper {
 }
 
 .pw-outline-item:has(
-    > .pw-outline-row .pw-outline-action.pw-outline-action--span:is(:hover, :focus-visible)
+    > .pw-outline-row
+      :is(.pw-outline-action, .pw-outline-delete-item).pw-outline-action--span:is(:hover, :focus-visible)
   ) {
   background: var(--bs-danger-bg-subtle);
   box-shadow: inset 0 0 0 1px var(--bs-danger-border-subtle);
@@ -411,6 +464,7 @@ body.pw-outline-open .content-wrapper {
   .pw-outline-opener,
   .pw-outline-caret:not(.pw-outline-caret--none),
   .pw-outline-action,
+  .pw-outline-delete-trigger,
   .pw-outline-handle {
     min-width: 44px;
     min-height: 44px;
