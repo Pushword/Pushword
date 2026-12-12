@@ -16,6 +16,7 @@ Package names omit `pushword/`; `js-helper` is the npm package
 
 | Version | Packages | What changed |
 | --- | --- | --- |
+| [1.0.155](/upgrade/1.0.155) | `admin` `api` `core` `newsletter` `repurpose` | page co-editing uses a working copy and the site setting also covers Newsletter and Repurpose — run `doctrine:schema:update --force` |
 | [1.0.149](/upgrade/1.0.149) | `newsletter` | newsletter campaigns can be paused |
 | [1.0.146](/upgrade/1.0.146) | `admin-block-editor` | asterisk emphasis is visible consistently in the block editor |
 | [1.0.145](/upgrade/1.0.145) | `core` `page-scanner` `repurpose` `static-generator` | optional Rust binaries need rebuilding; motion rendering needs Node.js 22.19+ |
