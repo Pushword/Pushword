@@ -675,3 +675,37 @@ describe('initial content loading', () => {
     failed.mockRestore()
   })
 })
+
+it.each(['markdown', 'json'])('ignores a delayed block change while editing %s', async mode => {
+  const instance = boot('{"blocks":[]}')
+  const input = document.getElementById('inp') as HTMLTextAreaElement
+  input.dataset.editor = mode
+  input.value = 'New source'
+  await captured.onChange()
+  expect(instance.getEditors().ed!.saver.save).not.toHaveBeenCalled()
+  expect(input.value).toBe('New source')
+})
+
+it('baselines undo after importing remote blocks', async () => {
+  boot('{"blocks":[]}')
+  captured.onReady()
+  const input = document.getElementById('inp')!
+  await input.pwEditor!.applyDraft!('From collaborator', () => position => position)
+  expect(parseMarkdown).toHaveBeenCalledOnce()
+  expect(initialize).toHaveBeenCalledOnce()
+  expect(parseMarkdown.mock.invocationCallOrder[0]).toBeLessThan(initialize.mock.invocationCallOrder[0]!)
+})
+
+it('cancels a delayed history export when a new live version arrives', async () => {
+  vi.useFakeTimers()
+  try {
+    const instance = boot('{"blocks":[]}')
+    captured.onReady()
+    undoOptions.onApply()
+    await document.getElementById('inp')!.pwEditor!.applyDraft!('From collaborator', () => position => position)
+    await vi.advanceTimersByTimeAsync(200)
+    expect(instance.getEditors().ed!.saver.save).toHaveBeenCalledOnce()
+  } finally {
+    vi.useRealTimers()
+  }
+})

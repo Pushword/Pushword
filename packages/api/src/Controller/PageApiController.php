@@ -57,7 +57,13 @@ final class PageApiController extends AbstractApiController
     #[Route('/api/pages/{id}/draft', name: 'pushword_api_page_draft', requirements: ['id' => '\d+'], methods: ['POST'])]
     public function syncDraft(Page $page, Request $request): JsonResponse
     {
-        return $this->presence->syncApi('page:'.$page->id, $this->getApiUser(), fn (): JsonResponse => $this->drafts->page($request, $page));
+        $document = 'page:'.$page->id;
+
+        return $this->presence->syncApi($document, $this->getApiUser(), fn (): JsonResponse => $this->drafts->page(
+            $request,
+            $page,
+            buffer: $this->presence->hasBrowser($document),
+        ));
     }
 
     #[Route('/api/page/search', name: 'pushword_api_page_search', methods: ['GET'])]
@@ -275,6 +281,10 @@ final class PageApiController extends AbstractApiController
 
         try {
             if ([] === $frontmatter && [] !== $edits) {
+                if ($this->presence->hasBrowser('page:'.$page->id)) {
+                    return $this->respond(['error' => 'collaboration_active', 'id' => $page->id], Response::HTTP_LOCKED);
+                }
+
                 $failure = $this->drafts->patchPage(
                     $page,
                     fn (): array|JsonResponse => $precondition() ?? $this->bodyPatcher->prepare($page->mainContent, $edits),

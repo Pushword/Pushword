@@ -42,7 +42,7 @@
       ],
       "legacy": false,
       "preload": [
-        "/build/draftSession.js",
+        "/build/admin.draftSession.js",
         "/build/yjs.js"
       ]
     },
@@ -63,6 +63,7 @@
       ],
       "legacy": false,
       "preload": [
+        "/build/admin.draftSession.js",
         "/build/yjs.js"
       ]
     },

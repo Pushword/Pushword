@@ -187,15 +187,18 @@ adminPageEditMessageHelp: 'Précédente modification le %lastEditDatetime% <br> 
 adminPageEditMessageHelpVersionned: 'Précédente modification le %lastEditDatetime% <br> <em>%lastEditMessage%</em> <br><a href="%seeVersionLink%">Voir l''historique</a>'
 adminPageEditMessageLabel: "Motif d'édition"
 adminPageDraftApiParticipant: '%name% via l’API'
+adminPageDraftBuffered: Texte partagé. Enregistrez pour mettre à jour la page.
 adminPageDraftClassic: Passer en mode classique
 adminPageDraftConnected: Modifications enregistrées
 adminPageDraftInvalid: La sauvegarde collaborative a été refusée. Vos retouches restent dans l’éditeur.
 adminPageDraftJoin: Mode collaboratif
 adminPageDraftJoinActive: Rejoindre la coédition
+adminPageDraftLocalOnly: Vos dernières modifications restent dans cet onglet. Enregistrez-les en mode classique.
 adminPageDraftOffline: Hors ligne. Gardez cet onglet ouvert.
 adminPageDraftParticipants: Participants actifs
 adminPageDraftPending: Enregistrement des modifications…
 adminPageDraftPresence: Un autre éditeur est en mode collaboratif.
+adminPageDraftResume: Rejoignez la coédition pour reprendre les modifications en attente.
 adminPageDraftSettingsPending: Enregistrez le réglage de publication pour reprendre la sauvegarde en direct.
 adminPageDraftStale: Le contenu a changé hors de cette session. Vos retouches restent dans cet onglet.
 adminPageDraftTooLarge: Cette session a atteint sa taille maximale. Passez en mode classique pour enregistrer vos retouches.

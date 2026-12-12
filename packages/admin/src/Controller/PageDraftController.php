@@ -28,6 +28,6 @@ final class PageDraftController extends AbstractController
 
         $request->getSession()->save();
 
-        return $presence->sync($request, 'page:'.$page->id, static fn (): JsonResponse => $exchange->page($request, $page), $user);
+        return $presence->sync($request, 'page:'.$page->id, static fn (): JsonResponse => $exchange->page($request, $page, buffer: true), $user);
     }
 }

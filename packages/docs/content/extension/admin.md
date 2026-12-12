@@ -116,17 +116,46 @@ submits the revision.
 ## Collaborative page editing
 
 On a saved Markdown page, choose **Collaborative mode** in the page action bar.
-Editor.js and Monaco merge and save body changes as you type. Other editors
+Editor.js and Monaco merge body changes into a shared copy as you type. Other editors
 see an invitation to join and can bring local edits from a revision the session
 still holds. Once you join, the action bar shows the initials of active
 collaborators. The code icon marks sessions using the collaborative API,
 including sessions authenticated with your account.
 
-Live saves follow the page's publication status. Changing the publication date
-pauses live saves until you save the date and body together.
-With the [Version extension](/extension/version),
-the next edit adds a restore point after five idle minutes or thirty minutes
-of continuous editing.
+To start co-editing automatically, set `admin_collaboration_by_default: true`
+on the site in `config/packages/pushword.yaml`. The setting applies to existing
+drafts, scheduled pages and published pages. Omit it or set it to `false` to
+start in classic mode. Authors can switch modes in the page action bar.
+A recovery prompt or revision conflict prevents automatic entry.
+
+```yaml
+pushword:
+  apps:
+    - hosts: [example.org]
+      admin_collaboration_by_default: true
+```
+
+In the body, **Ctrl+Z** (**Cmd+Z** on macOS) undoes your own changes in
+the current session. **Ctrl+Shift+Z** (**Cmd+Shift+Z** on macOS) redoes them.
+The JSON view is unavailable during co-editing. If you lose your connection,
+keep the tab open. The editor retries automatically and merges changes made
+while offline. If you leave the session before it reconnects, save the
+remaining changes in classic mode.
+
+**Save** or **Ctrl+S** (**Cmd+S** on macOS) applies the shared body and
+your form settings to the page. A draft stays a draft, a scheduled page keeps
+its date and a published page keeps serving its previous text until the save.
+Manual publication holds stay in place. Changing the publication date pauses
+synchronization until you save the date and body together.
+
+Closing the last tab ends live presence. The server keeps the synchronized
+copy until an editor saves it. Reopen the page and join collaborative mode
+to resume. Changes that never reached the server can be lost when closing
+an offline tab.
+
+If another editor changed the text just before your save, review the merged
+text and save again. A classic tab must join the shared copy before saving
+over pending changes.
 
 The PHP web process needs Node.js 24 on its `PATH` and `proc_open` enabled.
 If a request reaches the 4 MiB limit, switch to classic mode to save manually.

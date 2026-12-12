@@ -43,7 +43,7 @@ export interface EditorSelection {
   blocks?: string[]
 }
 
-const fields = (block: HTMLElement): HTMLElement[] =>
+export const fields = (block: HTMLElement): HTMLElement[] =>
   Array.from(
     block.querySelectorAll<HTMLElement>(
       '.ce-block__content [contenteditable="true"], .ce-block__content input:not([type="hidden"]), .ce-block__content textarea, .ce-block__content select',

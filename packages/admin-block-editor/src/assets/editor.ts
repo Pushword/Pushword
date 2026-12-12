@@ -38,6 +38,7 @@ import { setupBlockInsertion } from './tools/utils/BlockInsertion'
 import { setupEditorPopovers } from './tools/utils/editorPopovers'
 import Raw from './tools/Raw/Raw'
 import CodeBlock from './tools/CodeBlock/CodeBlock'
+import { type DraftOffsetMapper, preserveDraftSelection } from './draftSelection'
 import { EditorModeManager } from './EditorModeManager'
 import { EditorLoading } from './EditorLoading'
 import { editorJsHelper } from './editorJsHelper'
@@ -303,10 +304,15 @@ export class editorJs {
     const boundInput = boundInputOf(config.holder!)
     if (boundInput) {
       this.saveBeforeSubmit(boundInput.form)
-      const applyDraft = async (markdown: string) => {
+      const applyDraft = async (markdown: string, mapOffset: DraftOffsetMapper) => {
         await initialization
+        const restore = preserveDraftSelection(editor, holder!, mapOffset)
+        clearTimeout(historyExport)
         // @ts-ignore Same window global the initial parse uses.
         await new window.EditorJsParseMarkdown(editor, markdown).parseMarkdown()
+        // The previous block IDs are gone. Never replay a remote change as a local undo.
+        await undo?.initialize()
+        await restore?.()
         await this.editorjsSave(config.holder!)
       }
       boundInput.pwEditor = {
@@ -421,7 +427,7 @@ export class editorJs {
     const editorInput = boundInputOf(holderId)
     const editor = this.editors[holderId]
 
-    if (!editorInput || !editor) return null
+    if (!editorInput || !editor || editorInput.hasAttribute('data-editor')) return null
 
     const save = Promise.resolve().then(async (): Promise<OutputData | null> => {
       const outputData = await editor.saver.save()

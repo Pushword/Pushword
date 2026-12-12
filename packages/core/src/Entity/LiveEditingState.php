@@ -27,6 +27,9 @@ class LiveEditingState
     #[ORM\Column(type: Types::TEXT, length: 4_194_304, nullable: true)]
     public ?string $snapshot = null;
 
+    #[ORM\Column(type: Types::TEXT, length: 4_194_304, nullable: true)]
+    public ?string $bufferedContent = null;
+
     #[ORM\Column(nullable: true)]
     public ?int $groupStartedAt = null;
 
@@ -54,9 +57,27 @@ class LiveEditingState
         $this->revision = $revision;
         $this->cursor = 0;
         $this->snapshot = null;
+        $this->bufferedContent = null;
         $this->anchors = [];
         $this->groupStartedAt = null;
         $this->lastSavedAt = null;
+    }
+
+    public function buffer(Page $page, string $snapshot, string $content): void
+    {
+        // A late joiner may have typed against the still-visible page. Keep
+        // its original Yjs IDs until the next explicit page revision.
+        if (null === $this->bufferedContent) {
+            $this->remember($page->mainContent);
+        }
+
+        $this->snapshot = $snapshot;
+        ++$this->cursor;
+        $this->bufferedContent = Page::normalizeMainContent($content);
+        if ($this->bufferedContent === $page->mainContent) {
+            $this->bufferedContent = null;
+            unset($this->anchors[$this->revision]);
+        }
     }
 
     public function remember(string $baseline): void

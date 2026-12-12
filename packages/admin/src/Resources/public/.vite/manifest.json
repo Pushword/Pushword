@@ -1,4 +1,11 @@
 {
+  "_admin.draftSession.js": {
+    "file": "admin.draftSession.js",
+    "name": "admin.draftSession",
+    "imports": [
+      "_yjs.js"
+    ]
+  },
   "_yjs.js": {
     "file": "yjs.js",
     "name": "yjs"
@@ -18,7 +25,7 @@
     "src": "src/Resources/assets/admin.draftSession.js",
     "isEntry": true,
     "imports": [
-      "_yjs.js"
+      "_admin.draftSession.js"
     ]
   },
   "src/Resources/assets/admin.js": {
@@ -42,7 +49,7 @@
     "src": "src/Resources/assets/admin.pageDraft.js",
     "isEntry": true,
     "imports": [
-      "src/Resources/assets/admin.draftSession.js"
+      "_admin.draftSession.js"
     ]
   },
   "src/Resources/assets/admin.pagePreview.js": {

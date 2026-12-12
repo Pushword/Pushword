@@ -1,10 +1,13 @@
 <div class="pw-page-draft" data-pw-page-draft
      data-url="{{ url }}"
      data-token="{{ token }}"
+     {% if buffered|default(false) %}data-buffered="{{ 'adminPageDraftBuffered'|trans }}"{% endif %}
+     {% if auto_join|default(false) %}data-auto-join{% endif %}
      {% if form_id is defined %}data-form-id="{{ form_id }}"{% endif %}
      {% if body_field is defined %}data-body-field="{{ body_field }}"{% endif %}
      {% if show_presence|default(false) %}data-poll-presence{% endif %}
      {% if revision_conflict is defined %}data-revision-conflict="{{ revision_conflict|trans }}"{% endif %}
+     data-local-only="{{ 'adminPageDraftLocalOnly'|trans }}"
      data-settings-pending="{{ 'adminPageDraftSettingsPending'|trans }}"
      data-join="{{ 'adminPageDraftJoinActive'|trans }}"
      data-classic="{{ 'adminPageDraftClassic'|trans }}"
@@ -18,7 +21,7 @@
         <ul class="pw-page-draft-participants list-unstyled mb-0" data-pw-collaboration-participants
             aria-label="{{ 'adminPageDraftParticipants'|trans }}" hidden></ul>
     </div>
-    <span class="pw-page-draft-message" role="status"></span>
+    <span class="pw-page-draft-message" role="status">{% if resume|default(false) %}{{ 'adminPageDraftResume'|trans }}{% endif %}</span>
     <span class="pw-page-draft-message" role="status" data-pw-collaboration-notice hidden>{{ 'adminPageDraftPresence'|trans }}</span>
     <template>
         <li class="pw-page-draft-avatar">

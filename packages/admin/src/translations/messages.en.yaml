@@ -188,15 +188,18 @@ adminPageEditMessageHelp: "Previous edit on %lastEditDatetime% <br> <em>%lastEdi
 adminPageEditMessageHelpVersionned: 'Previous edit on %lastEditDatetime% <br> <em>%lastEditMessage%</em> <br><a href="%seeVersionLink%">See history</a>'
 adminPageEditMessageLabel: "Reason of modification"
 adminPageDraftApiParticipant: '%name% via API'
+adminPageDraftBuffered: Changes shared. Save to update the page.
 adminPageDraftClassic: Switch to classic mode
 adminPageDraftConnected: Changes saved
 adminPageDraftInvalid: The collaborative save was rejected. Your edits are still in the editor.
 adminPageDraftJoin: Collaborative mode
 adminPageDraftJoinActive: Join live editing
+adminPageDraftLocalOnly: Your latest changes are still in this tab. Save them in classic mode.
 adminPageDraftOffline: Offline. Keep this tab open.
 adminPageDraftParticipants: Active collaborators
 adminPageDraftPending: Saving changes…
 adminPageDraftPresence: Someone else is editing collaboratively.
+adminPageDraftResume: Join collaborative mode to resume shared changes.
 adminPageDraftSettingsPending: Save the publication setting to resume live saves.
 adminPageDraftStale: The saved version changed outside this session. Your edits are in this tab.
 adminPageDraftTooLarge: This session has reached its size limit. Switch to classic mode to save your edits.

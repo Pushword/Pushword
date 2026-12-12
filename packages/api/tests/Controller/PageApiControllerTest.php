@@ -823,6 +823,48 @@ final class PageApiControllerTest extends WebTestCase
         }
     }
 
+    public function testAnAgentCannotPublishAChangeFromABrowserRoom(): void
+    {
+        [$host, $slug] = $this->createDraftWithBody('Initial text');
+        $revision = $this->currentRevision($host, $slug);
+        $id = $this->lookupPageId($host, $slug);
+        $path = '/api/page/'.$host.'/'.$slug;
+        $draft = '/api/pages/'.$id.'/draft';
+        $presence = self::getContainer()->get(LivePresence::class);
+        $browser = Request::create('/draft', Request::METHOD_POST, server: ['HTTP_X_COLLABORATION_TAB' => str_repeat('b', 32)]);
+        $ready = static fn (): JsonResponse => new JsonResponse([]);
+        $presence->sync($browser, 'page:'.$id, $ready);
+        $patch = ['edits' => [['find' => 'Initial', 'replace' => 'Modified']]];
+        $headers = ['HTTP_IF_MATCH' => $revision];
+
+        try {
+            $this->request(Request::METHOD_PATCH, $path, $patch, $headers);
+            self::assertResponseStatusCodeSame(Response::HTTP_LOCKED);
+            self::assertSame(['error' => 'collaboration_active', 'id' => $id], $this->decode());
+            $this->request(Request::METHOD_POST, $draft, ['after' => 0]);
+            $room = $this->decode()['room'];
+            /** @var array{page: array<string, string>} $fixture */
+            $fixture = json_decode((string) file_get_contents(__DIR__.'/../../../core/tests/Collaboration/fixtures/live-editing.json'), true, flags: \JSON_THROW_ON_ERROR);
+            $this->request(Request::METHOD_POST, $draft, [
+                'room' => $room, 'after' => 0, 'snapshot' => $fixture['page']['First live edit'], 'content' => 'First live edit',
+            ]);
+            self::assertTrue($this->decode()['accepted']);
+            self::assertSame($revision, $this->currentRevision($host, $slug));
+        } finally {
+            $browser->setMethod(Request::METHOD_DELETE);
+            $presence->sync($browser, 'page:'.$id, $ready);
+        }
+
+        $this->request(Request::METHOD_PATCH, $path, $patch, $headers);
+        self::assertResponseStatusCodeSame(Response::HTTP_LOCKED);
+        self::assertSame(['error' => 'collaboration_active', 'id' => $id], $this->decode());
+        $this->request(Request::METHOD_POST, $draft, [
+            'room' => $room, 'after' => 1, 'snapshot' => $fixture['page']['First live edit merged'], 'content' => 'First live edit merged',
+        ]);
+        self::assertTrue($this->decode()['accepted']);
+        self::assertSame($revision, $this->currentRevision($host, $slug));
+    }
+
     public function testAnAuthorOnlyChangeKeepsTheDraftOnTheCurrentRevision(): void
     {
         [$host, $slug] = $this->createDraftWithBody('Original body');
@@ -1248,6 +1290,8 @@ final class PageApiControllerTest extends WebTestCase
     }
 
     /**
+     * @phpstan-impure
+     *
      * @return array<string, mixed>
      */
     private function decode(): array

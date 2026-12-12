@@ -1,5 +1,6 @@
 ---
-title: ''
+title: 'collaborative page edits use a shared working copy'
+run: 'doctrine:schema:update --force'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -34,3 +35,11 @@ belongs in the feature doc, which you link to instead.
 
 Several changes land here between two tags: append to the file, do not replace it.
 -->
+
+**Concerns:** `pushword/admin`, `pushword/api`, `pushword/core`
+
+## Update the live editing table
+
+Run `php bin/console doctrine:schema:update --force` to store shared page changes separately.
+Use **Save** to apply them. [Co-editing](/extension/admin#collaborative-page-editing) stays opt-in unless you set `admin_collaboration_by_default: true` on a site.
+API clients should use the [shared draft](/extension/api#collaborative-editing) if a Markdown patch returns `423`.

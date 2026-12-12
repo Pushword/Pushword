@@ -45,6 +45,7 @@ final class LivePresenceTest extends TestCase
         $request->headers->set('X-Collaboration-Tab', $first);
         $presence->sync($request, $page, $join);
         self::assertTrue($presence->isActive($page));
+        self::assertTrue($presence->hasBrowser($page));
         self::assertFalse($presence->isActive('repurpose:1'));
         self::assertFalse($presence->isActive('page:2'));
 
@@ -137,6 +138,12 @@ final class LivePresenceTest extends TestCase
         ], $presence->snapshot($document, $viewer));
         $clock->sleep(55);
         self::assertSame(['collaborative' => false, 'participants' => []], $presence->snapshot($document, $viewer));
+        self::assertFalse($presence->hasBrowser($document));
+        $presence->syncApi($document, $viewer, $join);
+        self::assertFalse($presence->hasBrowser($document));
+        $request->setMethod(Request::METHOD_POST);
+        $presence->sync($request, $document, $join, $viewer);
+        self::assertTrue($presence->hasBrowser($document));
     }
 
     public function testPresenceAndGuardedWritesHoldTheSameLock(): void

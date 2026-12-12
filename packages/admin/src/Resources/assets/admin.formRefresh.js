@@ -1,4 +1,4 @@
-import { textChange } from './admin.draftSession.js'
+import { textChange, textChanges } from './admin.draftSession.js'
 
 function equal(left, right) {
   return JSON.stringify(left) === JSON.stringify(right)
@@ -7,7 +7,7 @@ function equal(left, right) {
 export function readSettings(form, bodyName, revisionName) {
   const groups = new Map()
   for (const [name, value] of new FormData(form)) {
-    if (name === bodyName || name === revisionName || name.endsWith('[_token]') || typeof value !== 'string') continue
+    if (name === bodyName || name === revisionName || name === '_pwDraft' || name.endsWith('[_token]') || typeof value !== 'string') continue
     // Keep compound fields and collections together when checking for conflicts.
     const key = name.split('[', 2).join('[')
     if (!groups.has(key)) groups.set(key, [])
@@ -61,13 +61,15 @@ function updateSelect(field, saved) {
 export function updateMonaco(field, value) {
   const { editor } = field.pwMonaco
   const model = editor.getModel()
-  const { from, to, insert } = textChange(field.value, value)
-  const start = model.getPositionAt(from)
-  const end = model.getPositionAt(to)
-  editor.executeEdits('pushword-draft', [{ range: {
-    startLineNumber: start.lineNumber, startColumn: start.column,
-    endLineNumber: end.lineNumber, endColumn: end.column,
-  }, text: insert }])
+  const edits = textChanges(field.value, value).map(({ from, to, insert }) => {
+    const start = model.getPositionAt(from)
+    const end = model.getPositionAt(to)
+    return { range: {
+      startLineNumber: start.lineNumber, startColumn: start.column,
+      endLineNumber: end.lineNumber, endColumn: end.column,
+    }, text: insert }
+  })
+  editor.executeEdits('pushword-draft', edits)
 }
 
 function fieldUpdates(form, snapshot, name) {

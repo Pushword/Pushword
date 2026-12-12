@@ -181,11 +181,11 @@ text.
 **Atomicity.** Edits apply all-or-nothing: if any edit fails, the page is left untouched
 and nothing is persisted.
 
-Use this endpoint for Markdown edits with or without a collaborator. A request
-with only `edits` updates the page's current shared draft, including when its
-participants are temporarily offline. The admin receives the edits through its
-normal sync. The `If-Match` check still applies and a stale revision returns
-`409`. A request with `frontmatter` returns `423` in full during active co-editing.
+A request with only `edits` updates the current page and its API editing
+session. The `If-Match` check still applies and a stale revision returns
+`409`. While a browser is co-editing or shared changes are pending, use
+[the collaborative endpoint](#collaborative-editing). A Markdown patch against
+the saved page returns `423` in that case.
 
 ```json
 // 422 — a find was ambiguous
@@ -238,14 +238,17 @@ before editing a page from a downloaded snapshot.
 
 Classic page updates (`PUT` on the JSON or Markdown file API, and `PATCH` with
 `frontmatter`) return `423` with `{"error":"collaboration_active","id":42}`
-while a session is active. Use a [Markdown-only PATCH](#patch) for body edits
-and save changes to other fields once the session has ended.
+while a session is active or shared changes are pending. A
+[Markdown-only PATCH](#patch) works in API-only sessions.
 An explicit `X-Pushword-Respect-Collaboration: 0` allows a classic write that
 may end the session.
 
 Clients exchanging Yjs snapshots use a bearer token with
 `POST /api/pages/{id}/draft` or, with Repurpose installed,
 `POST /api/repurpose/{id}/draft`. These routes share the admin's session.
+When editing a page with a browser or joining a pending shared copy,
+`accepted: true` confirms synchronization. An editor can apply the text
+to the page with **Save** or **Ctrl+S** in the admin.
 
 1. Send `{"after":0}` to join. The response gives you a `room`, an `after`
    cursor and a full base64 Yjs `snapshot` or a saved `baseline` (Markdown or

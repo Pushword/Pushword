@@ -32,6 +32,7 @@ final readonly class LivePresence
         private CacheItemPoolInterface $cache,
         private ClockInterface $clock,
         private LockFactory $locks,
+        private ?DraftExchange $drafts = null,
     ) {
     }
 
@@ -85,7 +86,7 @@ final readonly class LivePresence
 
         // A participant must register its successful join before another
         // request can check presence and perform a classic save.
-        return $this->locked($document, fn () => $this->isActive($document)
+        return $this->locked($document, fn () => $this->isActive($document) || true === $this->drafts?->hasSharedPageDraft($page)
             ? new JsonResponse(['error' => 'collaboration_active', 'id' => $page->id], Response::HTTP_LOCKED)
             : $save());
     }
@@ -93,6 +94,13 @@ final readonly class LivePresence
     public function isActive(string $document): bool
     {
         return [] !== $this->activeTabs($this->cache->getItem($this->key($document))->get());
+    }
+
+    public function hasBrowser(string $document): bool
+    {
+        $active = $this->activeTabs($this->cache->getItem($this->key($document))->get());
+
+        return array_any($active, static fn (int|array $entry): bool => \is_int($entry) || ! $entry['participant']['api']);
     }
 
     /** @return array{collaborative: bool, participants: list<Participant>} */

@@ -6,9 +6,36 @@ namespace Pushword\Core\Tests\Collaboration;
 
 use PHPUnit\Framework\TestCase;
 use Pushword\Core\Entity\LiveEditingState;
+use Pushword\Core\Entity\Page;
 
 final class LiveEditingStateTest extends TestCase
 {
+    public function testTheBufferKeepsTheOriginalAnchorUntilUndoOrRestart(): void
+    {
+        $page = new Page();
+        $page->mainContent = 'Original';
+
+        $state = new LiveEditingState('page:1', '1');
+        $state->buffer($page, 'first', ' New ');
+        self::assertSame('New', $state->bufferedContent);
+        $state->buffer($page, 'second', '');
+        self::assertSame('', $state->bufferedContent);
+        self::assertSame('Original', $page->mainContent);
+        self::assertSame(2, $state->cursor);
+        self::assertSame('second', $state->snapshot);
+        self::assertSame([1 => ['baseline' => 'Original', 'snapshot' => null]], $state->anchors);
+
+        $state->buffer($page, 'undo', 'Original');
+        self::assertNull($state->bufferedContent);
+        self::assertSame([], $state->anchors);
+        $state->buffer($page, 'third', 'Third');
+        self::assertSame([1 => ['baseline' => null, 'snapshot' => 'undo']], $state->anchors);
+        $state->restart('2');
+        self::assertNull($state->bufferedContent);
+        self::assertSame(0, $state->cursor);
+        self::assertNull($state->snapshot);
+    }
+
     public function testRetainsTheOpeningAndRecentRevisionsUnderBothLimits(): void
     {
         $state = new LiveEditingState('page:1', '1');

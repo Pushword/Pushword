@@ -20,7 +20,11 @@
             </button>
         {% endif %}
         {% if entity.instance.id is defined and entity.instance.id and liveEditingAvailable() %}
+            {% set site = apps.findByHost(entity.instance.host) %}
             {{ include('@pwAdmin/components/draft_controls.html.twig', {
+                buffered: true,
+                resume: hasSharedPageDraft(entity.instance),
+                auto_join: site and site.getBoolean('admin_collaboration_by_default', false) and edit_form.vars.valid,
                 url: path('pushword_page_draft', {id: entity.instance.id}),
                 token: csrf_token('page-draft-' ~ entity.instance.id),
             }, with_context: false) }}

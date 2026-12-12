@@ -1,5 +1,7 @@
+import { diffChars, diffLines } from 'diff'
 import * as Y from 'yjs'
 
+const LOCAL = Symbol('local')
 const REMOTE = Symbol('remote')
 const PRESENCE_INTERVAL_MS = 3000
 
@@ -27,12 +29,54 @@ export function textChange(previous, next) {
   return { from, to: end, insert: next.slice(from, nextEnd) }
 }
 
+// A block export or a late join can contain several independent edits. Keep
+// unchanged Y.Text IDs between them so concurrent insertions stay in place.
+export function textChanges(previous, next) {
+  const change = textChange(previous, next)
+  if (change.from === change.to || !change.insert) return [change]
+  const original = previous.slice(change.from, change.to)
+  // Bound the search when pasting a completely different document.
+  const options = { maxEditLength: 256 }
+  const parts = diffChars(original, change.insert, options) ?? diffLines(original, change.insert, options)
+  if (!parts) return [change]
+
+  const changes = []
+  let from = change.from
+  for (const { added, removed, value } of parts) {
+    if (added || removed) {
+      let edit = changes.at(-1)
+      if (edit?.to !== from) {
+        edit = { from, to: from, insert: '' }
+        changes.push(edit)
+      }
+      if (added) edit.insert += value
+      else edit.to += value.length
+    }
+    if (!added) from += value.length
+  }
+  return changes
+}
+
+export function mapOffset(previous, next) {
+  const changes = textChanges(previous, next)
+  return (position) => {
+    let shift = 0
+    for (const { from, to, insert } of changes) {
+      if (position <= from) break
+      if (position < to) return from + shift + Math.min(position - from, insert.length)
+      shift += insert.length - (to - from)
+    }
+    return position + shift
+  }
+}
+
 export function writeText(text, next) {
   const previous = text.toString()
   if (previous === next) return
-  const { from, to, insert } = textChange(previous, next)
-  if (from !== to) text.delete(from, to - from)
-  if (insert) text.insert(from, insert)
+  for (const { from, to, insert } of textChanges(previous, next).reverse()) {
+    if (from !== to) text.delete(from, to - from)
+    if (insert) text.insert(from, insert)
+  }
 }
 
 const encode = (bytes) => btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(''))
@@ -47,9 +91,12 @@ export function seedDraft(doc, model, baseline) {
   seed.destroy()
 }
 
-export function openDraft({ url, revision, token, authorization, model, view, status, initial = view.read() }) {
+export function openDraft({ url, revision, token, authorization, model, view, status, initial = view.read(), resume }) {
   const doc = new Y.Doc()
-  const pending = []
+  const undoManager = model === markdownModel
+    ? new Y.UndoManager(doc.getText('body'), { trackedOrigins: new Set([LOCAL]) })
+    : null
+  let pending = 0
   const tab = token ? presenceTab() : null
   let announcedAt = -Infinity
   let cursor = 0
@@ -58,36 +105,53 @@ export function openDraft({ url, revision, token, authorization, model, view, st
   let rendered = initial
   let active = true
   let request = null
+  let retryDelay = 0
+  let retryAt = 0
   let applying = false
   let mustRender = false
 
-  doc.on('update', (update, origin) => {
-    if (origin !== REMOTE) pending.push(update)
+  doc.on('update', (_update, origin) => {
+    if (origin !== REMOTE) pending++
   })
 
+  const blocked = () => !active || applying || view.wait?.()
+  const paused = () => blocked() || view.paused?.()
+
   function capture() {
-    if (!active || !room || applying) return
+    if (!room || blocked()) return
     const current = view.read()
     if (current === undefined) {
       status('invalid')
       return
     }
     if (view.equal(rendered, current)) return
-    doc.transact(() => model.write(doc, rendered, current))
+    doc.transact(() => model.write(doc, rendered, current), LOCAL)
     rendered = current
     status('pending')
   }
 
+  async function render(value) {
+    applying = true
+    try {
+      await view.apply(value)
+      rendered = view.read()
+      mustRender = false
+    } finally {
+      applying = false
+    }
+  }
+
   async function exchange(force) {
     const presenceDue = tab && Date.now() - announcedAt >= PRESENCE_INTERVAL_MS
-    if (!active || (!force && (view.wait?.() || (document.hidden && !presenceDue)))) return false
+    if (paused()) return false
+    if (!force && (Date.now() < retryAt || (document.hidden && !presenceDue))) return false
     if (view.prepare) await view.prepare()
-    if (!active || (!force && view.wait?.())) return false
+    if (paused()) return false
     capture()
     const joining = room === null
-    const value = pending.length ? model.read(doc) : null
+    const value = pending ? model.read(doc) : null
     const content = typeof value === 'string' ? value : JSON.stringify(value)
-    const sent = content === rejected ? 0 : pending.length
+    const sent = content === rejected ? 0 : pending
     const now = Date.now()
     const announce = tab && (joining || now - announcedAt >= PRESENCE_INTERVAL_MS)
     if (announce) announcedAt = now
@@ -116,28 +180,37 @@ export function openDraft({ url, revision, token, authorization, model, view, st
     }
     if ([413, 422].includes(response.status)) {
       rejected = content
-      status(response.status === 413 ? 'tooLarge' : 'invalid', (await response.json()).violations)
+      if (response.status === 413) status('tooLarge')
+      else status('invalid', (await response.json()).violations)
       return false
     }
     if (!response.ok) throw new Error('Live save failed')
 
+    retryAt = 0
+    retryDelay = 0
     const result = await response.json()
-    if (!active || (!force && view.wait?.()) || view.read() === undefined) return false
+    if (paused() || view.read() === undefined) return false
     const remote = Boolean(result.snapshot || result.legacyUpdates?.length)
-    if (remote) {
-      if (!force && view.deferRemote?.()) return false
-      if (view.prepare) await view.prepare()
-      if (!active || (!force && (view.wait?.() || view.deferRemote?.())) || view.read() === undefined) return false
+    const defer = () => remote && !force && view.deferRemote?.()
+    if (defer()) return false
+    // A block input may still be waiting for export when a save completes.
+    // Capture it before telling form recovery that the body is saved.
+    if (view.prepare && (remote || joining || result.accepted)) {
+      await view.prepare()
+      if (paused() || defer() || view.read() === undefined) return false
     }
 
-    const before = model.read(doc)
+    const before = remote && !joining ? model.read(doc) : rendered
     if (joining) {
-      const base = result.anchor ?? result
+      // Classic edits after leaving this room start at the last shared text,
+      // which can already include insertions absent from the saved page.
+      const base = resume?.room === result.room ? resume : result.anchor ?? result
       if (base.snapshot === null) seedDraft(doc, model, base.baseline)
       else Y.applyUpdate(doc, decode(base.snapshot), REMOTE)
       room = result.room
       capture()
-      if (result.anchor && result.snapshot !== null) Y.applyUpdate(doc, decode(result.snapshot), REMOTE)
+      if (base !== result && result.snapshot !== null) Y.applyUpdate(doc, decode(result.snapshot), REMOTE)
+      resume = undefined
       if (result.legacyUpdates?.length) {
         doc.transact(() => {
           for (const update of result.legacyUpdates) Y.applyUpdate(doc, decode(update))
@@ -148,37 +221,37 @@ export function openDraft({ url, revision, token, authorization, model, view, st
       if (result.snapshot !== null) Y.applyUpdate(doc, decode(result.snapshot), REMOTE)
     }
 
-    const merged = model.read(doc)
+    const merged = remote || mustRender ? model.read(doc) : rendered
     const changed = remote && !view.equal(before, merged)
+    if (changed) undoManager?.stopCapturing()
     mustRender ||= changed
-    if (mustRender) {
-      applying = true
-      try {
-        await view.apply(merged)
-        rendered = view.read()
-        mustRender = false
-      } finally {
-        applying = false
-      }
-    }
+    if (mustRender) await render(merged)
+    if (!active) return false
 
     if (result.accepted) {
-      pending.splice(0, sent)
+      pending -= sent
       rejected = null
     }
     cursor = result.after
     if (joining || result.accepted || result.snapshot || revision !== result.revision) {
+      view.checkpoint?.(room, cursor)
       revision = result.revision
-      view.saved?.(revision, pending.length === 0)
+      view.saved?.(revision, pending === 0)
     }
-    if (pending.length && rejected !== null && !changed) return false
-    status(pending.length ? 'pending' : changed ? 'updated' : 'connected')
-    return pending.length === 0
+    if (pending && rejected !== null && !changed) return false
+    if (pending) {
+      status('pending')
+      return false
+    }
+    status(changed ? 'updated' : 'connected')
+    return true
   }
 
   function sync(force = false) {
     if (request) return request
     request = exchange(force).catch(() => {
+      retryDelay = Math.min(8000, retryDelay ? retryDelay * 2 : 1000)
+      retryAt = Date.now() + retryDelay
       if (active) status('offline')
       return false
     }).finally(() => { request = null })
@@ -188,6 +261,7 @@ export function openDraft({ url, revision, token, authorization, model, view, st
   function stop() {
     active = false
     clearInterval(timer)
+    window.removeEventListener('online', reconnect)
     if (announcedAt === -Infinity) return
     announcedAt = -Infinity
     void fetch(url, {
@@ -199,15 +273,33 @@ export function openDraft({ url, revision, token, authorization, model, view, st
     })
   }
 
+  const reconnect = () => void sync(true)
+  window.addEventListener('online', reconnect)
   const timer = setInterval(() => void sync(), 350)
   status('pending')
   void sync()
 
   return {
     capture,
+    async history(direction) {
+      if (!undoManager || !room || blocked()) return
+      if (view.prepare) await view.prepare()
+      if (blocked()) return
+      capture()
+      if (!undoManager[direction]()) return
+      status('pending')
+      mustRender = true
+      await render(model.read(doc))
+    },
     async flush() {
+      // An in-flight poll may predate both local and remote edits. Allow a
+      // complete merge and retry after that request has finished.
+      if (request && await request) return true
       if (await sync(true)) return true
       return active && sync(true)
+    },
+    snapshot() {
+      if (room && !pending) return { room, snapshot: encode(Y.encodeStateAsUpdate(doc)) }
     },
     close() {
       stop()

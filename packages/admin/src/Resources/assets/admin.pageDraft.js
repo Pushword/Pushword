@@ -1,4 +1,4 @@
-import { markdownModel, openDraft, textChange } from './admin.draftSession.js'
+import { mapOffset, markdownModel, openDraft } from './admin.draftSession.js'
 import { applySettings, planSettings, readSettings, updateMonaco } from './admin.formRefresh.js'
 
 const controls = document.querySelector('[data-pw-page-draft]')
@@ -31,6 +31,14 @@ export function bindPageDraft(controls) {
   const revision = form.querySelector('[data-pw-draft-revision], [data-pw-page-revision]')
   const revisionHeader = revision.dataset.pwDraftRevision ?? 'X-Pushword-Page-Revision'
   const snapshots = form.hasAttribute('data-pw-revision-snapshot')
+  const buffered = controls.hasAttribute('data-buffered')
+  let draftCursor
+  let resume
+  if (buffered) {
+    form.addEventListener('formdata', ({ formData }) => {
+      if (draftCursor) formData.set('_pwDraft', draftCursor)
+    })
+  }
   const renderedStale = revision.hasAttribute('data-pw-server-revision') && revision.dataset.pwServerRevision !== revision.value
   const publication = form.querySelector('[name$="[publishedAt]"]')
   let initialPublication = publication?.value
@@ -55,18 +63,22 @@ export function bindPageDraft(controls) {
   let renderedParticipants = ''
   const modeLabel = button.textContent
   const view = {
+    checkpoint(room, cursor) {
+      draftCursor = `${room}:${cursor}`
+    },
     saved(current, complete) {
       if (revision.value === current && !complete) return
       revision.value = current
       if (complete) {
         initial = view.read()
-        savedMarkdown = initial
+        if (!buffered) savedMarkdown = initial
         form.dispatchEvent(new CustomEvent('pw:live-saved', { detail: body() }))
       }
     },
     read: () => body()?.getAttribute('data-editor') === 'json' ? undefined : body()?.value,
     equal: (left, right) => left === right,
-    wait: () => publicationPending() || editorUnavailable(),
+    wait: editorUnavailable,
+    paused: () => publicationPending() || Boolean(submitted),
     deferRemote: () => performance.now() - editedAt < 420,
     async prepare() {
       if (preparedAt >= editedAt) return
@@ -78,12 +90,14 @@ export function bindPageDraft(controls) {
       const field = body()
       if (field.value === markdown) return
       if (field.pwEditor?.applyDraft) {
-        await field.pwEditor.applyDraft(markdown)
+        await field.pwEditor.applyDraft(markdown, mapOffset)
       } else if (field.pwMonaco) {
         updateMonaco(field, markdown)
       } else if (field instanceof HTMLTextAreaElement) {
-        const { from, to, insert } = textChange(field.value, markdown)
-        field.setRangeText(insert, from, to, 'preserve')
+        const { selectionStart, selectionEnd, selectionDirection } = field
+        const map = mapOffset(field.value, markdown)
+        field.value = markdown
+        field.setSelectionRange(map(selectionStart), map(selectionEnd), selectionDirection)
         field.dispatchEvent(new Event('input', { bubbles: true }))
       }
     },
@@ -98,8 +112,12 @@ export function bindPageDraft(controls) {
   function display(state) {
     if (state === 'stale') leave()
     if (state === 'pending' && publicationPending()) state = 'settingsPending'
+    if (buffered && (state === 'connected' || state === 'updated')) {
+      state = initial === savedMarkdown ? 'connected' : 'buffered'
+    }
     const message = controls.dataset[state]
-    if (state === 'connected' && status.textContent === controls.dataset.updated) return
+    if (state === 'connected' && controls.dataset.state === 'updated') return
+    if (controls.dataset.state !== state) controls.dataset.state = state
     if (message !== status.textContent) status.textContent = message
   }
 
@@ -156,7 +174,7 @@ export function bindPageDraft(controls) {
         reportPresence(presence)
         if (shouldRefresh(presence.revision)) {
           await refreshSavedForm(presence.revision, () => {
-            if (status.textContent !== controls.dataset.stale) status.textContent = controls.dataset.revisionConflict
+            if (controls.dataset.state !== 'stale') display('revisionConflict')
           })
         }
       } catch {
@@ -167,6 +185,11 @@ export function bindPageDraft(controls) {
     presenceTimer = window.setInterval(pollPresence, 3000)
   }
 
+  function clearStatus() {
+    delete controls.dataset.state
+    status.textContent = ''
+  }
+
   function leave() {
     if (!session) return
     session.close()
@@ -175,18 +198,21 @@ export function bindPageDraft(controls) {
     button.setAttribute('aria-pressed', 'false')
     updatePresence()
     delete form.dataset.pwDraftActive
-    status.textContent = ''
+    clearStatus()
   }
 
   async function toggleDraft() {
-    if (busy || view.read() === undefined) return
+    if (busy || editorUnavailable()) return
     const joining = session === null
     busy = true
     try {
       await body()?.pwEditor?.flushDraft?.()
       if (!joining) {
-        if (!publicationPending()) await session?.flush()
+        const unsaved = !publicationPending() && !(await session?.flush())
+        if (!session) return
+        if (buffered) resume = session.snapshot()
         leave()
+        if (unsaved) display('localOnly')
         return
       }
 
@@ -199,9 +225,11 @@ export function bindPageDraft(controls) {
         token: controls.dataset.token,
         model: markdownModel,
         initial,
+        resume,
         view,
         status: display,
       })
+      resume = undefined
       updatePresence()
     } catch {
       display('offline')
@@ -211,6 +239,20 @@ export function bindPageDraft(controls) {
   }
 
   button.addEventListener('click', toggleDraft)
+
+  if (controls.hasAttribute('data-auto-join') && !renderedStale) {
+    // Let recovery and the block editor establish the initial form values first.
+    const join = () => {
+      if (form.isConnected && !session && !hasUnappliedDraft()) void toggleDraft()
+    }
+    const ready = () => {
+      if (body().hasAttribute('data-pw-baseline-pending')) {
+        form.addEventListener('pw:baseline-ready', () => queueMicrotask(join), { once: true })
+      } else queueMicrotask(join)
+    }
+    if (document.readyState === 'complete') ready()
+    else window.addEventListener('load', ready, { once: true })
+  }
 
   function shouldRefresh(current) {
     return snapshots && !session && typeof current === 'string' && Number(current) > Number(revision.value)
@@ -231,7 +273,7 @@ export function bindPageDraft(controls) {
     const previousRevision = revision.value
     const canApply = () => form.isConnected && body() === field && revision.value === previousRevision &&
       !session && !busy && !submitted && !document.hidden && !editorUnavailable() &&
-      !holder?.contains(document.activeElement)
+      (!holder?.contains(document.activeElement) || (buffered && controls.dataset.state === 'stale'))
     if (refreshing || !canApply()) return
     if (settingsConflict?.revision === current && settingsConflict.fields === JSON.stringify([...settings()])) return
 
@@ -296,12 +338,13 @@ export function bindPageDraft(controls) {
         initialSettings = remote
         if (publication) initialPublication = snapshot.elements.namedItem(publication.name)?.value
         revision.value = savedRevision
+        draftCursor = null
+        resume = undefined
         form.dispatchEvent(new CustomEvent('pw:revision-refreshed', { detail: [...plan.names] }))
       } finally {
         busy = false
       }
-      const rejoin = status.textContent === controls.dataset.stale
-      if (rejoin) void toggleDraft()
+      if (controls.dataset.state === 'stale') void toggleDraft()
       else display('updated')
     } catch {
       // A temporary read failure leaves the form intact. The next ping retries.
@@ -326,11 +369,44 @@ export function bindPageDraft(controls) {
 
   form.addEventListener('input', (event) => {
     if (event.target === body()) session?.capture()
-    if (holder?.contains(event.target)) editedAt = performance.now()
+    if (holder?.contains(event.target)) {
+      editedAt = performance.now()
+      if (session) display('pending')
+    }
   })
   publication?.addEventListener('change', () => {
     if (session) display(publicationPending() ? 'settingsPending' : 'pending')
   })
+
+  // Native and block-editor undo stacks contain remote renders. Only the
+  // shared document knows which changes belong to this participant.
+  function historyDirection(event) {
+    if (event.type === 'beforeinput') {
+      if (event.inputType === 'historyUndo') return 'undo'
+      if (event.inputType === 'historyRedo') return 'redo'
+      return
+    }
+    if (!(event.ctrlKey || event.metaKey) || event.altKey) return
+    const key = event.key.toLowerCase()
+    if (key === 'z') return event.shiftKey ? 'redo' : 'undo'
+    if (key === 'y') return 'redo'
+  }
+
+  function handleHistory(event) {
+    if (!session || event.isComposing || !(event.target instanceof Element)) return
+    const direction = historyDirection(event)
+    if (!direction || editorUnavailable()) return
+    const field = body()
+    if (event.target !== field && !holder?.contains(event.target) &&
+      !field.pwMonaco?.editor.hasTextFocus?.()) return
+    if (event.target.closest('.ce-inline-toolbar, .pw-link-context')) return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    void session.history(direction).catch(() => display('offline'))
+  }
+  window.addEventListener('keydown', handleHistory, true)
+  window.addEventListener('beforeinput', handleHistory, true)
+
   form.addEventListener('compositionstart', () => { composing = true })
   form.addEventListener('compositionend', () => { composing = false })
 
@@ -356,15 +432,26 @@ export function bindPageDraft(controls) {
   form.addEventListener('htmx:before:request', () => {
     submitted = { body: view.read(), publication: publication?.value, settings: snapshots ? settings() : null }
   })
+  form.addEventListener('htmx:error', () => {
+    submitted = null
+    approved = null
+  })
   form.addEventListener('htmx:after:request', (event) => {
     const saved = event.detail?.ctx?.response?.headers?.get(revisionHeader)
+    const changedRevision = saved && saved !== approved?.revision
     if (saved && submitted) {
+      resume = undefined
+      if (changedRevision) draftCursor = null
       initial = submitted.body ?? initial
       savedMarkdown = initial
       initialPublication = submitted.publication
       initialSettings = submitted.settings
+      if (controls.dataset.state === 'localOnly' && initial === view.read()) clearStatus()
     }
-    if (session && saved && saved !== approved?.revision) leave()
+    if (session && changedRevision) {
+      leave()
+      if (buffered) void toggleDraft()
+    }
     submitted = null
     approved = null
   })

@@ -4,6 +4,16 @@ import { applySettings, planSettings, readSettings } from '../../src/Resources/a
 
 afterEach(() => document.body.replaceChildren())
 
+it('keeps the collaboration cursor, CSRF token and files out of the page settings', () => {
+  const { baseline } = forms(`
+    <input name="_pwDraft" value="room:2">
+    <input name="Page[_token]" value="token">
+    <input name="Page[image]" type="file">
+    <input name="Page[h1]" value="Title">
+  `)
+  expect([...baseline.keys()]).toEqual(['Page[h1]'])
+})
+
 function forms(markup) {
   document.body.innerHTML = `<form>${markup}</form>`
   const form = document.querySelector('form')

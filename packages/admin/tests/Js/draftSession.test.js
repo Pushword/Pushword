@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import * as Y from 'yjs'
 import { afterEach, expect, it, vi } from 'vitest'
-import { carouselModel, draftCarousel, equalJson, markdownModel, openDraft, reconcileJson, seedDraft, textChange } from '../../src/Resources/assets/admin.draftSession.js'
+import { carouselModel, draftCarousel, equalJson, mapOffset, markdownModel, openDraft, reconcileJson, seedDraft, textChange, textChanges } from '../../src/Resources/assets/admin.draftSession.js'
 
 const sessions = []
 
@@ -235,4 +235,332 @@ it('merges text typed in classic mode before joining an already advanced session
   expect(second.value).toBe(room.content)
   expect(await first.flush()).toBe(true)
   expect(first.value).toBe(room.content)
+})
+
+it('merges separate changes around another participant’s edit without replacing the middle', async () => {
+  const room = sharedRoom('Alpha 🥾\n\nMiddle text\n\nOmega')
+  const alice = participant(room.content)
+  const bob = participant(room.content)
+  await Promise.all([alice.flush(), bob.flush()])
+  alice.type('Alpha 🧭\n\nMiddle text\n\nFinish')
+  bob.type('Alpha 🥾\n\nMiddle shared text\n\nOmega')
+  await bob.flush()
+  expect(await alice.flush()).toBe(true)
+  expect(room.content).toBe('Alpha 🧭\n\nMiddle shared text\n\nFinish')
+})
+
+it('undoes and redoes only local changes, even with remote edits in the same paragraph', async () => {
+  const room = sharedRoom('Alpha omega')
+  const alice = participant(room.content)
+  const bob = participant(room.content)
+  await Promise.all([alice.flush(), bob.flush()])
+  alice.type('Alpha local omega')
+  await alice.flush()
+  await bob.flush()
+  await bob.history('undo')
+  expect(bob.value).toBe('Alpha local omega')
+  bob.type('Alpha local omega shared')
+  await bob.flush()
+  await alice.flush()
+  await alice.history('undo')
+  expect(alice.value).toBe('Alpha omega shared')
+  await alice.flush()
+  await bob.flush()
+  expect(bob.value).toBe(alice.value)
+  await alice.history('redo')
+  expect(alice.value).toBe('Alpha local omega shared')
+  expect(await alice.flush()).toBe(true)
+  expect(room.content).toBe(alice.value)
+})
+
+it('does not send an unfinished composition on explicit save or record it in history', async () => {
+  const room = sharedRoom('Original')
+  let value = room.content
+  let composing = false
+  const session = openDraft({
+    url: '/draft', revision: '1', model: markdownModel, status: vi.fn(),
+    view: { read: () => value, wait: () => composing, equal: equalJson, apply: next => { value = next } },
+  })
+  sessions.push(session)
+  expect(await session.flush()).toBe(true)
+  composing = true
+  value = 'Unfinished'
+  session.capture()
+  expect(await session.flush()).toBe(false)
+  expect(room.content).toBe('Original')
+  composing = false
+  value = 'Finished'
+  expect(await session.flush()).toBe(true)
+  expect(room.content).toBe('Finished')
+})
+
+it('reports a proxy size rejection even when the response is HTML', async () => {
+  const room = sharedRoom('Original')
+  const editor = participant(room.content)
+  await editor.flush()
+  editor.type('Large')
+  fetch.mockResolvedValueOnce(new Response('<html>Too large</html>', { status: 413 }))
+  expect(await editor.flush()).toBe(false)
+  expect(editor.status).toHaveBeenLastCalledWith('tooLarge')
+  expect(editor.value).toBe('Large')
+  editor.type('Smaller')
+  expect(await editor.flush()).toBe(true)
+  expect(room.content).toBe('Smaller')
+})
+
+it('applies a remote deletion of the entire body when joining late', async () => {
+  const room = sharedRoom('To remove')
+  const alice = participant(room.content)
+  await alice.flush()
+  alice.type('')
+  await alice.flush()
+  room.lateJoin = true
+  const bob = participant('To remove')
+  expect(await bob.flush()).toBe(true)
+  expect(bob.value).toBe('')
+  bob.type('First line')
+  await bob.flush()
+  expect(room.content).toBe('First line')
+})
+
+it('finishes an explicit save after an idle poll misses a competing write', async () => {
+  vi.useFakeTimers()
+  const room = sharedRoom('Start end')
+  const alice = participant(room.content)
+  await alice.flush()
+  try {
+    const { promise, resolve } = Promise.withResolvers()
+    const exchange = fetch.getMockImplementation()
+    fetch.mockImplementationOnce(async (...args) => {
+      const idle = await exchange(...args)
+      await promise
+      return idle
+    })
+    await vi.advanceTimersByTimeAsync(350)
+    const carol = participant(room.content)
+    await carol.flush()
+    carol.type('Start shared end')
+    await carol.flush()
+    alice.type('Start end local')
+    const save = alice.flush()
+    resolve()
+    expect(await save).toBe(true)
+    expect(room.content).toBe('Start shared end local')
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('spaces failed polls out, reconnects immediately online and stops on close', async () => {
+  vi.useFakeTimers()
+  try {
+    const room = sharedRoom('Initial')
+    const editor = participant(room.content)
+    await editor.flush()
+    editor.type('Offline edit')
+    room.offline = true
+    await vi.advanceTimersByTimeAsync(350)
+    expect(editor.status).toHaveBeenLastCalledWith('offline')
+    await vi.advanceTimersByTimeAsync(700)
+    expect(fetch).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(350)
+    expect(fetch).toHaveBeenCalledTimes(3)
+    await vi.advanceTimersByTimeAsync(1750)
+    expect(fetch).toHaveBeenCalledTimes(3)
+    room.offline = false
+    window.dispatchEvent(new Event('online'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(room.content).toBe('Offline edit')
+    expect(editor.status).toHaveBeenLastCalledWith('connected')
+    await vi.advanceTimersByTimeAsync(350)
+    expect(fetch).toHaveBeenCalledTimes(5)
+    editor.close()
+    window.dispatchEvent(new Event('online'))
+    await vi.advanceTimersByTimeAsync(10000)
+    expect(fetch).toHaveBeenCalledTimes(6)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('maps offsets in UTF-16 across insertion, deletion and replacement', () => {
+  const original = 'Alpha 🥾 then beta.'
+  const next = 'Alpha 🧭 and then !'
+  const changes = textChanges(original, next)
+  expect(changes).toEqual([
+    { from: 6, to: 8, insert: '🧭' },
+    { from: 9, to: 9, insert: 'and ' },
+    { from: 14, to: 19, insert: '!' },
+  ])
+  const map = mapOffset(original, next)
+  expect([0, 6, 8, 12, 14, 17, 19].map(map)).toEqual([0, 6, 8, 16, 18, 19, 19])
+  expect(mapOffset('abc', 'a+bc')(1)).toBe(1)
+  expect(mapOffset('abc', 'ac')(2)).toBe(1)
+})
+
+it('preserves complete lines between large edits and falls back on a full rewrite', () => {
+  const before = 'a'.repeat(500)
+  const after = 'b'.repeat(500)
+  expect(textChanges(before + '\nStable\nOld', after + '\nStable\nNew')).toEqual([
+    { from: 0, to: 501, insert: after + '\n' },
+    { from: 508, to: 511, insert: 'New' },
+  ])
+  const long = 'a\n'.repeat(300)
+  expect(textChanges(long, 'b')).toEqual([{ from: 0, to: long.length, insert: 'b' }])
+})
+
+it('includes typing still in the block editor when the save response arrives', async () => {
+  const room = sharedRoom('Initial')
+  let field = room.content
+  let blocks = room.content
+  const saved = vi.fn()
+  const session = openDraft({
+    url: '/draft', revision: '1', model: markdownModel, status: vi.fn(),
+    view: {
+      prepare: async () => { field = blocks },
+      read: () => field,
+      equal: equalJson,
+      apply: next => { blocks = field = next },
+      saved,
+    },
+  })
+  sessions.push(session)
+  await session.flush()
+  const exchange = fetch.getMockImplementation()
+  fetch.mockImplementationOnce(async (...args) => {
+    const response = await exchange(...args)
+    blocks = 'Still typing'
+    return response
+  })
+  blocks = 'First edit'
+  expect(await session.flush()).toBe(true)
+  expect(saved).toHaveBeenNthCalledWith(2, '2', false)
+  expect(saved).toHaveBeenLastCalledWith('3', true)
+  expect(room.content).toBe('Still typing')
+})
+
+it('separates typing bursts across a remote update, even inside the undo grouping delay', async () => {
+  const room = sharedRoom('Start middle end')
+  const alice = participant(room.content)
+  const bob = participant(room.content)
+  await Promise.all([alice.flush(), bob.flush()])
+  alice.type('First middle end')
+  await alice.flush()
+  await bob.flush()
+  bob.type('First middle last')
+  await bob.flush()
+  await alice.flush()
+  alice.type('First new middle last')
+  await alice.history('undo')
+  expect(alice.status).toHaveBeenLastCalledWith('pending')
+  expect(alice.value).toBe('First middle last')
+  await alice.history('undo')
+  expect(alice.value).toBe('Start middle last')
+})
+
+it('captures a freshly exported block before undo and does not echo the render', async () => {
+  const room = sharedRoom('Before')
+  let field = room.content
+  let blocks = field
+  const apply = vi.fn(next => {
+    blocks = field = next
+    editor.capture()
+  })
+  const status = vi.fn()
+  const editor = openDraft({
+    url: '/draft', revision: '1', model: markdownModel, status,
+    view: { prepare: async () => { field = blocks }, read: () => field, equal: equalJson, apply },
+  })
+  sessions.push(editor)
+  await editor.flush()
+  expect(apply).not.toHaveBeenCalled()
+  blocks = 'Typed'
+  await editor.history('undo')
+  expect(blocks).toBe('Before')
+  expect(status).toHaveBeenLastCalledWith('pending')
+  expect(await editor.flush()).toBe(true)
+  expect(apply).toHaveBeenCalledOnce()
+  await editor.history('redo')
+  expect(blocks).toBe('Typed')
+  await editor.flush()
+  expect(room.content).toBe('Typed')
+})
+
+it('waits for composition even when it starts during preparation or a server request', async () => {
+  const room = sharedRoom('Initial')
+  const alice = participant(room.content)
+  let current = room.content
+  let composing = false
+  const prepare = vi.fn()
+  const apply = vi.fn(next => { current = next })
+  const editor = openDraft({
+    url: '/draft', revision: '1', model: markdownModel, status: vi.fn(),
+    view: { prepare, read: () => current, wait: () => composing, equal: equalJson, apply },
+  })
+  sessions.push(editor)
+  await Promise.all([alice.flush(), editor.flush()])
+  alice.type('Remote')
+  await alice.flush()
+  for (const stage of ['prepare', 'request', 'apply']) {
+    composing = false
+    const start = () => { composing = true }
+    if (stage === 'prepare') prepare.mockImplementationOnce(start)
+    if (stage === 'request') {
+      const exchange = fetch.getMockImplementation()
+      fetch.mockImplementationOnce(async (...args) => { start(); return exchange(...args) })
+    }
+    if (stage === 'apply') prepare.mockImplementationOnce(() => {}).mockImplementationOnce(start)
+    const calls = fetch.mock.calls.length
+    expect(await editor.flush()).toBe(false)
+    expect(fetch.mock.calls.length - calls).toBe(stage === 'prepare' ? 0 : 1)
+    expect(current).toBe('Initial')
+    expect(apply).not.toHaveBeenCalled()
+  }
+  composing = false
+  expect(await editor.flush()).toBe(true)
+  expect(current).toBe('Remote')
+})
+
+it('does not confirm a save after closing mid-render', async () => {
+  const room = sharedRoom('Initial')
+  const alice = participant(room.content)
+  await alice.flush()
+  alice.type('Remote')
+  await alice.flush()
+  const saved = vi.fn()
+  const editor = openDraft({
+    url: '/draft', revision: '1', model: markdownModel, status: vi.fn(),
+    view: { read: () => 'Initial', equal: equalJson, apply: () => editor.close(), saved },
+  })
+  expect(await editor.flush()).toBe(false)
+  expect(saved).not.toHaveBeenCalled()
+})
+
+it('rejoins a buffered page after a classic edit without inserting the shared text twice', async () => {
+  const room = sharedRoom('Initial')
+  room.lateJoin = true
+  const bob = participant('Initial')
+  const alice = participant('Initial')
+  expect(alice.snapshot()).toBeUndefined()
+  await alice.flush()
+  alice.type('Initial shared')
+  expect(alice.snapshot()).toBeUndefined()
+  await alice.flush()
+  await bob.flush()
+  expect(bob.value).toBe('Initial shared')
+  const resume = alice.snapshot()
+  expect(resume.room).toBe('a'.repeat(32))
+  alice.close()
+  bob.type('Peer Initial shared')
+  await bob.flush()
+  let value = 'Initial shared local'
+  const rejoined = openDraft({
+    url: '/draft', token: 'token', revision: '1', model: markdownModel, status: vi.fn(),
+    initial: 'Initial shared', resume,
+    view: { read: () => value, equal: equalJson, apply: next => { value = next } },
+  })
+  sessions.push(rejoined)
+  expect(await rejoined.flush()).toBe(true)
+  expect(value).toBe('Peer Initial shared local')
+  expect(room.content).toBe(value)
 })

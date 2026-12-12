@@ -49,6 +49,7 @@ use Pushword\Admin\Filter\PageHoldFilter;
 use Pushword\Admin\Filter\PageSearchFilter;
 use Pushword\Admin\Service\PageCalendar;
 use Pushword\Admin\Service\PageViewUrlGenerator;
+use Pushword\Core\Collaboration\DraftExchange;
 use Pushword\Core\Controller\PageController;
 use Pushword\Core\Entity\Page;
 use Pushword\Core\Repository\PageRepository;
@@ -102,7 +103,10 @@ class PageCrudController extends AbstractAdminCrudController
     #[Override]
     public static function getSubscribedServices(): array
     {
-        return parent::getSubscribedServices() + [PageCalendar::class => PageCalendar::class];
+        return parent::getSubscribedServices() + [
+            PageCalendar::class => PageCalendar::class,
+            DraftExchange::class => DraftExchange::class,
+        ];
     }
 
     public static function getEntityFqcn(): string
@@ -517,7 +521,14 @@ class PageCrudController extends AbstractAdminCrudController
         $this->syncAppContext($entityInstance);
         $this->keepEditMessageWhenItIsTheOnlyChange($entityManager, $entityInstance);
 
-        parent::updateEntity($entityManager, $entityInstance);
+        $cursor = $this->getRequest()?->request->getString('_pwDraft') ?? '';
+        $this->container->get(DraftExchange::class)->savePage(
+            $entityInstance,
+            $cursor,
+            function () use ($entityManager, $entityInstance): void {
+                parent::updateEntity($entityManager, $entityInstance);
+            },
+        );
 
         $this->refreshPreview($entityInstance);
     }

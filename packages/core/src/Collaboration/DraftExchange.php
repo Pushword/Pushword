@@ -16,6 +16,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\SharedLockInterface;
+use Twig\Attribute\AsTwigFunction;
 
 /** @phpstan-import-type MarkdownPatch from LiveProjection */
 final readonly class DraftExchange
@@ -33,7 +34,7 @@ final readonly class DraftExchange
     ) {
     }
 
-    public function page(Request $request, Page $page): JsonResponse
+    public function page(Request $request, Page $page, bool $buffer = false): JsonResponse
     {
         return $this->sync(
             $request,
@@ -46,7 +47,44 @@ final readonly class DraftExchange
 
                 return [];
             },
+            bufferPage: $buffer,
         );
+    }
+
+    #[AsTwigFunction('hasSharedPageDraft')]
+    public function hasSharedPageDraft(Page $page): bool
+    {
+        return false !== $this->entities->getConnection()->fetchOne(
+            'SELECT 1 FROM live_editing_state WHERE document = ? AND revision = ? AND buffered_content IS NOT NULL',
+            ['page:'.$page->id, (string) $page->writeVersion],
+        );
+    }
+
+    /** @param callable(): void $save */
+    public function savePage(Page $page, string $cursor, callable $save): void
+    {
+        $document = 'page:'.$page->id;
+        $lock = $this->acquireDocumentLock($document);
+
+        try {
+            $state = $this->loadState($document);
+            if ($state instanceof LiveEditingState && $state->revision === (string) $page->writeVersion) {
+                // A form save must have seen the latest shared edit. The page
+                // revision alone cannot detect an intervening buffered write.
+                $requiresCursor = null !== $state->bufferedContent || '' !== $cursor;
+                if ($requiresCursor && $cursor !== $state->room.':'.$state->cursor) {
+                    throw OptimisticLockException::lockFailed($page);
+                }
+
+                if (null !== $state->bufferedContent) {
+                    $state->restart($state->revision);
+                }
+            }
+
+            $save();
+        } finally {
+            $lock->release();
+        }
     }
 
     /**
@@ -78,6 +116,10 @@ final readonly class DraftExchange
                 }
 
                 return $failure;
+            }
+
+            if (null !== $state->bufferedContent) {
+                return new JsonResponse(['error' => 'collaboration_active', 'id' => $page->id], Response::HTTP_LOCKED);
             }
 
             if (\strlen($patch['content']) > self::MAX_SIZE) {
@@ -119,7 +161,7 @@ final readonly class DraftExchange
      * @param callable(string): list<array{path: string, message: string}> $apply
      * @param (callable(): bool)|null                                      $isEditable
      */
-    public function sync(Request $request, string $document, object $entity, callable $revision, callable $baseline, callable $apply, ?bool $carousel = null, ?callable $isEditable = null): JsonResponse
+    public function sync(Request $request, string $document, object $entity, callable $revision, callable $baseline, callable $apply, ?bool $carousel = null, ?callable $isEditable = null, bool $bufferPage = false): JsonResponse
     {
         if (! $this->projection->isAvailable()) {
             return $this->projection->unavailable();
@@ -184,7 +226,7 @@ final readonly class DraftExchange
                 $seed = null === $state->snapshot ? $baseline() : null;
                 $legacy = null === $seed ? [] : $this->legacyUpdates($state, $carousel, $seed);
 
-                return $this->answer($state, -1, false, $seed, legacy: $legacy);
+                return $this->answer($state, -1, false, $seed, $state->anchors[$current] ?? null, $legacy);
             }
 
             if (! $state instanceof LiveEditingState || null === $state->anchors
@@ -196,7 +238,7 @@ final readonly class DraftExchange
                 return $this->answer($state, $after, false);
             }
 
-            return $this->commit($state, $entity, $revision, $baseline, $apply, $snapshot, $content, $carousel);
+            return $this->commit($state, $entity, $revision, $baseline, $apply, $snapshot, $content, $carousel, $bufferPage);
         } catch (OptimisticLockException|UniqueConstraintViolationException) {
             // Refresh on the next request. The losing transaction published neither its
             // document snapshot nor its content.
@@ -211,7 +253,7 @@ final readonly class DraftExchange
      * @param callable(): string                                           $baseline
      * @param callable(string): list<array{path: string, message: string}> $apply
      */
-    private function commit(LiveEditingState $state, object $entity, callable $revision, callable $baseline, callable $apply, string $snapshot, string $content, bool $carousel): JsonResponse
+    private function commit(LiveEditingState $state, object $entity, callable $revision, callable $baseline, callable $apply, string $snapshot, string $content, bool $carousel, bool $bufferPage): JsonResponse
     {
         $projection = $this->projection->resolve($carousel, $baseline(), $state->snapshot, $snapshot, $content);
         if ($projection instanceof JsonResponse) {
@@ -225,7 +267,7 @@ final readonly class DraftExchange
                 'error' => 'invalid_content',
                 'violations' => $violations,
             ], Response::HTTP_UNPROCESSABLE_ENTITY);
-        }, $projection);
+        }, $projection, $bufferPage);
 
         return $failure ?? $this->answer($state, $state->cursor, true);
     }
@@ -236,10 +278,17 @@ final readonly class DraftExchange
      * @param callable(string): ?JsonResponse          $apply
      * @param array{snapshot: string, content: string} $projection
      */
-    private function saveProjection(LiveEditingState $state, object $entity, callable $revision, callable $baseline, callable $apply, array $projection): ?JsonResponse
+    private function saveProjection(LiveEditingState $state, object $entity, callable $revision, callable $baseline, callable $apply, array $projection, bool $bufferPage = false): ?JsonResponse
     {
         if (\strlen($projection['snapshot']) + \strlen($projection['content']) > self::MAX_SIZE) {
             return new JsonResponse(['error' => 'update_too_large'], Response::HTTP_REQUEST_ENTITY_TOO_LARGE);
+        }
+
+        if ($entity instanceof Page && ($bufferPage || null !== $state->bufferedContent)) {
+            $state->buffer($entity, $projection['snapshot'], $projection['content']);
+            $this->entities->flush();
+
+            return null;
         }
 
         $now = $this->clock->now()->getTimestamp();

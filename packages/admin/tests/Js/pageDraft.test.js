@@ -459,7 +459,11 @@ it('ignores a saved form that arrives after the local form has been saved', asyn
 })
 
 it('rejoins a stale room after the clean page editor adopts the saved body', async () => {
-  const { controls, body, revision, button, status, reportRevision } = refreshablePage()
+  const { controls, form, body, revision, button, status, reportRevision } = refreshablePage()
+  controls.dataset.buffered = 'Shared'
+  body.dataset.editorjs = 'blocks'
+  form.insertAdjacentHTML('beforeend', '<div id="blocks"><input></div>')
+  form.querySelector('#blocks input').focus()
   const fetch = vi.fn(async (_url, { method, headers }) => {
     if (method === 'DELETE') return new Response(null, { status: 204 })
     if (!method) return pageSnapshot()
@@ -470,6 +474,8 @@ it('rejoins a stale room after the clean page editor adopts the saved body', asy
   })
   vi.stubGlobal('fetch', fetch)
   bindPageDraft(controls)
+  reportRevision()
+  expect(fetch).not.toHaveBeenCalled()
   button.click()
   await vi.waitFor(() => expect(status.textContent).toBe('Session ended'))
 
@@ -693,4 +699,245 @@ it('shows current collaborators with a separate API badge only in collaborative 
   button.click()
   await vi.waitFor(() => expect(button.getAttribute('aria-pressed')).toBe('false'))
   expect(roster.hidden).toBe(true)
+})
+
+it('warns when leaving with edits that could not be synced', async () => {
+  const { controls, button, status, body, form, revision } = pageDraftForm()
+  controls.dataset.localOnly = 'Save manually'
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json({
+    room: 'room', baseline: body.value, after: 0, revision: '1', snapshot: null, accepted: false,
+  })).mockRejectedValue(new Error('Offline'))
+  vi.stubGlobal('fetch', fetch)
+  bindPageDraft(controls)
+  button.click()
+  await vi.waitFor(() => expect(status.textContent).toBe('Saved'))
+  body.value = 'Offline changes'
+  body.dispatchEvent(new Event('input', { bubbles: true }))
+  button.click()
+  await vi.waitFor(() => expect(button.getAttribute('aria-pressed')).toBe('false'))
+  expect(status.textContent).toBe('Save manually')
+  expect(body.value).toBe('Offline changes')
+  form.dispatchEvent(new Event('htmx:before:request'))
+  confirmSave(form, revision, '2')
+  expect(status.textContent).toBe('')
+  expect(controls.dataset.state).toBeUndefined()
+})
+
+it('preserves a backward selection between separate incoming changes', async () => {
+  const { controls, body, button, status } = pageDraftForm()
+  const doc = new Y.Doc()
+  seedDraft(doc, markdownModel, body.value)
+  markdownModel.write(doc, body.value, 'New Original body!')
+  const snapshot = btoa(String.fromCharCode(...Y.encodeStateAsUpdate(doc)))
+  vi.stubGlobal('fetch', async () => Response.json({
+    revision: '2', room: 'room', after: 1, snapshot, accepted: false,
+  }))
+  bindPageDraft(controls)
+  body.setSelectionRange(1, 7, 'backward')
+  button.click()
+  await vi.waitFor(() => expect(status.textContent).toBe('Updated'))
+  expect([body.selectionStart, body.selectionEnd, body.selectionDirection]).toEqual([5, 11, 'backward'])
+  doc.destroy()
+})
+
+it('keeps form and toolbar history separate from keyboard and native body undo', async () => {
+  vi.useFakeTimers()
+  const { controls, body, form, publication, button } = pageDraftForm()
+  form.insertAdjacentHTML('beforeend', '<div id="blocks"><div class="pw-link-context"><input></div></div>')
+  body.dataset.editorjs = 'blocks'
+  vi.stubGlobal('fetch', async () => Response.json({
+    revision: '1', room: 'room', baseline: 'Original body', after: 0, snapshot: null, accepted: false,
+  }))
+  bindPageDraft(controls)
+  button.click()
+  await vi.advanceTimersByTimeAsync(0)
+  body.value = 'Changed'
+  body.dispatchEvent(new Event('input', { bubbles: true }))
+  const key = async (target, key, options) => {
+    const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key, ...options })
+    target.dispatchEvent(event)
+    await vi.advanceTimersByTimeAsync(0)
+    return event.defaultPrevented
+  }
+  expect(await key(publication, 'z', { ctrlKey: true })).toBe(false)
+  expect(await key(form.querySelector('.pw-link-context input'), 'z', { ctrlKey: true })).toBe(false)
+  expect(await key(body, 'z', { ctrlKey: true, altKey: true })).toBe(false)
+  expect(await key(body, 'z', { isComposing: true, ctrlKey: true })).toBe(false)
+  expect(await key(body, 'z')).toBe(false)
+  expect(await key(body, 's', { ctrlKey: true })).toBe(false)
+  expect(body.value).toBe('Changed')
+  const native = vi.fn()
+  body.addEventListener('keydown', native)
+  body.addEventListener('beforeinput', native)
+  expect(await key(body, 'Z', { metaKey: true })).toBe(true)
+  expect(native).not.toHaveBeenCalled()
+  expect(body.value).toBe('Original body')
+  expect(await key(body, 'y', { ctrlKey: true })).toBe(true)
+  expect(body.value).toBe('Changed')
+  for (const [inputType, expected] of [['historyUndo', 'Original body'], ['historyRedo', 'Changed']]) {
+    const event = new InputEvent('beforeinput', { inputType, bubbles: true, cancelable: true })
+    body.dispatchEvent(event)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(event.defaultPrevented).toBe(true)
+    expect(body.value).toBe(expected)
+  }
+  expect(native).not.toHaveBeenCalled()
+  body.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', bubbles: true }))
+  expect(native).toHaveBeenCalledOnce()
+  expect(await key(body, 'z', { ctrlKey: true })).toBe(true)
+  expect(body.value).toBe('Original body')
+  expect(await key(body, 'Z', { shiftKey: true, ctrlKey: true })).toBe(true)
+  expect(body.value).toBe('Changed')
+})
+
+it('defers remote rendering while typing and leaves the update visible across idle polls', async () => {
+  vi.useFakeTimers()
+  const { controls, button, status, body, form } = pageDraftForm()
+  form.insertAdjacentHTML('beforeend', '<div id="blocks"><input></div>')
+  body.dataset.editorjs = 'blocks'
+  const field = form.querySelector('#blocks input')
+  const doc = new Y.Doc()
+  seedDraft(doc, markdownModel, body.value)
+  markdownModel.write(doc, body.value, 'Remote edit')
+  const update = btoa(String.fromCharCode(...Y.encodeStateAsUpdate(doc)))
+  vi.stubGlobal('fetch', async (_url, { method, body: request }) => {
+    if (method === 'DELETE') return new Response(null, { status: 204 })
+    const { room, after } = JSON.parse(request)
+    return Response.json({
+      revision: room ? '2' : '1', room: 'room', baseline: 'Original body', after: room ? 1 : 0,
+      snapshot: room && !after ? update : null, accepted: false,
+    })
+  })
+  bindPageDraft(controls)
+  const input = () => field.dispatchEvent(new Event('input', { bubbles: true }))
+  input()
+  expect(status.textContent).toBe('')
+  button.click()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(controls.dataset.state).toBe('connected')
+  input()
+  expect(status.textContent).toBe('Saving')
+  await vi.advanceTimersByTimeAsync(350)
+  expect(body.value).toBe('Original body')
+  await vi.advanceTimersByTimeAsync(700)
+  expect(body.value).toBe('Remote edit')
+  expect(status.textContent).toBe('Updated')
+  expect(controls.dataset.state).toBe('updated')
+  button.click()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(controls.dataset.state).toBeUndefined()
+  expect(status.textContent).toBe('')
+  doc.destroy()
+})
+
+it.each(['', '2026-01-03T11:00'])('auto-joins only when configured regardless of publication date (%s)', async date => {
+  vi.useFakeTimers()
+  const { controls, button, publication, body } = pageDraftForm()
+  controls.dataset.autoJoin = ''
+  publication.value = date
+  body.dataset.pwBaselinePending = '1'
+  const fetch = vi.fn(async () => Response.json({
+    revision: '1', room: 'room', baseline: 'Original body', after: 0, snapshot: null, accepted: false,
+  }))
+  vi.stubGlobal('fetch', fetch)
+  bindPageDraft(controls)
+  window.dispatchEvent(new Event('load'))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(fetch).not.toHaveBeenCalled()
+  body.value = 'Normalized body'
+  delete body.dataset.pwBaselinePending
+  body.dispatchEvent(new Event('pw:baseline-ready', { bubbles: true }))
+  await vi.advanceTimersByTimeAsync(350)
+  expect(button.getAttribute('aria-pressed')).toBe('true')
+  expect(controls.dataset.state).toBe('connected')
+  expect(fetch).toHaveBeenCalledTimes(2)
+  expect(fetch.mock.calls.map(([, request]) => JSON.parse(request.body).snapshot)).toEqual([undefined, undefined])
+  button.click()
+  await vi.advanceTimersByTimeAsync(700)
+  expect(button.getAttribute('aria-pressed')).toBe('false')
+})
+
+it.each(['recovery', 'conflict'])('leaves %s for the author to resolve before joining', async reason => {
+  vi.useFakeTimers()
+  const { controls, button, revision } = pageDraftForm()
+  controls.dataset.autoJoin = ''
+  if (reason === 'recovery') document.body.insertAdjacentHTML('beforeend', '<div id="pw-unsaved-banner"></div>')
+  else revision.dataset.pwServerRevision = '2'
+  vi.stubGlobal('fetch', vi.fn())
+  bindPageDraft(controls)
+  window.dispatchEvent(new Event('load'))
+  await vi.advanceTimersByTimeAsync(700)
+  expect(button.getAttribute('aria-pressed')).toBeNull()
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+it('submits the latest shared cursor, resumes after a failed request and rejoins after a save', async () => {
+  vi.useFakeTimers()
+  const { controls, button, status, body, form, revision } = pageDraftForm()
+  controls.dataset.buffered = 'Shared. Save to apply.'
+  const fetch = vi.fn(async (_url, { method, body: request }) => {
+    if (method === 'DELETE') return new Response(null, { status: 204 })
+    const { after, snapshot } = JSON.parse(request)
+    return Response.json({
+      revision: revision.value, room: 'room-' + revision.value, after: after + Number(Boolean(snapshot)),
+      baseline: revision.value === '1' ? 'Original body' : 'Next', snapshot: null, accepted: Boolean(snapshot),
+    })
+  })
+  vi.stubGlobal('fetch', fetch)
+  const cursor = () => {
+    const formData = new FormData()
+    form.dispatchEvent(Object.assign(new Event('formdata'), { formData }))
+    return formData.get('_pwDraft')
+  }
+  bindPageDraft(controls)
+  expect(cursor()).toBeNull()
+  button.click()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(cursor()).toBe('room-1:0')
+  expect(status.textContent).toBe('Saved')
+  body.value = 'Updated'
+  await vi.advanceTimersByTimeAsync(350)
+  expect(status.textContent).toBe('Shared. Save to apply.')
+  expect(cursor()).toBe('room-1:1')
+  form.dispatchEvent(new Event('htmx:before:request'))
+  body.value = 'Next'
+  await vi.advanceTimersByTimeAsync(350)
+  expect(fetch).toHaveBeenCalledTimes(2)
+  form.dispatchEvent(new Event('htmx:error'))
+  await vi.advanceTimersByTimeAsync(350)
+  expect(cursor()).toBe('room-1:2')
+  form.dispatchEvent(new Event('htmx:before:request'))
+  confirmSave(form, revision, '2')
+  expect(cursor()).toBeNull()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(button.getAttribute('aria-pressed')).toBe('true')
+  expect(status.textContent).toBe('Saved')
+  expect(cursor()).toBe('room-2:0')
+  expect(body.value).toBe('Next')
+})
+
+it('waits for page load before joining once, even without a block editor', async () => {
+  vi.useFakeTimers()
+  const { controls, button } = pageDraftForm()
+  controls.dataset.autoJoin = ''
+  const readyState = vi.spyOn(document, 'readyState', 'get').mockReturnValue('interactive')
+  const fetch = vi.fn(async (_url, { method }) => method === 'DELETE'
+    ? new Response(null, { status: 204 })
+    : Response.json({ room: 'room', revision: '1', after: 0, baseline: 'Original body', snapshot: null }))
+  vi.stubGlobal('fetch', fetch)
+  try {
+    bindPageDraft(controls)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fetch).not.toHaveBeenCalled()
+    window.dispatchEvent(new Event('load'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(button.getAttribute('aria-pressed')).toBe('true')
+    button.click()
+    await vi.advanceTimersByTimeAsync(0)
+    window.dispatchEvent(new Event('load'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(button.getAttribute('aria-pressed')).toBe('false')
+  } finally {
+    readyState.mockRestore()
+  }
 })

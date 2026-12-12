@@ -45,6 +45,33 @@
   }
 }
 
+body:has([data-pw-draft-active]) #pw-edit-lock-banner,
+[data-pw-draft-active] [data-pw-editor-mode="json"] {
+  display: none !important;
+}
+
+.pw-page-draft[data-state] [role="status"]:first-of-type::before {
+  content: '';
+  display: inline-block;
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  margin-inline-end: 0.4rem;
+  border-radius: 50%;
+  background: var(--bs-success);
+}
+
+.pw-page-draft:is([data-state="pending"], [data-state="settingsPending"]) [role="status"]:first-of-type::before {
+  background: var(--bs-warning);
+}
+
+.pw-page-draft:is([data-state="offline"], [data-state="stale"], [data-state="invalid"], [data-state="tooLarge"], [data-state="localOnly"], [data-state="revisionConflict"]) [role="status"]:first-of-type {
+  color: var(--bs-danger-text-emphasis);
+
+  &::before {
+    background: var(--bs-danger);
+  }
+}
+
 .pw-page-draft-message:empty {
   display: none;
 }
