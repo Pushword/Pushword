@@ -3,39 +3,48 @@
    title, is one shade lighter. */
 .cdx-notice {
   --notice-label: #475569; /* slate-600 */
-  border-left: 4px solid #94a3b8;
-  border-radius: 0 8px 8px 0;
+  border-radius: 8px;
   background: #f8fafc;
   color: #1e293b; /* Keep text paired with the preview's light surface in both themes. */
   padding: 8px 12px;
 }
 
 .cdx-notice__header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  display: grid;
+  gap: 4px;
   margin-bottom: 4px;
 }
 
 .cdx-notice__input {
   border: none;
-  outline: none;
   background: transparent;
   padding: 2px 4px;
   color: inherit;
 }
 
-/* An empty field must not pass for a filled one. */
-.cdx-notice__input::placeholder {
-  color: inherit;
+.cdx-notice__input::placeholder,
+.cdx-notice__body:empty::before {
+  color: var(--notice-label);
   font-weight: 400;
-  opacity: 0.55;
+  opacity: 1;
+}
+
+.cdx-notice__input:focus-visible,
+.cdx-notice__body:focus-visible {
+  outline: 2px solid var(--notice-label);
+  outline-offset: 1px;
+  border-radius: 4px;
 }
 
 /* Caps labels across the editor: 12px, the admin's smallest step, semibold and
    tracked out — capitals all share one height, so they need the extra spacing. */
 .cdx-notice__level {
-  width: 110px;
+  justify-self: start;
+  field-sizing: content;
+  min-inline-size: 4rem;
+  max-inline-size: 100%;
+  border-radius: 4px;
+  background: color-mix(in oklch, var(--notice-label) 8%, transparent);
   text-transform: uppercase;
   letter-spacing: 0.05em;
   font-size: var(--pw-text-xs, 12px);
@@ -43,67 +52,71 @@
   color: var(--notice-label);
 }
 
-.cdx-notice__title {
-  flex: 1;
+.cdx-notice__title-field {
+  display: grid;
+}
+
+/* The hidden copy sizes the textarea to its wrapped text. */
+.cdx-notice__title,
+.cdx-notice__title-field::after {
+  grid-area: 1 / 1;
   min-width: 0;
+  padding: 2px 4px;
   font-weight: 700;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cdx-notice__title-field::after {
+  content: attr(data-title);
+  visibility: hidden;
+}
+
+.cdx-notice__title {
+  resize: none;
+  overflow: hidden;
 }
 
 .cdx-notice__body:empty::before {
   content: attr(data-placeholder);
-  opacity: 0.55;
 }
 
 .cdx-notice__body {
-  outline: none;
+  padding-inline: 4px;
 }
 
 .cdx-notice .inline-code {
   background: color-mix(in srgb, currentColor 8%, transparent);
 }
 
-@media (max-width: 575.98px) {
-  .cdx-notice__header {
-    flex-wrap: wrap;
-  }
-
-  .cdx-notice__title {
-    flex-basis: 100%;
-  }
-}
-
 /* Editor preview of the front palettes — same hues as component/notice.html.twig. */
 .cdx-notice--note {
   --notice-label: #1d4ed8; /* blue-700 */
-  border-color: #3b82f6;
   background: #eff6ff;
   color: #1e3a8a; /* blue-900 */
 }
 
 .cdx-notice--tip {
   --notice-label: #15803d; /* green-700 */
-  border-color: #16a34a;
   background: #f0fdf4;
   color: #14532d; /* green-900 */
 }
 
 .cdx-notice--important {
   --notice-label: #7e22ce; /* purple-700 */
-  border-color: #a855f7;
   background: #faf5ff;
   color: #581c87; /* purple-900 */
 }
 
 .cdx-notice--warning {
   --notice-label: #b45309; /* amber-700 */
-  border-color: #f59e0b;
   background: #fffbeb;
   color: #78350f; /* amber-900 */
 }
 
 .cdx-notice--caution {
   --notice-label: #b91c1c; /* red-700 */
-  border-color: #ef4444;
   background: #fef2f2;
   color: #7f1d1d; /* red-900 */
 }

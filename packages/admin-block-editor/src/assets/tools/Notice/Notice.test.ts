@@ -40,11 +40,11 @@ describe('Notice.isItMarkdownExported', () => {
 })
 
 describe('Notice block UI', () => {
-  const mount = (data: NoticeData): { tool: Notice; wrapper: HTMLElement } => {
+  const mount = (data: NoticeData, readOnly = false): { tool: Notice; wrapper: HTMLElement } => {
     const tool = new Notice({
       data,
       api: { i18n: { t: (key: string) => key } },
-      readOnly: false,
+      readOnly,
     } as never)
 
     return { tool, wrapper: tool.render() }
@@ -61,7 +61,7 @@ describe('Notice block UI', () => {
     expect(wrapper.querySelector<HTMLInputElement>('.cdx-notice__level')?.value).toBe(
       'warning',
     )
-    expect(wrapper.querySelector<HTMLInputElement>('.cdx-notice__title')?.value).toBe(
+    expect(wrapper.querySelector<HTMLTextAreaElement>('.cdx-notice__title')?.value).toBe(
       'Version',
     )
     expect(tool.save()).toEqual({
@@ -69,6 +69,64 @@ describe('Notice block UI', () => {
       title: 'Version',
       text: 'Last <b>bit</b>.',
     })
+  })
+
+  it('leaves an optional title empty and prompts for it', () => {
+    const { tool, wrapper } = mount({})
+    const title = wrapper.querySelector<HTMLTextAreaElement>('.cdx-notice__title')!
+
+    expect(title.value).toBe('')
+    expect(title.placeholder).toBe('Title')
+    expect(title.getAttribute('aria-label')).toBe('Title')
+    expect(tool.save().title).toBe('')
+  })
+
+  it('keeps pasted lines in the title on one Markdown marker line', () => {
+    const { tool, wrapper } = mount({ level: 'faq', title: 'What should I bring?', text: 'Warm clothes.' })
+    const title = wrapper.querySelector<HTMLTextAreaElement>('.cdx-notice__title')!
+    title.value = 'What should I bring\nto my first\nouting?'
+    title.setSelectionRange(21, 21)
+    title.dispatchEvent(new Event('input'))
+
+    expect(title.value).toBe('What should I bring to my first outing?')
+    expect(title.selectionStart).toBe(21)
+    expect(Notice.exportToMarkdown(tool.save())).toBe('> [!faq] What should I bring to my first outing?\n> Warm clothes.')
+  })
+
+  it('keeps the title on the marker line when Enter is pressed', () => {
+    const { wrapper } = mount({})
+    const title = wrapper.querySelector<HTMLTextAreaElement>('.cdx-notice__title')!
+    const edit = new InputEvent('beforeinput', { inputType: 'insertText', cancelable: true })
+    const enter = new InputEvent('beforeinput', { inputType: 'insertLineBreak', cancelable: true })
+
+    expect(title.dispatchEvent(edit)).toBe(true)
+    expect(title.dispatchEvent(enter)).toBe(false)
+  })
+
+  it('lets the title field handle Delete while its text is selected', () => {
+    const { wrapper } = mount({ title: 'What should I bring?' })
+    const title = wrapper.querySelector<HTMLTextAreaElement>('.cdx-notice__title')!
+    const keys: string[] = []
+    wrapper.addEventListener('keydown', (event) => keys.push(event.key))
+
+    title.select()
+    title.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }))
+    title.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    title.setSelectionRange(0, 0)
+    title.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }))
+
+    expect(keys).toEqual(['ArrowRight', 'Delete'])
+  })
+
+  it('shows stored text as a single title in read-only mode', () => {
+    const { tool, wrapper } = mount({ title: 'First\r\nsecond\rthird\nfourth' }, true)
+    const title = wrapper.querySelector<HTMLTextAreaElement>('.cdx-notice__title')!
+    const level = wrapper.querySelector<HTMLInputElement>('.cdx-notice__level')!
+
+    expect(title.value).toBe('First second third fourth')
+    expect(title.readOnly).toBe(true)
+    expect(level.readOnly).toBe(true)
+    expect(tool.save().title).toBe(title.value)
   })
 
   it('follows the level typed in, sanitised, on the wrapper and in the data', () => {
@@ -84,8 +142,11 @@ describe('Notice block UI', () => {
   })
 
   it('offers the known levels as suggestions without locking them in', () => {
-    mount({ level: 'note', title: '', text: '' })
+    const { wrapper } = mount({ level: 'note', title: '', text: '' })
+    const level = wrapper.querySelector<HTMLInputElement>('.cdx-notice__level')!
 
+    expect(level.getAttribute('list')).toBe('cdx-notice-levels')
+    expect(level.getAttribute('aria-label')).toBe('Level')
     const options = [...document.querySelectorAll('#cdx-notice-levels option')].map(
       (option) => option.getAttribute('value'),
     )

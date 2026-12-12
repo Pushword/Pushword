@@ -1,4 +1,4 @@
-import { test, expect, render } from './fixtures'
+import { test, expect, render, saveAndReload } from './fixtures'
 
 test('block text keeps readable contrast in light and dark admin themes', async ({ editorPage: page }) => {
   await render(page, [
@@ -94,6 +94,53 @@ test('card, group and notice fields fit their blocks on narrow screens', async (
       }
     }
   }
+})
+
+test('notice titles display the whole question and grow or shrink during editing', async ({ editorPage: page }) => {
+  const question = 'Quel niveau faut-il pour une première sortie en raquettes à Orcières ?'
+  await render(page, [
+    { type: 'notice', data: { level: 'faq', title: question, text: 'Aucune expérience nécessaire.' } },
+    { type: 'notice', data: { level: 'faq', title: 'Quel niveau ?', text: 'Tous niveaux.' } },
+  ])
+
+  const title = page.locator('.cdx-notice__title').first()
+  const shortTitle = page.locator('.cdx-notice__title').nth(1)
+  const metrics = () => title.evaluate(field => ({
+    height: field.clientHeight,
+    horizontalOverflow: field.scrollWidth - field.clientWidth,
+    verticalOverflow: field.scrollHeight - field.clientHeight,
+  }))
+  const expectFullTitle = async () => {
+    const { horizontalOverflow, verticalOverflow } = await metrics()
+    expect(horizontalOverflow).toBeLessThanOrEqual(1)
+    expect(verticalOverflow).toBeLessThanOrEqual(1)
+  }
+
+  for (const width of [1280, 375, 320]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(title).toHaveValue(question)
+    await expectFullTitle()
+  }
+  expect((await metrics()).height).toBeGreaterThan(await shortTitle.evaluate(field => field.clientHeight))
+
+  await title.click()
+  await page.keyboard.press('Shift+Tab')
+  await expect(page.locator('.cdx-notice__level').first()).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(title).toBeFocused()
+  await title.fill('')
+  await expect(title).toHaveValue('')
+  expect((await metrics()).height).toBe(await shortTitle.evaluate(field => field.clientHeight))
+
+  const unbrokenTitle = 'raquettes'.repeat(20)
+  await title.fill(unbrokenTitle)
+  await expectFullTitle()
+  await title.press('End')
+  await title.press('Enter')
+  await expect(title).toHaveValue(unbrokenTitle)
+  await saveAndReload(page)
+  await expect(title).toHaveValue(unbrokenTitle)
+  await expectFullTitle()
 })
 
 test.describe('gallery touch layout', () => {

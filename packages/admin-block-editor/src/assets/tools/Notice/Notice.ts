@@ -53,7 +53,7 @@ export default class Notice implements BlockTool {
     this.readOnly = readOnly
     this.data = {
       level: (data?.level ?? 'note').toLowerCase(),
-      title: data?.title ?? '',
+      title: (data?.title ?? '').replace(/\r\n?|\n/g, ' '),
       text: data?.text ?? '',
     }
   }
@@ -62,17 +62,7 @@ export default class Notice implements BlockTool {
     const wrapper = make.element('div', ['cdx-notice', `cdx-notice--${this.data.level}`])
 
     const header = make.element('div', 'cdx-notice__header')
-    header.appendChild(this.levelInput(wrapper))
-    header.appendChild(
-      this.input(
-        'cdx-notice__title',
-        this.api.i18n.t('Title'),
-        this.data.title,
-        (value) => {
-          this.data.title = value
-        },
-      ),
-    )
+    header.append(this.levelInput(wrapper), this.titleField())
     wrapper.appendChild(header)
 
     this.body = make.element(
@@ -100,42 +90,62 @@ export default class Notice implements BlockTool {
       document.body.appendChild(datalist)
     }
 
-    const input = this.input(
-      'cdx-notice__level',
-      this.api.i18n.t('Level'),
-      this.data.level,
-      (value) => {
-        const level = value.toLowerCase().replace(/[^a-z0-9_-]/g, '')
-        wrapper.classList.remove(`cdx-notice--${this.data.level}`)
-        this.data.level = level
-        wrapper.classList.add(`cdx-notice--${level}`)
-      },
-    )
-    input.setAttribute('list', listId)
+    const label = this.api.i18n.t('Level')
+    const input = make.element('input', ['cdx-notice__input', 'cdx-notice__level'], {
+      'aria-label': label,
+      placeholder: label,
+      value: this.data.level,
+      list: listId,
+      size: 12,
+    }) as HTMLInputElement
+    input.readOnly = this.readOnly
+    if (this.readOnly) return input
+
+    input.addEventListener('input', () => {
+      const level = input.value.toLowerCase().replace(/[^a-z0-9_-]/g, '')
+      wrapper.classList.remove(`cdx-notice--${this.data.level}`)
+      this.data.level = level
+      wrapper.classList.add(`cdx-notice--${level}`)
+    })
 
     return input
   }
 
-  private input(
-    className: string,
-    placeholder: string,
-    value: string,
-    apply: (value: string) => void,
-  ): HTMLInputElement {
-    const input = make.element('input', ['cdx-notice__input', className], {
-      placeholder,
-      value,
-    }) as HTMLInputElement
+  private titleField(): HTMLElement {
+    const label = this.api.i18n.t('Title')
+    const field = make.element('div', 'cdx-notice__title-field', { 'data-title': this.data.title })
+    const title = make.element('textarea', ['cdx-notice__input', 'cdx-notice__title'], {
+      'aria-label': label,
+      placeholder: label,
+      rows: 1,
+    }) as HTMLTextAreaElement
+    title.value = this.data.title
+    title.readOnly = this.readOnly
+    field.append(title)
+    if (this.readOnly) return field
 
-    if (this.readOnly) {
-      input.setAttribute('readonly', 'readonly')
+    title.addEventListener('keydown', (event) => {
+      // Editor.js treats Delete at the end of the field as block navigation.
+      if (event.key === 'Delete' && title.selectionStart !== title.selectionEnd) {
+        event.stopPropagation()
+      }
+    })
+    title.addEventListener('beforeinput', (event) => {
+      if (event.inputType === 'insertLineBreak') event.preventDefault()
+    })
+    title.addEventListener('input', () => {
+      // A Markdown notice stores its title on the marker line.
+      const value = title.value.replace(/\n/g, ' ')
+      if (title.value !== value) {
+        const caret = title.selectionStart
+        title.value = value
+        title.setSelectionRange(caret, caret)
+      }
+      this.data.title = value
+      field.dataset.title = value
+    })
 
-      return input
-    }
-
-    input.addEventListener('input', () => apply(input.value))
-
-    return input
+    return field
   }
 
   save(): NoticeData {
