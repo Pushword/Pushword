@@ -10,13 +10,24 @@ function bindSaveShortcut(form, save) {
   }, true)
 }
 
+function findEasyAdminSaveButton(form) {
+  const buttons = Array.from(form.elements).filter((element) =>
+    element instanceof HTMLButtonElement && element.type === 'submit' && element.name === 'ea[newForm][btn]')
+  const continueButton = form.classList.contains('ea-edit-form')
+    ? buttons.find((button) => button.value === 'saveAndContinue')
+    : undefined
+
+  return continueButton ?? buttons.find((button) => button.value === 'saveAndReturn')
+}
+
 export function initCtrlSAutoSave() {
-  const form = document.querySelector('form[data-pw-ctrl-s-form="1"], form[data-pw-ctrl-s-native]')
+  const configuredForm = document.querySelector('form[data-pw-ctrl-s-form="1"], form[data-pw-ctrl-s-native]')
+  const form = configuredForm ?? document.querySelector('form.ea-new-form, form.ea-edit-form')
   if (!form || form.hasAttribute('data-pw-ctrl-s-bound')) return
 
   const nativeSelector = form.dataset.pwCtrlSNative
-  if (nativeSelector) {
-    const submitter = document.querySelector(nativeSelector)
+  if (nativeSelector || !configuredForm) {
+    const submitter = nativeSelector ? document.querySelector(nativeSelector) : findEasyAdminSaveButton(form)
     if (submitter?.form === form) {
       bindSaveShortcut(form, () => {
         if (!submitter.disabled) form.requestSubmit(submitter)

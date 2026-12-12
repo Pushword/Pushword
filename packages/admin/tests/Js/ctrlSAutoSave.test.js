@@ -5,8 +5,11 @@ import { initCtrlSAutoSave } from '../../src/Resources/assets/admin.ctrlSAutoSav
 it('submits the normal stay-on-editor action only for Ctrl+S or Cmd+S', () => {
   document.body.innerHTML = `
     <button id="save" type="submit" form="editor">Save and continue</button>
-    <form id="editor" data-pw-ctrl-s-native="#save"></form>`
-  const form = document.querySelector('form')
+    <form class="ea-edit-form">
+      <button type="submit" name="ea[newForm][btn]" value="saveAndContinue">Default save</button>
+    </form>
+    <form id="editor" class="ea-edit-form" data-pw-ctrl-s-native="#save"></form>`
+  const form = document.querySelector('#editor')
   const save = document.querySelector('#save')
   const submit = vi.spyOn(form, 'requestSubmit').mockImplementation(() => {})
   const press = (options) => window.dispatchEvent(new KeyboardEvent('keydown', {
@@ -33,11 +36,50 @@ it('submits the normal stay-on-editor action only for Ctrl+S or Cmd+S', () => {
 })
 
 it.each([
+  ['editing prefers Save and continue', 'ea-edit-form', true, 'saveAndContinue'],
+  ['editing uses Save when there is no continue action', 'ea-edit-form', false, 'saveAndReturn'],
+  ['creation uses the regular Create action', 'ea-new-form', true, 'saveAndReturn'],
+])('%s', (_description, formClass, hasContinueButton, expectedAction) => {
+  document.body.innerHTML = `
+    <form id="other">
+      <button type="submit" name="ea[newForm][btn]" value="saveAndContinue">Save another form</button>
+    </form>
+    <form id="editor" class="${formClass}">
+      <input type="text" name="title" value="Updated title" required>
+      <input type="submit" name="ea[newForm][btn]" value="saveAndContinue">
+      <button type="button" name="ea[newForm][btn]" value="saveAndContinue">Utility</button>
+      <button type="submit" name="other" value="saveAndContinue">Other action</button>
+      <button type="submit" name="ea[newForm][btn]" value="saveAndAddAnother">Save and add another</button>
+    </form>
+    <button type="submit" form="editor" name="ea[newForm][btn]" value="saveAndReturn">Save</button>
+    ${hasContinueButton ? '<button type="submit" form="editor" name="ea[newForm][btn]" value="saveAndContinue">Save and continue</button>' : ''}`
+
+  const form = document.querySelector('#editor')
+  const submitted = vi.fn((event) => event.preventDefault())
+  form.addEventListener('submit', submitted)
+  initCtrlSAutoSave()
+
+  const field = form.querySelector('input')
+  expect(field.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, cancelable: true }))).toBe(false)
+  expect(submitted).toHaveBeenCalledOnce()
+  expect(submitted.mock.calls[0][0].submitter).toBeInstanceOf(HTMLButtonElement)
+  expect(submitted.mock.calls[0][0].submitter.value).toBe(expectedAction)
+
+  field.value = ''
+  field.dispatchEvent(new KeyboardEvent('keydown', { key: 's', metaKey: true, cancelable: true }))
+  expect(submitted).toHaveBeenCalledOnce()
+})
+
+it.each([
   ['there is no edit form', ''],
   ['the save action is missing', '<form data-pw-ctrl-s-native="#save"></form>'],
   ['the save action belongs to a different form',
     '<form data-pw-ctrl-s-native="#save"></form><form><button id="save" type="submit">Save another form</button></form>'],
-  ['HTMX is unavailable', '<form data-pw-ctrl-s-form="1"></form>'],
+  ['HTMX is unavailable', `<form class="ea-edit-form" data-pw-ctrl-s-form="1">
+    <button type="submit" name="ea[newForm][btn]" value="saveAndReturn">Save</button>
+  </form>`],
+  ['the EasyAdmin form has only a utility action', '<form class="ea-edit-form"><button type="submit">Run</button></form>'],
+  ['a regular form has a submit button', '<form><button type="submit" name="ea[newForm][btn]" value="saveAndReturn">Save</button></form>'],
 ])('leaves the browser shortcut alone when %s', (_reason, markup) => {
   document.body.innerHTML = markup
   initCtrlSAutoSave()
