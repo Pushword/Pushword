@@ -61,6 +61,7 @@ class AutomationCrudController extends AbstractCrudController
     #[Override]
     public function configureCrud(Crud $crud): Crud
     {
+        $crud->getAsDto()->getNewFormOptions()->set('attr.data-pw-ctrl-s-native', '.action-saveAndReturn');
         $crud->getAsDto()->getEditFormOptions()->set('attr.data-pw-ctrl-s-native', '.action-saveAndContinue');
 
         $crud = $crud

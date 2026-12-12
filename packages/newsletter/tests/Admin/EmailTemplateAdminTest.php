@@ -229,6 +229,8 @@ final class EmailTemplateAdminTest extends AbstractAdminTestClass
         $id = $audience->id;
         $url = '/admin/newsletter/audience/'.$id.'/email-design';
         $crawler = $client->request(Request::METHOD_GET, $url);
+        self::assertSelectorExists('form#newsletter-design-form[data-pw-ctrl-s-native="#newsletter-design-save"]');
+        self::assertSelectorExists('button#newsletter-design-save[type="submit"][form="newsletter-design-form"]');
         $form = $crawler->filter('form[name="email_design"]')->form();
         $form['email_design[emailLayout]'] = 'twig:pushword';
         $values = $form->getPhpValues();

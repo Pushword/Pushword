@@ -51,13 +51,16 @@ class AudienceCrudController extends AbstractCrudController
     #[Override]
     public function configureCrud(Crud $crud): Crud
     {
+        $crud->setFormOptions(['attr' => ['class' => 'pw-compact-form pw-compact-form--single']]);
+        $crud->getAsDto()->getNewFormOptions()->set('attr.data-pw-ctrl-s-native', '.action-saveAndReturn');
+        $crud->getAsDto()->getEditFormOptions()->set('attr.data-pw-ctrl-s-native', '.action-saveAndContinue');
+
         return $crud
             ->overrideTemplate('layout', '@PushwordNewsletter/admin/layout.html.twig')
             ->overrideTemplate('crud/index', '@PushwordNewsletter/admin/audience_index.html.twig')
             ->setEntityLabelInSingular('newsletter.audience.label.singular')
             ->setEntityLabelInPlural('newsletter.audience.label.plural')
             ->setDefaultSort(['slug' => 'ASC'])
-            ->setFormOptions(['attr' => ['class' => 'pw-compact-form pw-compact-form--single']])
             ->setSearchFields(['slug', 'name', 'fromEmail']);
     }
 

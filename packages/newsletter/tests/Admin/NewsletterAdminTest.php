@@ -33,6 +33,25 @@ use Twig\Environment;
 #[Group('integration')]
 final class NewsletterAdminTest extends AbstractAdminTestClass
 {
+    /** @return iterable<string, array{string, string}> */
+    public static function newsletterCreationForms(): iterable
+    {
+        yield 'campaign' => ['campaign', 'Campaign'];
+        yield 'block' => ['block', 'EmailBlock'];
+        yield 'automation' => ['automation', 'Automation'];
+        yield 'audience' => ['audience', 'Audience'];
+    }
+
+    #[DataProvider('newsletterCreationForms')]
+    public function testTheSaveShortcutUsesTheStandardCreateAction(string $section, string $entity): void
+    {
+        $client = $this->loginUser();
+        $client->request(Request::METHOD_GET, '/admin/newsletter/'.$section.'/new');
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('form#new-'.$entity.'-form[data-pw-ctrl-s-native=".action-saveAndReturn"]');
+        self::assertSelectorExists('button.action-saveAndReturn[type="submit"][form="new-'.$entity.'-form"]');
+    }
+
     /** @return iterable<string, array{string, bool}> */
     public static function personalizationForms(): iterable
     {
@@ -2112,6 +2131,8 @@ final class NewsletterAdminTest extends AbstractAdminTestClass
 
         $crawler = $client->request(Request::METHOD_GET, $url);
         self::assertResponseIsSuccessful();
+        self::assertSelectorExists('form#edit-Contact-form.pw-compact-form[data-pw-ctrl-s-native=".action-saveAndContinue"]');
+        self::assertSelectorExists('button.action-saveAndContinue[type="submit"][form="edit-Contact-form"]');
         $button = $crawler->filter('.pw-newsletter-contact-actions')->selectButton('Save and continue editing');
         self::assertCount(1, $button);
         $form = $button->form();
@@ -2391,6 +2412,8 @@ final class NewsletterAdminTest extends AbstractAdminTestClass
 
         $crawler = $client->request(Request::METHOD_GET, '/admin/newsletter/audience/'.$audience->id.'/edit');
 
+        self::assertSelectorExists('form#edit-Audience-form.pw-compact-form.pw-compact-form--single[data-pw-ctrl-s-native=".action-saveAndContinue"]');
+        self::assertSelectorExists('button.action-saveAndContinue[type="submit"][form="edit-Audience-form"]');
         self::assertCount(1, $crawler->filter('input[name="Audience[clickTracking]"]'));
     }
 

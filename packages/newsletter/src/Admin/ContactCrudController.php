@@ -105,6 +105,9 @@ class ContactCrudController extends AbstractCrudController
     #[Override]
     public function configureCrud(Crud $crud): Crud
     {
+        $crud->setFormOptions(['attr' => ['class' => 'pw-compact-form']]);
+        $crud->getAsDto()->getEditFormOptions()->set('attr.data-pw-ctrl-s-native', '.action-saveAndContinue');
+
         return $crud
             ->overrideTemplate('layout', '@PushwordNewsletter/admin/layout.html.twig')
             ->overrideTemplate('crud/index', '@PushwordNewsletter/admin/index.html.twig')
@@ -114,7 +117,6 @@ class ContactCrudController extends AbstractCrudController
             ->overrideTemplate('label/null', '@PushwordNewsletter/admin/empty_value.html.twig')
             ->setDefaultSort(['id' => 'DESC'])
             ->addFormTheme('@pwAdmin/form/admin_form_theme.html.twig')
-            ->setFormOptions(['attr' => ['class' => 'pw-compact-form']])
             ->setSearchFields(['email', 'phone', 'name', 'tags'])
             ->overrideTemplates([
                 'crud/edit' => '@PushwordNewsletter/admin/contact_edit.html.twig',

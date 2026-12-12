@@ -169,6 +169,8 @@ class CampaignCrudController extends RevisionedNewsletterCrudController
     #[Override]
     public function configureCrud(Crud $crud): Crud
     {
+        $crud->getAsDto()->getNewFormOptions()->set('attr.data-pw-ctrl-s-native', '.action-saveAndReturn');
+
         $crud = $crud
             ->overrideTemplate('layout', '@PushwordNewsletter/admin/layout.html.twig')
             ->overrideTemplate('crud/index', '@PushwordNewsletter/admin/index.html.twig')

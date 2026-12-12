@@ -33,6 +33,8 @@ class EmailBlockCrudController extends RevisionedNewsletterCrudController
     #[Override]
     public function configureCrud(Crud $crud): Crud
     {
+        $crud->getAsDto()->getNewFormOptions()->set('attr.data-pw-ctrl-s-native', '.action-saveAndReturn');
+
         $crud->overrideTemplate('layout', '@PushwordNewsletter/admin/layout.html.twig')
             ->overrideTemplate('crud/index', '@PushwordNewsletter/admin/index.html.twig')
             ->overrideTemplate('crud/edit', '@PushwordNewsletter/admin/block_edit.html.twig')

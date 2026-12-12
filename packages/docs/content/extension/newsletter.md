@@ -537,8 +537,10 @@ asks which language to send.
 
 ### Saving and co-editing
 
-On an existing campaign, press **Ctrl+S** (**Cmd+S** on macOS) to save the form
-and stay in the editor. On a saved draft, choose **Collaborative mode** to
+Press **Ctrl+S** (**Cmd+S** on macOS) to save in the Newsletter admin. On a new
+campaign, block, automation or audience, the shortcut submits the creation form.
+On an existing item or in the email design editor, it saves and keeps you in the
+editor. On a saved campaign draft, choose **Collaborative mode** to
 merge and save changes to the main Markdown body as you type. The subject,
 translations and other campaign settings are saved with the form. Co-editing
 uses the same Node.js requirement as [collaborative page editing](/extension/admin#collaborative-page-editing).

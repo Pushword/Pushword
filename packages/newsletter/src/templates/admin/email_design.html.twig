@@ -19,7 +19,7 @@
 
 {% block page_actions %}
   <a class="btn btn-secondary" href="{{ path('admin_newsletter_audience_edit', {entityId: audience.id}) }}">{{ 'newsletter.design.back'|trans }}</a>
-  <button type="submit" form="newsletter-design-form" class="btn btn-primary">{{ 'newsletter.design.save'|trans }}</button>
+  <button type="submit" form="newsletter-design-form" id="newsletter-design-save" class="btn btn-primary">{{ 'newsletter.design.save'|trans }}</button>
 {% endblock %}
 
 {% block main %}
@@ -32,7 +32,7 @@
       <button type="button" class="btn btn-secondary" data-design-panel="preview" aria-controls="newsletter-design-preview" aria-pressed="false">{{ 'newsletter.design.preview'|trans }}</button>
     </div>
     <div id="newsletter-design-settings" class="pw-newsletter-design-editor">
-      {{ form_start(design_form, {attr: {id: 'newsletter-design-form'}}) }}
+      {{ form_start(design_form, {attr: {id: 'newsletter-design-form', 'data-pw-ctrl-s-native': '#newsletter-design-save'}}) }}
         {{ form_errors(design_form) }}
         <fieldset class="pw-newsletter-design-layout">
           {% set layoutHelp %}<p>{{ 'newsletter.design.simpleHelp'|trans }}</p><p>{{ 'newsletter.design.framedHelp'|trans }}</p>{% endset %}
