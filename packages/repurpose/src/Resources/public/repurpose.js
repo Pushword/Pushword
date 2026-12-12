@@ -274,12 +274,31 @@
     return s
   }
 
+  // Alpine updates bound fields after the data change and can briefly drop
+  // focus when moving the slide's DOM node.
+  function preserveDraftSelection(mapOffset) {
+    var field = document.activeElement
+    if (typeof field?.selectionStart !== 'number') return
+    var { value, selectionStart, selectionEnd, selectionDirection, scrollTop } = field
+    return function () {
+      if (!field.isConnected) return
+      if (document.activeElement === document.body) field.focus({ preventScroll: true })
+      if (document.activeElement !== field || field.value === value) return
+      var map = mapOffset(value, field.value)
+      field.setSelectionRange(map(selectionStart), map(selectionEnd), selectionDirection)
+      field.scrollTop = scrollTop
+    }
+  }
+
   function studio() {
     var cfg = window.RP_STUDIO || {}
     var draft
     var initialSpec
     var initialRevision = cfg.revision
-    var lastDraftState
+    var draftValue
+    var historyDirection
+    var slideKeys = new WeakMap()
+    var nextSlideKey = 0
     var composing = false
     var switchingView = false
     var appliedVisualSpec
@@ -374,9 +393,7 @@
           var applied = appliedVisualSpec
           appliedVisualSpec = undefined
           if (applied !== undefined && applied === JSON.stringify(this.spec)) return
-          this.dirty = true
-          this.keepRecovery()
-          draft?.capture()
+          this.draftChanged()
           if ('visual' === this.view) {
             this.schedulePreview()
           }
@@ -385,16 +402,21 @@
         this._revisionTimer = setInterval(this.checkRevision.bind(this), REVISION_CHECK_MS)
         this._draftUnload = (event) => {
           if (!this.dirty || this.keepRecovery()) return
-          if (draft && ['connected', 'updated'].includes(lastDraftState)) return
           event.preventDefault()
           event.returnValue = ''
         }
         window.addEventListener('beforeunload', this._draftUnload)
+        this._draftHide = (event) => {
+          if (!event.persisted) draft?.close()
+        }
+        window.addEventListener('pagehide', this._draftHide)
+        if (cfg.autoJoin && !this.recovery) void this.toggleDraft()
       },
 
       destroy: function () {
         clearInterval(this._revisionTimer)
         window.removeEventListener('beforeunload', this._draftUnload)
+        window.removeEventListener('pagehide', this._draftHide)
         draft?.close()
       },
 
@@ -482,6 +504,45 @@
         }
       },
 
+      slideKey(slide) {
+        if (!slideKeys.has(slide)) slideKeys.set(slide, ++nextSlideKey)
+        return slideKeys.get(slide)
+      },
+
+      alignDraftSlides(positions) {
+        if (!positions || (positions.length === this.slidesOpen.length && positions.every((index, i) => index === i))) return
+        this.slidesOpen = positions.map(index => this.slidesOpen[index] ?? false)
+        if (this.view === 'source') return
+
+        this.spec.slides = positions.map(index => this.spec.slides[index] ?? {})
+        var editing = this._editObj
+        if (editing && !this.spec.slides.some(slide => slide === editing || slide.texts?.includes(editing))) {
+          this.closeTextPop()
+        }
+      },
+
+      draftChanged() {
+        draftValue = undefined
+        this.dirty = true
+        this.keepRecovery()
+        draft?.capture()
+      },
+
+      draftHistory(event) {
+        if (!draft || composing || event.isComposing || event.defaultPrevented || this.draftState === 'stale') return
+        var direction = historyDirection(event)
+        if (!direction || !event.target.matches('textarea, input[x-model]')) return
+        // Native undo can still repair an incomplete JSON expression.
+        if (draftValue === null) return
+        event.preventDefault()
+        return draft.history(direction).then(changed => {
+          if (changed) {
+            this.dirty = true
+            this.keepRecovery()
+          }
+        })
+      },
+
       draftComposition(active) {
         composing = active
       },
@@ -491,24 +552,35 @@
         if (draft) {
           this.saving = true
           try {
-            if (this.draftState !== 'stale') await draft.flush()
+            var saved = this.draftState !== 'stale' && await draft.flush()
             draft.close()
             draft = undefined
             this.draftActive = false
             this.draftAvailable = false
-            this.draftState = ''
+            this.draftState = !saved && this.dirty ? 'localOnly' : ''
           } finally {
             this.saving = false
           }
           return
         }
         if (!cfg.draftModule || (this.syncState && !this.draftAvailable) || this.draftState === 'pending') return
-        var self = this
         try {
           this.draftState = 'pending'
-          var { carouselModel, draftCarousel, equalJson, openDraft, reconcileJson } = await import(cfg.draftModule)
-          var read = function () {
-            try { return draftCarousel(self.payload()) } catch { return undefined }
+          var session = await import(cfg.draftModule)
+          var { carouselModel, draftCarousel, equalJson, mapOffset, openDraft, reconcileJson } = session
+          historyDirection = session.historyDirection
+          // The visual watcher and source input invalidate this snapshot. Idle
+          // polls otherwise clone and prune the entire deck on every read.
+          draftValue = undefined
+          var read = () => {
+            if (draftValue === null) return undefined
+            try {
+              return draftValue ??= draftCarousel(this.payload())
+            } catch {
+              draftValue = null
+              this.draftState = 'invalid'
+              return undefined
+            }
           }
           this.draftActive = true
           draft = openDraft({
@@ -516,42 +588,51 @@
             token: cfg.draftToken,
             revision: this.revision,
             model: carouselModel,
-            initial: draftCarousel(initialSpec),
+            initial: draftCarousel(structuredClone(initialSpec)),
             view: {
               read,
               equal: equalJson,
-              saved(revision, complete) {
-                self.revision = revision
-                self.syncState = ''
+              saved: (revision, complete) => {
+                this.revision = revision
+                this.syncState = ''
                 if (!complete) {
-                  if (self.dirty) self.keepRecovery()
+                  if (this.dirty) this.keepRecovery()
                   return
                 }
                 initialSpec = read()
                 initialRevision = revision
-                self.dirty = false
-                self.clearRecovery()
+                this.dirty = false
+                this.clearRecovery()
               },
-              wait: () => composing || switchingView || self._drag !== null || read() === undefined,
-              apply(spec) {
-                if (self.view === 'source') {
-                  self.setSource(JSON.stringify(spec, null, 2))
+              wait: () => this.remoteRefreshPaused() || read() === undefined,
+              apply: (spec, positions) => {
+                var restore = preserveDraftSelection(mapOffset)
+                draftValue = undefined
+                this.alignDraftSlides(positions)
+                if (this.view === 'source') {
+                  this.setSource(JSON.stringify(prune(spec), null, 2))
                 } else {
-                  reconcileJson(self.spec, spec)
-                  self.normalize(false)
-                  appliedVisualSpec = JSON.stringify(self.spec)
+                  reconcileJson(this.spec, spec)
+                  this.normalize(false)
+                  appliedVisualSpec = JSON.stringify(this.spec)
                 }
-                self.schedulePreview()
+                this.schedulePreview()
+                if (restore) this.$nextTick(restore)
               },
             },
-            status(state, violations) {
-              if (violations) self.violations = violations
-              if (state === 'connected' && self.draftState === 'updated') return
-              lastDraftState = state
-              self.draftState = state
+            status: (state, violations) => {
+              if (violations) this.violations = violations
+              // Repairing invalid JSON can restore the saved content exactly.
+              // No Yjs write or saved callback follows a no-op.
+              if (state === 'connected' && this.dirty && equalJson(initialSpec, draftValue)) {
+                this.dirty = false
+                this.clearRecovery()
+              }
+              if (state === 'connected' && this.draftState === 'updated') return
+              this.draftState = state
               if (state === 'stale') {
-                if (self.dirty) self.syncState = 'changed'
-                else void self.checkRevision()
+                if (this.dirty) this.syncState = 'changed'
+                else void this.checkRevision()
               }
             },
           })
@@ -855,6 +936,7 @@
           await draft.flush()
           return
         }
+        if (this.draftState === 'pending') return
         var options
         try {
           options = jsonPost(this.payload())
@@ -892,6 +974,7 @@
             } else {
               this.clearRecovery()
             }
+            if (!this.dirty) this.draftState = ''
             this.saveLabel = 'Saved ✓'
             this.live = { state: 'ok', text: 'saved' }
           } else {
@@ -1313,6 +1396,7 @@
       },
 
       editorKey: function (event) {
+        if (this.draftHistory(event)) return
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's' && !event.altKey && !event.shiftKey) {
           event.preventDefault()
           if (!event.repeat) return this.save()
@@ -2134,8 +2218,8 @@
         }
         slide.texts.push({
           content: content,
-          x: textPosition(x, 1 - geom.width),
-          y: textPosition(y, 0.95),
+          x: framePosition(x, 1 - geom.width),
+          y: framePosition(y, 0.95),
           width: geom.width,
           size: Number(Math.max(0.01, Math.min(0.3, geom.size)).toFixed(4)),
           align: slide.align || 'left',
@@ -2364,6 +2448,7 @@
           return
         }
 
+        draftValue = undefined
         if ('source' === view) {
           // Snapshot the visual spec as JSON *before* flipping the view: payload() reads the
           // active view, so once view is 'source' it would parse the still-empty textarea and throw.
@@ -2388,7 +2473,7 @@
         // Source → visual: adopt whatever the source now holds.
         try {
           this.spec = JSON.parse(this.sourceText())
-          this.normalize()
+          this.normalize(false)
           this._previewTargets = null
         } catch (error) {
           this.badJson(error)
@@ -2417,9 +2502,7 @@
         var self = this
         textarea.addEventListener('input', function () {
           if ('source' === self.view) {
-            self.dirty = true
-            self.keepRecovery()
-            draft?.capture()
+            self.draftChanged()
             self.schedulePreview()
           }
         })

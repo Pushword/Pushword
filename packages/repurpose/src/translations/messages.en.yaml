@@ -101,6 +101,7 @@ repurposeDraftConnected: Changes saved
 repurposeDraftInvalid: Some changes need correcting before they can be saved.
 repurposeDraftJoin: Collaborative mode
 repurposeDraftJoinActive: Join live editing
+repurposeDraftLocalOnly: Changes are still in this tab. Save them in classic mode.
 repurposeDraftOffline: Offline. Keep this tab open.
 repurposeDraftPending: Saving changes…
 repurposeDraftPresence: Someone else is editing collaboratively.

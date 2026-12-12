@@ -564,3 +564,86 @@ it('rejoins a buffered page after a classic edit without inserting the shared te
   expect(value).toBe('Peer Initial shared local')
   expect(room.content).toBe(value)
 })
+
+it('undoes only the local typing on a slide moved and edited by another participant', async () => {
+  const initial = draftCarousel({ slides: [{ title: 'Alpha omega' }, { title: 'Two' }] })
+  const room = sharedRoom(JSON.stringify(initial))
+  const alice = participant(initial, carouselModel)
+  const bob = participant(initial, carouselModel)
+  await Promise.all([alice.flush(), bob.flush()])
+
+  const local = structuredClone(initial)
+  local.slides[0].title = 'Alpha local omega'
+  alice.type(local)
+  await alice.flush()
+  await bob.flush()
+  const moved = structuredClone(bob.value)
+  moved.slides.reverse()
+  bob.type(moved)
+  const remote = structuredClone(moved)
+  remote.slides[1].title += ' today'
+  bob.type(remote)
+  await bob.flush()
+  await alice.flush()
+
+  expect(await alice.history('undo')).toBe(true)
+  expect(alice.value.slides.map(slide => slide.title)).toEqual(['Two', 'Alpha omega today'])
+  await alice.flush()
+  await bob.flush()
+  expect(bob.value).toEqual(alice.value)
+  expect(await alice.history('redo')).toBe(true)
+  await alice.flush()
+  expect(JSON.parse(room.content)).toEqual(remote)
+})
+
+it('maps inserted, moved and deleted slides to their previous panels, including during local undo', async () => {
+  const initial = draftCarousel({ slides: [{ title: 'One' }, { title: 'Two' }] })
+  sharedRoom(JSON.stringify(initial))
+  const alice = participant(initial, carouselModel)
+  let current = initial
+  const apply = vi.fn(value => { current = value })
+  const bob = openDraft({
+    model: carouselModel, url: '/draft', revision: '1', status: vi.fn(),
+    view: { read: () => current, equal: equalJson, apply },
+  })
+  sessions.push(bob)
+  await Promise.all([alice.flush(), bob.flush()])
+  alice.type(draftCarousel({ slides: [{ title: 'Two' }, { title: 'New' }, { title: 'One' }] }))
+  await alice.flush()
+  await bob.flush()
+  expect(apply).toHaveBeenLastCalledWith(alice.value, [1, -1, 0])
+
+  current = draftCarousel({ slides: [{ title: 'New' }, { title: 'One' }] })
+  bob.capture()
+  await bob.history('undo')
+  expect(apply).toHaveBeenLastCalledWith(alice.value, [-1, 0, 1])
+  await bob.history('redo')
+  expect(apply).toHaveBeenLastCalledWith(current, [1, 2])
+})
+
+it('does not undo a carousel change while a gesture or composition is in progress', async () => {
+  let value = draftCarousel({ slides: [{ title: 'Initial' }] })
+  sharedRoom(JSON.stringify(value))
+  let waiting = false
+  const equal = vi.fn(equalJson)
+  const session = openDraft({
+    model: carouselModel, url: '/draft', revision: '1', status: vi.fn(),
+    view: { read: () => value, wait: () => waiting, equal, apply: next => { value = next } },
+  })
+  sessions.push(session)
+  await session.flush()
+  value = { ...value }
+  session.capture()
+  expect(equal).toHaveBeenCalledOnce()
+  equal.mockClear()
+  expect(await session.flush()).toBe(true)
+  expect(equal).not.toHaveBeenCalled()
+  value = draftCarousel({ slides: [{ title: 'Local' }] })
+  session.capture()
+  waiting = true
+  await session.history('undo')
+  expect(value.slides[0].title).toBe('Local')
+  waiting = false
+  await session.history('undo')
+  expect(value.slides[0].title).toBe('Initial')
+})

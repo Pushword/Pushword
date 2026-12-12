@@ -14,6 +14,7 @@ use PHPUnit\Framework\Attributes\Group;
 use Pushword\Core\Entity\Media;
 use Pushword\Core\Entity\Page;
 use Pushword\Core\Entity\User;
+use Pushword\Core\Site\SiteRegistry;
 use Pushword\Core\Tests\PathTrait;
 use Pushword\Repurpose\Entity\SocialPost;
 use Pushword\Repurpose\Entity\SocialPostRevision;
@@ -104,6 +105,30 @@ final class RepurposeStudioControllerTest extends WebTestCase
 
         $em->flush();
         parent::tearDown();
+    }
+
+    public function testStudioCoeditingFollowsTheSiteOfTheCarousel(): void
+    {
+        $post = $this->persistPost();
+        $post->host = 'admin-block-editor.test';
+
+        $this->em->flush();
+        $url = '/admin/repurpose/studio/'.$post->id;
+
+        try {
+            $this->client->request(Request::METHOD_GET, $url);
+            self::assertStringContainsString('autoJoin: false', (string) $this->client->getResponse()->getContent());
+            $site = self::getContainer()->get(SiteRegistry::class)->get($post->host);
+            $site->setCustomProperty('admin_collaboration_by_default', true);
+            $this->client->request(Request::METHOD_GET, $url);
+            self::assertStringContainsString('autoJoin: true', (string) $this->client->getResponse()->getContent());
+        } finally {
+            $stored = $this->em->find(SocialPost::class, $post->id);
+            if (null !== $stored) {
+                $this->em->remove($stored);
+                $this->em->flush();
+            }
+        }
     }
 
     public function testClassicStudioSeesCollaborativeModeBeforeAnyEdit(): void

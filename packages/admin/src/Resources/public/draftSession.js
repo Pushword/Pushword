@@ -1,1 +1,1 @@
-export{t as carouselModel,n as draftCarousel,r as equalJson,i as mapOffset,a as markdownModel,o as openDraft,s as reconcileJson,c as seedDraft,l as textChange,u as textChanges,d as writeText}from"./admin.draftSession.js";
+export{t as carouselModel,n as draftCarousel,r as equalJson,i as historyDirection,a as mapOffset,o as markdownModel,s as openDraft,c as reconcileJson,l as seedDraft,u as textChange,d as textChanges,f as writeText}from"./admin.draftSession.js";

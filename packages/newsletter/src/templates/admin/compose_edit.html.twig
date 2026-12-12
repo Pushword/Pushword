@@ -23,12 +23,14 @@
   <div class="page-actions">
     {{ block('page_actions') }}
     {% if entity.instance.draft and liveEditingAvailable() %}
+      {% set site = apps.findByHost(entity.instance.audience.mainHost|default('')) %}
       {{ include('@pwAdmin/components/draft_controls.html.twig', {
         url: path('pushword_newsletter_campaign_draft', {id: entity.instance.id}),
         token: csrf_token('newsletter-campaign-draft-' ~ entity.instance.id),
         form_id: edit_form.vars.attr.id,
         body_field: 'bodyMarkdown',
         show_presence: true,
+        auto_join: site and site.getBoolean('admin_collaboration_by_default', false) and edit_form.vars.valid,
         revision_conflict: 'newsletter.campaign.revisionConflict',
       }, with_context: false) }}
     {% endif %}

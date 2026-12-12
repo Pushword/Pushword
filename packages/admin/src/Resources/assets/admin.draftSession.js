@@ -91,11 +91,22 @@ export function seedDraft(doc, model, baseline) {
   seed.destroy()
 }
 
+export function historyDirection(event) {
+  if (event.type === 'beforeinput') {
+    if (event.inputType === 'historyUndo') return 'undo'
+    if (event.inputType === 'historyRedo') return 'redo'
+    return
+  }
+  if (!(event.ctrlKey || event.metaKey) || event.altKey) return
+  const key = event.key.toLowerCase()
+  if (key === 'z') return event.shiftKey ? 'redo' : 'undo'
+  if (key === 'y') return 'redo'
+}
+
 export function openDraft({ url, revision, token, authorization, model, view, status, initial = view.read(), resume }) {
   const doc = new Y.Doc()
-  const undoManager = model === markdownModel
-    ? new Y.UndoManager(doc.getText('body'), { trackedOrigins: new Set([LOCAL]) })
-    : null
+  const root = model === carouselModel ? doc.getMap('carousel') : doc.getText('body')
+  const undoManager = new Y.UndoManager(root, { trackedOrigins: new Set([LOCAL]) })
   let pending = 0
   const tab = token ? presenceTab() : null
   let announcedAt = -Infinity
@@ -124,16 +135,31 @@ export function openDraft({ url, revision, token, authorization, model, view, st
       status('invalid')
       return
     }
-    if (view.equal(rendered, current)) return
-    doc.transact(() => model.write(doc, rendered, current), LOCAL)
+    if (rendered === current) return
+    if (!view.equal(rendered, current)) {
+      doc.transact(() => model.write(doc, rendered, current), LOCAL)
+      status('pending')
+    }
     rendered = current
-    status('pending')
   }
 
-  async function render(value) {
+  // The Studio needs the former positions to keep the same slide open
+  // when a collaborator inserts or moves a slide, even if its title changed.
+  function slideIds() {
+    if (model !== carouselModel) return
+    const slides = root.get('slides')
+    return slides && arrayParts(slides).ids
+  }
+
+  async function render(value, previousIds) {
     applying = true
     try {
-      await view.apply(value)
+      let positions
+      if (previousIds) {
+        const previous = new Map(previousIds.map((id, index) => [id, index]))
+        positions = slideIds()?.map(id => previous.get(id) ?? -1)
+      }
+      await view.apply(value, positions)
       rendered = view.read()
       mustRender = false
     } finally {
@@ -201,31 +227,33 @@ export function openDraft({ url, revision, token, authorization, model, view, st
     }
 
     const before = remote && !joining ? model.read(doc) : rendered
+    let base
     if (joining) {
       // Classic edits after leaving this room start at the last shared text,
       // which can already include insertions absent from the saved page.
-      const base = resume?.room === result.room ? resume : result.anchor ?? result
+      base = resume?.room === result.room ? resume : result.anchor ?? result
       if (base.snapshot === null) seedDraft(doc, model, base.baseline)
       else Y.applyUpdate(doc, decode(base.snapshot), REMOTE)
       room = result.room
-      capture()
-      if (base !== result && result.snapshot !== null) Y.applyUpdate(doc, decode(result.snapshot), REMOTE)
       resume = undefined
-      if (result.legacyUpdates?.length) {
-        doc.transact(() => {
-          for (const update of result.legacyUpdates) Y.applyUpdate(doc, decode(update))
-        })
-      }
-    } else {
-      capture()
-      if (result.snapshot !== null) Y.applyUpdate(doc, decode(result.snapshot), REMOTE)
+    }
+    capture()
+    let previousIds
+    if (base !== result && result.snapshot !== null) {
+      previousIds = slideIds()
+      Y.applyUpdate(doc, decode(result.snapshot), REMOTE)
+    }
+    if (joining && result.legacyUpdates?.length) {
+      doc.transact(() => {
+        for (const update of result.legacyUpdates) Y.applyUpdate(doc, decode(update))
+      })
     }
 
     const merged = remote || mustRender ? model.read(doc) : rendered
     const changed = remote && !view.equal(before, merged)
-    if (changed) undoManager?.stopCapturing()
+    if (changed) undoManager.stopCapturing()
     mustRender ||= changed
-    if (mustRender) await render(merged)
+    if (mustRender) await render(merged, previousIds)
     if (!active) return false
 
     if (result.accepted) {
@@ -282,14 +310,16 @@ export function openDraft({ url, revision, token, authorization, model, view, st
   return {
     capture,
     async history(direction) {
-      if (!undoManager || !room || blocked()) return
+      if (!room || blocked()) return
       if (view.prepare) await view.prepare()
       if (blocked()) return
       capture()
+      const previousIds = slideIds()
       if (!undoManager[direction]()) return
       status('pending')
       mustRender = true
-      await render(model.read(doc))
+      await render(model.read(doc), previousIds)
+      return true
     },
     async flush() {
       // An in-flight poll may predate both local and remote edits. Allow a

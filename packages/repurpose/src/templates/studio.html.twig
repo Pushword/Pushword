@@ -29,7 +29,9 @@
     .studio-exports[open] summary { background: var(--panel-2); }
     .export-menu { position: absolute; top: calc(100% + .5rem); right: 0; display: grid; gap: .5rem; width: 17rem; padding: .75rem; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: 0 8px 24px #0000001f; }
     .export-menu .btn { text-align: left; }
-    .studio-actions { margin-left: auto; flex-shrink: 0; }
+    .studio-actions { margin-left: auto; max-width: 100%; flex-shrink: 0; }
+    .studio-draft-status { display: flex; align-items: center; width: 12rem; min-height: 2.6em; font-size: .8125rem; line-height: 1.3; color: var(--muted-2); }
+    .studio-draft-status:is([data-state="invalid"], [data-state="offline"], [data-state="stale"], [data-state="tooLarge"], [data-state="localOnly"]) { color: var(--warn); }
     header .back { font-size: .85rem; color: var(--muted-2); }
     header .back:hover { color: var(--accent); }
     header h1 { font-size: .95rem; font-weight: 600; margin: 0; letter-spacing: -.01em; white-space: nowrap; color: var(--text); }
@@ -394,12 +396,14 @@
     }
   </style>
 </head>
-<body x-data="repurposeStudio()" @compositionstart="draftComposition(true)" @compositionend="draftComposition(false)" x-on:focus.window="checkRevision()" x-on:visibilitychange.document="checkRevision()" @keydown.window="editorKey($event)">
+<body x-data="repurposeStudio()" @compositionstart="draftComposition(true)" @compositionend="draftComposition(false)" x-on:focus.window="checkRevision()" x-on:visibilitychange.document="checkRevision()" @keydown.window="editorKey($event)" @beforeinput="draftHistory($event)">
+  {% set site = apps.findByHost(post.host) %}
   <script>
     window.RP_STUDIO = {
       spec: {{ specJs|raw }},
       revision: {{ post.revision()|json_encode|raw }},
       recoveryKey: {{ ('pw:unsaved:' ~ app.user.id ~ ':repurpose:' ~ post.id ~ ':')|json_encode|raw }},
+      autoJoin: {{ (site and site.getBoolean('admin_collaboration_by_default', false))|json_encode|raw }},
       draftToken: {{ csrf_token('repurpose-draft-' ~ post.id)|json_encode|raw }},
       draftModule: {{ (liveEditingAvailable() ? versionedAsset('/bundles/pushwordadmin/draftSession.js') : null)|json_encode|raw }},
       slideLimit: {{ slideLimit|json_encode|raw }},
@@ -476,10 +480,10 @@
         <span x-show="!draftActive && draftAvailable">{{ 'repurposeDraftJoinActive'|trans }}</span>
         <span x-show="draftActive">{{ 'repurposeDraftClassic'|trans }}</span>
       </button>
-      <span x-show="!draftActive && draftAvailable" x-cloak role="status">{{ 'repurposeDraftPresence'|trans }}</span>
-      <span x-show="draftState" x-cloak role="status">
-        {% for state in ['pending', 'connected', 'updated', 'offline', 'invalid', 'stale', 'tooLarge'] %}
-          <span x-show="draftState === '{{ state }}'{% if state == 'stale' %} && dirty{% endif %}">{{ ('repurposeDraft' ~ (state == 'tooLarge' ? 'TooLarge' : state|capitalize))|trans }}</span>
+      <span class="studio-draft-status" x-show="!draftActive && draftAvailable" x-cloak role="status">{{ 'repurposeDraftPresence'|trans }}</span>
+      <span class="studio-draft-status" x-show="draftState" :data-state="draftState" x-cloak role="status" aria-atomic="true">
+        {% for state in ['pending', 'connected', 'updated', 'offline', 'invalid', 'stale', 'tooLarge', 'localOnly'] %}
+          <span x-show="draftState === '{{ state }}'{% if state == 'stale' %} && dirty{% endif %}">{{ ('repurposeDraft' ~ (state|first|upper ~ state|slice(1)))|trans }}</span>
         {% endfor %}
       </span>
       {% endif %}
@@ -852,7 +856,7 @@
         <section class="group">
           <h2>Slides · <span x-text="spec.slides.length"></span></h2>
           <div class="slides-list">
-            <template x-for="(slide, i) in spec.slides" :key="i">
+            <template x-for="(slide, i) in spec.slides" :key="slideKey(slide)">
               <div class="slide-item" :id="'rp-slide-item-' + i"
                    :class="{ 'open': slidesOpen[i], 'dragging': dragIndex === i, 'drag-over': dropIndex === i && dragIndex !== null && dragIndex !== i }"
                    @dragover.prevent="onDragOver(i)" @drop.prevent="onDrop(i)">

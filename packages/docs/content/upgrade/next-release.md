@@ -1,5 +1,5 @@
 ---
-title: 'collaborative page edits use a shared working copy'
+title: 'page co-editing uses a working copy and the site setting also covers Newsletter and Repurpose'
 run: 'doctrine:schema:update --force'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
@@ -36,10 +36,15 @@ belongs in the feature doc, which you link to instead.
 Several changes land here between two tags: append to the file, do not replace it.
 -->
 
-**Concerns:** `pushword/admin`, `pushword/api`, `pushword/core`
+**Concerns:** `pushword/admin`, `pushword/api`, `pushword/core`, `pushword/newsletter`, `pushword/repurpose`
 
 ## Update the live editing table
 
 Run `php bin/console doctrine:schema:update --force` to store shared page changes separately.
 Use **Save** to apply them. [Co-editing](/extension/admin#collaborative-page-editing) stays opt-in unless you set `admin_collaboration_by_default: true` on a site.
 API clients should use the [shared draft](/extension/api#collaborative-editing) if a Markdown patch returns `423`.
+
+## Check the site's co-editing default
+
+`admin_collaboration_by_default: true` also opens draft campaigns, reusable email blocks and Repurpose Studio in collaborative mode.
+These editors save shared changes directly. Omit the setting or set it to `false` to keep manual entry.

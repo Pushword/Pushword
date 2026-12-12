@@ -9,6 +9,7 @@
       form_id: edit_form.vars.attr.id,
       body_field: 'bodyMarkdown',
       show_presence: true,
+      auto_join: apps.getDefault().getBoolean('admin_collaboration_by_default', false) and edit_form.vars.valid,
       revision_conflict: 'newsletter.block.revisionConflict',
     }, with_context: false) }}
   {% endif %}

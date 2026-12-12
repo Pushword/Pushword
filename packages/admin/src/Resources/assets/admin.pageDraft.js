@@ -1,4 +1,4 @@
-import { mapOffset, markdownModel, openDraft } from './admin.draftSession.js'
+import { historyDirection, mapOffset, markdownModel, openDraft } from './admin.draftSession.js'
 import { applySettings, planSettings, readSettings, updateMonaco } from './admin.formRefresh.js'
 
 const controls = document.querySelector('[data-pw-page-draft]')
@@ -167,6 +167,7 @@ export function bindPageDraft(controls) {
   let presenceTimer
   if (controls.hasAttribute('data-poll-presence')) {
     const pollPresence = async () => {
+      if (document.hidden) return
       try {
         const response = await fetch(controls.dataset.url, { redirect: 'error', signal: AbortSignal.timeout(2500) })
         if (!response.ok) return
@@ -273,7 +274,7 @@ export function bindPageDraft(controls) {
     const previousRevision = revision.value
     const canApply = () => form.isConnected && body() === field && revision.value === previousRevision &&
       !session && !busy && !submitted && !document.hidden && !editorUnavailable() &&
-      (!holder?.contains(document.activeElement) || (buffered && controls.dataset.state === 'stale'))
+      (!holder?.contains(document.activeElement) || controls.dataset.state === 'stale')
     if (refreshing || !canApply()) return
     if (settingsConflict?.revision === current && settingsConflict.fields === JSON.stringify([...settings()])) return
 
@@ -380,18 +381,6 @@ export function bindPageDraft(controls) {
 
   // Native and block-editor undo stacks contain remote renders. Only the
   // shared document knows which changes belong to this participant.
-  function historyDirection(event) {
-    if (event.type === 'beforeinput') {
-      if (event.inputType === 'historyUndo') return 'undo'
-      if (event.inputType === 'historyRedo') return 'redo'
-      return
-    }
-    if (!(event.ctrlKey || event.metaKey) || event.altKey) return
-    const key = event.key.toLowerCase()
-    if (key === 'z') return event.shiftKey ? 'redo' : 'undo'
-    if (key === 'y') return 'redo'
-  }
-
   function handleHistory(event) {
     if (!session || event.isComposing || !(event.target instanceof Element)) return
     const direction = historyDirection(event)
@@ -450,7 +439,7 @@ export function bindPageDraft(controls) {
     }
     if (session && changedRevision) {
       leave()
-      if (buffered) void toggleDraft()
+      if (buffered || revision.hasAttribute('data-pw-draft-revision')) void toggleDraft()
     }
     submitted = null
     approved = null

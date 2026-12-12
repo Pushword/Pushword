@@ -31,10 +31,10 @@ function recoveryStorage() {
   };
 }
 
-function studioWithRecovery(localStorage, config, fetch) {
+function studioWithRecovery(localStorage, config, fetch, globals = {}) {
   let specChanged;
   const state = studio({recoveryKey: 'carousel:1:', urls: {save: '/save', draft: '/draft'}, ...config},
-    fetch, undefined, {localStorage, setInterval() {}, setTimeout() {}});
+    fetch, undefined, {localStorage, setInterval() {}, setTimeout() {}, ...globals});
   state.$watch = (_, listener) => { specChanged = listener; };
   state.init();
   return {state, specChanged, editTitle(title) {
@@ -1095,4 +1095,270 @@ test('an attached render opens in video mode and preview refreshes its media URL
   assert.equal(state.video, null);
   assert.equal(state.selectedVideo, 'missing.mp4');
   assert.equal(state.slides.length, 1);
+});
+
+const draftModule = 'data:text/javascript,' + encodeURIComponent(`
+  export const draftCarousel = spec => spec;
+  export const reconcileJson = (target, spec) => spec.slides.forEach((slide, i) => Object.assign(target.slides[i], slide));
+  export const equalJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  export const historyDirection = event => event.inputType === 'historyUndo' ? 'undo' : undefined;
+  export const mapOffset = (old, next) => index => index + next.length - old.length;
+  export const calls = {};
+  export function openDraft({view, status}) {
+    Object.assign(calls, {view, status, closed: false, saved: false, flushed: false, direction: null});
+    status('connected');
+    return {
+      capture() { if (!view.wait()) view.read(); },
+      history: async direction => { calls.direction = direction; return calls.changed; },
+      flush: async () => { calls.flushed = true; return calls.saved; },
+      close() { calls.closed = true; },
+    };
+  }
+`);
+
+test('automatic entry respects the site setting and defers to recovery', async () => {
+  const storage = recoveryStorage();
+  const classic = studioWithRecovery(storage, {draftModule});
+  const enabled = studioWithRecovery(storage, {draftModule, autoJoin: true});
+  classic.editTitle('To recover');
+  const pending = studioWithRecovery(storage, {draftModule, autoJoin: true});
+  await new Promise(setImmediate);
+  assert.equal(classic.state.draftActive, false);
+  assert.equal(enabled.state.draftActive, true);
+  assert.equal(enabled.state.draftState, 'connected');
+  assert.equal(pending.state.draftActive, false);
+  assert.equal(JSON.parse(pending.state.recovery.value).slides[0].title, 'To recover');
+});
+
+test('idle live polls reuse a snapshot, invalidate it on edit, and wait for gestures', async () => {
+  const {state, editTitle} = studioWithRecovery(null, {draftModule, recoveryKey: null});
+  const original = state.payload.bind(state);
+  let clones = 0;
+  state.payload = () => { ++clones; return original(); };
+  await state.toggleDraft();
+  const {calls: {view}} = await import(draftModule);
+  const initial = view.read();
+  for (let poll = 0; poll < 10; poll++) {
+    assert.equal(view.wait(), false);
+    assert.equal(view.read(), initial);
+  }
+  assert.equal(clones, 1);
+  editTitle('Local');
+  assert.equal(view.read().slides[0].title, 'Local');
+  assert.equal(initial.slides[0].title, 'Test');
+  assert.equal(clones, 2);
+  for (const [object, key, active, inactive] of [
+    [state, 'dragIndex', 0, null], [state, '_drag', {}, null],
+    [state.mediaModal, 'open', true, false], [state.effectModal, 'open', true, false],
+  ]) {
+    object[key] = active;
+    assert.equal(view.wait(), true);
+    object[key] = inactive;
+    assert.equal(view.wait(), false);
+  }
+  state.draftComposition(true);
+  assert.equal(view.wait(), true);
+  state.draftComposition(false);
+  assert.equal(view.wait(), false);
+});
+
+test('a remote reorder follows the open slide and preserves its selection through Alpine rendering', async () => {
+  const field = {
+    value: 'Title', selectionStart: 1, selectionEnd: 3, selectionDirection: 'backward', scrollTop: 16,
+    isConnected: true, setSelectionRange(...range) { this.range = range; },
+  };
+  const document = {addEventListener: (_, listener) => listener(), activeElement: field, body: {}};
+  field.focus = options => {
+    assert.deepEqual(options, {preventScroll: true});
+    document.activeElement = field;
+  };
+  const {state, specChanged} = studioWithRecovery(recoveryStorage(), {
+    draftModule, spec: {slides: [{title: 'Title'}, {title: 'Other'}]},
+  }, undefined, {document});
+  await state.toggleDraft();
+  const key = state.slideKey(state.spec.slides[0]);
+  state._editObj = state.spec.slides[0];
+  state.textPop.open = true;
+  const {calls: {view}} = await import(draftModule);
+  state.$nextTick = fn => {
+    document.activeElement = document.body;
+    field.value = 'New Title';
+    field.scrollTop = 0;
+    fn();
+  };
+  view.apply({slides: [{title: 'Other'}, {title: 'New Title'}]}, [1, 0]);
+  specChanged();
+  assert.equal(state.slideKey(state.spec.slides[1]), key);
+  assert.equal(state.textPop.open, true);
+  assert.notEqual(state.slideKey(state.spec.slides[0]), key);
+  assert.deepEqual(state.slidesOpen, [false, true]);
+  assert.deepEqual(field.range, [5, 7, 'backward']);
+  assert.equal(field.scrollTop, 16);
+  assert.equal(state.dirty, false);
+  assert.equal(view.read().slides[1].title, 'New Title');
+
+  field.isConnected = false;
+  view.apply({slides: [{title: 'Other'}]}, [0]);
+  assert.equal(document.activeElement, document.body);
+  assert.equal(state.textPop.open, false);
+  assert.deepEqual(state.slidesOpen, [false]);
+  state.view = 'source';
+  state.$refs = {source: {value: ''}};
+  view.apply({slides: [{title: 'Other'}, {title: 'New'}]}, [0, -1]);
+  assert.equal(JSON.parse(state.sourceText()).slides[1].title, 'New');
+  assert.deepEqual(state.slidesOpen, [false, false]);
+  assert.equal(state.spec.slides.length, 1, 'source edits are adopted on return to the visual editor');
+  state.slidesOpen[1] = true;
+  state.setView('visual');
+  assert.deepEqual(state.slidesOpen, [false, true]);
+  view.apply({slides: [{title: 'Other'}, {title: 'Newer'}, {title: 'New'}]}, [0, -1, 1]);
+  assert.deepEqual(state.slidesOpen, [false, false, true]);
+  view.apply({slides: [{title: 'Other'}, {title: 'New'}, {title: 'Newer'}]}, [0, 2, 1]);
+  assert.deepEqual(state.slidesOpen, [false, true, false]);
+});
+
+test('a broken source document waits for repair, and failed exit keeps the local copy until saved', async () => {
+  const storage = recoveryStorage();
+  const {state} = studioWithRecovery(storage, {revision: '1', draftModule}, () => jsonResponse({revision: '2'}));
+  await state.toggleDraft();
+  const {calls} = await import(draftModule);
+  const source = new EventTarget();
+  state.$refs = {source};
+  state.view = 'source';
+  state.ensureSourceEditor();
+  source.value = '{';
+  source.dispatchEvent(new Event('input'));
+  assert.equal(calls.view.wait(), true);
+  assert.equal(state.draftState, 'invalid');
+  let prevented = false;
+  const event = {inputType: 'historyUndo', target: {matches: () => true}, preventDefault() { prevented = true; }};
+  await state.draftHistory(event);
+  assert.equal(prevented, false);
+  source.value = '{"slides":[{"title":"Repaired"}]}';
+  source.dispatchEvent(new Event('input'));
+  assert.equal(calls.view.wait(), false);
+  assert.equal(calls.view.read().slides[0].title, 'Repaired');
+  calls.status('pending');
+  await state.draftHistory(event);
+  assert.equal(prevented, true);
+  assert.equal(calls.direction, 'undo');
+  await state.toggleDraft();
+  assert.equal(calls.closed, true);
+  assert.equal(calls.flushed, true);
+  assert.equal(state.draftActive, false);
+  assert.equal(state.draftState, 'localOnly');
+  assert.equal(studioWithRecovery(storage).state.recovery.value, source.value);
+  await state.save();
+  assert.equal(state.draftState, '');
+  assert.equal(studioWithRecovery(storage).state.recovery, null);
+});
+
+test('only a local undo in an editable field creates a recovery copy', async () => {
+  const storage = recoveryStorage();
+  const {state} = studioWithRecovery(storage, {draftModule});
+  await state.toggleDraft();
+  const {calls} = await import(draftModule);
+  const event = {
+    inputType: 'historyUndo', target: {matches: selector => selector.includes('textarea')},
+    preventDefault() { this.defaultPrevented = true; },
+  };
+  calls.changed = false;
+  for (const skip of [{isComposing: true}, {defaultPrevented: true}, {target: {matches: () => false}}, {inputType: 'insertText'}]) {
+    await state.draftHistory({...event, ...skip});
+    assert.equal(calls.direction, null);
+  }
+  state.draftState = 'stale';
+  await state.draftHistory({...event});
+  assert.equal(calls.direction, null);
+  state.draftState = 'connected';
+  await state.draftHistory({...event});
+  assert.equal(calls.direction, 'undo');
+  assert.equal(state.dirty, false);
+  calls.changed = true;
+  state.spec.slides[0].title = 'Restored';
+  await state.draftHistory(event);
+  assert.equal(event.defaultPrevented, true);
+  assert.equal(state.dirty, true);
+  assert.equal(JSON.parse(studioWithRecovery(storage).state.recovery.value).slides[0].title, 'Restored');
+});
+
+test('repairing JSON to the saved value clears recovery even without a new server revision', async () => {
+  const storage = recoveryStorage();
+  const {state} = studioWithRecovery(storage, {draftModule});
+  await state.toggleDraft();
+  const {calls} = await import(draftModule);
+  const source = new EventTarget();
+  source.value = JSON.stringify(calls.view.read());
+  state.$refs = {source};
+  state.view = 'source';
+  state.ensureSourceEditor();
+  source.dispatchEvent(new Event('input'));
+  assert.equal(state.dirty, true);
+  calls.status('offline');
+  assert.equal(state.dirty, true);
+  calls.status('connected');
+  assert.equal(state.dirty, false);
+  assert.equal(studioWithRecovery(storage).state.recovery, null);
+  calls.status('updated');
+  calls.status('connected');
+  assert.equal(state.draftState, 'updated');
+  const violations = [{path: 'slides', message: 'A slide is required'}];
+  calls.status('invalid', violations);
+  assert.equal(state.draftState, 'invalid');
+  assert.deepEqual(state.violations, violations);
+});
+
+test('leaving a clean room or a successful flush shows no local-only warning', async () => {
+  const {state, editTitle} = studioWithRecovery(recoveryStorage(), {draftModule});
+  await state.toggleDraft();
+  const {calls} = await import(draftModule);
+  await state.toggleDraft();
+  assert.equal(state.draftState, '');
+  await state.toggleDraft();
+  editTitle('Local changes');
+  calls.saved = true;
+  await state.toggleDraft();
+  assert.equal(state.draftState, '');
+  await state.toggleDraft();
+  calls.status('stale');
+  await state.toggleDraft();
+  assert.equal(calls.flushed, false);
+  assert.equal(state.draftState, 'localOnly');
+});
+
+test('Studio releases live presence on navigation but keeps it across back-forward cache suspension', async () => {
+  const {state} = studioWithRecovery(null, {draftModule});
+  state._draftHide({persisted: false});
+  await state.toggleDraft();
+  const {calls} = await import(draftModule);
+  state._draftHide({persisted: true});
+  assert.equal(calls.closed, false);
+  state._draftHide({persisted: false});
+  assert.equal(calls.closed, true);
+});
+
+test('moving a title converts it to a bounded text box in the shared deck', async () => {
+  const {state, specChanged} = studioWithRecovery(recoveryStorage(), {draftModule});
+  await state.toggleDraft();
+  const {calls} = await import(draftModule);
+  const slide = state.spec.slides[0];
+  const selection = {
+    slide, field: 'title', geom: {width: 0.75, size: 0.08, color: ''}, x0: 0.1, y0: 0.2,
+    block: {ownerSVGElement: {viewBox: {baseVal: {width: 1000, height: 1000}}}, setAttribute() {}},
+    bounds: {x: 0.1, y: 0.2, width: 0.75, height: 0.08},
+  };
+  state.commitTextPosition(selection, {x: 0.4, y: 1});
+  specChanged();
+  const shared = calls.view.read().slides[0];
+  assert.equal(shared.title, undefined);
+  assert.deepEqual(shared.texts, [{content: 'Test', x: 0.25, y: 0.95, width: 0.75, size: 0.08, font: 'heading'}]);
+});
+
+test('a save during the module import cannot race automatic entry with a classic write', async () => {
+  const requests = [];
+  const {state} = studioWithRecovery(null, {draftModule, autoJoin: true}, url => requests.push(url));
+  await state.save();
+  await new Promise(setImmediate);
+  assert.equal(state.draftActive, true);
+  assert.deepEqual(requests, []);
 });

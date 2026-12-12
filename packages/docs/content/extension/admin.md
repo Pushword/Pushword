@@ -128,6 +128,10 @@ drafts, scheduled pages and published pages. Omit it or set it to `false` to
 start in classic mode. Authors can switch modes in the page action bar.
 A recovery prompt or revision conflict prevents automatic entry.
 
+The same setting controls [Newsletter](/extension/newsletter#saving-and-co-editing)
+and [Repurpose Studio](/extension/repurpose#save-collaborate-and-restore).
+Both save shared changes directly. Only pages use a working copy.
+
 ```yaml
 pushword:
   apps:

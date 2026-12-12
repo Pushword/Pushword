@@ -44,7 +44,14 @@ If you have unsaved changes and another save conflicts with them, choose
 **Open latest version in a new tab** to keep your edits in the original tab.
 
 Choose **Collaborative mode** to save valid changes automatically and let other
-editors join. The first change, a pause of five minutes, or thirty minutes of
+editors join. Set `admin_collaboration_by_default: true` on the carousel's site
+to start in this mode unless a local draft needs recovery. In a text field or
+valid JSON source, **Ctrl+Z** undoes your own changes in the session and
+**Ctrl+Shift+Z** redoes them. Use **⌘** instead of **Ctrl** on Mac.
+While the JSON is incomplete, Studio waits for you to repair it before merging
+incoming edits.
+
+The first change, a pause of five minutes, or thirty minutes of
 continuous editing starts a new history checkpoint. After reloading, restore the
 browser's unsaved draft if its revision still matches, or download it to reapply
 your edits to the latest version.

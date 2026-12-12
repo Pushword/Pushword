@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\Group;
 use Pushword\Core\Entity\LiveEditingState;
 use Pushword\Core\Repository\UserRepository;
+use Pushword\Core\Site\SiteRegistry;
 use Pushword\Newsletter\Entity\Campaign;
 use Pushword\Newsletter\Service\NewsletterLiveEditing;
 use Pushword\Newsletter\Tests\AbstractNewsletterTestCase;
@@ -28,6 +29,26 @@ final class CampaignEditingTest extends AbstractNewsletterTestCase
         $id = $body->attr('id');
         self::assertNotNull($id);
         self::assertSelectorTextContains('a[data-bs-toggle="collapse"][aria-expanded="true"][aria-controls="'.$id.'"][href="#'.$id.'"]', 'Prepare to send');
+    }
+
+    public function testCoeditingFollowsTheAudienceSiteAndRequiresAValidForm(): void
+    {
+        $this->loginEditor();
+        $campaign = $this->createCampaign($this->createAudience(mainHost: 'admin-block-editor.test'));
+        $url = '/admin/newsletter/campaign/'.$campaign->id.'/edit';
+        $this->client->request(Request::METHOD_GET, $url);
+        self::assertSelectorExists('[data-pw-page-draft]:not([data-auto-join])');
+
+        $site = self::getContainer()->get(SiteRegistry::class)->get('admin-block-editor.test');
+        $site->setCustomProperty('admin_collaboration_by_default', true);
+
+        $page = $this->client->request(Request::METHOD_GET, $url);
+        self::assertSelectorExists('[data-pw-page-draft][data-auto-join]:not([data-buffered])');
+        $form = $page->selectButton('Save changes')->form();
+        $form['Campaign[subject]'] = '';
+        $form['Campaign[workingTitle]'] = '';
+        $this->client->submit($form);
+        self::assertSelectorExists('[data-pw-page-draft]:not([data-auto-join])');
     }
 
     public function testShortcutSavesAndRejectsAnOlderForm(): void

@@ -941,3 +941,61 @@ it('waits for page load before joining once, even without a block editor', async
     readyState.mockRestore()
   }
 })
+
+it.each(['Campaign', 'EmailBlock'])('keeps %s live after a settings save, including typing during the request', async entity => {
+  vi.useFakeTimers()
+  const { controls, form, body, revision, button, status } = pageDraftForm()
+  controls.dataset.formId = form.id = 'edit-form'
+  controls.dataset.bodyField = 'bodyMarkdown'
+  controls.dataset.autoJoin = ''
+  body.name = `${entity}[bodyMarkdown]`
+  revision.removeAttribute('data-pw-page-revision')
+  const header = entity === 'Campaign' ? 'X-Pushword-Campaign-Revision' : 'X-Pushword-Email-Block-Revision'
+  revision.dataset.pwDraftRevision = header
+  const joins = []
+  const writes = []
+  vi.stubGlobal('fetch', vi.fn(async (_url, { method, headers, body: data }) => {
+    if (method === 'DELETE') return new Response(null, { status: 204 })
+    const { room, content } = JSON.parse(data)
+    if (!room) joins.push(headers['If-Match'])
+    if (content) writes.push(content)
+    return Response.json({
+      room: 'room-' + joins.length, baseline: body.defaultValue, after: writes.length,
+      revision: content ? '3' : revision.value, snapshot: null, accepted: Boolean(content),
+    })
+  }))
+  bindPageDraft(controls)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(status.textContent).toBe('Saved')
+  form.dispatchEvent(new Event('htmx:before:request'))
+  body.value = 'Typed during save'
+  body.dispatchEvent(new Event('input', { bubbles: true }))
+  revision.value = '2'
+  form.dispatchEvent(new CustomEvent('htmx:after:request', {
+    detail: { ctx: { response: new Response(null, { status: 204, headers: { [header]: '2' } }) } },
+  }))
+  await vi.advanceTimersByTimeAsync(350)
+  expect(joins).toEqual(['1', '2'])
+  expect(writes).toEqual(['Typed during save'])
+  expect(button.getAttribute('aria-pressed')).toBe('true')
+  expect(status.textContent).toBe('Saved')
+  expect(new FormData(form).has('_pwDraft')).toBe(false)
+})
+
+it('suspends newsletter presence polling while hidden and resumes in the foreground', async () => {
+  vi.useFakeTimers()
+  const { controls } = pageDraftForm()
+  controls.dataset.pollPresence = ''
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+  try {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ collaborative: false, participants: [] })))
+    bindPageDraft(controls)
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(fetch).not.toHaveBeenCalled()
+    hidden.mockReturnValue(false)
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(fetch).toHaveBeenCalledOnce()
+  } finally {
+    hidden.mockRestore()
+  }
+})

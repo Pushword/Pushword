@@ -6,6 +6,7 @@ namespace Pushword\Newsletter\Tests\Admin;
 
 use PHPUnit\Framework\Attributes\Group;
 use Pushword\Core\Repository\UserRepository;
+use Pushword\Core\Site\SiteRegistry;
 use Pushword\Newsletter\Block\BlockContent;
 use Pushword\Newsletter\Block\BlockMarkup;
 use Pushword\Newsletter\Entity\EmailBlock;
@@ -39,8 +40,12 @@ final class EmailBlockAdminTest extends AbstractNewsletterTestCase
         $headers = ['HTTP_HX_REQUEST' => 'true'];
 
         try {
+            $this->client->request(Request::METHOD_GET, $url);
+            self::assertSelectorExists('[data-pw-page-draft]:not([data-auto-join])');
+            self::getContainer()->get(SiteRegistry::class)->getDefault()->setCustomProperty('admin_collaboration_by_default', true);
             $page = $this->client->request(Request::METHOD_GET, $url);
             self::assertResponseIsSuccessful();
+            self::assertSelectorExists('[data-pw-page-draft][data-auto-join]:not([data-buffered])');
             self::assertSelectorExists('form[data-pw-ctrl-s-form] [data-pw-ctrl-s-submit]');
             $form = $page->selectButton('Save changes')->form();
             $controls = $page->filter('.page-actions [data-pw-page-draft]');
