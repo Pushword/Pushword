@@ -456,6 +456,7 @@ newsletter:
     name: "Vorname"
     submit: "Abonnieren"
   menu:
+    campaigns: "Kampagnen"
     label: "Newsletter"
   personalization:
     automationHelp: "Im Betreff und Inhalt verwendbar. Empfängerdaten werden beim Versand jeder E-Mail eingesetzt."

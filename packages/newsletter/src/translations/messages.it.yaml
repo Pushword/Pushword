@@ -456,6 +456,7 @@ newsletter:
     name: "Nome"
     submit: "Iscriviti"
   menu:
+    campaigns: "Campagne"
     label: "Newsletter"
   personalization:
     automationHelp: "Da usare nell’oggetto e nel contenuto. I dati del destinatario vengono inseriti all’invio di ogni email."

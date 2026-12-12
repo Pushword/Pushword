@@ -456,6 +456,7 @@ newsletter:
     name: "Voornaam"
     submit: "Aanmelden"
   menu:
+    campaigns: "Campagnes"
     label: "Nieuwsbrief"
   personalization:
     automationHelp: "Te gebruiken in het onderwerp en de inhoud. Ontvangergegevens worden bij het verzenden van elke e-mail ingevuld."

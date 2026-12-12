@@ -456,6 +456,7 @@ newsletter:
     name: First name
     submit: Subscribe
   menu:
+    campaigns: Campaigns
     label: Newsletter
   personalization:
     automationHelp: "Use these variables in the subject and body. Recipient values are filled in when each email is sent."

@@ -456,6 +456,7 @@ newsletter:
     name: Prénom
     submit: S'inscrire
   menu:
+    campaigns: Campagnes
     label: Newsletter
   personalization:
     automationHelp: "À utiliser dans l’objet et le contenu. Les données du destinataire sont remplacées au moment de chaque envoi."
