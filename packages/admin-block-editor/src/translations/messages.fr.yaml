@@ -115,6 +115,7 @@ editorOutlineMoveBlock: 'Déplacer le bloc'
 editorOutlineMoveGroup: 'Déplacer le groupe'
 editorOutlineMoveHeading: 'Déplacer le titre'
 editorOutlineMoveSection: 'Déplacer la section'
+editorOutlineShiftHint: 'Maintenez Maj en glissant la poignée ou en cliquant sur la corbeille pour agir sur le titre seul.'
 editorOutlineWholeSection: 'Section entière'
 editorPagesList: 'Liste de pages'
 editorPagesListIncomplete: "Indiquez d'abord quelles pages lister."

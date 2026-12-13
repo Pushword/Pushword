@@ -35,6 +35,7 @@ export interface OutlineLabels {
   moveSection: string
   moveUp?: string
   outline: string
+  shiftHint?: string
   toggleSection: string
   wholeSection?: string
 }
@@ -78,10 +79,12 @@ export class OutlinePanel {
   private refreshTimer: number | null = null
   private focusedBlockId: string | null = null
 
-  /** Span being dragged from one of the panel handles, if any. */
-  private dragging: DragSpan | null = null
-  /** Render the drag started from; a rebuild since has renumbered its span. */
-  private draggingAt = 0
+  private previewShortcut: ((shift: boolean) => void) | null = null
+  private dragging: {
+    span: DragSpan
+    renderedAt: number
+    finish: () => void
+  } | null = null
   /** Bumped by every completed render: what a row's captured indices belong to. */
   private generation = 0
   private unitCount = 0
@@ -138,6 +141,7 @@ export class OutlinePanel {
     }, { capture: true, signal: options.signal })
     this.followEditorVisibility()
     this.followEditorFocus(options.signal)
+    this.followShortcut(options.signal)
     this.attachListDropTarget()
     this.attachListKeyboard()
   }
@@ -197,6 +201,8 @@ export class OutlinePanel {
       return
     }
     this.topology = topology
+    this.dragging?.finish()
+    this.previewShortcut = null
     this.generation++
 
     const focused =
@@ -473,6 +479,15 @@ export class OutlinePanel {
     return this.root.querySelector('.pw-outline-menu:popover-open')
   }
 
+  private followShortcut(signal: AbortSignal): void {
+    const update = (event: KeyboardEvent): void => {
+      if (event.key === 'Shift') this.previewShortcut?.(event.shiftKey)
+    }
+    window.addEventListener('keydown', update, { capture: true, signal })
+    window.addEventListener('keyup', update, { capture: true, signal })
+    window.addEventListener('blur', () => this.previewShortcut?.(false), { signal })
+  }
+
   private buildActions(node: OutlineNode): HTMLElement {
     const actions = document.createElement('div')
     actions.className = 'pw-outline-actions'
@@ -487,11 +502,15 @@ export class OutlinePanel {
     const trigger = this.iconButton('⋯', labels.actions ?? labels.outline, 'pw-outline-trigger')
     const handle = this.menuButton('', IconMenuSmall)
     handle.className = 'pw-outline-handle'
+    const trash = this.menuButton('', IconTrash)
+    trash.className = 'pw-outline-trash'
     trigger.popoverTargetElement = menu
     handle.popoverTargetElement = menu
     handle.tabIndex = -1
-    this.attachDrag(handle, span)
-    actions.append(handle, trigger, menu)
+    trash.tabIndex = -1
+    trash.popoverTargetElement = menu
+    trash.popoverTargetAction = 'hide'
+    actions.append(handle, trash, trigger, menu)
 
     const up = this.menuButton(labels.moveUp ?? '↑', IconChevronUp)
     const down = this.menuButton(labels.moveDown ?? '↓', IconChevronDown)
@@ -504,38 +523,64 @@ export class OutlinePanel {
     const renderedAt = this.generation
     up.addEventListener('click', () => this.moveByStep(span, true, renderedAt))
     down.addEventListener('click', () => this.moveByStep(span, false, renderedAt))
-    remove.addEventListener('click', () => {
+    const deleteTarget = (end: number): void => {
       if (!this.actsOnCurrentRender(renderedAt)) return
-      if (isSection && span.end > start) {
+      if (isSection && end > start) {
         const question = labels.confirmDeleteSection ?? `${labels.deleteSection}?`
         if (!window.confirm(question)) return
       }
-      this.source.deleteSpan(start, span.end)
+      this.source.deleteSpan(start, end)
       this.refresh()
-    })
+    }
+    remove.addEventListener('click', () => deleteTarget(span.end))
+    trash.addEventListener('click', (event) => deleteTarget(isSection && event.shiftKey ? start : span.end))
 
-    // A row has one target shared by drag, step moves and deletion.
-    const setTarget = (end: number, moveLabel: string, deleteLabel: string): void => {
-      span.end = end
+    const targetLabels = (end: number): { move: string, remove: string } => {
+      if (end > start) {
+        return isSection
+          ? { move: labels.moveSection, remove: `${labels.deleteSection}…` }
+          : { move: labels.moveGroup, remove: labels.deleteGroup }
+      }
+      return level !== null
+        ? { move: labels.moveHeading, remove: labels.deleteHeading }
+        : { move: labels.moveBlock, remove: labels.deleteBlock }
+    }
+
+    const showTarget = (end: number): void => {
+      const { move, remove } = targetLabels(end)
       actions.classList.toggle('pw-outline-actions--span', end > start)
-      handle.title = moveLabel
-      handle.setAttribute('aria-label', moveLabel)
+      handle.title = move
+      handle.setAttribute('aria-label', move)
+      trash.title = remove
+      trash.setAttribute('aria-label', remove)
+    }
+
+    const setTarget = (end: number): void => {
+      span.end = end
       down.disabled = end === this.unitCount - 1
-      removeLabel.data = deleteLabel
+      removeLabel.data = targetLabels(end).remove
+      if (!actions.classList.contains('pw-outline-actions--dragging')) showTarget(end)
     }
 
     if (isSection) {
-      this.addScopeSelector(menu, (wholeSection) => {
-        if (wholeSection) setTarget(node.spanEnd, labels.moveSection, `${labels.deleteSection}…`)
-        else setTarget(start, labels.moveHeading, labels.deleteHeading)
-      })
-    } else if (node.spanEnd > start) {
-      setTarget(node.spanEnd, labels.moveGroup, labels.deleteGroup)
-    } else if (level !== null) {
-      setTarget(start, labels.moveHeading, labels.deleteHeading)
+      this.addScopeSelector(menu, (whole) => setTarget(whole ? node.spanEnd : start))
+      const preview = (shift: boolean): void => showTarget(shift ? start : span.end)
+      for (const button of [handle, trash]) {
+        button.addEventListener('mouseenter', (event) => {
+          if (this.dragging) return
+          this.previewShortcut = preview
+          preview(event.shiftKey)
+        })
+        button.addEventListener('mouseleave', () => {
+          if (this.dragging) return
+          this.previewShortcut = null
+          preview(false)
+        })
+      }
     } else {
-      setTarget(start, labels.moveBlock, labels.deleteBlock)
+      setTarget(node.spanEnd)
     }
+    this.attachDrag(handle, actions, span, isSection ? showTarget : undefined)
     return actions
   }
 
@@ -546,6 +591,12 @@ export class OutlinePanel {
     const heading = this.menuButton(this.labels.headingOnly ?? this.labels.moveHeading)
     scopes.append(whole, heading)
     menu.prepend(scopes)
+    if (this.labels.shiftHint) {
+      const hint = document.createElement('small')
+      hint.className = 'pw-outline-shift-hint'
+      hint.textContent = this.labels.shiftHint
+      menu.append(hint)
+    }
 
     const select = (wholeSection: boolean): void => {
       whole.setAttribute('aria-pressed', String(wholeSection))
@@ -568,11 +619,41 @@ export class OutlinePanel {
     return button
   }
 
-  private attachDrag(handle: HTMLButtonElement, span: DragSpan): void {
+  private attachDrag(
+    handle: HTMLButtonElement,
+    actions: HTMLElement,
+    span: DragSpan,
+    showSection?: (end: number) => void,
+  ): void {
     handle.draggable = true
+    const renderedAt = this.generation
     handle.addEventListener('dragstart', (event) => {
-      this.dragging = { ...span }
-      this.draggingAt = this.generation
+      // Snapshot the menu choice, since closing it resets the row to its default.
+      const selectedEnd = span.end
+      const dragged = { ...span }
+      actions.classList.add('pw-outline-actions--dragging')
+      if (showSection) {
+        const dragEnd = (shift: boolean): number => shift ? span.start : selectedEnd
+        dragged.end = dragEnd(event.shiftKey)
+        showSection(dragged.end)
+        this.previewShortcut = (shift) => {
+          const end = dragEnd(shift)
+          if (dragged.end === end) return
+          dragged.end = end
+          showSection(end)
+        }
+      }
+      this.dragging = {
+        span: dragged,
+        renderedAt,
+        finish: () => {
+          this.previewShortcut = null
+          actions.classList.remove('pw-outline-actions--dragging')
+          showSection?.(span.end)
+          this.dragging = null
+          this.clearDropIndicator()
+        },
+      }
       const row = handle.closest('.pw-outline-row')
       if (event.dataTransfer && row instanceof HTMLElement) {
         event.dataTransfer.effectAllowed = 'move'
@@ -581,10 +662,7 @@ export class OutlinePanel {
         event.dataTransfer.setDragImage(row, 0, 0)
       }
     })
-    handle.addEventListener('dragend', () => {
-      this.dragging = null
-      this.clearDropIndicator()
-    })
+    handle.addEventListener('dragend', () => this.dragging?.finish())
   }
 
   private attachDropTarget(
@@ -593,49 +671,49 @@ export class OutlinePanel {
     childrenVisible: boolean,
   ): void {
     row.addEventListener('dragover', (event) => {
-      if (this.dragging === null) return
       const below = this.isBelow(event, row)
-      if (!isActualMove(this.dragging, dropIndexFor(node, below, childrenVisible))) {
-        this.clearDropIndicator()
-        return
-      }
-      event.preventDefault()
-      if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
-      this.showDropIndicator(row, below)
+      if (this.allowDrop(event, dropIndexFor(node, below, childrenVisible))) this.showDropIndicator(row, below)
     })
     row.addEventListener('dragleave', () => {
       row.classList.remove('pw-outline-drop--above', 'pw-outline-drop--below')
     })
     row.addEventListener('drop', (event) => {
-      if (this.dragging === null) return
-      event.preventDefault()
-      this.dropSpan(dropIndexFor(node, this.isBelow(event, row), childrenVisible))
+      this.dropSpan(event, dropIndexFor(node, this.isBelow(event, row), childrenVisible))
     })
   }
 
   /** The list's own padding is the drop zone for "after everything". */
   private attachListDropTarget(): void {
     this.list.addEventListener('dragover', (event) => {
-      if (this.dragging === null || event.target !== this.list) return
-      if (!isActualMove(this.dragging, this.unitCount)) return
-      event.preventDefault()
-      if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
+      if (event.target !== this.list || !this.allowDrop(event, this.unitCount)) return
       const lastRow = [...this.list.querySelectorAll<HTMLElement>('.pw-outline-row')].pop()
       if (lastRow !== undefined) this.showDropIndicator(lastRow, true)
     })
     this.list.addEventListener('drop', (event) => {
-      if (this.dragging === null || event.target !== this.list) return
-      event.preventDefault()
-      this.dropSpan(this.unitCount)
+      if (event.target === this.list) this.dropSpan(event, this.unitCount)
     })
   }
 
-  private dropSpan(to: number): void {
-    const span = this.dragging
-    const startedAt = this.draggingAt
-    this.dragging = null
-    this.clearDropIndicator()
-    if (span === null || !this.actsOnCurrentRender(startedAt)) return
+  private allowDrop(event: DragEvent, to: number): boolean {
+    if (!this.dragging) return false
+    // Native dragging suppresses keyboard events. Check Shift again on dragover and drop.
+    this.previewShortcut?.(event.shiftKey)
+    if (!isActualMove(this.dragging.span, to)) {
+      this.clearDropIndicator()
+      return false
+    }
+    event.preventDefault()
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
+    return true
+  }
+
+  private dropSpan(event: DragEvent, to: number): void {
+    if (!this.dragging) return
+    event.preventDefault()
+    this.previewShortcut?.(event.shiftKey)
+    const { span, renderedAt, finish } = this.dragging
+    finish()
+    if (!this.actsOnCurrentRender(renderedAt)) return
     if (!isActualMove(span, to)) return
 
     this.source.moveSpan(span.start, span.end, to)

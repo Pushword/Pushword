@@ -208,11 +208,15 @@ its Markdown/JSON source views alike. Headings nest their sections, group
 markers nest their content, and the outline highlights the block you're editing.
 Click a row to jump to its block or use the caret to fold a section.
 
-Drag a row by its grip, or open **⋯** to move it up, move it down or delete it.
-On a heading, the highlighted rows show which blocks the action affects.
-**Entire section** includes the heading and its contents. Choose **Heading only**
-to leave the contents in place, then use the grip or a menu command. Closing
-the menu resets the choice. Deleting a whole section asks for confirmation.
+Drag a row by its grip or click its trash icon. Both actions include the
+heading and its section by default. Hold `Shift` while dragging or clicking
+the trash icon to act on the heading alone. You can press or release `Shift`
+during a drag. The highlighted rows show what will move or be deleted.
+Deleting a whole section asks for confirmation.
+
+Open **⋯** to move up, move down or delete, including on touchscreens. On a
+heading, choose **Entire section** or **Heading only**. Closing the menu
+resets the choice.
 
 With a row label focused, `Alt+Arrow` moves the block one row and
 `Alt+Shift+Arrow` swaps whole sections. Groups always move as a unit.
