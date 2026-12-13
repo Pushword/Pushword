@@ -7,6 +7,7 @@ namespace Pushword\Core\Security;
 use LogicException;
 use Pushword\Core\Entity\LoginToken;
 use Pushword\Core\Entity\User;
+use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -21,14 +22,20 @@ class MagicLinkAuthenticator extends AbstractAuthenticator
 {
     use TargetPathTrait;
 
+    public const int SESSION_LIFETIME = 100 * 86_400;
+
     public const string TOKEN_ID = 'pushword_login_token_id';
 
     public const string TOKEN_VERSION = 'pushword_login_token_version';
 
     public const string TOKEN_CONTEXT = 'pushword_login_token_context';
 
-    public function __construct(private readonly UrlGeneratorInterface $urlGenerator)
-    {
+    public const string TOKEN_EXPIRES_AT = 'pushword_login_session_expires_at';
+
+    public function __construct(
+        private readonly UrlGeneratorInterface $urlGenerator,
+        private readonly ClockInterface $clock,
+    ) {
     }
 
     public function supports(Request $request): ?bool
@@ -49,6 +56,7 @@ class MagicLinkAuthenticator extends AbstractAuthenticator
             $token->setAttribute(self::TOKEN_ID, $loginToken->id);
             $token->setAttribute(self::TOKEN_VERSION, $loginToken->sessionVersion);
             $token->setAttribute(self::TOKEN_CONTEXT, $firewallName);
+            $token->setAttribute(self::TOKEN_EXPIRES_AT, $this->clock->now()->getTimestamp() + self::SESSION_LIFETIME);
         }
 
         if (($user = $token->getUser()) instanceof User && $user->requiresPasswordChange()) {

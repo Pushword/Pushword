@@ -69,6 +69,11 @@ Opening a login link on any device loads a page without consuming it. Its script
 submits a CSRF-protected POST once the page is active and visible; HEAD and GET
 never authenticate. Without JavaScript, the page offers a sign-in button.
 
+After signing in with a link or its recovery code, the browser stays signed in for
+up to 100 days from that sign-in, even after closing the browser. Pushword sets
+`framework.session.gc_maxlifetime` to 100 days by default. If your application uses
+its own session storage or cleanup, keep its retention at least this long.
+
 If the link is used, expired or superseded, **Receive a sign-in code** starts a new
 email authentication attempt. No code is sent by merely opening the page. The
 second email contains an eight-digit code, valid for ten minutes with five attempts

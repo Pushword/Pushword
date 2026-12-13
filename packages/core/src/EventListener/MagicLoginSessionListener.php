@@ -7,9 +7,11 @@ namespace Pushword\Core\EventListener;
 use Pushword\Core\Entity\User;
 use Pushword\Core\Repository\LoginTokenRepository;
 use Pushword\Core\Security\MagicLinkAuthenticator;
+use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
+use Symfony\Component\HttpKernel\Event\ResponseEvent;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Component\Security\Core\Authentication\Token\SwitchUserToken;
@@ -21,6 +23,7 @@ final readonly class MagicLoginSessionListener
         private TokenStorageInterface $tokenStorage,
         private LoginTokenRepository $tokens,
         private UrlGeneratorInterface $urls,
+        private ClockInterface $clock,
     ) {
     }
 
@@ -33,12 +36,7 @@ final readonly class MagicLoginSessionListener
             return;
         }
 
-        $token = $this->tokenStorage->getToken();
-        // Impersonation must not hide the link session that started it.
-        if ($token instanceof SwitchUserToken) {
-            $token = $token->getOriginalToken();
-        }
-
+        $token = $this->getOriginalToken();
         if (! $token instanceof TokenInterface || ! $token->hasAttribute(MagicLinkAuthenticator::TOKEN_ID)) {
             return;
         }
@@ -51,7 +49,8 @@ final readonly class MagicLoginSessionListener
             return;
         }
 
-        if ($this->tokens->isSessionCurrent($id, $version, $user)) {
+        $expiresAt = $token->getAttributes()[MagicLinkAuthenticator::TOKEN_EXPIRES_AT] ?? null;
+        if ((! \is_int($expiresAt) || $expiresAt > $this->clock->now()->getTimestamp()) && $this->tokens->isSessionCurrent($id, $version, $user)) {
             return;
         }
 
@@ -63,5 +62,38 @@ final readonly class MagicLoginSessionListener
         $response->headers->clearCookie(PwAuthCookieListener::COOKIE_NAME, '/');
 
         $event->setResponse($response);
+    }
+
+    // Symfony sets the session cookie at priority -1000. Keep its attributes and the original deadline.
+    #[AsEventListener(event: ResponseEvent::class, priority: -1001)]
+    public function persistSessionCookie(ResponseEvent $event): void
+    {
+        $request = $event->getRequest();
+        $headers = $event->getResponse()->headers;
+        if (! $event->isMainRequest() || ! $request->hasSession(true) || [] === ($cookies = $headers->getCookies())) {
+            return;
+        }
+
+        $expiresAt = $this->getOriginalToken()?->getAttributes()[MagicLinkAuthenticator::TOKEN_EXPIRES_AT] ?? null;
+        if (! \is_int($expiresAt)) {
+            return;
+        }
+
+        $session = $request->getSession();
+        foreach ($cookies as $cookie) {
+            if ($cookie->getName() === $session->getName() && $cookie->getValue() === $session->getId()) {
+                $headers->setCookie($cookie->withExpires($expiresAt));
+
+                return;
+            }
+        }
+    }
+
+    // Impersonation must not hide the link session that started it.
+    private function getOriginalToken(): ?TokenInterface
+    {
+        $token = $this->tokenStorage->getToken();
+
+        return $token instanceof SwitchUserToken ? $token->getOriginalToken() : $token;
     }
 }

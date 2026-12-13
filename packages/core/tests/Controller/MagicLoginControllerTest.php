@@ -10,16 +10,19 @@ use PHPUnit\Framework\Attributes\Group;
 use Pushword\Core\Entity\LoginToken;
 use Pushword\Core\Entity\User;
 use Pushword\Core\Repository\LoginTokenRepository;
+use Pushword\Core\Security\MagicLinkAuthenticator;
 use Symfony\Bridge\Twig\Mime\TemplatedEmail;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\MailerAssertionsTrait;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\BrowserKit\CookieJar;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\DomCrawler\Crawler;
 
 #[Group('integration')]
 final class MagicLoginControllerTest extends WebTestCase
 {
+    use ClockSensitiveTrait;
     use MailerAssertionsTrait;
 
     private KernelBrowser $client;
@@ -115,6 +118,45 @@ final class MagicLoginControllerTest extends WebTestCase
         self::assertResponseStatusCodeSame(401);
     }
 
+    public function testMagicSessionExpiresAfterOneHundredDays(): void
+    {
+        $clock = self::mockTime();
+        $expiresAt = $clock->now()->getTimestamp() + 8_640_000;
+
+        $this->connect();
+        $cookie = $this->client->getCookieJar()->get('MOCKSESSID');
+        self::assertNotNull($cookie);
+        self::assertSame($expiresAt, (int) $cookie->getExpiresTime());
+        $sessionOptions = self::getContainer()->getParameter('session.storage.options');
+        self::assertSame(8_640_000, $sessionOptions['gc_maxlifetime']);
+        $cookies = clone $this->client->getCookieJar();
+
+        $clock->sleep(8_639_999);
+        $this->client->request('GET', '/_pushword/auth-check');
+        self::assertResponseStatusCodeSame(204);
+
+        $clock->sleep(1);
+        // BrowserKit still sends the cookie since only the application clock advanced.
+        $this->client->request('GET', '/_pushword/auth-check');
+        self::assertResponseRedirects('/login');
+        $this->useCookies($cookies);
+        $this->client->request('GET', '/_pushword/auth-check');
+        self::assertResponseStatusCodeSame(401);
+    }
+
+    public function testAnExistingMagicSessionWithoutAnExpiryRemainsValid(): void
+    {
+        $this->markUsed();
+        $this->client->loginUser($this->token->user, 'main', [
+            MagicLinkAuthenticator::TOKEN_ID => $this->token->id,
+            MagicLinkAuthenticator::TOKEN_VERSION => $this->token->sessionVersion,
+            MagicLinkAuthenticator::TOKEN_CONTEXT => 'main',
+        ]);
+
+        $this->client->request('GET', '/_pushword/auth-check');
+        self::assertResponseStatusCodeSame(204);
+    }
+
     public function testASignedInReaderDoesNotNeedOrReceiveACode(): void
     {
         $this->connect();
@@ -125,6 +167,7 @@ final class MagicLoginControllerTest extends WebTestCase
 
     public function testCodeIsSentOnlyOnRequestAndRecoversInAnotherSession(): void
     {
+        $clock = self::mockTime();
         $this->markUsed();
         $code = $this->requestCode();
         self::assertNotSame($code, $this->reload()->loginCodeHash);
@@ -135,6 +178,9 @@ final class MagicLoginControllerTest extends WebTestCase
         $this->submitCode($crawler, $code);
         self::assertResponseRedirects();
         self::assertNull($this->reload()->loginCodeHash);
+        $cookie = $this->client->getCookieJar()->get('MOCKSESSID');
+        self::assertNotNull($cookie);
+        self::assertSame($clock->now()->getTimestamp() + 8_640_000, (int) $cookie->getExpiresTime());
 
         $this->client->getCookieJar()->clear();
         $crawler = $this->client->request('GET', $this->url);

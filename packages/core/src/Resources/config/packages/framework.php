@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Pushword\Core\Security\MagicLinkAuthenticator;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 
 return static function (ContainerConfigurator $containerConfigurator): void {
@@ -12,6 +13,7 @@ return static function (ContainerConfigurator $containerConfigurator): void {
         ],
         'session' => [
             'cookie_lifetime' => 0,
+            'gc_maxlifetime' => MagicLinkAuthenticator::SESSION_LIFETIME,
             'handler_id' => 'file://%kernel.project_dir%/var/sessions',
         ],
         'php_errors' => [

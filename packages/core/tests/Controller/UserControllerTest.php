@@ -436,6 +436,9 @@ final class UserControllerTest extends WebTestCase
 
         self::assertResponseRedirects();
         self::assertNull($this->client->getCookieJar()->get('REMEMBERME'));
+        $session = $this->client->getCookieJar()->get('MOCKSESSID');
+        self::assertNotNull($session);
+        self::assertNull($session->getExpiresTime());
     }
 
     public function testTemporaryPasswordMustBeChangedBeforeAdminAccess(): void

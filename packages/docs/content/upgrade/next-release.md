@@ -1,5 +1,5 @@
 ---
-title: ''
+title: 'magic-link sessions last up to 100 days'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -34,3 +34,9 @@ belongs in the feature doc, which you link to instead.
 
 Several changes land here between two tags: append to the file, do not replace it.
 -->
+
+**Concerns:** `pushword/core`
+
+## Magic-link session lifetime
+
+New magic-link and recovery-code sessions last up to 100 days. Sites with custom session storage or cleanup can match the new retention period. See [Authentication](/authentication#magic-link).
