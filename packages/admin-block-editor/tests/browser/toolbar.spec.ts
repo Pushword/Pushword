@@ -94,17 +94,22 @@ for (const { name, type, data, field, value, edited } of [
   })
 }
 
+async function waitForAnimations(element: Element): Promise<void> {
+  await Promise.all(element.getAnimations().map(animation => animation.finished))
+}
+
 test('the preview toggle stays clickable when the narrow toolbar moves over it', async ({ editorPage: page }) => {
   await render(page, [
     { id: 'handle-target', type: 'pages_list', data: { kw: 'children' } },
   ])
   const block = page.locator('.ce-block[data-id="handle-target"]')
-  // While its 0.3 s entrance fade runs, a block confines the toggle's z-index;
-  // a person only reaches the toggle after it.
-  await block.evaluate(block => Promise.all(block.getAnimations().map(animation => animation.finished)))
+  // The block's entrance fade confines the toggle's z-index.
+  await block.evaluate(waitForAnimations)
   await expect(page.locator('.codex-editor')).toHaveClass(/codex-editor--narrow/)
   await block.locator('.preview-wrapper').click()
   const toggle = block.locator('.toggle-label')
+  // Entering edit mode moves the toggle down the gutter. Aim at its final position.
+  await toggle.evaluate(waitForAnimations)
   await toggle.hover()
   await page.mouse.down()
   // Reproduce the toolbar moving between pointer down and pointer up.
