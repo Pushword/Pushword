@@ -186,7 +186,7 @@ body.pw-outline-open .content-wrapper {
   font-weight: 500;
 }
 
-/* Keep the same two controls at the right edge of every row. */
+/* Keep direct actions in the same order on every row. */
 .pw-outline-actions {
   display: none;
   align-items: center;
@@ -195,14 +195,16 @@ body.pw-outline-open .content-wrapper {
 }
 
 .pw-outline-row:is(:hover, :focus-within) > .pw-outline-actions,
-.pw-outline-label[aria-current="true"] + .pw-outline-actions,
-.pw-outline-actions:has(:popover-open) {
+.pw-outline-list:not(:has(.pw-outline-row:hover)) .pw-outline-label[aria-current="true"] + .pw-outline-actions,
+.pw-outline-actions:has(:popover-open),
+.pw-outline-actions--dragging {
   display: inline-flex;
 }
 
 .pw-outline-trigger,
+.pw-outline-trash,
 .pw-outline-handle {
-  width: 28px;
+  width: 26px;
   min-height: 32px;
   justify-content: center;
   border-radius: 4px;
@@ -219,12 +221,26 @@ body.pw-outline-open .content-wrapper {
 }
 
 .pw-outline-handle svg {
+  /* Chrome only starts Shift-drag when the draggable button receives the press. */
+  pointer-events: none;
   width: 20px;
   height: 20px;
 }
 
 .pw-outline-handle:active {
   cursor: grabbing;
+}
+
+.pw-outline-trash:is(:hover, :focus-visible) {
+  color: var(--bs-danger-text-emphasis);
+  background: var(--bs-danger-bg-subtle);
+}
+
+.pw-outline-shift-hint {
+  display: block;
+  padding: 5px 9px;
+  color: var(--bs-secondary-color);
+  font-size: var(--pw-text-xs, 12px);
 }
 
 .pw-outline-handle:hover,
@@ -335,7 +351,7 @@ body.pw-outline-open .content-wrapper {
 }
 
 /* Keep the editor's location marker while the fill previews an action. */
-.pw-outline-list:has(.pw-outline-handle:hover, :popover-open) {
+.pw-outline-list:has(.pw-outline-handle:hover, .pw-outline-trash:is(:hover, :focus-visible), .pw-outline-actions--dragging, :popover-open) {
   --pw-current-bg: transparent;
 }
 
@@ -345,21 +361,27 @@ body.pw-outline-open .content-wrapper {
   --pw-target-border: var(--bs-primary-border-subtle);
 }
 
-.pw-outline-item:has(> .pw-outline-row .pw-outline-remove:is(:hover, :focus-visible)) {
+.pw-outline-item:has(> .pw-outline-row :is(.pw-outline-remove, .pw-outline-trash):is(:hover, :focus-visible)) {
   --pw-target-bg: var(--bs-danger-bg-subtle);
   --pw-target-border: var(--bs-danger-border-subtle);
 }
 
-.pw-outline-row:has(.pw-outline-actions:not(.pw-outline-actions--span) :is(.pw-outline-handle:hover, :popover-open)),
-.pw-outline-item:has(> .pw-outline-row .pw-outline-actions--span :is(.pw-outline-handle:hover, :popover-open)) {
-  background: var(--pw-target-bg);
-  box-shadow: inset 0 0 0 1px var(--pw-target-border);
-  border-radius: 6px;
-}
+.pw-outline-item:has(> .pw-outline-row :is(
+  .pw-outline-handle:hover,
+  .pw-outline-trash:is(:hover, :focus-visible),
+  .pw-outline-actions--dragging,
+  :popover-open
+)) {
+  &:has(> .pw-outline-row .pw-outline-actions--span),
+  &:not(:has(> .pw-outline-row .pw-outline-actions--span)) > .pw-outline-row {
+    background: var(--pw-target-bg);
+    box-shadow: inset 0 0 0 1px var(--pw-target-border);
+    border-radius: 6px;
+  }
 
-.pw-outline-item:has(> .pw-outline-row .pw-outline-actions--span :is(.pw-outline-handle:hover, :popover-open))
-  .pw-outline-row {
-  background: transparent;
+  &:has(> .pw-outline-row .pw-outline-actions--span) .pw-outline-row {
+    background: transparent;
+  }
 }
 
 @media (max-width: 1199px), (pointer: coarse) {
@@ -369,6 +391,8 @@ body.pw-outline-open .content-wrapper {
 }
 
 @media (max-width: 560px), (pointer: coarse) {
+  .pw-outline-actions > .pw-outline-trash,
+  .pw-outline-shift-hint,
   .pw-outline-actions > .pw-outline-handle {
     display: none;
   }

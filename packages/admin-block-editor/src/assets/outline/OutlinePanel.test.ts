@@ -23,6 +23,7 @@ const labels: OutlineLabels = {
   headingOnly: 'Heading only',
   moveDown: 'Move down',
   moveUp: 'Move up',
+  shiftHint: 'Hold Shift for the heading alone.',
   wholeSection: 'Entire section',
 }
 
@@ -271,16 +272,112 @@ describe('OutlinePanel actions', () => {
       expect(triggers[0]!.getAttribute('aria-label')).toBe('Actions')
       expect(triggers[0]!.textContent).toBe('⋯')
       expect(triggers[0]!.popoverTargetElement).toBe(menu)
+      const trash = row.querySelector<HTMLButtonElement>('.pw-outline-trash')!
+      expect(trash.querySelector('svg')).not.toBeNull()
+      expect(trash.textContent).toBe('')
+      expect(trash.tabIndex).toBe(-1)
+      expect(trash.popoverTargetElement).toBe(menu)
+      expect(trash.popoverTargetAction).toBe('hide')
       expect(row.querySelectorAll('.pw-outline-remove')).toHaveLength(1)
       expect(row.querySelectorAll('button:not([type="button"])')).toHaveLength(0)
     }
     expect(rows()[0]!.querySelector('.pw-outline-scopes')).toBeNull()
+    expect(rows()[0]!.querySelector('.pw-outline-shift-hint')).toBeNull()
+    expect(rows()[1]!.querySelector('.pw-outline-shift-hint')?.textContent).toBe(labels.shiftHint)
     expect(rows()[1]!.querySelectorAll('.pw-outline-scopes button')).toHaveLength(2)
     expect(rows()[0]!.querySelector('.pw-outline-handle')?.getAttribute('aria-label')).toBe('Move the block')
     expect(action(0, 'Move up').disabled).toBe(true)
     expect(action(0, 'Move down').disabled).toBe(false)
     expect(action(1, 'Move up').disabled).toBe(false)
     expect(action(1, 'Move down').disabled).toBe(true)
+  })
+
+  it('previews Shift without changing the menu choice, and resets on blur or pointer exit', () => {
+    sectionPanel()
+    const actions = rows()[1]!.querySelector('.pw-outline-actions')!
+    const grip = actions.querySelector<HTMLButtonElement>('.pw-outline-handle')!
+    const trash = actions.querySelector<HTMLButtonElement>('.pw-outline-trash')!
+    grip.dispatchEvent(new MouseEvent('mouseenter', { shiftKey: true }))
+    expect(grip.title).toBe('Move the heading')
+    expect(trash.title).toBe('Delete the heading')
+    expect(actions.classList.contains('pw-outline-actions--span')).toBe(false)
+    window.dispatchEvent(new Event('blur'))
+    expect(grip.title).toBe('Move the section')
+    expect(trash.title).toBe('Delete the section…')
+    grip.dispatchEvent(new MouseEvent('mouseleave'))
+
+    trash.dispatchEvent(new MouseEvent('mouseenter'))
+    const shiftDown = new KeyboardEvent('keydown', { key: 'Shift', shiftKey: true, bubbles: true })
+    trash.addEventListener('keydown', (event) => event.stopPropagation())
+    trash.dispatchEvent(shiftDown)
+    expect(trash.getAttribute('aria-label')).toBe('Delete the heading')
+    expect(action(1, 'Entire section').getAttribute('aria-pressed')).toBe('true')
+    trash.addEventListener('keyup', (event) => event.stopPropagation())
+    trash.dispatchEvent(new KeyboardEvent('keyup', { key: 'Shift', bubbles: true }))
+    expect(trash.title).toBe('Delete the section…')
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', shiftKey: true }))
+    trash.dispatchEvent(new MouseEvent('mouseleave'))
+    expect(actions.classList.contains('pw-outline-actions--span')).toBe(true)
+    expect(trash.title).toBe('Delete the section…')
+  })
+
+  it('leaves the preview alone for external drags and stops listening with the editor', () => {
+    sectionPanel()
+    const trash = rows()[1]!.querySelector<HTMLButtonElement>('.pw-outline-trash')!
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', shiftKey: true }))
+    window.dispatchEvent(new Event('blur'))
+    expect(trash.title).toBe('Delete the section…')
+    trash.dispatchEvent(new MouseEvent('mouseenter'))
+    const external = new MouseEvent('dragover', { shiftKey: true, bubbles: true, cancelable: true })
+    expect(trash.dispatchEvent(external)).toBe(true)
+    expect(document.querySelector('.pw-outline-drop--above, .pw-outline-drop--below')).toBeNull()
+    expect(trash.title).toBe('Delete the section…')
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', shiftKey: true }))
+    expect(trash.title).toBe('Delete the heading')
+    editorListeners.abort()
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Shift' }))
+    window.dispatchEvent(new Event('blur'))
+    expect(trash.title).toBe('Delete the heading')
+  })
+
+  it('uses the click modifier on the direct trash button, including on a folded section', () => {
+    const source = sectionPanel()
+    rows()[1]!.querySelector<HTMLButtonElement>('.pw-outline-caret')!.click()
+    const trash = rows()[1]!.querySelector<HTMLButtonElement>('.pw-outline-trash')!
+    confirmDelete.mockReturnValue(false)
+    trash.click()
+    expect(confirmDelete).toHaveBeenCalledWith(labels.confirmDeleteSection)
+    expect(source.deleted).toEqual([])
+    trash.dispatchEvent(new MouseEvent('click', { shiftKey: true }))
+    expect(source.deleted).toEqual([[1, 1]])
+    expect(rows().map(rowText)).toEqual(['intro', 'body'])
+    expect(confirmDelete).toHaveBeenCalledTimes(1)
+  })
+
+  it('confirms one direct section deletion and ignores a repeated click on the removed row', () => {
+    const source = sectionPanel()
+    confirmDelete.mockReturnValue(true)
+    const trash = rows()[1]!.querySelector<HTMLButtonElement>('.pw-outline-trash')!
+    trash.click()
+    trash.click()
+    expect(confirmDelete).toHaveBeenCalledTimes(1)
+    expect(source.deleted).toEqual([[1, 2]])
+  })
+
+  it('keeps groups atomic and ordinary blocks independent even with Shift', () => {
+    const source = buildPanel([
+      entry(0, 'groupStart', ''),
+      entry(1, 'paragraph', 'inside'),
+      entry(2, 'groupEnd', ''),
+      entry(3, 'paragraph', 'after'),
+    ])
+    for (const label of ['Delete the group', 'Delete the block']) {
+      const trash = rows()[0]!.querySelector<HTMLButtonElement>('.pw-outline-trash')!
+      expect(trash.title).toBe(label)
+      trash.dispatchEvent(new MouseEvent('click', { shiftKey: true }))
+    }
+    expect(source.deleted).toEqual([[0, 2], [0, 0]])
+    expect(confirmDelete).not.toHaveBeenCalled()
   })
 
   it('deletes a leaf as a single block', () => {
@@ -304,6 +401,7 @@ describe('OutlinePanel actions', () => {
       entry(0, 'header', 'A', 2),
       entry(1, 'paragraph', 'Body'),
     ], undefined, legacyLabels)
+    expect(rows()[0]?.querySelector('.pw-outline-shift-hint')).toBeNull()
     expect(rows()[0]?.querySelector('.pw-outline-trigger')?.getAttribute('aria-label')).toBe('Outline')
     expect(action(0, 'Move the section').getAttribute('aria-pressed')).toBe('true')
     expect(action(0, 'Move the heading').getAttribute('aria-pressed')).toBe('false')
@@ -504,6 +602,17 @@ describe('OutlinePanel stale rows', () => {
 
     expect(source.moved).toEqual([])
   })
+
+  it('refuses a Shift drop during a pending structural edit', () => {
+    const list = twoSections()
+    const source = buildPanel(list)
+    rows()[0]!.querySelector('.pw-outline-handle')!.dispatchEvent(new Event('dragstart'))
+    list.pop()
+    panel.scheduleRefresh()
+    rows()[2]!.dispatchEvent(new MouseEvent('drop', { clientY: -5, shiftKey: true }))
+    expect(source.moved).toEqual([])
+    expect(rows().map(rowText)).toEqual(['A', 'a body', 'B'])
+  })
 })
 
 describe('OutlinePanel drag and drop', () => {
@@ -513,6 +622,91 @@ describe('OutlinePanel drag and drop', () => {
       new Event('dragstart'),
     )
   }
+
+  it('allows a heading to land inside its own section only while Shift is held', () => {
+    const source = buildPanel([
+      entry(0, 'header', 'Section', 2),
+      entry(1, 'paragraph', 'First'),
+      entry(2, 'paragraph', 'Last'),
+    ])
+    const actions = rows()[0]!.querySelector('.pw-outline-actions')!
+    const last = rows()[2]!
+    dragFromRow(0)
+    actions.querySelector('.pw-outline-handle')!.dispatchEvent(new MouseEvent('mouseleave'))
+    expect(actions.classList.contains('pw-outline-actions--dragging')).toBe(true)
+    const over = (shiftKey: boolean) => new MouseEvent('dragover', {
+      shiftKey, clientY: -5, cancelable: true, bubbles: true,
+    })
+    expect(last.dispatchEvent(over(false))).toBe(true)
+    const dataTransfer = { dropEffect: 'none' }
+    expect(last.dispatchEvent(Object.assign(over(true), { dataTransfer }))).toBe(false)
+    expect(dataTransfer.dropEffect).toBe('move')
+    expect(actions.classList.contains('pw-outline-actions--span')).toBe(false)
+    expect(last.classList.contains('pw-outline-drop--above')).toBe(true)
+    expect(last.dispatchEvent(over(false))).toBe(true)
+    expect(actions.classList.contains('pw-outline-actions--span')).toBe(true)
+    expect(last.classList.contains('pw-outline-drop--above')).toBe(false)
+    const drop = new MouseEvent('drop', { clientY: -5, shiftKey: true, cancelable: true, bubbles: true })
+    expect(last.dispatchEvent(drop)).toBe(false)
+    expect(source.moved).toEqual([[0, 0, 2]])
+    expect(actions.classList.contains('pw-outline-actions--dragging')).toBe(false)
+  })
+
+  it('clears the end-of-list drop marker on Shift release or cancellation', () => {
+    buildPanel([entry(0, 'header', 'Title', 2), entry(1, 'paragraph', 'Inside')])
+    const list = document.querySelector('.pw-outline-list')!
+    const last = rows()[1]!
+    dragFromRow(0)
+    const over = (shiftKey: boolean) => new MouseEvent('dragover', { shiftKey, cancelable: true })
+    expect(list.dispatchEvent(over(true))).toBe(false)
+    expect(last.classList.contains('pw-outline-drop--below')).toBe(true)
+    expect(list.dispatchEvent(over(false))).toBe(true)
+    expect(last.classList.contains('pw-outline-drop--below')).toBe(false)
+    list.dispatchEvent(over(true))
+    rows()[0]!.querySelector('.pw-outline-handle')!.dispatchEvent(new Event('dragend'))
+    expect(last.classList.contains('pw-outline-drop--below')).toBe(false)
+  })
+
+  it('keeps Shift attached to the dragged heading when passing another grip', () => {
+    const source = buildPanel([
+      entry(0, 'header', 'A', 2),
+      entry(1, 'paragraph', 'Inside A'),
+      entry(2, 'header', 'B', 2),
+      entry(3, 'paragraph', 'Inside B'),
+    ])
+    const first = rows()[0]!.querySelector('.pw-outline-handle')!
+    dragFromRow(0)
+    rows()[2]!.querySelector('.pw-outline-handle')!.dispatchEvent(new MouseEvent('mouseenter'))
+    rows()[2]!.dispatchEvent(new MouseEvent('drop', { clientY: -5, shiftKey: true }))
+    first.dispatchEvent(new Event('dragend'))
+    expect(source.moved).toEqual([[0, 0, 2]])
+  })
+
+  it('resets the preview on cancellation and keeps the selected group intact on a list drop', () => {
+    const source = buildPanel([
+      entry(0, 'header', 'Title', 2),
+      entry(1, 'paragraph', 'body'),
+      entry(2, 'groupStart', ''),
+      entry(3, 'paragraph', 'inside'),
+      entry(4, 'groupEnd', ''),
+      entry(5, 'paragraph', 'end'),
+    ])
+    const handle = rows()[0]!.querySelector<HTMLButtonElement>('.pw-outline-handle')!
+    handle.dispatchEvent(new MouseEvent('dragstart', { shiftKey: true }))
+    expect(handle.title).toBe('Move the heading')
+    handle.dispatchEvent(new Event('dragend'))
+    expect(handle.title).toBe('Move the section')
+    expect(document.querySelector('.pw-outline-actions--dragging')).toBeNull()
+    dragFromRow(2)
+    const list = document.querySelector('.pw-outline-list')!
+    // Whitespace inside a subtree is not the padding after the list.
+    list.querySelector('.pw-outline-children')!.dispatchEvent(new MouseEvent('drop', { bubbles: true }))
+    expect(source.moved).toEqual([])
+    list.dispatchEvent(new MouseEvent('dragover', { shiftKey: true }))
+    expect(rows().pop()!.classList.contains('pw-outline-drop--below')).toBe(true)
+    list.dispatchEvent(new MouseEvent('drop', { shiftKey: true }))
+    expect(source.moved).toEqual([[2, 4, 6]])
+  })
 
   it('moves a block dropped above another row', () => {
     const source = buildPanel([
@@ -553,6 +747,8 @@ describe('OutlinePanel drag and drop', () => {
     const close = Object.assign(new Event('beforetoggle'), { newState: 'closed' })
     rows()[0]!.querySelector('.pw-outline-menu')!.dispatchEvent(close)
     expect(action(0, 'Entire section').getAttribute('aria-pressed')).toBe('true')
+    expect(rows()[0]!.querySelector('.pw-outline-handle')!.getAttribute('aria-label')).toBe('Move the heading')
+    expect(rows()[0]!.querySelector('.pw-outline-actions--span')).toBeNull()
     rows()[2]!.dispatchEvent(new MouseEvent('drop', { clientY: -5 }))
     expect(source.moved).toEqual([[0, 0, 2]])
   })
@@ -568,6 +764,7 @@ describe('OutlinePanel drag and drop', () => {
     rows()[1]?.dispatchEvent(new MouseEvent('drop', { clientY: -5 }))
 
     expect(source.moved).toEqual([])
+    expect(document.querySelector('.pw-outline-actions--dragging')).toBeNull()
   })
 })
 

@@ -40,5 +40,5 @@ Several changes land here between two tags: append to the file, do not replace i
 ## Block editor outline
 
 The [outline](/extension/admin-block-editor#outline-panel) uses one grip per row.
-Dragging a heading moves its section by default. Choose **Heading only** in **⋯** to move or delete just the heading.
+Dragging or deleting a heading targets its section by default. Hold `Shift` or choose **Heading only** in **⋯** to move or delete just the heading.
 **If you override `editorjs_widget.html.twig` and supply your own outline labels**, copy the updated `outline.labels` from the bundled template.
