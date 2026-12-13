@@ -139,7 +139,16 @@
                     {{ 'newsletter.catalogue.unknown'|trans }}
                   {% endif %}
                 </td>{% endif %}
-                <td data-label="{{ 'newsletter.catalogue.actions'|trans }}"><div class="pw-catalogue-row-actions">{% for label, url in item.actions %}<a class="pw-catalogue-row-link" href="{{ url }}">{{ label|trans }}</a>{% endfor %}</div></td>
+                <td data-label="{{ 'newsletter.catalogue.actions'|trans }}">
+                  <div class="pw-catalogue-row-actions">
+                    {% for label, url in item.actions %}
+                      {% if label == 'newsletter.campaign.action.review' and item.source == 'pushword' and item.status != 'draft' %}
+                        {% set label = 'newsletter.statistics.reviewCampaign' %}
+                      {% endif %}
+                      <a class="pw-catalogue-row-link" href="{{ url }}">{{ label|trans }}</a>
+                    {% endfor %}
+                  </div>
+                </td>
               </tr>
             {% endfor %}
           </tbody>

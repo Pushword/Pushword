@@ -68,7 +68,7 @@ final class CampaignIndexTest extends AbstractNewsletterTestCase
         self::assertCount(1, $local);
         self::assertCount(1, $remote);
         self::assertSame('/commercial-results', $local->selectLink('Commercial results')->attr('href'));
-        self::assertStringContainsString('/newsletter/campaign/'.$nativeId, $local->selectLink('Review')->attr('href') ?? '');
+        self::assertSame('/admin/newsletter/campaign/'.$nativeId, $local->selectLink('Review campaign')->attr('href'));
         self::assertSame('https://example.tld/campaign/'.$nativeId, $remote->selectLink('Open source')->attr('href'));
         self::assertSame('https://example.tld/campaign/'.$nativeId, $remote->selectLink('<script>External</script>')->attr('href'));
         self::assertSame('Not provided', $remote->filter('td')->eq(1)->text());
@@ -131,6 +131,7 @@ final class CampaignIndexTest extends AbstractNewsletterTestCase
             );
             self::assertSame('1 queued · 1 with gateway · 1 sent, awaiting delivery confirmation · 1 failed · 1 excluded', $smsRow->filter('[data-delivery-channel="sms"] div')->text());
             $mixedRow = $crawler->filter(\sprintf('tr[%s="%s%d"]', $attribute, $prefix, $mixed->id));
+            self::assertSame('/admin/newsletter/campaign/'.$mixed->id, parse_url($mixedRow->selectLink('Review campaign')->link()->getUri(), \PHP_URL_PATH));
             self::assertSame(['email', 'sms'], $mixedRow->filter('[data-delivery-channel]')->extract(['data-delivery-channel']));
             self::assertSame('Email · 1 of 5 sent', $mixedRow->filter('[data-delivery-channel="email"] span')->text());
             self::assertSame('incl. 1 bounced · 1 queued · 1 failed · 1 excluded', $mixedRow->filter('[data-delivery-channel="email"] div')->text());
@@ -147,6 +148,8 @@ final class CampaignIndexTest extends AbstractNewsletterTestCase
                 $row = $crawler->filter(\sprintf('tr[%s="%s%d"]', $attribute, $prefix, $campaign->id));
                 self::assertCount(1, $row);
                 self::assertCount(0, $row->filter('progress'));
+                $reviewLabel = $campaign->isDraft() ? 'Review and send' : 'Review campaign';
+                self::assertSame('/admin/newsletter/campaign/'.$campaign->id, parse_url($row->selectLink($reviewLabel)->link()->getUri(), \PHP_URL_PATH));
             }
 
             self::assertCount(0, $crawler->filter('[data-column="recipientCount"], [data-column="sentCount"]'));

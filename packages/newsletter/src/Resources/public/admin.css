@@ -82,9 +82,41 @@ body[data-newsletter] .datagrid :is(td[data-column='name'], td[data-column='subj
 .pw-campaign-progress {
   display: block;
   inline-size: min(100%, 10rem);
-  block-size: 0.625rem;
+  block-size: 0.5rem;
   margin-block: 0.25rem;
   accent-color: var(--color-primary);
+}
+
+@media (forced-colors: none) {
+  .pw-campaign-progress {
+    appearance: none;
+    overflow: hidden;
+    border: 0;
+    border-radius: var(--pw-radius-sm);
+    background: var(--bs-border-color);
+    color: var(--link-color);
+  }
+
+  .pw-campaign-progress::-webkit-progress-bar { background: transparent; }
+  .pw-campaign-progress::-webkit-progress-value { background: currentColor; }
+  .pw-campaign-progress::-moz-progress-bar { background: currentColor; }
+}
+
+@media (max-width: 767px) {
+  body[data-newsletter] .datagrid tr:not(.empty-row) td[data-column='deliveryProgress'] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: 0.5rem;
+    padding-inline: var(--ea-sp-4);
+  }
+
+  body[data-newsletter] .datagrid td[data-column='deliveryProgress']::before {
+    position: static;
+    inline-size: auto;
+    padding: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 
 .pw-newsletter-empty {
