@@ -64,6 +64,7 @@ describe('Notice block UI', () => {
     expect(wrapper.querySelector<HTMLTextAreaElement>('.cdx-notice__title')?.value).toBe(
       'Version',
     )
+    expect(wrapper.querySelector('.cdx-notice__title-field')?.getAttribute('data-title')).toBe('Version')
     expect(tool.save()).toEqual({
       level: 'warning',
       title: 'Version',
@@ -90,6 +91,7 @@ describe('Notice block UI', () => {
 
     expect(title.value).toBe('What should I bring to my first outing?')
     expect(title.selectionStart).toBe(21)
+    expect(title.parentElement?.getAttribute('data-title')).toBe(title.value)
     expect(Notice.exportToMarkdown(tool.save())).toBe('> [!faq] What should I bring to my first outing?\n> Warm clothes.')
   })
 

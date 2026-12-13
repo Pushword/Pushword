@@ -266,6 +266,7 @@ describe('OutlinePanel actions', () => {
       const triggers = row.querySelectorAll<HTMLButtonElement>('.pw-outline-trigger')
       expect(handles).toHaveLength(1)
       expect(handles[0]!.draggable).toBe(true)
+      expect(handles[0]!.textContent).toBe('')
       expect(handles[0]!.tabIndex).toBe(-1)
       expect(handles[0]!.popoverTargetElement).toBe(menu)
       expect(triggers).toHaveLength(1)
@@ -282,6 +283,7 @@ describe('OutlinePanel actions', () => {
       expect(row.querySelectorAll('button:not([type="button"])')).toHaveLength(0)
     }
     expect(rows()[0]!.querySelector('.pw-outline-scopes')).toBeNull()
+    expect(rows()[0]!.querySelector('.pw-outline-label')?.hasAttribute('data-block-id')).toBe(false)
     expect(rows()[0]!.querySelector('.pw-outline-shift-hint')).toBeNull()
     expect(rows()[1]!.querySelector('.pw-outline-shift-hint')?.textContent).toBe(labels.shiftHint)
     expect(rows()[1]!.querySelectorAll('.pw-outline-scopes button')).toHaveLength(2)
@@ -312,6 +314,8 @@ describe('OutlinePanel actions', () => {
     trash.dispatchEvent(shiftDown)
     expect(trash.getAttribute('aria-label')).toBe('Delete the heading')
     expect(action(1, 'Entire section').getAttribute('aria-pressed')).toBe('true')
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Control' }))
+    expect(trash.title).toBe('Delete the heading')
     trash.addEventListener('keyup', (event) => event.stopPropagation())
     trash.dispatchEvent(new KeyboardEvent('keyup', { key: 'Shift', bubbles: true }))
     expect(trash.title).toBe('Delete the section…')
@@ -449,6 +453,19 @@ describe('OutlinePanel actions', () => {
     expect(rows().map(rowText)).toEqual(['intro'])
   })
 
+  it('resets the heading-only choice when its menu closes', () => {
+    sectionPanel()
+    const menu = rows()[1]!.querySelector('.pw-outline-menu')!
+    action(1, 'Heading only').click()
+
+    menu.dispatchEvent(Object.assign(new Event('beforetoggle'), { newState: 'open' }))
+    expect(action(1, 'Heading only').getAttribute('aria-pressed')).toBe('true')
+
+    menu.dispatchEvent(Object.assign(new Event('beforetoggle'), { newState: 'closed' }))
+    expect(action(1, 'Entire section').getAttribute('aria-pressed')).toBe('true')
+    expect(action(1, 'Delete the section…')).toBeDefined()
+  })
+
   it('moves a whole section past its neighbour, then moves only the selected heading', () => {
     const source = buildPanel([
       entry(0, 'header', 'First', 2),
@@ -543,6 +560,21 @@ describe('OutlinePanel stale rows', () => {
     expect(confirmDelete).not.toHaveBeenCalled()
     expect(source.deleted).toEqual([])
     expect(rows().map(rowText)).toEqual(['a body', 'B', 'b body'])
+  })
+
+  it('refuses to delete a section that moved before the editor reports the change', () => {
+    confirmDelete.mockReturnValue(true)
+    const list = twoSections().map((block) => ({ ...block, id: block.label }))
+    const source = buildPanel(list)
+    const trash = rows()[2]!.querySelector<HTMLButtonElement>('.pw-outline-trash')!
+
+    list.unshift({ ...entry(0, 'paragraph', 'New paragraph'), id: 'new' })
+    list.forEach((block, index) => (block.index = index))
+    trash.click()
+
+    expect(confirmDelete).not.toHaveBeenCalled()
+    expect(source.deleted).toEqual([])
+    expect(rows().map(rowText)).toEqual(['New paragraph', 'A', 'a body', 'B', 'b body'])
   })
 
   it('keeps deletion available when a pending editor refresh preserves the section indices', () => {

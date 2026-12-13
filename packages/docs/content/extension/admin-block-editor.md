@@ -214,15 +214,15 @@ the trash icon to act on the heading alone. You can press or release `Shift`
 during a drag. The highlighted rows show what will move or be deleted.
 Deleting a whole section asks for confirmation.
 
-Open **⋯** to move up, move down or delete, including on touchscreens. On a
-heading, choose **Entire section** or **Heading only**. Closing the menu
-resets the choice.
+Open **⋯** to move up, move down or delete, including on touchscreens. For
+headings with content, choose **Entire section** or **Heading only**. Closing
+the menu resets the choice.
 
 With a row label focused, `Alt+Arrow` moves the block one row and
 `Alt+Shift+Arrow` swaps whole sections. Groups always move as a unit.
 
-The rail overlays the admin navigation; collapse it (state is remembered) to
-get the menu back — the opener stays pinned top-left.
+Collapse the outline to show the admin navigation. The editor remembers your
+choice, and you can reopen the outline from the admin menu.
 
 ### Pages List block
 

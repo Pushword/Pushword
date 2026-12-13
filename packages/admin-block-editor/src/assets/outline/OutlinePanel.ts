@@ -233,7 +233,8 @@ export class OutlinePanel {
    * click away, correctly numbered.
    */
   private actsOnCurrentRender(renderedAt: number): boolean {
-    if (this.refreshTimer !== null) this.refresh(true)
+    // Editor.js batches change notifications. Recheck block identities even before a refresh is queued.
+    if (this.refreshTimer !== null || this.topology !== '') this.refresh(true)
 
     return renderedAt === this.generation
   }
