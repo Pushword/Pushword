@@ -57,7 +57,17 @@ final class CampaignIndexTest extends AbstractNewsletterTestCase
         $nativeId = (string) $native->id;
         self::getContainer()->get(EventDispatcherInterface::class)->addListener(CollectCampaignIndex::class, static function (CollectCampaignIndex $index) use ($nativeId): void {
             $index->items['pushword:'.$nativeId]->actions['Commercial results'] = '/commercial-results';
-            $index->add(new CampaignIndexItem('external', $nativeId, '<script>External</script>', scheduledAt: new DateTimeImmutable('2026-11-01 12:00:00'), actions: ['Open source' => 'https://example.tld/campaign/'.$nativeId, 'Other report' => '/other-report']));
+            $index->add(new CampaignIndexItem(
+                'external',
+                $nativeId,
+                '<script>External</script>',
+                scheduledAt: new DateTimeImmutable('2026-11-01 12:00:00'),
+                actions: [
+                    'Open source' => 'https://example.tld/campaign/'.$nativeId,
+                    'Other report' => '/other-report',
+                    'newsletter.campaign.action.review' => '/external-review',
+                ],
+            ));
             $index->notices['external'] = 'Last synchronized yesterday. <script>Notice</script>';
         });
 
@@ -70,6 +80,7 @@ final class CampaignIndexTest extends AbstractNewsletterTestCase
         self::assertSame('/commercial-results', $local->selectLink('Commercial results')->attr('href'));
         self::assertSame('/admin/newsletter/campaign/'.$nativeId, $local->selectLink('Review campaign')->attr('href'));
         self::assertSame('https://example.tld/campaign/'.$nativeId, $remote->selectLink('Open source')->attr('href'));
+        self::assertSame('/external-review', $remote->selectLink('Review and send')->attr('href'));
         self::assertSame('https://example.tld/campaign/'.$nativeId, $remote->selectLink('<script>External</script>')->attr('href'));
         self::assertSame('Not provided', $remote->filter('td')->eq(1)->text());
         self::assertSame('Not provided', $remote->filter('td')->eq(3)->text());
