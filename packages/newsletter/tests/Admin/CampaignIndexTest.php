@@ -95,6 +95,11 @@ final class CampaignIndexTest extends AbstractNewsletterTestCase
         $smsOnly = $this->createCampaign($audience, subject: 'Progress SMS only')->markSending(0);
         $mixed = $this->createCampaign($audience, subject: 'Progress mixed')->markSending(5);
         $mixed->incrementSent()->incrementFailed()->incrementBounce();
+        $paused = $this->createCampaign($audience, subject: 'Progress paused')->markSending(5)->incrementSent();
+        $paused->setPaused(true);
+
+        $sent = $this->createCampaign($audience, subject: 'Progress sent')->markSending(1)->incrementSent()->markSent();
+        $empty = $this->createCampaign($audience, subject: 'Progress empty')->markSending(0);
 
         $pending = new CampaignRecipient($mixed, $this->createContact($audience, 'pending@example.test'));
         $excluded = new CampaignRecipient($mixed, $this->createContact($audience, 'excluded@example.test'))->markSkipped();
@@ -120,6 +125,10 @@ final class CampaignIndexTest extends AbstractNewsletterTestCase
             self::assertSame(['sms'], $smsRow->filter('[data-delivery-channel]')->extract(['data-delivery-channel']));
             self::assertStringNotContainsString('Draft', $smsRow->text());
             self::assertSame('SMS · 1 of 6 delivered', $smsRow->filter('[data-delivery-channel="sms"] span')->text());
+            self::assertSame(
+                [['1', '6', 'SMS · 1 of 6 delivered']],
+                $smsRow->filter('progress')->extract(['value', 'max', 'aria-label']),
+            );
             self::assertSame('1 queued · 1 with gateway · 1 sent, awaiting delivery confirmation · 1 failed · 1 excluded', $smsRow->filter('[data-delivery-channel="sms"] div')->text());
             $mixedRow = $crawler->filter(\sprintf('tr[%s="%s%d"]', $attribute, $prefix, $mixed->id));
             self::assertSame(['email', 'sms'], $mixedRow->filter('[data-delivery-channel]')->extract(['data-delivery-channel']));
@@ -127,9 +136,19 @@ final class CampaignIndexTest extends AbstractNewsletterTestCase
             self::assertSame('incl. 1 bounced · 1 queued · 1 failed · 1 excluded', $mixedRow->filter('[data-delivery-channel="email"] div')->text());
             self::assertSame('SMS · 0 of 1 delivered', $mixedRow->filter('[data-delivery-channel="sms"] span')->text());
             self::assertSame('1 queued', $mixedRow->filter('[data-delivery-channel="sms"] div')->text());
+            self::assertSame(
+                [['1', '5', 'Email · 1 of 5 sent'], ['0', '1', 'SMS · 0 of 1 delivered']],
+                $mixedRow->filter('progress')->extract(['value', 'max', 'aria-label']),
+            );
             $draftRow = $crawler->filter(\sprintf('tr[%s="%s%d"]', $attribute, $prefix, $draft->id));
             self::assertCount(0, $draftRow->filter('[data-delivery-channel]'));
             self::assertStringContainsString('To review', $draftRow->filter('[data-label="Status"]')->text());
+            foreach ([$draft, $paused, $sent, $empty] as $campaign) {
+                $row = $crawler->filter(\sprintf('tr[%s="%s%d"]', $attribute, $prefix, $campaign->id));
+                self::assertCount(1, $row);
+                self::assertCount(0, $row->filter('progress'));
+            }
+
             self::assertCount(0, $crawler->filter('[data-column="recipientCount"], [data-column="sentCount"]'));
         }
 
@@ -139,7 +158,10 @@ final class CampaignIndexTest extends AbstractNewsletterTestCase
         $crawler = $this->client->request(Request::METHOD_GET, '/admin/newsletter/campaign?query=Progress');
         self::assertResponseIsSuccessful();
         $smsRow = $crawler->filter('tr[data-id="'.$smsOnly->id.'"] [data-delivery-channel="sms"]');
+        $emailRow = $crawler->filter('tr[data-id="'.$mixed->id.'"] [data-delivery-channel="email"]');
         self::assertSame('SMS · 1 livré sur 6', $smsRow->filter('span')->text());
+        self::assertSame('SMS · 1 livré sur 6', $smsRow->filter('progress')->attr('aria-label'));
+        self::assertSame('E-mail · 1 envoyé sur 5', $emailRow->filter('progress')->attr('aria-label'));
         self::assertStringContainsString('1 envoyé, livraison à confirmer · 1 échec', $smsRow->text());
         self::assertSame('SMS · 0 livrés sur 1', $crawler->filter('tr[data-id="'.$mixed->id.'"] [data-delivery-channel="sms"] span')->text());
     }

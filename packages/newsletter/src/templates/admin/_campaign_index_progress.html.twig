@@ -1,1 +1,1 @@
-{{ include('@PushwordNewsletter/admin/_campaign_progress.html.twig', {channels: field.value ?? {}}, with_context: false) }}
+{{ include('@PushwordNewsletter/admin/_campaign_progress.html.twig', {channels: field.value ?? {}, isSending: entity.instance.isSending}, with_context: false) }}

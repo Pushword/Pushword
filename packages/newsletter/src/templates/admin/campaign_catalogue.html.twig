@@ -134,7 +134,7 @@
                 <td data-label="{{ 'newsletter.catalogue.sentAt'|trans }}">{{ item.sentAt ? item.sentAt|format_datetime('medium', 'short', timezone: timezone) : 'newsletter.catalogue.unknown'|trans }}</td>
                 {% if showDeliveryProgress %}<td data-label="{{ 'newsletter.campaign.progress.title'|trans }}">
                   {% if item.source == 'pushword' %}
-                    {{ include('@PushwordNewsletter/admin/_campaign_progress.html.twig', {channels: deliveryProgress[item.id] ?? {}}, with_context: false) }}
+                    {{ include('@PushwordNewsletter/admin/_campaign_progress.html.twig', {channels: deliveryProgress[item.id] ?? {}, isSending: item.status == 'sending'}, with_context: false) }}
                   {% else %}
                     {{ 'newsletter.catalogue.unknown'|trans }}
                   {% endif %}

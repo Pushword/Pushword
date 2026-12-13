@@ -4,7 +4,11 @@
   <ul class="list-unstyled mb-0">
     {% for channel, progress in channels %}
       <li data-delivery-channel="{{ channel }}"{% if not loop.first %} class="mt-2"{% endif %}>
-        <span class="fw-semibold">{{ ('newsletter.campaign.progress.' ~ channel)|trans({'%count%': progress.done, '%total%': progress.total|format_number}) }}</span>
+        {% set label = ('newsletter.campaign.progress.' ~ channel)|trans({'%count%': progress.done, '%total%': progress.total|format_number}) %}
+        <span class="fw-semibold">{{ label }}</span>
+        {% if isSending and progress.total > 0 %}
+          <progress class="pw-campaign-progress" value="{{ progress.done }}" max="{{ progress.total }}" aria-label="{{ label }}"></progress>
+        {% endif %}
         {% set details = ['bounced', 'queued', 'accepted', 'unconfirmed', 'failed', 'excluded']|filter(state => (progress.details[state] ?? 0) > 0) %}
         {% if details is not empty %}
           <div class="small text-muted">

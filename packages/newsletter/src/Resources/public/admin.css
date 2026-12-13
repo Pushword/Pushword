@@ -79,6 +79,14 @@ body[data-newsletter] .datagrid :is(td[data-column='name'], td[data-column='subj
   font-weight: 600;
 }
 
+.pw-campaign-progress {
+  display: block;
+  inline-size: min(100%, 10rem);
+  block-size: 0.625rem;
+  margin-block: 0.25rem;
+  accent-color: var(--color-primary);
+}
+
 .pw-newsletter-empty {
   padding-block: 4rem;
 }
