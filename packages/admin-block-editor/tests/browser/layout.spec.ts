@@ -1,6 +1,7 @@
 import { test, expect, render } from './fixtures'
 
 test('the outline highlights the block focused by click or keyboard', async ({ editorPage: page }) => {
+  await render(page, [{ type: 'paragraph', data: { text: 'Baseline' } }])
   await page.setViewportSize({ width: 1440, height: 900 })
   if (await page.locator('.pw-outline').isHidden()) await page.locator('.pw-outline-opener').click()
 
