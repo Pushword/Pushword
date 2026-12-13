@@ -205,14 +205,17 @@ shows an error and leaves the existing link unchanged.
 
 A collapsible left rail lists the blocks in use — in the block editor and in
 its Markdown/JSON source views alike. Headings nest their sections, group
-markers nest their content, and each row offers:
+markers nest their content, and the outline highlights the block you're editing.
+Click a row to jump to its block or use the caret to fold a section.
 
-- click to scroll to the block (highlighted on arrival),
-- a caret to fold or unfold a section,
-- drag handles — headings carry two, one for the heading alone and one for the
-  whole section; keyboard: `Alt+Arrow` moves a block one row, `Alt+Shift+Arrow`
-  swaps a section with the neighbouring one, bodies included,
-- delete, for the block or the whole section/group (undo restores everything).
+Drag a row by its grip, or open **⋯** to move it up, move it down or delete it.
+On a heading, the highlighted rows show which blocks the action affects.
+**Entire section** includes the heading and its contents. Choose **Heading only**
+to leave the contents in place, then use the grip or a menu command. Closing
+the menu resets the choice. Deleting a whole section asks for confirmation.
+
+With a row label focused, `Alt+Arrow` moves the block one row and
+`Alt+Shift+Arrow` swaps whole sections. Groups always move as a unit.
 
 The rail overlays the admin navigation; collapse it (state is remembered) to
 get the menu back — the opener stays pinned top-left.

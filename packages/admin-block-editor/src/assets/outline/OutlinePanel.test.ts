@@ -18,10 +18,12 @@ const legacyLabels: OutlineLabels = {
 
 const labels: OutlineLabels = {
   ...legacyLabels,
+  actions: 'Actions',
   confirmDeleteSection: 'Delete this heading and all blocks in its section?',
-  deleteActions: 'Deletion options',
-  deleteHeadingHint: 'Keeps the blocks in the section.',
-  deleteSectionHint: 'Removes the heading and all its blocks.',
+  headingOnly: 'Heading only',
+  moveDown: 'Move down',
+  moveUp: 'Move up',
+  wholeSection: 'Entire section',
 }
 
 class StubSource implements OutlineSource {
@@ -92,8 +94,9 @@ function rowText(row: HTMLElement | undefined): string {
   return row?.querySelector('.pw-outline-text')?.textContent ?? ''
 }
 
-function sectionActions(index: number): NodeListOf<HTMLButtonElement> {
-  return rows()[index]!.querySelectorAll<HTMLButtonElement>('.pw-outline-delete-item')
+function action(row: number, label: string): HTMLButtonElement {
+  const buttons = rows()[row]!.querySelectorAll<HTMLButtonElement>('.pw-outline-menu button')
+  return [...buttons].find((button) => button.textContent === label)!
 }
 
 /** Label the focus sits on, empty when it left the rail — as a dropped focus does. */
@@ -245,14 +248,6 @@ describe('OutlinePanel actions', () => {
     expect(source.navigated.map((visited) => visited.index)).toEqual([0])
   })
 
-  it('deletes a leaf as a single block', () => {
-    const source = buildPanel([entry(0, 'paragraph', 'intro')])
-
-    document.querySelector<HTMLButtonElement>('.pw-outline-action')?.click()
-
-    expect(source.deleted).toEqual([[0, 0]])
-  })
-
   function sectionPanel(): StubSource {
     return buildPanel([
       entry(0, 'paragraph', 'intro'),
@@ -261,30 +256,46 @@ describe('OutlinePanel actions', () => {
     ])
   }
 
-  it('offers both explained deletion actions under one section trigger', () => {
+  it('offers one grip and the same actions menu on every row', () => {
     sectionPanel()
+    for (const row of rows()) {
+      const menu = row.querySelector('.pw-outline-menu[popover="auto"]')
+      expect(menu).not.toBeNull()
+      const handles = row.querySelectorAll<HTMLButtonElement>('.pw-outline-handle')
+      const triggers = row.querySelectorAll<HTMLButtonElement>('.pw-outline-trigger')
+      expect(handles).toHaveLength(1)
+      expect(handles[0]!.draggable).toBe(true)
+      expect(handles[0]!.tabIndex).toBe(-1)
+      expect(handles[0]!.popoverTargetElement).toBe(menu)
+      expect(triggers).toHaveLength(1)
+      expect(triggers[0]!.getAttribute('aria-label')).toBe('Actions')
+      expect(triggers[0]!.textContent).toBe('⋯')
+      expect(triggers[0]!.popoverTargetElement).toBe(menu)
+      expect(row.querySelectorAll('.pw-outline-remove')).toHaveLength(1)
+      expect(row.querySelectorAll('button:not([type="button"])')).toHaveLength(0)
+    }
+    expect(rows()[0]!.querySelector('.pw-outline-scopes')).toBeNull()
+    expect(rows()[1]!.querySelectorAll('.pw-outline-scopes button')).toHaveLength(2)
+    expect(rows()[0]!.querySelector('.pw-outline-handle')?.getAttribute('aria-label')).toBe('Move the block')
+    expect(action(0, 'Move up').disabled).toBe(true)
+    expect(action(0, 'Move down').disabled).toBe(false)
+    expect(action(1, 'Move up').disabled).toBe(false)
+    expect(action(1, 'Move down').disabled).toBe(true)
+  })
 
-    const row = rows()[1]!
-    const triggers = row.querySelectorAll<HTMLButtonElement>('.pw-outline-delete-trigger')
-    expect(triggers).toHaveLength(1)
-    expect(triggers[0]?.getAttribute('aria-label')).toBe('Deletion options')
-    expect(triggers[0]?.textContent).toBe('⋯')
-    expect(triggers[0]?.popoverTargetElement).toBe(
-      row.querySelector('.pw-outline-delete-menu[popover="auto"]'),
-    )
-    expect(row.querySelector('.pw-outline-action')).toBeNull()
-    const [heading, section] = sectionActions(1)
-    expect(
-      [heading, section].map((button) => [
-        button?.type,
-        button?.firstChild?.textContent,
-        button?.querySelector('small')?.textContent,
-      ]),
-    ).toEqual([
-      ['button', 'Delete the heading', 'Keeps the blocks in the section.'],
-      ['button', 'Delete the section…', 'Removes the heading and all its blocks.'],
-    ])
-    expect(section?.classList.contains('pw-outline-action--span')).toBe(true)
+  it('deletes a leaf as a single block', () => {
+    const source = buildPanel([entry(0, 'paragraph', 'intro')])
+    action(0, 'Delete the block').click()
+    expect(confirmDelete).not.toHaveBeenCalled()
+    expect(source.deleted).toEqual([[0, 0]])
+  })
+
+  it('offers a heading with no content just one target', () => {
+    const source = buildPanel([entry(0, 'header', 'Standalone', 2)])
+    expect(rows()[0]?.querySelector('.pw-outline-scopes')).toBeNull()
+    expect(rows()[0]?.querySelector('.pw-outline-handle')?.getAttribute('aria-label')).toBe('Move the heading')
+    action(0, 'Delete the heading').click()
+    expect(source.deleted).toEqual([[0, 0]])
   })
 
   it('uses the original translations when a copied widget lacks the new labels', () => {
@@ -293,20 +304,32 @@ describe('OutlinePanel actions', () => {
       entry(0, 'header', 'A', 2),
       entry(1, 'paragraph', 'Body'),
     ], undefined, legacyLabels)
-
-    expect(rows()[0]?.querySelector('.pw-outline-delete-trigger')?.getAttribute('aria-label'))
-      .toBe('Delete the heading / Delete the section')
-    expect(rows()[0]?.querySelector('.pw-outline-delete-menu small')).toBeNull()
-    sectionActions(0)[1]!.click()
+    expect(rows()[0]?.querySelector('.pw-outline-trigger')?.getAttribute('aria-label')).toBe('Outline')
+    expect(action(0, 'Move the section').getAttribute('aria-pressed')).toBe('true')
+    expect(action(0, 'Move the heading').getAttribute('aria-pressed')).toBe('false')
+    expect(action(0, '↑').disabled).toBe(true)
+    expect(action(0, '↓').disabled).toBe(true)
+    action(0, 'Delete the section…').click()
     expect(confirmDelete).toHaveBeenCalledWith('Delete the section?')
     expect(source.deleted).toEqual([[0, 1]])
   })
 
-  it('deletes the heading alone without a confirmation', () => {
+  it('switches drag, movement and deletion to the heading alone', () => {
     const source = sectionPanel()
+    const actions = rows()[1]!.querySelector('.pw-outline-actions')!
+    const grip = actions.querySelector<HTMLButtonElement>('.pw-outline-handle')!
+    expect(actions.classList.contains('pw-outline-actions--span')).toBe(true)
+    expect(grip.title).toBe('Move the section')
+    expect(action(1, 'Entire section').getAttribute('aria-pressed')).toBe('true')
 
-    sectionActions(1)[0]!.click()
-
+    action(1, 'Heading only').click()
+    expect(actions.classList.contains('pw-outline-actions--span')).toBe(false)
+    expect(grip.title).toBe('Move the heading')
+    expect(grip.getAttribute('aria-label')).toBe('Move the heading')
+    expect(action(1, 'Heading only').getAttribute('aria-pressed')).toBe('true')
+    expect(action(1, 'Entire section').getAttribute('aria-pressed')).toBe('false')
+    expect(action(1, 'Move down').disabled).toBe(false)
+    action(1, 'Delete the heading').click()
     expect(confirmDelete).not.toHaveBeenCalled()
     expect(source.deleted).toEqual([[1, 1]])
     expect(rows().map(rowText)).toEqual(['intro', 'body'])
@@ -315,33 +338,47 @@ describe('OutlinePanel actions', () => {
   it('deletes the whole section only after confirmation', () => {
     confirmDelete.mockReturnValueOnce(false).mockReturnValueOnce(true)
     const source = sectionPanel()
-
-    const sectionAction = sectionActions(1)[1]!
-    sectionAction.click()
+    action(1, 'Heading only').click()
+    action(1, 'Entire section').click()
+    const remove = action(1, 'Delete the section…')
+    remove.click()
     expect(confirmDelete).toHaveBeenLastCalledWith('Delete this heading and all blocks in its section?')
     expect(source.deleted).toEqual([])
     expect(rows().map(rowText)).toEqual(['intro', 'Title', 'body'])
 
-    sectionAction.click()
+    remove.click()
     expect(source.deleted).toEqual([[1, 2]])
     expect(rows().map(rowText)).toEqual(['intro'])
   })
 
-  it('pairs heading and section drag handles on a section header', () => {
-    buildPanel([
-      entry(0, 'paragraph', 'intro'),
-      entry(1, 'header', 'Title', 2),
-      entry(2, 'paragraph', 'body'),
+  it('moves a whole section past its neighbour, then moves only the selected heading', () => {
+    const source = buildPanel([
+      entry(0, 'header', 'First', 2),
+      entry(1, 'paragraph', 'one'),
+      entry(2, 'header', 'Second', 2),
+      entry(3, 'paragraph', 'two'),
     ])
+    action(0, 'Move down').click()
+    expect(rows().map(rowText)).toEqual(['Second', 'two', 'First', 'one'])
+    action(2, 'Heading only').click()
+    action(2, 'Move up').click()
+    expect(rows().map(rowText)).toEqual(['Second', 'First', 'two', 'one'])
+    expect(source.moved).toEqual([[0, 1, 4], [2, 2, 1]])
+  })
 
-    const handles = [
-      ...(rows()[1]?.querySelectorAll<HTMLButtonElement>('.pw-outline-handle') ?? []),
-    ]
-    expect(handles.map((handle) => handle.title)).toEqual([
-      'Move the heading',
-      'Move the section',
+  it('moves one paragraph into the next section and swaps whole sections upwards', () => {
+    const source = buildPanel([
+      entry(0, 'paragraph', 'intro'),
+      entry(1, 'header', 'First', 2),
+      entry(2, 'paragraph', 'one'),
+      entry(3, 'header', 'Second', 2),
+      entry(4, 'paragraph', 'two'),
     ])
-    expect(handles.every((handle) => handle.draggable)).toBe(true)
+    action(0, 'Move down').click()
+    expect(rows().map(rowText)).toEqual(['First', 'intro', 'one', 'Second', 'two'])
+    action(3, 'Move up').click()
+    expect(rows().map(rowText)).toEqual(['Second', 'two', 'First', 'intro', 'one'])
+    expect(source.moved).toEqual([[0, 0, 2], [3, 4, 0]])
   })
 
   it('deletes a group with its whole span, end marker included', () => {
@@ -351,12 +388,10 @@ describe('OutlinePanel actions', () => {
       entry(2, 'groupEnd', ''),
     ])
 
-    const groupActions = [
-      ...(rows()[0]?.querySelectorAll<HTMLButtonElement>('.pw-outline-action') ?? []),
-    ]
-    expect(groupActions.map((button) => button.title)).toEqual(['Delete the group'])
-
-    groupActions[0]?.click()
+    expect(rows()[0]?.querySelector('.pw-outline-scopes')).toBeNull()
+    expect(rows()[0]?.querySelector('.pw-outline-handle')?.getAttribute('aria-label')).toBe('Move the group')
+    action(0, 'Delete the group').click()
+    expect(confirmDelete).not.toHaveBeenCalled()
     expect(source.deleted).toEqual([[0, 2]])
   })
 })
@@ -377,7 +412,7 @@ describe('OutlinePanel stale rows', () => {
     const source = buildPanel(list)
 
     // Both clicks land on the button rendered for section A, as a double-click does.
-    const deleteSection = sectionActions(0)[1]!
+    const deleteSection = action(0, 'Delete the section…')
     deleteSection.click()
     deleteSection.click()
 
@@ -390,7 +425,7 @@ describe('OutlinePanel stale rows', () => {
     confirmDelete.mockReturnValue(true)
     const source = buildPanel(twoSections())
 
-    sectionActions(0)[1]!.click()
+    action(0, 'Delete the section…').click()
 
     expect(source.deleted).toEqual([[0, 1]])
     expect(rows().map(rowText)).toEqual(['B', 'b body'])
@@ -399,7 +434,7 @@ describe('OutlinePanel stale rows', () => {
   it('drops a rail action queued behind an unapplied editor edit', () => {
     const list = twoSections().map((block) => ({ ...block, id: block.label }))
     const source = buildPanel(list)
-    const deleteSection = sectionActions(0)[1]!
+    const deleteSection = action(0, 'Delete the section…')
 
     // The editor reports a change; the rebuild is still inside its debounce.
     list.splice(0, 1)
@@ -416,7 +451,7 @@ describe('OutlinePanel stale rows', () => {
     confirmDelete.mockReturnValue(true)
     const list = twoSections().map((block) => ({ ...block, id: block.label }))
     const source = buildPanel(list)
-    const deleteSection = sectionActions(0)[1]!
+    const deleteSection = action(0, 'Delete the section…')
 
     list[1]!.label = 'Updated body'
     panel.scheduleRefresh()
@@ -448,8 +483,8 @@ describe('OutlinePanel stale rows', () => {
     ]
     const source = buildPanel(list)
 
-    rows()[0]?.querySelector<HTMLButtonElement>('.pw-outline-action')?.click()
-    rows()[0]?.querySelector<HTMLButtonElement>('.pw-outline-action')?.click()
+    action(0, 'Delete the block').click()
+    action(0, 'Delete the block').click()
 
     expect(source.deleted).toEqual([
       [0, 0],
@@ -507,6 +542,21 @@ describe('OutlinePanel drag and drop', () => {
     expect(source.moved).toEqual([[0, 0, 3]])
   })
 
+  it('drags the chosen scope even if the menu closes during the gesture', () => {
+    const source = buildPanel([
+      entry(0, 'header', 'Title', 2),
+      entry(1, 'paragraph', 'Body'),
+      entry(2, 'paragraph', 'End'),
+    ])
+    action(0, 'Heading only').click()
+    dragFromRow(0)
+    const close = Object.assign(new Event('beforetoggle'), { newState: 'closed' })
+    rows()[0]!.querySelector('.pw-outline-menu')!.dispatchEvent(close)
+    expect(action(0, 'Entire section').getAttribute('aria-pressed')).toBe('true')
+    rows()[2]!.dispatchEvent(new MouseEvent('drop', { clientY: -5 }))
+    expect(source.moved).toEqual([[0, 0, 2]])
+  })
+
   it('ignores a drop of a span into itself', () => {
     const source = buildPanel([
       entry(0, 'header', 'Section', 2),
@@ -514,10 +564,7 @@ describe('OutlinePanel drag and drop', () => {
       entry(2, 'paragraph', 'after'),
     ])
 
-    const sectionHandle = [
-      ...(rows()[0]?.querySelectorAll<HTMLButtonElement>('.pw-outline-handle') ?? []),
-    ][1]
-    sectionHandle?.dispatchEvent(new Event('dragstart'))
+    dragFromRow(0)
     rows()[1]?.dispatchEvent(new MouseEvent('drop', { clientY: -5 }))
 
     expect(source.moved).toEqual([])
