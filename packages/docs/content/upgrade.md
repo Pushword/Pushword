@@ -16,6 +16,7 @@ Package names omit `pushword/`; `js-helper` is the npm package
 
 | Version | Packages | What changed |
 | --- | --- | --- |
+| [1.0.158](/upgrade/1.0.158) | `core` | magic-link sessions last up to 100 days |
 | [1.0.156](/upgrade/1.0.156) | `admin-block-editor` | move and delete actions in the block editor outline |
 | [1.0.155](/upgrade/1.0.155) | `admin` `api` `core` `newsletter` `repurpose` | page co-editing uses a working copy and the site setting also covers Newsletter and Repurpose — run `doctrine:schema:update --force` |
 | [1.0.149](/upgrade/1.0.149) | `newsletter` | newsletter campaigns can be paused |
