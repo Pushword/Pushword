@@ -881,7 +881,9 @@ delivery report, failed or excluded have separate counts. Tests are excluded.
 The existing tick also checks up to 20 accepted or network-sent SMS for delivery
 reports. It checks the least recently checked first, waits at least five minutes
 between checks of the same SMS, and follows messages for seven days after
-acceptance. This works while submissions are paused. Failed lookups are reported
+acceptance. When there is room in the batch, it checks older messages once if
+they have never been checked since submission. This works while submissions are
+paused. Failed lookups are reported
 by the command and keep the last known delivery state. **Refresh SMS delivery**
 can still check older messages and includes tests. **Cancel pending
 SMS** excludes only the SMS still queued locally, including tests; it does not

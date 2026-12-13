@@ -484,6 +484,8 @@ final class SmsCampaignSenderTest extends AbstractNewsletterTestCase
         $delivered = $this->trackedSend($campaign, 'Sent', '-10 minutes');
         $tooRecent = $this->trackedSend($campaign, 'Pending', '-1 minute');
         $tooOld = $this->trackedSend($campaign, 'Sent', '-8 days');
+        $tooOld->checkedAt = new DateTimeImmutable('-7 days');
+
         $final = $this->trackedSend($campaign, 'Delivered', '-1 day');
         $queued = new SmsSend($campaign, null, '+33612345678', 'Test', true);
         $this->entityManager->persist($queued);
@@ -543,14 +545,27 @@ final class SmsCampaignSenderTest extends AbstractNewsletterTestCase
     {
         $this->configure();
         $campaign = $this->campaign($this->createAudience());
+        $unconfirmed = $this->trackedSend($campaign, 'Pending', '-8 days');
+        $unconfirmed->checkedAt = null;
+
+        $oldPending = $this->trackedSend($campaign, 'Pending', '-9 days');
         for ($index = 0; $index < 21; ++$index) {
             $this->trackedSend($campaign, 'Sent', '-1 hour');
         }
 
         $this->entityManager->flush();
-        $this->http->setResponseFactory(static fn (): MockResponse => new MockResponse('{"state":"Pending"}'));
+        $this->http->setResponseFactory(static fn (string $method, string $url): MockResponse => match (true) {
+            str_ends_with($url, '/'.$oldPending->reference) => new MockResponse('{"state":"Delivered"}'),
+            str_ends_with($url, '/'.$unconfirmed->reference) => new MockResponse('{}', ['http_code' => 404]),
+            default => new MockResponse('{"state":"Pending"}'),
+        });
         self::assertSame(['smsTrackingChecked' => 20, 'smsTrackingErrors' => 0], $this->sender()->refreshDue());
-        self::assertSame(['smsTrackingChecked' => 1, 'smsTrackingErrors' => 0], $this->sender()->refreshDue());
+        self::assertSame(SmsState::Accepted, $oldPending->state);
+        self::assertNull($unconfirmed->checkedAt);
+        self::assertSame(['smsTrackingChecked' => 3, 'smsTrackingErrors' => 0], $this->sender()->refreshDue());
+        self::assertSame(SmsState::Delivered, $oldPending->state);
+        self::assertSame(SmsState::Accepted, $unconfirmed->state);
+        self::assertNotNull($unconfirmed->checkedAt);
         self::assertSame(['smsTrackingChecked' => 0, 'smsTrackingErrors' => 0], $this->sender()->refreshDue());
         self::assertSame(21, $this->entityManager->getRepository(SmsSend::class)->count(['campaign' => $campaign, 'state' => SmsState::Sent]));
     }

@@ -204,12 +204,19 @@ final readonly class SmsCampaignSender
         $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
         /** @var list<SmsSend> $sends */
         $sends = $this->em->createQueryBuilder()->select('s')->from(SmsSend::class, 's')
-            ->addSelect('CASE WHEN s.checkedAt IS NULL THEN 0 ELSE 1 END AS HIDDEN checked')
-            ->where('s.campaign IS NOT NULL AND s.state IN (:states) AND s.acceptedAt >= :recent')
+            ->addSelect('CASE WHEN s.acceptedAt >= :recent THEN 0 ELSE 1 END AS HIDDEN isHistorical')
+            ->addSelect('CASE WHEN s.checkedAt IS NULL THEN 0 ELSE 1 END AS HIDDEN isChecked')
+            ->where('s.campaign IS NOT NULL AND s.state IN (:states) AND s.acceptedAt IS NOT NULL')
+            // Submission records both timestamps. Older sends can still be awaiting their first lookup.
+            ->andWhere('(s.acceptedAt >= :recent OR s.checkedAt IS NULL OR s.checkedAt = s.acceptedAt)')
             ->andWhere('s.checkedAt IS NULL OR s.checkedAt <= :due')
             ->setParameter('states', self::TRACKED_STATES)
-            ->setParameter('recent', $now->modify('-7 days'))->setParameter('due', $now->modify('-5 minutes'))
-            ->orderBy('checked', 'ASC')->addOrderBy('s.checkedAt', 'ASC')->addOrderBy('s.id', 'ASC')
+            ->setParameter('recent', $now->modify('-7 days'))
+            ->setParameter('due', $now->modify('-5 minutes'))
+            ->orderBy('isHistorical', 'ASC')
+            ->addOrderBy('isChecked', 'ASC')
+            ->addOrderBy('s.checkedAt', 'ASC')
+            ->addOrderBy('s.id', 'ASC')
             ->setMaxResults(self::TRACKING_BATCH)->getQuery()->getResult();
         foreach ($sends as $send) {
             try {
