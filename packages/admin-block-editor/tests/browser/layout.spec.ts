@@ -1,12 +1,16 @@
 import { test, expect, render } from './fixtures'
 
 test('the outline highlights the block focused by click or keyboard', async ({ editorPage: page }) => {
-  await render(page, [{ type: 'paragraph', data: { text: 'Baseline' } }])
+  await render(page, [{ type: 'paragraph', data: { text: 'Draft paragraph' } }])
   await page.setViewportSize({ width: 1440, height: 900 })
   if (await page.locator('.pw-outline').isHidden()) await page.locator('.pw-outline-opener').click()
 
   const first = page.locator('.ce-paragraph').first()
   const current = page.locator('.pw-outline-label[aria-current="true"]')
+  // Editor.js suppresses change events during blocks.render().
+  await first.fill('Baseline')
+  await page.locator('[id$="_h1"]').focus()
+  await expect(page.locator('.pw-outline-text')).toHaveText(['Baseline'])
   await first.click()
   await expect(current).toHaveText('Baseline')
 
@@ -433,6 +437,7 @@ test.describe('touch controls', () => {
     expect(size.width).toBeGreaterThanOrEqual(44)
     expect(size.height).toBeGreaterThanOrEqual(44)
 
+    await expect(page.locator('.pw-outline-text')).toHaveText(['Mobile heading', 'A paragraph in the section.'])
     const triggers = page.locator('.pw-outline-trigger')
     await expect(triggers).toHaveCount(2)
     const trigger = triggers.first()
