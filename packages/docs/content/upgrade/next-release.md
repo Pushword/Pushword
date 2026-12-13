@@ -1,5 +1,5 @@
 ---
-title: 'move and delete actions in the block editor outline'
+title: ''
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -34,11 +34,3 @@ belongs in the feature doc, which you link to instead.
 
 Several changes land here between two tags: append to the file, do not replace it.
 -->
-
-**Concerns:** `pushword/admin-block-editor`
-
-## Block editor outline
-
-The [outline](/extension/admin-block-editor#outline-panel) uses one grip per row.
-Dragging or deleting a heading targets its section by default. Hold `Shift` or choose **Heading only** in **⋯** to move or delete just the heading.
-**If you override `editorjs_widget.html.twig` and supply your own outline labels**, copy the updated `outline.labels` from the bundled template.
