@@ -124,6 +124,15 @@ One line each; the post-mortems and already-walked dead ends are in
   mid-`sendKeys`, so the keystrokes landed there. Any new Panther test typing into the page
   edit form owes the same wait for H1 focus first.
 
+## Local Panther setup
+
+**`UndoBrowserTest::testIncrementalWorkAndDeferredCodeEditors` times out waiting for
+the image preview.** Check for a 404 on `/media/md/piedweb-logo.png`. In a fresh
+worktree, an empty `packages/dev-app/public/media` can prevent PHP’s built-in server
+from forwarding the request to Symfony. Run `rmdir packages/dev-app/public/media`
+only in that worktree, then rerun `composer test-filter testIncrementalWorkAndDeferredCodeEditors`.
+Leave populated media directories intact.
+
 ## Failures that look like flakes but are stale caches
 
 **`StaticGeneratorTest` 500 citing a validator/`Callback` method that no longer exists**,
