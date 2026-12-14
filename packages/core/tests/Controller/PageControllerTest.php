@@ -18,6 +18,7 @@ use Pushword\Core\Entity\Page;
 use Pushword\Core\Entity\User;
 use Pushword\Core\Site\RequestContext;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
@@ -681,6 +682,27 @@ final class PageControllerTest extends KernelTestCase
 
         self::assertSame(1, substr_count($content, 'id="navbar"'));
         self::assertSame(1, substr_count($content, 'data-variant-zone'));
+    }
+
+    public function testMobileNavigationButtonControlsTheLinksBeforeTheContent(): void
+    {
+        $content = (string) $this->getPageController()->show(Request::create('homepage'), 'homepage')->getContent();
+        $page = new Crawler($content);
+
+        self::assertCount(1, $page->filter('button#navbar-toggler[type="button"][aria-label][aria-controls="navbar-links"][hidden]'));
+        self::assertCount(1, $page->filter('#navbar-toggler ~ nav#navbar-links'));
+        self::assertCount(1, $page->filter('#navbar ~ [data-variant-zone]'));
+    }
+
+    public function testMainImagePriorityDependsOnItsVisibility(): void
+    {
+        $imageSelector = '[data-variant-zone] > p > picture > img';
+        $visible = new Crawler((string) $this->getPageController()->show(Request::create('kitchen-sink'), 'kitchen-sink')->getContent());
+        $hidden = new Crawler((string) $this->getPageController()->show(Request::create('homepage'), 'homepage')->getContent());
+
+        self::assertCount(1, $visible->filter($imageSelector.'[fetchpriority="high"]:not([loading="lazy"])'));
+        self::assertCount(1, $hidden->filter('[data-variant-zone] > p.hidden > picture > img[loading="lazy"]:not([fetchpriority])'));
+        self::assertCount(0, $hidden->filter('[fetchpriority="high"]'));
     }
 
     public function getPageController(): PageController

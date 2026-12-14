@@ -21,10 +21,13 @@
 
     {% block main_image %}
       {% if page.mainImage is not null %}
+        {# Advanced Main Image can hide the image from the page while keeping its metadata. #}
+        {% set mainImageHidden = page.mainImageFormat is same as(1) %}
         {{ image(page.mainImage,
             alt: page.mainImage.altLocalized(page.locale)|default(pw(page).title|striptags)|date_shortcode,
-            wrapperClass: (page.mainImageFormat is same as(1) ? 'hidden' : ' ')) }}
-        {# @var page.mainImageFormat is a custom property wich culd be managed via advanced-main-image #}
+            lazy: mainImageHidden,
+            attr: mainImageHidden ? {} : {fetchpriority: 'high'},
+            wrapperClass: mainImageHidden ? 'hidden' : ' ') }}
       {% endif %}
     {% endblock %}
   {% endblock %}

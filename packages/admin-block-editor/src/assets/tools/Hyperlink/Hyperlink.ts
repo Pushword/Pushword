@@ -172,7 +172,7 @@ export default class Hyperlink {
     })
 
     this.nodes.input!.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter') {
+      if (event.key === 'Enter' && !event.isComposing && event.keyCode !== 229) {
         event.preventDefault()
         event.stopPropagation()
         event.stopImmediatePropagation()

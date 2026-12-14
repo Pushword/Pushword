@@ -19,10 +19,10 @@ function setup(
       input.dispatchEvent(new Event('input'))
       await new Promise((resolve) => setTimeout(resolve, 0))
     },
-    key(key: string) {
-      input.dispatchEvent(
-        new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
-      )
+    key(key: string, init?: KeyboardEventInit) {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
+      input.dispatchEvent(event)
+      return event
     },
   }
 }
@@ -129,6 +129,23 @@ describe('page link suggestions', () => {
     expect(input.getAttribute('aria-expanded')).toBe('false')
     expect(input.hasAttribute('aria-activedescendant')).toBe(false)
   })
+
+  it.each([{ isComposing: true }, { keyCode: 229 }])(
+    'keeps the active suggestion while the IME handles Enter (%o)',
+    async (composition) => {
+      const { search, input, key } = setup()
+      await search('blog')
+      key('ArrowDown')
+      const active = input.getAttribute('aria-activedescendant')
+
+      expect(key('Enter', composition).defaultPrevented).toBe(false)
+      expect(input.value).toBe('blog')
+      expect(input.getAttribute('aria-activedescendant')).toBe(active)
+
+      key('Enter')
+      expect(input.value).toBe('/blog')
+    },
+  )
 
   it('starts ArrowUp at the last result and Escape preserves the typed query', async () => {
     const { search, container, input, key } = setup()

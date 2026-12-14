@@ -115,6 +115,8 @@ export default class PageLinkSuggestions {
   }
 
   private keydown(event: KeyboardEvent): void {
+    if (event.isComposing || event.keyCode === 229) return
+
     if (
       this.searchTimer !== undefined &&
       ['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)

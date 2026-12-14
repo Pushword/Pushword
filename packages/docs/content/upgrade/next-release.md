@@ -1,5 +1,5 @@
 ---
-title: ''
+title: 'mobile navigation opens with an accessible button'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -34,3 +34,9 @@ belongs in the feature doc, which you link to instead.
 
 Several changes land here between two tags: append to the file, do not replace it.
 -->
+
+**Concerns:** `pushword/core`
+
+## Mobile navigation template overrides
+
+**Sites that override the default navbar toggle or supply their own Tailwind build.** Update the override to use the new button and `aria-expanded` state, and rebuild the stylesheet if your site compiles one.

@@ -35,7 +35,9 @@ export class EmailBlock {
     this.query = this.input('input', this.config.labels.search)
     this.query.type = 'search'
     this.query.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter') { event.preventDefault(); this.searchButton.click() }
+      if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return
+      event.preventDefault()
+      this.searchButton.click()
     })
     this.searchButton = this.button(this.config.labels.search, () => this.search())
     this.picker.append(this.field(this.provider, this.config.labels.source), this.field(this.query, this.config.labels.search), this.searchButton)

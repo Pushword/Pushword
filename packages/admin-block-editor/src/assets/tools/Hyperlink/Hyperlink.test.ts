@@ -81,6 +81,30 @@ function anchor(html: string): HTMLElement {
   return holder.firstElementChild as HTMLElement
 }
 
+describe('Hyperlink keyboard confirmation', () => {
+  it.each([{ key: 'Enter', isComposing: true }, { key: 'Enter', keyCode: 229 }, { key: 'a' }])(
+    'applies the link only on Enter outside IME composition (%o)',
+    (ignoredKey) => {
+      const { tool, input } = toolWithActions()
+      const link = anchor('<a href="/original">Original</a>')
+      ;(tool as unknown as { anchorTag: HTMLElement }).anchorTag = link
+      tool.updateActionValues(link)
+      const close = vi.spyOn(tool, 'closeActions').mockImplementation(() => {})
+      input.value = '/updated'
+
+      const event = new KeyboardEvent('keydown', { cancelable: true, ...ignoredKey })
+      input.dispatchEvent(event)
+      expect(event.defaultPrevented).toBe(false)
+      expect(link.getAttribute('href')).toBe('/original')
+      expect(close).not.toHaveBeenCalled()
+
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }))
+      expect(link.getAttribute('href')).toBe('/updated')
+      expect(close).toHaveBeenCalledOnce()
+    },
+  )
+})
+
 describe('Hyperlink.updateActionValues', () => {
   it('writes the href as the value attribute, never as the live property', () => {
     const { tool, input } = toolWithActions()

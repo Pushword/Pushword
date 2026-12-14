@@ -72,6 +72,10 @@
 {% block body %}
   <div class="flex flex-col min-h-screen">
 
+  {% block navbar %}
+    {{ include(view('/page/_navbar.html.twig')) }}
+  {% endblock %}
+
   {% block content %}
     {{ apps.stash('content', include(view('/page/_content.html.twig')))|raw }}
   {% endblock %}
@@ -82,10 +86,6 @@
 
   {% block footer %}
     {{ include(view('/page/_footer.html.twig')) }}
-  {% endblock %}
-
-  {% block navbar %}
-    {{ include(view('/page/_navbar.html.twig')) }}
   {% endblock %}
 
   {% block admin_buttons %}
