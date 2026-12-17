@@ -18,7 +18,18 @@
     <p class="pw-newsletter-preview-recipients" data-preview-recipients
        data-template="{{ 'newsletter.campaign.estimatedRecipients'|trans({'%count%': '__count__'}) }}" aria-live="polite" hidden></p>
   {% endif %}
-  {% if kind|default('') == 'campaign' or preview_sender is defined %}<p class="pw-newsletter-preview-sender" data-preview-sender>{{ preview_sender|default('') }}</p>{% endif %}
+  {% if kind|default('') == 'automation' %}
+    <div class="pw-newsletter-step-test">
+      <span data-preview-design></span>
+      <button type="button" class="btn btn-secondary" disabled data-test-url="{{ path('admin_newsletter_automation_test') }}"
+        data-test-token="{{ csrf_token('newsletter_automation_test') }}" data-sending="{{ 'newsletter.step.testSending'|trans }}"
+        data-failed="{{ 'newsletter.step.testFailed'|trans }}" title="{{ app.user.userIdentifier }}">
+        <i class="fa fa-flask" aria-hidden="true"></i> {{ 'newsletter.step.sendTest'|trans }}
+      </button>
+    </div>
+    <p class="mb-0" role="status" data-test-status></p>
+  {% endif %}
+  {% if kind|default('') in ['campaign', 'automation'] or preview_sender is defined %}<p class="pw-newsletter-preview-sender" data-preview-sender>{{ preview_sender|default('') }}</p>{% endif %}
   <div class="pw-newsletter-design-canvas" tabindex="0" role="region" aria-label="{{ 'newsletter.design.canvas'|trans }}">
     <iframe title="{{ preview_label }}" sandbox="{{ preview_sandbox|default('') }}" srcdoc="{{ preview_html|default('') }}"></iframe>
   </div>

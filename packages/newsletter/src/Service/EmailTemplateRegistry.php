@@ -24,6 +24,18 @@ final readonly class EmailTemplateRegistry
         return [] === $choices ? [] : ['newsletter.template.siteGroup' => $choices];
     }
 
+    public function label(string $layout): string
+    {
+        $this->assertLayout($layout);
+
+        return match ($layout) {
+            'simple' => 'newsletter.design.simple',
+            'framed' => 'newsletter.design.wrapped',
+            'personal' => 'newsletter.design.personal',
+            default => $this->templates[substr($layout, 5)]['label'],
+        };
+    }
+
     public function template(string $name): string
     {
         return $this->templates[$name]['template'] ?? throw new InvalidArgumentException('Unknown newsletter email template "'.$name.'".');

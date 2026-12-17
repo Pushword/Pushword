@@ -193,6 +193,30 @@ export function initNewsletterVariables(root = document) {
   })
 }
 
+// A sequence can contain many long emails. Send only the step being edited.
+function automationStepData(form, fields, step) {
+  const values = new FormData(form)
+  const data = new FormData()
+  for (const name of fields) {
+    if (values.has(name)) data.set(name, values.get(name))
+  }
+  data.set('_preview_step', step)
+  return data
+}
+
+async function sendAutomationTest(button, status, data) {
+  button.disabled = true
+  status.textContent = button.dataset.sending
+  data.set('_test_token', button.dataset.testToken)
+  try {
+    const response = await fetch(button.dataset.testUrl, { method: 'POST', body: data })
+    const result = await response.json()
+    status.textContent = response.ok ? result.message : result.error || button.dataset.failed
+  } catch {
+    status.textContent = button.dataset.failed
+  }
+}
+
 export function initEmailPreview(root = document) {
   root.querySelectorAll('[data-pw-email-preview]').forEach((panel) => {
     if (panel.dataset.initialized) return
@@ -226,12 +250,11 @@ export function initEmailPreview(root = document) {
     const kind = panel.dataset.previewKind || 'audience'
     const form = panel.querySelector('form') || panel.closest('form')
     if (!form) return
-    const disclosure = kind === 'automation' ? panel.closest('details') : null
     let previewFields
     if (kind === 'campaign') previewFields = ['audience', 'emailLayout', 'senderProfile', 'subject', 'preheader', 'bodyMarkdown', 'transactional', 'segmentAsJson'].map((name) => `Campaign[${name}]`)
     if (kind === 'automation') {
       const step = `Automation[steps][${panel.dataset.previewStep}]`
-      previewFields = ['Automation[audience]', 'Automation[transactional]', 'Automation[omitPostalAddress]', `${step}[subject]`, `${step}[bodyMarkdown]`]
+      previewFields = ['Automation[audience]', 'Automation[source]', 'Automation[transactional]', 'Automation[omitPostalAddress]', `${step}[subject]`, `${step}[bodyMarkdown]`]
     }
     const frame = panel.querySelector('iframe')
     const status = panel.querySelector('[data-preview-status]')
@@ -239,7 +262,12 @@ export function initEmailPreview(root = document) {
     const retry = panel.querySelector('[data-preview-retry]')
     const saveState = panel.querySelector('[data-save-state]')
     const canvas = panel.querySelector('.pw-newsletter-design-canvas')
-    const savedValues = panel.dataset.savedValues ? JSON.stringify(JSON.parse(panel.dataset.savedValues)) : designValues()
+    const savedValues = kind === 'audience' && (panel.dataset.savedValues ? JSON.stringify(JSON.parse(panel.dataset.savedValues)) : designValues())
+    const testButton = panel.querySelector('[data-test-url]')
+    const testStatus = panel.querySelector('[data-test-status]')
+    const design = panel.querySelector('[data-preview-design]')
+    const sender = panel.querySelector('[data-preview-sender]')
+    let testing = false
     let timer
     let request
     let revision = 0
@@ -271,12 +299,22 @@ export function initEmailPreview(root = document) {
 
     updateLayout(true)
 
+    function stepData() {
+      return automationStepData(form, previewFields, panel.dataset.previewStep)
+    }
+
+    testButton?.addEventListener('click', async () => {
+      testing = true
+      await sendAutomationTest(testButton, testStatus, stepData())
+      testing = false
+      testButton.disabled = status.dataset.state !== 'ready'
+    })
+
     async function update(version) {
       request = new AbortController()
-      const data = new FormData(form)
+      const data = kind === 'automation' ? stepData() : new FormData(form)
       data.set('preview', '1')
       if (kind !== 'audience') data.set('_preview_token', panel.dataset.previewToken)
-      if (kind === 'automation') data.set('_preview_step', panel.dataset.previewStep)
       status.textContent = status.dataset.updating
       status.dataset.state = 'updating'
       retry.hidden = true
@@ -288,7 +326,8 @@ export function initEmailPreview(root = document) {
         const result = await response.json()
         if (version !== revision) return
         frame.srcdoc = result.html
-        const sender = panel.querySelector('[data-preview-sender]')
+        if (design) design.textContent = result.design
+        if (testButton) testButton.disabled = testing
         if (sender) sender.textContent = result.sender || ''
         if (recipients && Number.isInteger(result.estimatedRecipients)) {
           recipients.textContent = recipients.dataset.template.replace('__count__', result.estimatedRecipients)
@@ -314,10 +353,16 @@ export function initEmailPreview(root = document) {
       request?.abort()
       const version = ++revision
       if (recipients) recipients.hidden = true
+      if (testButton) {
+        testButton.disabled = true
+        if (!testing) testStatus.textContent = ''
+      }
       const audienceField = kind === 'automation' ? 'Automation[audience]' : 'Campaign[audience]'
       const empty = ['campaign', 'automation'].includes(kind) && !form.elements.namedItem(audienceField).value
       if (canvas) canvas.hidden = empty
       if (empty) {
+        if (design) design.textContent = ''
+        if (sender) sender.textContent = ''
         status.textContent = status.dataset.empty
         status.dataset.state = 'empty'
         retry.hidden = true
@@ -326,7 +371,6 @@ export function initEmailPreview(root = document) {
       }
       status.textContent = status.dataset.updating
       status.dataset.state = 'updating'
-      if (disclosure && !disclosure.open) return
       timer = setTimeout(() => update(version), 250)
     }
 
@@ -350,7 +394,6 @@ export function initEmailPreview(root = document) {
       form.elements.namedItem('email_design[footerMarkdown]').value = button.dataset.footer
       schedule()
     })
-    disclosure?.addEventListener('toggle', () => schedule())
     if (kind !== 'audience') schedule()
   })
 }

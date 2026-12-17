@@ -697,6 +697,7 @@ newsletter:
   step:
     add: "E-mail toevoegen"
     days: "d"
+    editor: "E-mail schrijven"
     email: "E-mail"
     empty: "Je reeks is leeg. Voeg de eerste e-mail toe."
     field:
@@ -709,7 +710,10 @@ newsletter:
     hours: "u"
     immediate: "Direct verzenden"
     minutes: "min"
-    preview: "Voorbeeld van deze e-mail"
+    sendTest: "Stuur mij een test"
+    testFailed: "Verzenden van de test is mislukt. Probeer het opnieuw."
+    testSending: "Test wordt verzonden…"
+    testSent: "Test verzonden naar %email%."
   subscribe:
     done: "Je bent aangemeld. Bedankt!"
     invalidEmail: "Dit e-mailadres lijkt niet geldig."

@@ -697,6 +697,7 @@ newsletter:
   step:
     add: "E-Mail hinzufügen"
     days: "T"
+    editor: "E-Mail schreiben"
     email: "E-Mail"
     empty: "Ihre Sequenz ist leer. Fügen Sie die erste E-Mail hinzu."
     field:
@@ -709,7 +710,10 @@ newsletter:
     hours: "Std."
     immediate: "Sofort senden"
     minutes: "Min."
-    preview: "Vorschau dieser E-Mail"
+    sendTest: "Test an mich senden"
+    testFailed: "Testversand fehlgeschlagen. Versuchen Sie es erneut."
+    testSending: "Test wird gesendet…"
+    testSent: "Test an %email% gesendet."
   subscribe:
     done: "Sie sind angemeldet. Vielen Dank!"
     invalidEmail: "Diese E-Mail-Adresse scheint ungültig zu sein."

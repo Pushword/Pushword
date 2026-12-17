@@ -916,10 +916,21 @@ Each step uses the block editor when `pushword/admin-block-editor` is installed,
 including existing Markdown messages. Switch an individual step to Markdown or
 JSON with its editor controls; messages remain stored as Markdown.
 
-Open **Preview this email** under any step to see its unsaved subject and Markdown
-with the selected audience's email design. The preview starts at mobile width;
-it does not save the automation or send an email. Trigger-specific placeholders
-remain in the sample until a real event supplies their values.
+Each step shows a **Live preview** beside the editor, including the selected
+audience’s design and sender. Switch between mobile and desktop widths. On
+narrow screens, use **Write email** and **Live preview** to switch panels for
+that step. The preview follows unsaved edits and sends no email.
+
+**Send me a test** sends just that step to the signed-in editor’s email address,
+with a `[TEST]` subject prefix. It uses the current subject, Markdown, audience
+and advanced email settings, even for a new or paused automation. Neither
+action saves the form, enrolls contacts or affects delivery statistics.
+
+To illustrate trigger variables in both actions, listen for
+`Pushword\Newsletter\Event\PreviewAutomation`. Check `$event->source` and
+`$event->audience` and provide fictitious values, for example
+`$event->placeholders['booking.name'] = 'Alps'`. Unknown placeholders remain
+visible. Previewing and testing a step never run the trigger or prepare a real delivery.
 
 Under **Advanced options**, **Hide the postal address in this sequence** removes
 the audience’s postal address from the sequence’s HTML and plain-text emails.

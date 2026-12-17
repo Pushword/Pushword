@@ -28,9 +28,20 @@ final class EmailTemplateRegistryTest extends TestCase
         $registry = new EmailTemplateRegistry(['brand' => ['label' => 'Brand newsletter', 'template' => 'newsletter/brand.html.twig']]);
         self::assertSame(['newsletter.template.siteGroup' => ['Brand newsletter' => 'twig:brand']], $registry->choices());
         self::assertSame('newsletter/brand.html.twig', $registry->template('brand'));
+        self::assertSame('newsletter.design.simple', $registry->label('simple'));
+        self::assertSame('newsletter.design.wrapped', $registry->label('framed'));
+        self::assertSame('newsletter.design.personal', $registry->label('personal'));
+        self::assertSame('Brand newsletter', $registry->label('twig:brand'));
         foreach (['simple', 'framed', 'personal', 'twig:brand'] as $layout) {
             $registry->assertLayout($layout);
         }
+    }
+
+    public function testAnUnknownPresetHasNoDisplayLabel(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIsOrContains('Unknown newsletter email template "unknown".');
+        new EmailTemplateRegistry([])->label('twig:unknown');
     }
 
     public function testAnUnregisteredTemplateCannotBeRenderedAsATwigPath(): void
@@ -52,6 +63,10 @@ final class EmailTemplateRegistryTest extends TestCase
     public function testUnsupportedLayoutsAreRejected(string $layout): void
     {
         $this->expectException(InvalidArgumentException::class);
+        if (! str_starts_with($layout, 'twig:')) {
+            $this->expectExceptionMessageIsOrContains('Unknown newsletter email layout "'.$layout.'".');
+        }
+
         new EmailTemplateRegistry([])->assertLayout($layout);
     }
 }

@@ -47,6 +47,62 @@ final class AdminSharedFormBrowserTest extends AbstractPantherAdminTest
         }
     }
 
+    public function testNewAutomationStepsHaveIndependentResponsivePreviews(): void
+    {
+        $client = $this->createPantherClientWithLogin();
+        $window = $client->getWebDriver()->manage()->window();
+        $originalSize = $window->getSize();
+
+        try {
+            $window->setSize(new WebDriverDimension(1500, 960));
+            $client->request('GET', '/admin/newsletter/automation/new');
+            $this->waitForElement($client, '.field-collection-add-button', 'The automation editor should load');
+            $add = $client->findElement(WebDriverBy::cssSelector('.field-collection-add-button'));
+            $add->click();
+            $this->waitForElement($client, '[data-preview-step="0"] .pw-newsletter-design-editor', 'The first step should open');
+            $client->executeScript(<<<'JS'
+                const audience = document.querySelector('#Automation_audience');
+                audience.value = [...audience.options].find(option => option.value).value;
+                audience.dispatchEvent(new Event('change', {bubbles: true}));
+                JS);
+            $client->findElement(WebDriverBy::id('Automation_steps_0_subject'))->sendKeys('Welcome to the mountains');
+            $paragraph = '[data-preview-step="0"] .ce-paragraph';
+            $this->waitForElement($client, $paragraph, 'The block editor should be ready');
+            $client->findElement(WebDriverBy::cssSelector($paragraph))->sendKeys('Hello %name%. Discover our latest walks.');
+            self::assertTrue($this->pollUntilTrue($client, <<<'JS'
+                const panel = document.querySelector('[data-preview-step="0"]');
+                return panel.querySelector('iframe').srcdoc.includes('Hello Alex. Discover our latest walks.')
+                    && !panel.querySelector('[data-test-url]').disabled;
+                JS), 'The current step should render the unsaved body before testing');
+            $client->findElement(WebDriverBy::cssSelector('[data-preview-step="0"] [data-test-url]'))->click();
+            self::assertTrue($this->pollUntilTrue($client, <<<'JS'
+                return document.querySelector('[data-test-status]').textContent.includes('admin@example.tld');
+                JS), 'The test should go to the logged-in editor without submitting the form');
+            self::assertTrue($this->pollUntilTrue($client, <<<'JS'
+                const panel = document.querySelector('[data-preview-step="0"]');
+                const editor = panel.querySelector('.pw-newsletter-design-editor').getBoundingClientRect();
+                const preview = panel.querySelector('.pw-newsletter-design-preview').getBoundingClientRect();
+                return editor.width > 0 && preview.left >= editor.right && preview.width > 0;
+                JS), 'The preview should be next to the editor on a wide screen');
+
+            $add->click();
+            $window->setSize(new WebDriverDimension(390, 844));
+            $selector = '[data-preview-step="1"] [data-design-panel="preview"]';
+            $this->waitForElement($client, $selector, 'Narrow screens should offer a preview switch');
+            $client->findElement(WebDriverBy::cssSelector($selector))->click();
+            self::assertTrue($this->pollUntilTrue($client, <<<'JS'
+                const first = document.querySelector('[data-preview-step="0"]');
+                const second = document.querySelector('[data-preview-step="1"]');
+                return first.querySelector('.pw-newsletter-design-editor').offsetWidth > 0
+                    && second.querySelector('.pw-newsletter-design-editor').offsetWidth === 0
+                    && second.querySelector('[data-test-url]').offsetWidth > 0
+                    && document.documentElement.scrollWidth <= window.innerWidth;
+                JS), 'Only the second step should switch to preview, without overflowing the page');
+        } finally {
+            $window->setSize($originalSize);
+        }
+    }
+
     public function testMediaSettingsStackOnTabletAndSaveActionsShareAMobileRow(): void
     {
         $client = $this->createPantherClientWithLogin();

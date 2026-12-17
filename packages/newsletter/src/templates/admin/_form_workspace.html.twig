@@ -1,12 +1,20 @@
-{% set preview_params = entity.instance.isPaused ? {pausedCampaign: entity.instance.id} : {} %}
-<div class="pw-newsletter-design pw-newsletter-composer" data-pw-email-preview data-preview-kind="campaign" data-preview-url="{{ path('admin_newsletter_campaign_preview', preview_params) }}" data-preview-token="{{ csrf_token('newsletter_email_preview') }}" data-viewport="mobile" data-mobile-panel="settings">
+{% set automation = automation_step is defined %}
+{% set kind = automation ? 'automation' : 'campaign' %}
+{% set prefix = automation ? automation_step.bodyMarkdown.vars.id : 'newsletter-design' %}
+{% set preview_params = not automation and entity.instance.isPaused ? {pausedCampaign: entity.instance.id} : {} %}
+<div class="pw-newsletter-design pw-newsletter-composer" data-pw-email-preview data-preview-kind="{{ kind }}"
+  {% if automation %}data-preview-step="{{ automation_step.vars.name }}"{% endif %}
+  data-preview-url="{{ path(automation ? 'admin_newsletter_automation_preview' : 'admin_newsletter_campaign_preview', preview_params) }}"
+  data-preview-token="{{ csrf_token('newsletter_email_preview') }}" data-viewport="mobile" data-mobile-panel="settings">
   <div class="pw-newsletter-design-switch" role="group" aria-label="{{ 'newsletter.design.view'|trans }}">
-    <button type="button" class="btn btn-secondary" data-design-panel="settings" aria-controls="newsletter-design-settings" aria-pressed="true">{{ 'newsletter.campaign.editor'|trans }}</button>
-    <button type="button" class="btn btn-secondary" data-design-panel="preview" aria-controls="newsletter-design-preview" aria-pressed="false">{{ 'newsletter.design.preview'|trans }}</button>
+    <button type="button" class="btn btn-secondary" data-design-panel="settings" aria-controls="{{ prefix }}-settings" aria-pressed="true">{{ (automation ? 'newsletter.step.editor' : 'newsletter.campaign.editor')|trans }}</button>
+    <button type="button" class="btn btn-secondary" data-design-panel="preview" aria-controls="{{ prefix }}-preview" aria-pressed="false">{{ 'newsletter.design.preview'|trans }}</button>
   </div>
-  <div id="newsletter-design-settings" class="pw-newsletter-design-editor">
+  <div id="{{ prefix }}-settings" class="pw-newsletter-design-editor">
     {{ editor_form|raw }}
   </div>
-  {{ include('@PushwordNewsletter/admin/_email_preview.html.twig', {kind: 'campaign', preview_sandbox: 'allow-same-origin'}) }}
+  {{ include('@PushwordNewsletter/admin/_email_preview.html.twig', {kind: kind, preview_id: prefix ~ '-preview', preview_sandbox: automation ? '' : 'allow-same-origin'}) }}
 </div>
-<script type="module" src="{{ versionedAsset('/bundles/pushwordnewsletter/campaign-review.js') }}"></script>
+{% if not automation %}
+  <script type="module" src="{{ versionedAsset('/bundles/pushwordnewsletter/campaign-review.js') }}"></script>
+{% endif %}

@@ -338,26 +338,41 @@ describe('automation step and rendered email previews', () => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
   })
-  it('previews only the opened step, follows the audience and keeps the unsaved body', async () => {
+  function automationForm() {
     document.body.innerHTML = `<form>
       <select name="Automation[audience]"><option value="">Choose</option><option value="1">First</option></select>
       <input name="Automation[steps][2][subject]" value="Second email">
       <textarea name="Automation[steps][2][bodyMarkdown]">Unsaved content</textarea>
       <input name="Automation[steps][0][subject]" value="Other email">
-      <details><summary>Preview</summary><div data-pw-email-preview data-preview-kind="automation" data-preview-step="2" data-preview-url="/automation-preview" data-preview-token="token">
+      <input type="checkbox" checked name="Automation[transactional]" value="1">
+      <select name="Automation[source]"><option value="booking">Booking</option></select>
+      <div data-pw-email-preview data-preview-kind="automation" data-preview-step="2" data-preview-url="/automation-preview" data-preview-token="token">
         <p data-preview-status data-empty="Choose an audience" data-updating="Updating" data-ready="Ready" data-failed="Failed"></p>
         <button data-preview-retry hidden>Retry</button><div class="pw-newsletter-design-canvas"><iframe></iframe></div>
-      </div></details></form>`
+        <span data-preview-design></span><span data-preview-sender></span>
+        <button type="button" disabled data-test-url="/automation-test" data-test-token="test-token" data-sending="Sending" data-failed="Failed">Send me a test</button>
+        <p data-test-status></p>
+      </div></form>`
     initEmailPreview()
-    const audience = document.querySelector('select')
+    return {
+      audience: document.querySelector('select'),
+      button: document.querySelector('[data-test-url]'),
+      status: document.querySelector('[data-test-status]'),
+    }
+  }
+
+  it('previews the current step and follows the selected audience', async () => {
+    const { audience, button } = automationForm()
+    await vi.advanceTimersByTimeAsync(250)
+    expect(button.disabled).toBe(true)
+    expect(fetch).not.toHaveBeenCalled()
+    fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ html: 'Rendered step', design: 'Simple', sender: 'Team' }) })
     audience.value = '1'
     audience.dispatchEvent(new Event('change', { bubbles: true }))
     await vi.advanceTimersByTimeAsync(250)
-    expect(fetch).not.toHaveBeenCalled()
-    const details = document.querySelector('details')
-    details.open = true
-    details.dispatchEvent(new Event('toggle'))
-    await vi.advanceTimersByTimeAsync(250)
+    expect(document.querySelector('[data-preview-design]').textContent).toBe('Simple')
+    expect(document.querySelector('[data-preview-sender]').textContent).toBe('Team')
+    expect(button.disabled).toBe(false)
     expect(fetch).toHaveBeenCalledTimes(1)
     expect(fetch.mock.calls[0][1].body.get('_preview_step')).toBe('2')
     expect(fetch.mock.calls[0][1].body.get('Automation[steps][2][bodyMarkdown]')).toBe('Unsaved content')
@@ -369,8 +384,77 @@ describe('automation step and rendered email previews', () => {
     audience.dispatchEvent(new Event('change', { bubbles: true }))
     expect(document.querySelector('[data-preview-status]').textContent).toBe('Choose an audience')
     expect(document.querySelector('.pw-newsletter-design-canvas').hidden).toBe(true)
+    expect(button.disabled).toBe(true)
+    expect(document.querySelector('[data-preview-design]').textContent).toBe('')
+    expect(document.querySelector('[data-preview-sender]').textContent).toBe('')
     expect(document.querySelector('textarea').value).toBe('Unsaved content')
   })
+
+  it('tests only the unsaved step, blocks duplicate sends and reports errors', async () => {
+    const { audience, button, status } = automationForm()
+    audience.value = '1'
+    audience.dispatchEvent(new Event('change', { bubbles: true }))
+    await vi.advanceTimersByTimeAsync(250)
+    const pending = pendingResponse()
+    fetch.mockReturnValueOnce(pending.promise)
+    button.click()
+    button.click()
+    expect(status.textContent).toBe('Sending')
+    expect(button.disabled).toBe(true)
+    expect(fetch).toHaveBeenCalledTimes(2)
+    const [url, options] = fetch.mock.lastCall
+    expect(url).toBe('/automation-test')
+    expect(options.method).toBe('POST')
+    expect(Object.fromEntries(options.body)).toEqual({
+      'Automation[audience]': '1',
+      'Automation[source]': 'booking',
+      'Automation[transactional]': '1',
+      'Automation[steps][2][subject]': 'Second email',
+      'Automation[steps][2][bodyMarkdown]': 'Unsaved content',
+      _preview_step: '2',
+      _test_token: 'test-token',
+    })
+    pending.resolve({ ok: true, json: async () => ({ message: 'Sent' }) })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(button.disabled).toBe(false)
+    expect(status.textContent).toBe('Sent')
+    fetch.mockRejectedValueOnce(new Error('Offline'))
+    button.click()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(status.textContent).toBe('Failed')
+    expect(button.disabled).toBe(false)
+    expect(document.querySelector('iframe').srcdoc).toBe('Rendered step')
+    fetch.mockResolvedValueOnce({ ok: false, json: async () => ({ error: 'Write the subject.' }) })
+    button.click()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(status.textContent).toBe('Write the subject.')
+    expect(button.disabled).toBe(false)
+  })
+
+  it('keeps test delivery separate from preview refreshes and audience removal', async () => {
+    const { audience, button, status } = automationForm()
+    audience.value = '1'
+    audience.dispatchEvent(new Event('change', { bubbles: true }))
+    await vi.advanceTimersByTimeAsync(250)
+    const pending = pendingResponse()
+    fetch.mockReturnValueOnce(pending.promise)
+    button.click()
+    const subject = document.querySelector('[name="Automation[steps][2][subject]"]')
+    subject.dispatchEvent(new Event('input', { bubbles: true }))
+    await vi.advanceTimersByTimeAsync(250)
+    expect(button.disabled).toBe(true)
+    expect(status.textContent).toBe('Sending')
+    audience.value = ''
+    audience.dispatchEvent(new Event('change', { bubbles: true }))
+    pending.resolve({ ok: true, json: async () => ({ message: 'Sent' }) })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(button.disabled).toBe(true)
+    expect(status.textContent).toBe('Sent')
+    audience.value = '1'
+    audience.dispatchEvent(new Event('change', { bubbles: true }))
+    expect(status.textContent).toBe('')
+  })
+
   it('switches a rendered email preview without requesting or requiring a form', () => {
     document.body.innerHTML = '<div data-pw-email-preview data-viewport="mobile"><button data-preview-width="mobile">Mobile</button><button data-preview-width="desktop">Desktop</button><iframe srcdoc="Site design"></iframe></div>'
     initEmailPreview()

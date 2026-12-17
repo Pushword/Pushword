@@ -7,12 +7,20 @@ namespace Pushword\Newsletter\Tests\Admin;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\Group;
 use Pushword\Admin\Tests\AbstractAdminTestClass;
+use Pushword\Core\Entity\User;
+use Pushword\Newsletter\Controller\EmailPreviewController;
 use Pushword\Newsletter\Entity\Audience;
 use Pushword\Newsletter\Entity\Campaign;
 use Pushword\Newsletter\Entity\Contact;
+use Pushword\Newsletter\Event\PreviewAutomation;
+use Pushword\Newsletter\Repository\AudienceRepository;
+use Pushword\Newsletter\Service\NewsletterMailer;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Mime\Email;
 
 #[Group('integration')]
 final class EmailTemplateAdminTest extends AbstractAdminTestClass
@@ -92,6 +100,7 @@ final class EmailTemplateAdminTest extends AbstractAdminTestClass
         $audience->emailLayout = 'twig:pushword';
         $this->entityManager()->flush();
         $crawler = $client->request(Request::METHOD_GET, '/admin/newsletter/automation/new');
+        self::assertResponseIsSuccessful();
         $prototype = $crawler->filter('[data-prototype]')->attr('data-prototype');
         self::assertIsString($prototype);
         self::assertStringContainsString('data-preview-kind="automation"', $prototype);
@@ -105,6 +114,7 @@ final class EmailTemplateAdminTest extends AbstractAdminTestClass
         $client->request(Request::METHOD_POST, '/admin/newsletter/automation-preview', $data);
         self::assertResponseIsSuccessful();
         $html = $this->previewHtml($client);
+        self::assertStringContainsString('Design in use: Pushword Classic', (string) $client->getResponse()->getContent());
         self::assertStringContainsString('<title>Unsaved step</title>', $html);
         self::assertStringContainsString('<strong>Unsaved sequence</strong> for Alex.', $html);
         self::assertStringContainsString('src="https://localhost.dev/media/default/1.jpg" alt="Trip"', $html);
@@ -116,11 +126,125 @@ final class EmailTemplateAdminTest extends AbstractAdminTestClass
         $data['_preview_step'] = '0';
         $client->request(Request::METHOD_POST, '/admin/newsletter/automation-preview', $data);
         self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
+        $data['_preview_step'] = '2';
+        $data['Automation']['audience'] = '99999999';
+        $client->request(Request::METHOD_POST, '/admin/newsletter/automation-preview', $data);
+        self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
         $data['Automation']['audience'] = '';
         $client->request(Request::METHOD_POST, '/admin/newsletter/automation-preview', $data);
         self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
         self::assertEmailCount(0);
         self::assertSame(0, $this->entityManager()->getConnection()->fetchOne('SELECT COUNT(*) FROM newsletter_automation WHERE audience_id = ?', [$audience->id]));
+    }
+
+    public function testAnAutomationTestUsesOnlyTheSelectedUnsavedStepAndTheCurrentEditor(): void
+    {
+        $client = $this->loginUser();
+        $audience = $this->audience();
+        $client->disableReboot();
+        $panel = $this->automationPanel($client);
+        self::assertCount(1, $panel->filter('[data-design-panel="preview"]'));
+        self::assertCount(1, $panel->filter('.pw-newsletter-design-editor textarea'));
+        $button = $panel->filter('button[type="button"][data-test-url]');
+        $url = $button->attr('data-test-url');
+        self::assertSame('/admin/newsletter/automation-test', $url);
+
+        self::getContainer()->get(EventDispatcherInterface::class)->addListener(PreviewAutomation::class, function (PreviewAutomation $event) use ($audience): void {
+            self::assertFalse($this->entityManager()->contains($event->audience));
+            self::assertSame('booking', $event->source);
+            self::assertSame($audience->slug, $event->audience->slug);
+            $event->placeholders['booking.name'] = '<em>Alps</em>';
+        });
+        $data = [
+            '_preview_step' => '3',
+            '_preview_token' => $panel->attr('data-preview-token'),
+            'emails' => 'other@example.org',
+            'Automation' => [
+                'audience' => (string) $audience->id,
+                'source' => 'booking',
+                'omitPostalAddress' => '1',
+                'steps' => [
+                    0 => ['subject' => 'Wrong step', 'bodyMarkdown' => 'Wrong message'],
+                    -1 => ['subject' => 'Negative index', 'bodyMarkdown' => 'Invalid step'],
+                    3 => ['subject' => 'Trip to {{ booking.name }}', 'bodyMarkdown' => 'Visit **tomorrow** in {{ booking.name }}.'],
+                ],
+            ],
+        ];
+        $client->request(Request::METHOD_POST, '/admin/newsletter/automation-preview', $data);
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString('Visit <strong>tomorrow</strong> in <em>Alps</em>', $this->previewHtml($client));
+        self::assertStringContainsString('Design in use: Without a frame', (string) $client->getResponse()->getContent());
+        self::assertEmailCount(0);
+
+        $data['_test_token'] = $data['_preview_token'];
+        $client->request(Request::METHOD_POST, $url, $data);
+        self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
+        self::assertEmailCount(0);
+        $test = ['_test_token' => $button->attr('data-test-token'), 'Automation' => $data['Automation']];
+        foreach ([[], ['_preview_step' => '1'], ['_preview_step' => '-1']] as $selection) {
+            $client->request(Request::METHOD_POST, $url, $selection + $test);
+            self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
+            self::assertEmailCount(0);
+        }
+
+        $client->request(Request::METHOD_POST, $url, $test + $data);
+        self::assertResponseIsSuccessful();
+        self::assertEmailCount(1);
+        self::assertStringContainsString('Test sent to admin@example.tld.', (string) $client->getResponse()->getContent());
+        $message = self::getMailerMessage();
+        self::assertInstanceOf(Email::class, $message);
+        self::assertEmailAddressContains($message, 'To', 'admin@example.tld');
+        self::assertCount(1, $message->getTo());
+        self::assertSame('[TEST] Trip to Alps', $message->getSubject());
+        self::assertEmailHtmlBodyContains($message, 'Visit <strong>tomorrow</strong> in <em>Alps</em>');
+        self::assertEmailHtmlBodyContains($message, 'Audience header');
+        self::assertEmailHtmlBodyNotContains($message, '12 Baker Street');
+        self::assertEmailTextBodyNotContains($message, '12 Baker Street');
+        self::assertEmailHtmlBodyNotContains($message, 'Wrong message');
+        self::assertSame('12 Baker Street', $audience->postalAddress);
+        foreach (['newsletter_automation', 'newsletter_contact', 'newsletter_campaign'] as $table) {
+            self::assertSame(0, $this->entityManager()->getConnection()->fetchOne('SELECT COUNT(*) FROM '.$table.' WHERE audience_id = ?', [$audience->id]));
+        }
+    }
+
+    public function testAutomationTestRequiresAnEmailAsEditorIdentifier(): void
+    {
+        $this->loginUser();
+        $audience = $this->audience();
+        $editor = new User();
+        $editor->email = 'invalid';
+        $request = new Request([], [
+            '_preview_step' => '0',
+            'Automation' => ['audience' => (string) $audience->id, 'steps' => [['subject' => 'Test', 'bodyMarkdown' => 'Content']]],
+        ]);
+        $container = self::getContainer();
+        $response = $container->get(EmailPreviewController::class)->automationTest(
+            $request,
+            $container->get(AudienceRepository::class),
+            $container->get(NewsletterMailer::class),
+            $editor,
+        );
+        self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $response->getStatusCode());
+        self::assertEmailCount(0);
+    }
+
+    public function testAutomationTestRejectsIncompleteMessages(): void
+    {
+        $client = $this->loginUser();
+        $audience = $this->audience();
+        $token = $this->automationPanel($client)->filter('[data-test-token]')->attr('data-test-token');
+        foreach ([
+            'Write the subject.' => ['subject' => '  ', 'bodyMarkdown' => 'Body'],
+            'Write the message.' => ['subject' => 'Subject', 'bodyMarkdown' => ' '],
+        ] as $error => $fields) {
+            $client->request(Request::METHOD_POST, '/admin/newsletter/automation-test', [
+                '_test_token' => $token, '_preview_step' => '0',
+                'Automation' => ['audience' => (string) $audience->id, 'steps' => [$fields]],
+            ]);
+            self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
+            self::assertSame(['error' => $error], json_decode((string) $client->getResponse()->getContent(), true, flags: \JSON_THROW_ON_ERROR));
+            self::assertEmailCount(0);
+        }
     }
 
     public function testCampaignPreviewUsesUnsavedContentAndConfiguredTwigTemplatesWithoutWrites(): void
@@ -343,16 +467,27 @@ final class EmailTemplateAdminTest extends AbstractAdminTestClass
     public function testPreviewEndpointsRequireAnEditorAndAValidToken(): void
     {
         $client = self::createClient();
-        foreach (['campaign-preview', 'automation-preview'] as $endpoint) {
+        foreach (['campaign-preview', 'automation-preview', 'automation-test'] as $endpoint) {
             $client->request(Request::METHOD_POST, '/admin/newsletter/'.$endpoint);
             self::assertResponseRedirects('/login');
         }
 
         $client = $this->loginUser($client);
-        foreach (['campaign-preview', 'automation-preview'] as $endpoint) {
+        foreach (['campaign-preview', 'automation-preview', 'automation-test'] as $endpoint) {
             $client->request(Request::METHOD_POST, '/admin/newsletter/'.$endpoint, ['_preview_token' => 'invalid']);
             self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
         }
+    }
+
+    private function automationPanel(KernelBrowser $client): Crawler
+    {
+        $crawler = $client->request(Request::METHOD_GET, '/admin/newsletter/automation/new');
+        self::assertResponseIsSuccessful();
+        $step = new Crawler($crawler->filter('[data-prototype]')->attr('data-prototype') ?? '');
+        $panel = $step->filter('.pw-newsletter-composer[data-preview-kind="automation"]');
+        self::assertCount(1, $panel);
+
+        return $panel;
     }
 
     private function audience(): Audience

@@ -10,6 +10,7 @@ use Pushword\Newsletter\Delivery\SendContext;
 use Pushword\Newsletter\Entity\Audience;
 use Pushword\Newsletter\Entity\Campaign;
 use Pushword\Newsletter\Entity\Contact;
+use Pushword\Newsletter\Event\PreviewAutomation;
 use Pushword\Newsletter\Repository\AudienceRepository;
 use Pushword\Newsletter\Repository\CampaignRepository;
 use Pushword\Newsletter\Segment\SegmentCriteria;
@@ -17,14 +18,20 @@ use Pushword\Newsletter\Segment\SegmentException;
 use Pushword\Newsletter\Segment\SegmentResolver;
 use Pushword\Newsletter\Service\EmailTemplateRegistry;
 use Pushword\Newsletter\Service\MailRenderer;
+use Pushword\Newsletter\Service\NewsletterMailer;
 use Pushword\Newsletter\Service\SenderProfileRegistry;
+use Pushword\Newsletter\Trigger\PlaceholderRenderer;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\InputBag;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Core\User\UserInterface;
+use Symfony\Component\Security\Http\Attribute\CurrentUser;
+use Symfony\Component\Security\Http\Attribute\IsCsrfTokenValid;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[IsGranted('ROLE_EDITOR')]
@@ -36,6 +43,8 @@ final class EmailPreviewController extends AbstractController
         private readonly EmailTemplateRegistry $templates,
         private readonly TranslatorInterface $translator,
         private readonly SenderProfileRegistry $senderProfiles,
+        private readonly PlaceholderRenderer $placeholders,
+        private readonly EventDispatcherInterface $events,
     ) {
     }
 
@@ -107,6 +116,51 @@ final class EmailPreviewController extends AbstractController
     public function automation(Request $request, AudienceRepository $audiences): JsonResponse
     {
         $this->assertToken($request);
+        $message = $this->automationMessage($request, $audiences);
+        if ($message instanceof JsonResponse) {
+            return $message;
+        }
+
+        [$design, $subject, $body] = $message;
+        $preview = $this->previewData($design, $subject, $body, null);
+        $preview['design'] = $this->translator->trans('newsletter.campaign.design.current', [
+            '%theme%' => $this->translator->trans($this->templates->label($design->emailLayout)),
+        ]);
+
+        return $this->jsonPrivate($preview);
+    }
+
+    #[Route('/admin/newsletter/automation-test', name: 'admin_newsletter_automation_test', methods: ['POST'])]
+    #[IsCsrfTokenValid('newsletter_automation_test', tokenKey: '_test_token')]
+    public function automationTest(Request $request, AudienceRepository $audiences, NewsletterMailer $mailer, #[CurrentUser] UserInterface $editor): JsonResponse
+    {
+        $message = $this->automationMessage($request, $audiences);
+        if ($message instanceof JsonResponse) {
+            return $message;
+        }
+
+        [$design, $subject, $body] = $message;
+        if ('' === trim($subject)) {
+            return $this->error('newsletter.preflight.subjectMissing');
+        }
+
+        if ('' === trim($body)) {
+            return $this->error('newsletter.preflight.bodyMarkdownMissing');
+        }
+
+        $address = $editor->getUserIdentifier();
+        if (false === filter_var($address, \FILTER_VALIDATE_EMAIL)) {
+            return $this->error('newsletter.subscribe.invalidEmail');
+        }
+
+        $mailer->sendTest($design, $subject, $body, null, $address, null);
+
+        return $this->jsonPrivate(['message' => $this->translator->trans('newsletter.step.testSent', ['%email%' => $address])]);
+    }
+
+    /** @return array{Audience, string, string}|JsonResponse */
+    private function automationMessage(Request $request, AudienceRepository $audiences): array|JsonResponse
+    {
         $data = new InputBag(array_filter($request->request->all('Automation'), \is_string(...), \ARRAY_FILTER_USE_KEY));
         if ('' === $data->getString('audience')) {
             return $this->error('newsletter.campaign.design.empty');
@@ -119,7 +173,7 @@ final class EmailPreviewController extends AbstractController
 
         $steps = $data->all('steps');
         $index = $request->request->getInt('_preview_step', -1);
-        if (! isset($steps[$index]) || ! \is_array($steps[$index])) {
+        if ($index < 0 || ! \is_array($steps[$index] ?? null)) {
             return $this->error('newsletter.design.failed');
         }
 
@@ -130,7 +184,14 @@ final class EmailPreviewController extends AbstractController
             $design->postalAddress = null;
         }
 
-        return $this->jsonPrivate($this->previewData($design, $step->getString('subject'), $step->getString('bodyMarkdown'), null));
+        $sample = new PreviewAutomation($data->getString('source'), $design);
+        $this->events->dispatch($sample);
+
+        return [
+            $design,
+            $this->placeholders->renderSubject($step->getString('subject'), $sample->placeholders),
+            $this->placeholders->render($step->getString('bodyMarkdown'), $sample->placeholders),
+        ];
     }
 
     #[Route('/admin/newsletter/template-choices', name: 'admin_newsletter_template_choices', methods: ['GET'])]

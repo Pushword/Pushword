@@ -697,6 +697,7 @@ newsletter:
   step:
     add: "Aggiungi un’email"
     days: "g"
+    editor: "Scrivi email"
     email: "Email"
     empty: "La sequenza è vuota. Aggiungi la prima email."
     field:
@@ -709,7 +710,10 @@ newsletter:
     hours: "h"
     immediate: "Invio immediato"
     minutes: "min"
-    preview: "Anteprima di questa email"
+    sendTest: "Inviami un test"
+    testFailed: "Invio di prova non riuscito. Riprova."
+    testSending: "Invio di prova in corso…"
+    testSent: "Email di prova inviata a %email%."
   subscribe:
     done: "Iscrizione completata. Grazie!"
     invalidEmail: "Questo indirizzo email non sembra valido."

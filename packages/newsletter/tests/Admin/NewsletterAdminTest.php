@@ -1015,6 +1015,13 @@ final class NewsletterAdminTest extends AbstractAdminTestClass
         self::assertCount(1, $crawler->filter('[data-preview-step="1"]'));
         self::assertCount(1, $crawler->filter('#Automation_steps_0_bodyMarkdown-preview'));
         self::assertCount(1, $crawler->filter('#Automation_steps_1_bodyMarkdown-preview'));
+        foreach ([0, 1] as $index) {
+            $panel = $crawler->filter('[data-preview-step="'.$index.'"]');
+            self::assertCount(1, $panel->filter('[data-design-panel="preview"][aria-controls="Automation_steps_'.$index.'_bodyMarkdown-preview"]'));
+            self::assertCount(1, $panel->filter('.pw-newsletter-design-editor .editorjs-holder'));
+            self::assertCount(1, $panel->filter('[data-test-url="/admin/newsletter/automation-test"]'));
+        }
+
         self::assertCount(2, $crawler->filter('.pw-newsletter-sequence .editorjs-holder'));
         self::assertCount(1, $crawler->filter('script[src*="/bundles/pushwordnewsletter/blocks/blocks.js"]'));
         $configs = $crawler->filter('.pw-newsletter-sequence [data-pw-editorjs-config]');

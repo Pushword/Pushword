@@ -697,6 +697,7 @@ newsletter:
   step:
     add: Ajouter un email
     days: j
+    editor: "Rédiger l’email"
     email: Email
     empty: Votre séquence est vide. Ajoutez le premier email.
     field:
@@ -709,7 +710,10 @@ newsletter:
     hours: h
     immediate: Envoi immédiat
     minutes: min
-    preview: Prévisualiser cet email
+    sendTest: "M’envoyer un test"
+    testFailed: "Échec de l’envoi du test. Réessayez."
+    testSending: "Envoi du test en cours…"
+    testSent: "Test envoyé à %email%."
   subscribe:
     done: Vous êtes inscrit. Merci !
     invalidEmail: Cette adresse email ne semble pas valide.
