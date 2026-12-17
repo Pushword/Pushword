@@ -72,8 +72,9 @@ final class MailRendererTest extends AbstractNewsletterTestCase
         $html = $renderer->html($audience, $contact, 'Subject', $body, null, self::UNSUBSCRIBE, null);
         $links = new Crawler($html)->filter('a.link-btn, a.link-btn-outline');
         self::assertCount(2, $links);
-        self::assertStringContainsString('display:inline-block', $links->first()->attr('style') ?? '');
-        self::assertStringContainsString('background-color:#1c1c1c', $links->first()->attr('style') ?? '');
+        $buttonStyle = $links->first()->attr('style') ?? '';
+        self::assertStringContainsString('display:inline-block', $buttonStyle);
+        self::assertStringContainsString('background-color:#1c1c1c', $buttonStyle);
         self::assertStringContainsString('background-color:#fafafa', $links->last()->attr('style') ?? '');
         self::assertStringContainsString('https://example.test/book', $renderer->text($audience, $contact, $body, null));
     }

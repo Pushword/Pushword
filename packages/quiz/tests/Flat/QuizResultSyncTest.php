@@ -90,9 +90,11 @@ final class QuizResultSyncTest extends KernelTestCase
 
         $this->sync->export($this->testHost);
 
-        self::assertNotNull($quizResult->uuid, 'Export must backfill and persist a uuid on legacy rows');
-        $this->createdUuids[] = $quizResult->uuid;
-        self::assertStringContainsString($quizResult->uuid, (string) file_get_contents($this->csvPath));
+        $this->entityManager->detach($quizResult);
+        $uuid = $this->quizResultRepository->find($quizResult->id)?->uuid;
+        self::assertNotEmpty($uuid, 'Export must backfill and persist a uuid on legacy rows');
+        $this->createdUuids[] = $uuid;
+        self::assertStringContainsString($uuid, (string) file_get_contents($this->csvPath));
     }
 
     public function testSyncMergesCsvAndDatabase(): void

@@ -553,9 +553,10 @@ final class CampaignIndexTest extends AbstractNewsletterTestCase
         self::assertNull($byId['external:'.$campaign->id]['extendedProps']['moveUrl']);
         self::assertSame('https://example.tld/campaign', $byId['external:'.$campaign->id]['url']);
         self::assertStringNotContainsString($campaign->internalNotes, (string) $this->client->getResponse()->getContent());
-        self::assertStringContainsString('host=localhost.dev', $crawler->filter('.pw-catalogue-page-actions')->selectLink('List')->attr('href') ?? '');
-        self::assertStringContainsString('q=Calendar', $crawler->filter('.pw-catalogue-page-actions')->selectLink('List')->attr('href') ?? '');
-        $crawler = $this->client->click($crawler->filter('.pw-catalogue-page-actions')->selectLink('List')->link());
+        $listLink = $crawler->filter('.pw-catalogue-page-actions')->selectLink('List')->link();
+        self::assertStringContainsString('host=localhost.dev', $listLink->getUri());
+        self::assertStringContainsString('q=Calendar', $listLink->getUri());
+        $crawler = $this->client->click($listLink);
         self::assertResponseIsSuccessful();
         self::assertCount(2, $crawler->filter('[data-campaign-key]'));
 

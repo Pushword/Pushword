@@ -103,12 +103,14 @@ final class ConversationUuidMergeTest extends KernelTestCase
 
         $this->exporter->export($this->testHost);
 
-        self::assertNotNull($message->uuid, 'Export must backfill and persist a uuid on legacy rows');
-        $this->createdMessageUuids[] = $message->uuid;
+        $this->entityManager->detach($message);
+        $uuid = $this->messageRepository->find($message->id)?->uuid;
+        self::assertNotEmpty($uuid, 'Export must backfill and persist a uuid on legacy rows');
+        $this->createdMessageUuids[] = $uuid;
 
         $csvContent = (string) file_get_contents($this->csvPath);
         self::assertStringContainsString('uuid', explode("\n", $csvContent)[0]);
-        self::assertStringContainsString($message->uuid, $csvContent);
+        self::assertStringContainsString($uuid, $csvContent);
     }
 
     public function testImportMatchesByUuidNotById(): void

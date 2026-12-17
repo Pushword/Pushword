@@ -281,12 +281,10 @@ final class AiIndexCommandTest extends KernelTestCase
         $pageData = $this->getDataFromCsv($pageSlug);
         self::assertNotNull($pageData, 'Page should be found in CSV');
         self::assertStringContainsString($mediaName, $pageData[5] ?? '', 'Media should be listed in mediaUsed');
-        self::assertNotEmpty($pageData[5] ?? '', 'mediaUsed should not be empty');
 
         $mediaData = $this->getDataFromCsv($mediaName, 'medias.csv');
         self::assertNotNull($mediaData, 'Media should be found in CSV');
         self::assertStringContainsString($pageSlug, $mediaData[3] ?? '', 'Page should be listed in usedInPages');
-        self::assertNotEmpty($mediaData[3] ?? '', 'usedInPages should not be empty');
         self::assertEquals('image/jpeg', $mediaData[1], 'mimeType should be correct');
     }
 
@@ -304,7 +302,6 @@ final class AiIndexCommandTest extends KernelTestCase
         self::assertNotNull($childPageData, 'Child page should be found in CSV');
         self::assertEquals($parentSlug, $childPageData[6] ?? '', 'Parent page should be listed in parentPage');
         self::assertStringContainsString($parentSlug, $childPageData[7] ?? '', 'Parent page should be in pageLinked');
-        self::assertNotEmpty($childPageData[7] ?? '', 'pageLinked should not be empty');
     }
 
     public function testpagesContainsTagsAndSummary(): void
@@ -345,8 +342,9 @@ final class AiIndexCommandTest extends KernelTestCase
 
         $pageData = $this->getDataFromCsv($pageSlug);
         self::assertNotNull($pageData, 'Page should be found in CSV');
-        self::assertStringContainsString($media1Name, $pageData[5] ?? '', 'First media should be in mediaUsed');
-        self::assertStringContainsString($media2Name, $pageData[5] ?? '', 'Second media should be in mediaUsed');
+        $mediaUsed = $pageData[5] ?? '';
+        self::assertStringContainsString($media1Name, $mediaUsed, 'First media should be in mediaUsed');
+        self::assertStringContainsString($media2Name, $mediaUsed, 'Second media should be in mediaUsed');
 
         $media1Data = $this->getDataFromCsv($media1Name, 'medias.csv');
         self::assertNotNull($media1Data, 'First media should be found in CSV');
@@ -372,8 +370,9 @@ final class AiIndexCommandTest extends KernelTestCase
 
         $mainPageData = $this->getDataFromCsv($mainPageSlug);
         self::assertNotNull($mainPageData, 'Main page should be found in CSV');
-        self::assertStringContainsString($page1Slug, $mainPageData[7] ?? '', 'First linked page should be in pageLinked');
-        self::assertStringContainsString($page2Slug, $mainPageData[7] ?? '', 'Second linked page should be in pageLinked');
+        $pageLinked = $mainPageData[7] ?? '';
+        self::assertStringContainsString($page1Slug, $pageLinked, 'First linked page should be in pageLinked');
+        self::assertStringContainsString($page2Slug, $pageLinked, 'Second linked page should be in pageLinked');
     }
 
     public function testHostExportDoesNotHydrateUnrelatedPages(): void
