@@ -78,7 +78,7 @@ for (const kind of ['campaign', 'automation'] as const) {
         const holder = document.querySelector<HTMLElement>('.editorjs-holder')
         return holder && window.editors?.[holder.id]?.blocks
       })
-      await page.locator('.pw-newsletter-step-preview summary').first().click()
+      await expect(page.locator('.pw-newsletter-design-canvas')).toBeVisible()
     }
     await render(page, [
       { type: 'image', data: { media: '1.jpg', caption: 'Initial caption' } },
@@ -285,8 +285,9 @@ test('automation preview width controls fit and remain clickable on a narrow scr
   // Criteria editors mount asynchronously and can move the sequence button during a click.
   await expect(page.locator('textarea[data-pw-criteria]:not(.pw-criteria-hidden)')).toHaveCount(0)
   await page.locator('.field-collection-add-button').first().click()
-  const preview = page.locator('.pw-newsletter-step-preview').first()
-  await preview.locator('summary').click()
+  const preview = page.locator('[data-preview-kind="automation"]')
+  await preview.locator('[data-design-panel="preview"]').click()
+  await expect(preview.locator('[data-test-url]')).toBeVisible()
   const desktop = preview.locator('[data-preview-width="desktop"]')
   await desktop.scrollIntoViewIfNeeded()
   await expect
@@ -307,13 +308,9 @@ test('automation preview width controls fit and remain clickable on a narrow scr
     )
     .toBe(true)
   await desktop.click()
-  await expect(preview.locator('[data-pw-email-preview]')).toHaveAttribute(
-    'data-viewport',
-    'desktop',
-  )
+  await expect(preview).toHaveAttribute('data-viewport', 'desktop')
   await preview.locator('[data-preview-width="mobile"]').click()
-  await expect(preview.locator('[data-pw-email-preview]')).toHaveAttribute(
-    'data-viewport',
-    'mobile',
-  )
+  await expect(preview).toHaveAttribute('data-viewport', 'mobile')
+  await preview.locator('[data-design-panel="settings"]').click()
+  await expect(preview.locator('.pw-newsletter-design-editor')).toBeVisible()
 })
