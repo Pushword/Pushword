@@ -16,6 +16,7 @@ Package names omit `pushword/`; `js-helper` is the npm package
 
 | Version | Packages | What changed |
 | --- | --- | --- |
+| [1.0.161](/upgrade/1.0.161) | `dev-app` | the Docker image uses patched Go libraries and a pinned PEAR installer |
 | [1.0.159](/upgrade/1.0.159) | `core` | mobile navigation opens with an accessible button |
 | [1.0.158](/upgrade/1.0.158) | `core` | magic-link sessions last up to 100 days |
 | [1.0.156](/upgrade/1.0.156) | `admin-block-editor` | move and delete actions in the block editor outline |
