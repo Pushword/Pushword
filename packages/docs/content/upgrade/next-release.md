@@ -1,5 +1,5 @@
 ---
-title: ''
+title: 'the Docker image uses patched Go libraries and a pinned PEAR installer'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -34,3 +34,11 @@ belongs in the feature doc, which you link to instead.
 
 Several changes land here between two tags: append to the file, do not replace it.
 -->
+
+**Concerns:** `pushword/dev-app`
+
+## Docker builds
+
+**Existing Docker installations.** Update your `Dockerfile` from `vendor/pushword/dev-app/docker-skeleton/Dockerfile`, preserving your customizations.
+Copy the FrankenPHP build stage, base image digest, PECL installation and the steps that copy the rebuilt binary and set its capabilities.
+Then [rebuild the image](/docker) to use Go 1.27.5 and `golang.org/x/net` 0.64.0.

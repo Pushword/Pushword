@@ -4,8 +4,18 @@
 # The layout follows dunglas/symfony-docker; what differs is documented inline, and in
 # https://pushword.piedweb.com/docker
 
-# Pin the multi-platform release index, including its patched Go dependencies.
-FROM dunglas/frankenphp:1.14.1-php8.6@sha256:73beb7cdadacdd8bfd1872de5c73ae8c7511a75fd07d98127ec1ac1a4560e9fe AS pushword_base
+# Both indexes pin the PHP 8.6 release built with Go 1.27.5. Rebuild the
+# binary until the upstream image also includes the patched x/net module.
+FROM dunglas/frankenphp:1.14.1-builder-php8.6@sha256:8d7698d565d625eba0a8203f02018cad72b9b16ae15f83290cd6dbefc6829f4f AS frankenphp_builder
+
+WORKDIR /go/src/app/caddy
+RUN go get golang.org/x/net@v0.64.0
+
+WORKDIR /go/src/app/caddy/frankenphp
+RUN GOBIN=/patched ../../go.sh install -buildvcs=false \
+	-ldflags "-w -s -X 'github.com/caddyserver/caddy/v2.CustomVersion=FrankenPHP v1.14.1 PHP $PHP_VERSION Caddy' -X 'github.com/caddyserver/caddy/v2.CustomBinaryName=frankenphp' -X 'github.com/caddyserver/caddy/v2/modules/caddyhttp.ServerHeader=FrankenPHP Caddy'"
+
+FROM dunglas/frankenphp:1.14.1-php8.6@sha256:daa6a68f8d59f5d09a1d0ea981e8193c6a9edb8ea81b3071d2b9915fb1b1ba69 AS pushword_base
 
 WORKDIR /app
 
@@ -19,8 +29,7 @@ RUN apt-get update && apt-get upgrade -y && apt-get install --no-install-recomme
 		optipng \
 		pngquant \
 		webp \
-	&& rm -rf /var/lib/apt/lists/* \
-	&& setcap cap_net_bind_service=+ep /usr/local/bin/frankenphp
+	&& rm -rf /var/lib/apt/lists/*
 
 # Install PECL from a verified PEAR release before install-php-extensions
 # tries to bootstrap it from the unversioned download on pear.php.net.
@@ -54,6 +63,9 @@ RUN apcu_src=$(mktemp -d) \
 
 # Pushword needs mbstring, and the monolith's libvips driver requires FFI.
 RUN install-php-extensions mbstring ffi
+
+COPY --from=frankenphp_builder /patched/frankenphp /usr/local/bin/frankenphp
+RUN setcap cap_net_bind_service=+ep /usr/local/bin/frankenphp
 
 # The same Caddyfile a native `frankenphp run` uses: the container only overrides its
 # placeholders through the environment.
