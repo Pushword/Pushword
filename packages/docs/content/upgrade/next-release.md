@@ -1,5 +1,5 @@
 ---
-title: ''
+title: 'Docker builds use a pinned PEAR installer'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -34,3 +34,9 @@ belongs in the feature doc, which you link to instead.
 
 Several changes land here between two tags: append to the file, do not replace it.
 -->
+
+**Concerns:** `pushword/dev-app`
+
+## Docker builds
+
+**Existing Docker installations.** Copy the PECL installation step from `vendor/pushword/dev-app/docker-skeleton/Dockerfile` into your `Dockerfile` before the first `install-php-extensions` call, then [rebuild the image](/docker).

@@ -22,6 +22,14 @@ RUN apt-get update && apt-get upgrade -y && apt-get install --no-install-recomme
 	&& rm -rf /var/lib/apt/lists/* \
 	&& setcap cap_net_bind_service=+ep /usr/local/bin/frankenphp
 
+# Install PECL from a verified PEAR release before install-php-extensions
+# tries to bootstrap it from the unversioned download on pear.php.net.
+RUN curl -fsSL https://raw.githubusercontent.com/pear/pearweb_phars/72aa5f771f56aaf826641b21159453f993e44450/install-pear-nozlib.phar -o /tmp/install-pear.phar \
+	&& echo 'a71349da29f1a6e3f0792695b167e582375a93c70c0e9d35e7c4675697c5f039  /tmp/install-pear.phar' | sha256sum -c - \
+	&& php -n /tmp/install-pear.phar -d /usr/local/lib/php -b /usr/local/bin \
+	&& rm /tmp/install-pear.phar \
+	&& pecl version
+
 # curl, dom, fileinfo, iconv, libxml, opcache, pdo, pdo_sqlite and sqlite3
 # already ship with the base image; this is the rest of what /installation asks for.
 # imagick makes ImageReader pick a driver faster than gd without needing FFI.

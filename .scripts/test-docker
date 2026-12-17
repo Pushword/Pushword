@@ -107,9 +107,15 @@ echo
 echo "=== Checking the production PHP version and extensions ==="
 docker run --rm --entrypoint php "$IMAGE" -r '
     echo PHP_VERSION, PHP_EOL;
-    if (PHP_MAJOR_VERSION !== 8 || PHP_MINOR_VERSION !== 6 || !extension_loaded("mbstring") || !extension_loaded("ffi")) {
-        fwrite(STDERR, "The Docker image requires PHP 8.6 with mbstring and FFI.\n");
+    if (PHP_MAJOR_VERSION !== 8 || PHP_MINOR_VERSION !== 6) {
+        fwrite(STDERR, "The Docker image requires PHP 8.6.\n");
         exit(1);
+    }
+    foreach (["mbstring", "ffi", "apcu", "imagick"] as $extension) {
+        if (!extension_loaded($extension)) {
+            fwrite(STDERR, "Missing PHP extension: $extension\n");
+            exit(1);
+        }
     }
 '
 
