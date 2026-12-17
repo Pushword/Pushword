@@ -56,6 +56,10 @@ class Automation implements IdInterface, Stringable
     use StableUtmIdentity;
     use TimestampableTrait;
 
+    #[ORM\Version]
+    #[ORM\Column(type: Types::INTEGER, options: ['default' => 1])]
+    public private(set) int $version = 1;
+
     #[Assert\NotNull]
     #[ORM\ManyToOne(targetEntity: Audience::class)]
     #[ORM\JoinColumn(nullable: true, onDelete: 'CASCADE')]

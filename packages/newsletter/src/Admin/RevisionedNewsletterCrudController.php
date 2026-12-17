@@ -12,6 +12,7 @@ use EasyCorp\Bundle\EasyAdminBundle\Controller\AbstractCrudController;
 use EasyCorp\Bundle\EasyAdminBundle\Dto\EntityDto;
 use LogicException;
 use Override;
+use Pushword\Newsletter\Entity\Automation;
 use Pushword\Newsletter\Entity\Campaign;
 use Pushword\Newsletter\Entity\EmailBlock;
 use Symfony\Component\Form\Extension\Core\Type\HiddenType;
@@ -26,7 +27,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
- * @template T of Campaign|EmailBlock
+ * @template T of Automation|Campaign|EmailBlock
  *
  * @extends AbstractCrudController<T>
  */

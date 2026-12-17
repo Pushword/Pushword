@@ -68,6 +68,21 @@ newsletter:
       transactional.help: Sends this sequence with no unsubscribe link and no List-Unsubscribe header. Only for service messages — an order confirmation, a booking reminder. The audience setting covers everything it sends and this cannot take it back.
       triggerWhen: Trigger when
       triggerWhen.help: Add conditions to limit the events that start this sequence. With no conditions, every event from this source matches.
+    history:
+      back: "Back to automation"
+      compare: "Compare"
+      compareWith: "Compare with"
+      conflict: "This automation has changed. Reload it before trying again."
+      current: "Current version"
+      empty: "Previous versions will appear here after the first edit."
+      hint: "Restoring replaces the settings, including the active or paused state, and all emails. Contacts keep their place. The current version stays in the history."
+      identical: "These versions are identical."
+      invalid: "This version can no longer be restored. Check the audience, trigger and rules."
+      restore: "Restore version %number%"
+      restored: "Version restored."
+      saved: "Saved version"
+      title: "Version history"
+      version: "Version %number%"
     source:
       contact: Contact event
       page: Page publication

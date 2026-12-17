@@ -1,0 +1,433 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Pushword\Newsletter\Tests\Admin;
+
+use DateTime;
+use DateTimeImmutable;
+use Doctrine\ORM\Event\OnFlushEventArgs;
+use Doctrine\ORM\Events;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
+use Pushword\Core\Repository\UserRepository;
+use Pushword\Newsletter\Entity\Automation;
+use Pushword\Newsletter\Entity\AutomationDelivery;
+use Pushword\Newsletter\Entity\AutomationRevision;
+use Pushword\Newsletter\Entity\AutomationStep;
+use Pushword\Newsletter\Entity\Enrollment;
+use Pushword\Newsletter\Entity\TriggerLog;
+use Pushword\Newsletter\Tests\AbstractNewsletterTestCase;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+
+#[Group('integration')]
+final class AutomationHistoryTest extends AbstractNewsletterTestCase
+{
+    public function testAnEditorCanCompareAndRestoreAdminAndApiEdits(): void
+    {
+        $token = $this->loginEditor();
+        $automation = $this->createAutomation($this->createAudience(), [
+            ['delay' => 10, 'subject' => 'First'],
+            ['delay' => 60, 'subject' => 'Second'],
+        ]);
+        $path = '/admin/newsletter/automation/'.$automation->id;
+        $this->client->request(Request::METHOD_GET, $path);
+        self::assertSelectorExists('a[href*="'.$path.'/history"]');
+        $edit = $this->client->request(Request::METHOD_GET, $path.'/edit');
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('a[href*="'.$path.'/history"]');
+        $this->client->clickLink('Version history');
+        self::assertSelectorTextContains('#main', 'Previous versions will appear here');
+
+        $form = $edit->filter('form[name="Automation"]')->form();
+        $form['Automation[steps][0][subject]'] = 'Edited <script>alert(1)</script>';
+        $this->client->submit($form);
+        self::assertResponseRedirects();
+        $api = '/api/newsletter/automation/'.$automation->id;
+        $this->client->jsonRequest(Request::METHOD_PATCH, $api, [
+            'name' => 'New sequence',
+            'steps' => [['subject' => 'Replacement', 'bodyMarkdown' => '**Hi**']],
+        ], ['HTTP_AUTHORIZATION' => 'Bearer '.$token]);
+        self::assertResponseIsSuccessful();
+
+        $this->client->request(Request::METHOD_GET, $path.'/history');
+        self::assertResponseIsSuccessful();
+        self::assertTrue($this->client->getResponse()->headers->hasCacheControlDirective('no-store'));
+        self::assertSelectorTextContains('#main', 'Edited <script>alert(1)</script>');
+        self::assertSelectorNotExists('#main pre script');
+        self::assertSelectorTextContains('#main', '**Hi**');
+        self::assertSelectorTextContains('#main', 'Second');
+        self::assertSelectorExists('.pw-newsletter-nav a[aria-current="page"][href$="/automation"]');
+        self::assertSelectorTextContains('#main', 'Email 1 · Subject');
+        self::assertSelectorTextContains('#main', 'Email 2 · Email number');
+        self::assertSelectorTextContains('#main', 'Email 2 · Delay (minutes)');
+        $this->client->submitForm('Compare', ['version' => '1', 'compare' => '2'], Request::METHOD_GET);
+        self::assertSelectorTextContains('#main', 'First');
+        self::assertSelectorTextContains('#main', 'Edited <script>alert(1)</script>');
+        self::assertSelectorTextNotContains('#main', '**Hi**');
+        $this->client->submitForm('Restore version 1');
+        self::assertResponseRedirects($path.'/edit', Response::HTTP_SEE_OTHER);
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('#flash-messages', 'Version restored');
+        $saved = $this->reload($automation);
+        self::assertSame(4, $saved->version);
+        self::assertSame('Welcome', $saved->name);
+        self::assertSame('First', $saved->getStep(0)?->subject);
+        self::assertSame('Step body.', $saved->getStep(0)->bodyMarkdown);
+        self::assertSame('Second', $saved->getStep(1)?->subject);
+        self::assertSame(60, $saved->getStep(1)->delayMinutes);
+        $this->client->request(Request::METHOD_GET, $path.'/history');
+        self::assertSelectorTextContains('#main', '**Hi**');
+        $this->client->request(Request::METHOD_GET, $path.'/history?version=1');
+        self::assertSelectorTextContains('#main', 'These versions are identical');
+    }
+
+    public function testStepEditsAreGroupedAndRestoringKeepsDeliveryProgress(): void
+    {
+        $this->loginEditor();
+        $audience = $this->createAudience();
+        $contact = $this->createContact($audience, 'reader@example.com');
+        $automation = $this->createAutomation($audience, [['delay' => 10, 'subject' => 'Welcome']]);
+        $enrollment = new Enrollment($contact, $automation, new DateTimeImmutable(), 123);
+        $this->entityManager->persist($enrollment);
+        $this->entityManager->persist(AutomationDelivery::sent($enrollment, 'Welcome'));
+        $this->entityManager->persist(new TriggerLog($automation, 123));
+        $enrollment->advance(new DateTimeImmutable('+1 day'));
+        $step = $automation->getStep(0);
+        self::assertNotNull($step);
+        $identity = $step->getUtmId();
+        $this->entityManager->flush();
+        $revisions = $this->entityManager->getRepository(AutomationRevision::class);
+        self::assertSame(0, $revisions->count(['automation' => $automation]));
+
+        $step->bodyMarkdown = 'Edited body';
+        $this->entityManager->flush();
+        self::assertSame(2, $automation->version);
+        $another = new AutomationStep();
+        $another->subject = 'Before';
+        $step->position = 1;
+        $step->delayMinutes = 90;
+        $automation->addStep($another);
+        $this->entityManager->flush();
+        $automation->removeStep($step);
+        $this->entityManager->flush();
+        self::assertSame([3, 2, 1], array_keys($revisions->datesFor($automation)));
+        self::assertSame('Edited body', $revisions->findFor($automation, 2)?->steps[0]['bodyMarkdown']);
+        self::assertSame('Welcome', $revisions->findFor($automation, 3)?->steps[1]['subject']);
+        $this->client->request(Request::METHOD_GET, '/admin/newsletter/automation/'.$automation->id.'/history?version=1');
+        $this->client->submitForm('Restore version 1');
+        self::assertResponseRedirects();
+        $saved = $this->reload($automation);
+        self::assertSame(5, $saved->version);
+        self::assertSame(1, $saved->countSteps());
+        self::assertSame($identity, $saved->getStep(0)?->getUtmId());
+        self::assertSame(10, $saved->getStep(0)->delayMinutes);
+        self::assertSame(1, $this->entityManager->find(Enrollment::class, $enrollment->id)?->position);
+        self::assertSame(1, $this->entityManager->getRepository(TriggerLog::class)->count(['automation' => $saved]));
+        self::assertSame(1, $this->entityManager->getRepository(AutomationDelivery::class)->count(['automation' => $saved]));
+        self::assertEmailCount(0);
+    }
+
+    public function testSettingsAreRestoredTogetherWithoutReplacingUnchangedSteps(): void
+    {
+        $this->loginEditor();
+        $original = $this->createAudience();
+        $original->name = 'Original audience';
+        $replacement = $this->createAudience();
+        $trigger = [['field' => 'slug', 'op' => 'startsWith', 'value' => 'tips/']];
+        $recipients = [['field' => 'locale', 'op' => '=', 'value' => 'fr']];
+        $stop = [['field' => 'tag', 'op' => 'has', 'value' => 'finished']];
+        $start = new DateTimeImmutable('2024-01-03 14:15:16');
+        $automation = $this->createPageAutomation($original, ['localhost.dev'], $trigger, $recipients, activeFrom: $start);
+        $automation->stopWhen = $stop;
+        $automation->enabled = false;
+        $automation->transactional = true;
+        $automation->omitPostalAddress = true;
+        $this->entityManager->flush();
+        $stepId = $automation->getStep(0)?->id;
+        $automation->audience = $replacement;
+        $automation->source = 'contact';
+        $automation->enabled = true;
+        $automation->transactional = false;
+        $automation->omitPostalAddress = false;
+        $automation->hosts = [];
+        $automation->triggerWhen = [];
+        $automation->recipientWhen = [];
+        $automation->stopWhen = [];
+        $automation->activeFrom = new DateTimeImmutable();
+        $this->entityManager->flush();
+        $this->client->request(Request::METHOD_GET, '/admin/newsletter/automation/'.$automation->id.'/history');
+        self::assertSelectorTextContains('#main', 'Original audience');
+        self::assertSelectorTextContains('#main', 'Test audience');
+        self::assertSelectorTextContains('#main', 'Trigger when');
+        self::assertSelectorTextContains('#main', 'contact');
+        self::assertSelectorTextContains('#main', 'tips/');
+        self::assertSelectorTextContains('#main', '2024-01-03 14:15:16');
+        self::assertSelectorTextContains('#main', 'Yes');
+        self::assertSelectorTextContains('#main', 'No');
+        $this->client->submitForm('Restore version 2');
+        self::assertResponseRedirects('/admin/newsletter/automation/'.$automation->id.'/edit', Response::HTTP_SEE_OTHER);
+        $saved = $this->reload($automation);
+        self::assertSame($original->id, $saved->audience?->id);
+        self::assertFalse($saved->enabled);
+        self::assertTrue($saved->transactional);
+        self::assertTrue($saved->omitPostalAddress);
+        self::assertSame('page', $saved->source);
+        self::assertSame(['localhost.dev'], $saved->hosts);
+        self::assertSame($trigger, $saved->triggerWhen);
+        self::assertSame($recipients, $saved->recipientWhen);
+        self::assertSame($stop, $saved->stopWhen);
+        self::assertEquals($start, $saved->activeFrom);
+        self::assertSame($stepId, $saved->getStep(0)?->id);
+    }
+
+    public function testChangingOnlyTheDelayOrPositionArchivesThePreviousStep(): void
+    {
+        $automation = $this->createAutomation($this->createAudience(), []);
+        $step = new AutomationStep();
+        $step->subject = 'Order';
+        $identity = $step->getUtmId();
+        self::assertStringStartsWith('automationstep-', $identity);
+        $automation->addStep($step);
+        $this->entityManager->flush();
+        $step->position = 2;
+        $this->entityManager->flush();
+        $step->delayMinutes = 75;
+        $this->entityManager->flush();
+        $revisions = $this->entityManager->getRepository(AutomationRevision::class);
+        self::assertSame(0, $revisions->findFor($automation, 2)?->steps[0]['position']);
+        $saved = $revisions->findFor($automation, 3);
+        self::assertNotNull($saved);
+        self::assertSame(2, $saved->steps[0]['position']);
+        self::assertSame(0, $saved->steps[0]['delayMinutes']);
+        $saved->restore($automation->audience);
+        $this->entityManager->flush();
+        $restored = $this->reload($automation)->getStep(0);
+        self::assertNotNull($restored);
+        self::assertSame(2, $restored->position);
+        self::assertSame(0, $restored->delayMinutes);
+        self::assertSame($identity, $restored->getUtmId());
+    }
+
+    public function testIdenticalApiReplacementAndTrackingDoNotCreateVersions(): void
+    {
+        $token = $this->loginEditor();
+        $automation = $this->createAutomation($this->createAudience(), [['delay' => 10, 'subject' => 'Welcome']]);
+        self::assertSame('automation-'.$automation->id, $automation->getUtmId());
+        $this->entityManager->flush();
+        $this->client->jsonRequest(Request::METHOD_PATCH, '/api/newsletter/automation/'.$automation->id, [
+            'steps' => [['subject' => 'Welcome', 'delayMinutes' => 10, 'bodyMarkdown' => 'Step body.']],
+        ], ['HTTP_AUTHORIZATION' => 'Bearer '.$token]);
+        self::assertResponseIsSuccessful();
+        $saved = $this->reload($automation);
+        self::assertSame(1, $saved->version);
+        self::assertSame(0, $this->entityManager->getRepository(AutomationRevision::class)->count(['automation' => $saved]));
+    }
+
+    public function testEmptySequenceCanBeRestoredAndItsHistoryIsDeletedWithIt(): void
+    {
+        $this->loginEditor();
+        $automation = $this->createAutomation($this->createAudience(), []);
+        $step = new AutomationStep();
+        $step->subject = 'Only mail';
+        $automation->addStep($step);
+        $this->entityManager->flush();
+        $id = $automation->id;
+        $this->client->request(Request::METHOD_GET, '/admin/newsletter/automation/'.$id.'/history');
+        $this->client->submitForm('Restore version 1');
+        $saved = $this->reload($automation);
+        self::assertSame(0, $saved->countSteps());
+        $revisions = $this->entityManager->getRepository(AutomationRevision::class);
+        self::assertSame([2, 1], array_keys($revisions->datesFor($saved)));
+        $this->entityManager->remove($saved);
+        $this->entityManager->flush();
+        self::assertSame(0, $revisions->count(['automation' => $id]));
+    }
+
+    public function testRestoreRejectsForgedAndStaleFormsAndUnknownVersions(): void
+    {
+        $this->loginEditor();
+        $automation = $this->createAutomation($this->createAudience(), []);
+        $path = '/admin/newsletter/automation/'.$automation->id;
+        $edit = $this->client->request(Request::METHOD_GET, $path.'/edit')->filter('form[name="Automation"]')->form();
+        $automation = $this->reload($automation);
+        $automation->name = 'Second';
+        $this->entityManager->flush();
+        $form = $this->client->request(Request::METHOD_GET, $path.'/history')->selectButton('Restore version 1')->form();
+        $this->client->request(Request::METHOD_GET, $path.'/history/1/restore');
+        self::assertResponseStatusCodeSame(Response::HTTP_NOT_FOUND);
+        $this->client->request(Request::METHOD_POST, $path.'/history');
+        self::assertResponseStatusCodeSame(Response::HTTP_NOT_FOUND);
+        $this->client->request(Request::METHOD_POST, $path.'/history/1/restore', ['revision' => '2']);
+        self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
+        $this->client->request(Request::METHOD_GET, $path.'/history?version=2');
+        self::assertResponseStatusCodeSame(Response::HTTP_NOT_FOUND);
+        $this->client->request(Request::METHOD_GET, $path.'/history?compare=34');
+        self::assertResponseStatusCodeSame(Response::HTTP_NOT_FOUND);
+        $automation = $this->reload($automation);
+        $automation->name = 'Latest';
+        $this->entityManager->flush();
+        $this->client->submit($form);
+        self::assertResponseRedirects($path.'/history?version=1', Response::HTTP_SEE_OTHER);
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('#flash-messages', 'This automation has changed');
+        $this->client->submit($edit);
+        self::assertSelectorTextContains('#main', 'This automation has changed');
+        self::assertSame('Latest', $this->reload($automation)->name);
+    }
+
+    public function testADeletedAudienceCannotBeRestored(): void
+    {
+        $this->loginEditor();
+        $original = $this->createAudience();
+        $replacement = $this->createAudience();
+        $automation = $this->createAutomation($original, []);
+        $automation->audience = $replacement;
+        $this->entityManager->flush();
+        $automation->enabled = false;
+        $this->entityManager->remove($original);
+        $this->entityManager->flush();
+        $history = '/admin/newsletter/automation/'.$automation->id.'/history';
+        $this->client->request(Request::METHOD_GET, $history.'?version=2&compare=1');
+        self::assertResponseIsSuccessful();
+        $this->client->request(Request::METHOD_GET, $history.'?version=1');
+        self::assertResponseIsSuccessful();
+        $this->client->submitForm('Restore version 1');
+        self::assertResponseRedirects($history.'?version=1', Response::HTTP_SEE_OTHER);
+        self::assertSame($replacement->id, $this->reload($automation)->audience?->id);
+    }
+
+    public function testRestoreRejectsAnUnavailableTriggerSource(): void
+    {
+        $this->loginEditor();
+        $automation = $this->createAutomation($this->createAudience(), []);
+        $automation->source = 'removed';
+        $this->entityManager->flush();
+        $automation->source = 'contact';
+        $this->entityManager->flush();
+        $history = '/admin/newsletter/automation/'.$automation->id.'/history';
+        $this->client->request(Request::METHOD_GET, $history);
+        $this->client->submitForm('Restore version 2');
+        self::assertResponseRedirects($history.'?version=2', Response::HTTP_SEE_OTHER);
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('#flash-messages', 'This version can no longer be restored');
+        $saved = $this->reload($automation);
+        self::assertSame('contact', $saved->source);
+        self::assertSame(3, $saved->version);
+    }
+
+    #[DataProvider('writers')]
+    public function testConcurrentWritesRollBackTheArchiveAndTheSteps(bool $restore): void
+    {
+        $token = $this->loginEditor();
+        $automation = $this->createAutomation($this->createAudience(), [['delay' => 0, 'subject' => 'Original']]);
+        $step = $automation->getStep(0);
+        self::assertNotNull($step);
+        $step->subject = 'Latest';
+        $this->entityManager->flush();
+        $history = '/admin/newsletter/automation/'.$automation->id.'/history';
+        $this->client->request(Request::METHOD_GET, $history);
+        $events = $this->entityManager->getEventManager();
+        $writer = new readonly class($automation->id) {
+            public function __construct(private ?int $id)
+            {
+            }
+
+            public function onFlush(OnFlushEventArgs $event): void
+            {
+                $event->getObjectManager()->getConnection()->executeStatement('UPDATE newsletter_automation SET version = version + 1 WHERE id = ?', [$this->id]);
+            }
+        };
+        $events->addEventListener([Events::onFlush], $writer);
+
+        try {
+            if ($restore) {
+                $this->client->submitForm('Restore version 1');
+                self::assertResponseRedirects($history.'?version=1', Response::HTTP_SEE_OTHER);
+            } else {
+                $this->client->jsonRequest(Request::METHOD_PATCH, '/api/newsletter/automation/'.$automation->id, [
+                    'steps' => [['subject' => 'Concurrent']],
+                ], ['HTTP_AUTHORIZATION' => 'Bearer '.$token]);
+                self::assertResponseStatusCodeSame(Response::HTTP_CONFLICT);
+                self::assertJsonStringEqualsJsonString('{"error":"revision_mismatch"}', (string) $this->client->getResponse()->getContent());
+            }
+        } finally {
+            $events->removeEventListener([Events::onFlush], $writer);
+        }
+
+        $connection = $this->entityManager->getConnection();
+        self::assertSame(['Latest'], $connection->fetchFirstColumn('SELECT subject FROM newsletter_automation_step WHERE automation_id = ?', [$automation->id]));
+        self::assertSame([1], $connection->fetchFirstColumn('SELECT version FROM newsletter_automation_revision WHERE automation_id = ?', [$automation->id]));
+    }
+
+    /** @return iterable<string, array{bool}> */
+    public static function writers(): iterable
+    {
+        yield 'restore' => [true];
+        yield 'API' => [false];
+    }
+
+    public function testTheSameVersionNumberIsScopedToItsAutomationAndLoadedState(): void
+    {
+        $audience = $this->createAudience();
+        $first = $this->createAutomation($audience, []);
+        $second = $this->createAutomation($audience, []);
+        $first->name = 'One';
+        $second->name = 'Two';
+        $this->entityManager->flush();
+        $first->name = 'First automation';
+        $second->name = 'Second automation';
+        $this->entityManager->flush();
+
+        $revisions = $this->entityManager->getRepository(AutomationRevision::class);
+        self::assertSame('One', $revisions->findFor($first, 2)?->settings['name']);
+        self::assertSame('Two', $revisions->findFor($second, 2)?->settings['name']);
+        $current = $this->reload($second);
+        $current->enabled = false;
+        $this->entityManager->flush();
+        self::assertNull($revisions->findFor($second, 3));
+        self::assertSame([2, 1], array_keys($revisions->datesFor($second)));
+        self::assertSame([3, 2, 1], array_keys($revisions->datesFor($current)));
+    }
+
+    public function testMaintenanceWritesDoNotHideOtherEditsInTheSameFlush(): void
+    {
+        $audience = $this->createAudience();
+        $first = $this->createAutomation($audience, []);
+        $second = $this->createAutomation($audience, []);
+        $first->updatedAt = new DateTime('2024-01-03');
+        $second->updatedAt = new DateTime('2024-02-04');
+        $this->entityManager->flush();
+        $first->updatedAt = new DateTime('2024-03-05');
+        $second->enabled = false;
+        $this->entityManager->flush();
+        $revisions = $this->entityManager->getRepository(AutomationRevision::class);
+        self::assertSame([], $revisions->datesFor($first));
+        $dates = $revisions->datesFor($second);
+        self::assertSame([2], array_keys($dates));
+        self::assertSame('2024-02-04', $dates[2]->format('Y-m-d'));
+        self::assertNotSame('2024-02-04', $second->updatedAt?->format('Y-m-d'));
+        $this->entityManager->flush();
+        self::assertSame(3, $second->version);
+    }
+
+    private function loginEditor(): string
+    {
+        $user = self::getContainer()->get(UserRepository::class)->findOneBy(['email' => 'admin@example.tld']);
+        self::assertNotNull($user);
+        self::assertNotNull($user->apiToken);
+        $this->client->loginUser($user);
+
+        return $user->apiToken;
+    }
+
+    private function reload(Automation $automation): Automation
+    {
+        $this->entityManager->clear();
+        $saved = $this->entityManager->find(Automation::class, $automation->id);
+        self::assertNotNull($saved);
+
+        return $saved;
+    }
+}

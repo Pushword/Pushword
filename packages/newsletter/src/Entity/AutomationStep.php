@@ -11,7 +11,11 @@ use Pushword\Core\Entity\SharedTrait\IdTrait;
 use Stringable;
 use Symfony\Component\Validator\Constraints as Assert;
 
-/** One mail in a drip: how long to wait after the previous step, then subject + body. */
+/**
+ * One mail in a drip: how long to wait after the previous step, then subject + body.
+ *
+ * @phpstan-import-type Step from AutomationRevision
+ */
 #[ORM\Entity]
 #[ORM\Table(name: 'newsletter_automation_step')]
 class AutomationStep implements IdInterface, Stringable
@@ -52,6 +56,19 @@ class AutomationStep implements IdInterface, Stringable
     #[ORM\Column(type: Types::TEXT)]
     public string $bodyMarkdown = '' {
         set(?string $value) => (string) $value;
+    }
+
+    /** @param Step $saved */
+    public static function fromRevision(array $saved): self
+    {
+        $step = new self();
+        $step->position = $saved['position'];
+        $step->delayMinutes = $saved['delayMinutes'];
+        $step->subject = $saved['subject'];
+        $step->bodyMarkdown = $saved['bodyMarkdown'];
+        $step->utmId = $saved['utmId'] ?? self::utmIdFor($saved['id']);
+
+        return $step;
     }
 
     public function __toString(): string

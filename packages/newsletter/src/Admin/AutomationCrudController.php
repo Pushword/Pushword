@@ -10,7 +10,6 @@ use EasyCorp\Bundle\EasyAdminBundle\Config\Action;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Actions;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Crud;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Filters;
-use EasyCorp\Bundle\EasyAdminBundle\Controller\AbstractCrudController;
 use EasyCorp\Bundle\EasyAdminBundle\Field\AssociationField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\BooleanField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\ChoiceField;
@@ -35,10 +34,10 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
- * @extends AbstractCrudController<Automation>
+ * @extends RevisionedNewsletterCrudController<Automation>
  */
 #[AdminRoute(path: '/newsletter/automation', name: 'newsletter_automation')]
-class AutomationCrudController extends AbstractCrudController
+class AutomationCrudController extends RevisionedNewsletterCrudController
 {
     /** Enough matches to tell a working rule from a runaway one. */
     private const int PREVIEW_LIMIT = 5;
@@ -49,8 +48,9 @@ class AutomationCrudController extends AbstractCrudController
         private readonly SiteRegistry $siteRegistry,
         private readonly AdminUrlGenerator $adminUrlGenerator,
         private readonly UrlGeneratorInterface $urlGenerator,
-        private readonly TranslatorInterface $translator,
+        TranslatorInterface $translator,
     ) {
+        parent::__construct($translator, 'X-Pushword-Automation-Revision', 'newsletter.automation.history.conflict');
     }
 
     public static function getEntityFqcn(): string
@@ -89,6 +89,9 @@ class AutomationCrudController extends AbstractCrudController
     #[Override]
     public function configureActions(Actions $actions): Actions
     {
+        $history = Action::new('history', 'newsletter.automation.history.title', 'fa fa-clock-rotate-left')
+            ->linkToRoute('admin_newsletter_automation_history', static fn (Automation $automation): array => ['id' => $automation->id])
+            ->setCssClass('btn btn-outline-secondary');
         $preview = Action::new('previewTrigger', 'newsletter.automation.action.preview', 'fa fa-bolt')
             ->linkToCrudAction('previewTrigger')
             ->setCssClass('btn btn-outline-secondary');
@@ -99,6 +102,8 @@ class AutomationCrudController extends AbstractCrudController
             ->update(Crud::PAGE_INDEX, Action::NEW, static fn (Action $action): Action => $action->setLabel('newsletter.automation.action.create'))
             ->add(Crud::PAGE_INDEX, Action::DETAIL)
             ->add(Crud::PAGE_INDEX, $preview)
+            ->add(Crud::PAGE_DETAIL, $history)
+            ->add(Crud::PAGE_EDIT, $history)
             ->add(Crud::PAGE_DETAIL, $preview)
             ->add(Crud::PAGE_EDIT, $preview);
     }

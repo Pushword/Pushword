@@ -7,6 +7,7 @@ namespace Pushword\Newsletter\Controller\Api;
 use DateTimeImmutable;
 use DateTimeInterface;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\OptimisticLockException;
 use Exception;
 use Pushword\Api\Controller\AbstractApiController;
 use Pushword\Newsletter\Entity\Audience;
@@ -143,7 +144,11 @@ final class AutomationApiController extends AbstractApiController
             return $this->validationErrors($violations);
         }
 
-        $this->entityManager->flush();
+        try {
+            $this->entityManager->flush();
+        } catch (OptimisticLockException) {
+            return $this->respond(['error' => 'revision_mismatch'], Response::HTTP_CONFLICT);
+        }
 
         return $this->respond($this->toArray($automation, withProgress: true));
     }
@@ -389,7 +394,7 @@ final class AutomationApiController extends AbstractApiController
                 '/api/newsletter/automation/{id}' => [
                     'parameters' => [['name' => 'id', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']]],
                     'get' => ['summary' => 'Get an automation, with its enrollment counts, the subjects waiting for it and how many contacts recipientWhen reaches', 'responses' => ['200' => ['description' => 'OK']]],
-                    'patch' => ['summary' => 'Update an automation; sending steps replaces the whole sequence', 'responses' => ['200' => ['description' => 'OK']]],
+                    'patch' => ['summary' => 'Update an automation; sending steps replaces the whole sequence', 'responses' => ['200' => ['description' => 'OK'], '409' => ['description' => 'Concurrent edit. Reload the automation before retrying.']]],
                     'delete' => ['summary' => 'Delete an automation, its enrollments and its markers; the campaigns it created are kept', 'responses' => ['204' => ['description' => 'Deleted']]],
                 ],
             ],

@@ -68,6 +68,21 @@ newsletter:
     label:
       plural: "Automationen"
       singular: "Automation"
+    history:
+      back: "Zurück zur Automatisierung"
+      compare: "Vergleichen"
+      compareWith: "Vergleichen mit"
+      conflict: "Diese Automatisierung wurde geändert. Laden Sie sie vor dem nächsten Versuch neu."
+      current: "Aktuelle Version"
+      empty: "Frühere Versionen erscheinen hier nach der ersten Änderung."
+      hint: "Die Wiederherstellung ersetzt alle Einstellungen einschließlich des Aktivitätsstatus und alle E-Mails. Kontakte behalten ihre Position. Die aktuelle Version bleibt im Verlauf."
+      identical: "Diese Versionen sind identisch."
+      invalid: "Diese Version kann nicht wiederhergestellt werden. Prüfen Sie Zielgruppe, Auslöser und Regeln."
+      restore: "Version %number% wiederherstellen"
+      restored: "Version wiederhergestellt."
+      saved: "Gespeicherte Version"
+      title: "Versionsverlauf"
+      version: "Version %number%"
     source:
       contact: "Kontaktereignis"
       page: "Veröffentlichung einer Seite"

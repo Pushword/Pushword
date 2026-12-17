@@ -68,6 +68,21 @@ newsletter:
     label:
       plural: "Automatiseringen"
       singular: "Automatisering"
+    history:
+      back: "Terug naar automatisering"
+      compare: "Vergelijken"
+      compareWith: "Vergelijken met"
+      conflict: "Deze automatisering is gewijzigd. Laad de pagina opnieuw en probeer het nog eens."
+      current: "Huidige versie"
+      empty: "Eerdere versies verschijnen hier na de eerste wijziging."
+      hint: "Herstellen vervangt alle instellingen, inclusief de actieve of gepauzeerde status, en alle e-mails. Contacten behouden hun plaats. De huidige versie blijft in de geschiedenis."
+      identical: "Deze versies zijn identiek."
+      invalid: "Deze versie kan niet worden hersteld. Controleer de doelgroep, trigger en regels."
+      restore: "Versie %number% herstellen"
+      restored: "Versie hersteld."
+      saved: "Opgeslagen versie"
+      title: "Versiegeschiedenis"
+      version: "Versie %number%"
     source:
       contact: "Contactgebeurtenis"
       page: "Publicatie van een pagina"

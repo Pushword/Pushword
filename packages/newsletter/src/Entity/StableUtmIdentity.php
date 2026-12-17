@@ -16,7 +16,20 @@ trait StableUtmIdentity
 
     public function getUtmId(): string
     {
-        // Existing rows get a deterministic identity without a data migration.
-        return $this->utmId ??= strtolower(new ReflectionClass(self::class)->getShortName()).'-'.($this->id ?? Uuid::v7()->toRfc4122());
+        if (null !== $this->utmId) {
+            return $this->utmId;
+        }
+
+        // Reading a tracking ID during delivery must not advance an editor's version.
+        if (null !== $this->id) {
+            return self::utmIdFor($this->id);
+        }
+
+        return $this->utmId = self::utmIdFor(Uuid::v7()->toRfc4122());
+    }
+
+    private static function utmIdFor(int|string $id): string
+    {
+        return strtolower(new ReflectionClass(self::class)->getShortName()).'-'.$id;
     }
 }

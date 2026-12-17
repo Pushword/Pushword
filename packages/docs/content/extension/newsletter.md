@@ -947,6 +947,19 @@ criterion so that it cannot be forgotten.
 Disabling an automation pauses it: running sequences keep their place and
 resume, and nothing new is picked up.
 
+### Version history
+
+Open **Version history** from an automation to compare a saved version with the
+current one or another saved version. Each edit in the admin or through the API
+archives the previous settings and the entire ordered sequence, including delays,
+subjects and Markdown. Existing automations start their history on the first edit.
+
+**Restore** saves the selected version as the current one and keeps the version
+it replaces. Check the audience, active or paused state and **Events from** date
+before restoring. The next run uses these settings. Contacts keep their place,
+handled events stay handled, and existing campaigns and delivery records stay
+unchanged. Restoring sends no email.
+
 ### Two ways a sequence is delivered
 
 The source decides per occurrence: is it about *one person*, or about *the site*?

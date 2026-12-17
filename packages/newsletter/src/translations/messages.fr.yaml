@@ -68,6 +68,21 @@ newsletter:
       transactional.help: Envoie cette séquence sans lien de désinscription ni en-tête List-Unsubscribe. Réservé aux messages de service — confirmation de commande, rappel de rendez-vous. Le réglage de l'audience couvre tous ses envois et celui-ci ne peut pas l'annuler.
       triggerWhen: Déclencher quand
       triggerWhen.help: Ajoutez des conditions pour limiter les événements qui démarrent la séquence. Sans condition, tous les événements de cette source correspondent.
+    history:
+      back: "Retour à l’automatisation"
+      compare: "Comparer"
+      compareWith: "Comparer avec"
+      conflict: "Cette automatisation a changé. Rechargez-la avant de réessayer."
+      current: "Version actuelle"
+      empty: "Les versions précédentes apparaîtront ici après la première modification."
+      hint: "La restauration remplace les réglages, y compris le statut actif ou en pause, et tous les e-mails. Les contacts gardent leur place dans la séquence. La version actuelle reste dans l’historique."
+      identical: "Ces versions sont identiques."
+      invalid: "Impossible de restaurer cette version. Vérifiez l’audience, le déclencheur et les règles."
+      restore: "Restaurer la version %number%"
+      restored: "Version restaurée."
+      saved: "Version enregistrée"
+      title: "Historique des versions"
+      version: "Version %number%"
     source:
       contact: Événement de contact
       page: Publication d’une page
