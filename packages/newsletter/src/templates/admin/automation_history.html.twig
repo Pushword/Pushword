@@ -1,5 +1,22 @@
 {% extends '@PushwordNewsletter/admin/layout.html.twig' %}
 
+{% macro fieldValue(field, value) %}
+  {% if value is null %}
+    <em class="text-muted">{{ 'newsletter.automation.history.absent'|trans }}</em>
+  {% elseif value is same as('') %}
+    <em class="text-muted">{{ 'newsletter.automation.history.blank'|trans }}</em>
+  {% elseif value is same as(true) or value is same as(false) %}
+    {{ (value ? 'label.true' : 'label.false')|trans({}, 'EasyAdminBundle') }}
+  {% elseif field == 'newsletter.step.field.position' %}
+    {{ value + 1 }}
+  {% elseif value is iterable %}
+    {% set flags = constant('JSON_PRETTY_PRINT') b-or constant('JSON_UNESCAPED_UNICODE') b-or constant('JSON_UNESCAPED_SLASHES') %}
+    <pre>{{ value|json_encode(flags) }}</pre>
+  {% else %}
+    <div>{{ value }}</div>
+  {% endif %}
+{% endmacro %}
+
 {% block content_title %}{{ 'newsletter.automation.history.title'|trans }} · {{ automation.name }}{% endblock %}
 {% block page_actions %}
   <a class="btn btn-outline-secondary" href="{{ path('admin_newsletter_automation_edit', {entityId: automation.id}) }}">
@@ -11,7 +28,7 @@
   {% if selected is null %}
     <p class="text-muted">{{ 'newsletter.automation.history.empty'|trans }}</p>
   {% else %}
-    <form method="get" class="row g-3 align-items-end mb-4" action="{{ path('admin_newsletter_automation_history', {id: automation.id}) }}">
+    <form method="get" class="pw-history-compare row g-3 align-items-end mb-4" action="{{ path('admin_newsletter_automation_history', {id: automation.id}) }}">
       {% for name, revision in {version: selected, compare: compared} %}
         <div class="col-12 col-md">
           <label class="form-label" for="{{ name }}">{{ (name == 'version' ? 'newsletter.automation.history.saved' : 'newsletter.automation.history.compareWith')|trans }}</label>
@@ -21,51 +38,60 @@
             {% endif %}
             {% for number, savedAt in versions %}
               <option value="{{ number }}"{% if revision and revision.version == number %} selected{% endif %}>
-                {{ 'newsletter.automation.history.version'|trans({'%number%': number}) }} · {{ savedAt|format_datetime('medium', 'medium', timezone: timezone, locale: app.request.locale) }}
+                #{{ number }} · {{ savedAt|format_datetime('short', 'medium', timezone: timezone, locale: app.request.locale) }}
               </option>
             {% endfor %}
           </select>
         </div>
       {% endfor %}
-      <div class="col-auto"><button type="submit" class="btn btn-secondary">{{ 'newsletter.automation.history.compare'|trans }}</button></div>
+      <div class="col-12 col-md-auto">
+        <button type="submit" class="btn btn-primary w-100 justify-content-center">{{ 'newsletter.automation.history.compare'|trans }}</button>
+      </div>
     </form>
 
-    <div class="row g-0 border-bottom pb-2 fw-bold">
-      {% for revision in [selected, compared] %}
-        <div class="col-6 px-2">
-          {{ revision ? 'newsletter.automation.history.version'|trans({'%number%': revision.version}) : 'newsletter.automation.history.current'|trans }}
-        </div>
-      {% endfor %}
-    </div>
-    {% for change in differences %}
-      <section class="border-bottom py-3">
-        <h2 class="h6 px-2 mb-2">{% if change.step %}{{ 'newsletter.step.email'|trans }} {{ change.step }} · {% endif %}{{ change.label|trans }}</h2>
-        <div class="row g-0">
-          {% for value in [change.left, change.right] %}
-            <div class="col-6 px-2{% if loop.last %} border-start{% endif %}">
-              {% if value is null %}
-                <span class="text-muted">—</span>
-              {% elseif value is same as(true) or value is same as(false) %}
-                {{ (value ? 'label.true' : 'label.false')|trans({}, 'EasyAdminBundle') }}
-              {% elseif change.label == 'newsletter.step.field.position' %}
-                {{ value + 1 }}
-              {% else %}
-                {% set flags = constant('JSON_PRETTY_PRINT') b-or constant('JSON_UNESCAPED_UNICODE') b-or constant('JSON_UNESCAPED_SLASHES') %}
-                <pre class="text-body text-break mb-0" style="white-space: pre-wrap">{{ value is iterable ? value|json_encode(flags) : value }}</pre>
-              {% endif %}
-            </div>
+    {% if differences %}
+      {% set headings = [
+        'newsletter.automation.history.version'|trans({'%number%': selected.version}),
+        compared ? 'newsletter.automation.history.version'|trans({'%number%': compared.version}) : 'newsletter.automation.history.current'|trans,
+      ] %}
+      <table class="pw-history-diff">
+        <thead>
+          <tr>
+            <th scope="col">{{ 'newsletter.automation.history.field'|trans }}</th>
+            {% for heading in headings %}
+              <th scope="col">{{ heading }}</th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for change in differences %}
+            <tr>
+              <th scope="row">
+                {% if change.step %}{{ 'newsletter.step.email'|trans }} {{ change.step }} · {% endif %}{{ change.label|trans }}
+              </th>
+              {% for column, value in [change.left, change.right] %}
+                <td>
+                  <span class="d-md-none text-muted" aria-hidden="true">{{ headings[column] }}</span>
+                  {{ _self.fieldValue(change.label, value) }}
+                </td>
+              {% endfor %}
+            </tr>
           {% endfor %}
-        </div>
-      </section>
+        </tbody>
+      </table>
     {% else %}
-      <p class="text-muted my-3">{{ 'newsletter.automation.history.identical'|trans }}</p>
-    {% endfor %}
+      <p>{{ 'newsletter.automation.history.identical'|trans }}</p>
+    {% endif %}
+
     {% if differences or compared %}
-      <form class="mt-4" method="post" action="{{ path('admin_newsletter_automation_restore', {id: automation.id, version: selected.version}) }}">
+      <form class="pw-history-restore mt-4" method="post" action="{{ path('admin_newsletter_automation_restore', {id: automation.id, version: selected.version}) }}">
         <input type="hidden" name="_token" value="{{ csrf_token('automation_restore_' ~ automation.id ~ '_' ~ selected.version) }}">
         <input type="hidden" name="revision" value="{{ automation.version }}">
-        <p id="restore-hint" class="text-muted mb-2">{{ 'newsletter.automation.history.hint'|trans }}</p>
-        <button type="submit" class="btn btn-primary" aria-describedby="restore-hint">{{ 'newsletter.automation.history.restore'|trans({'%number%': selected.version}) }}</button>
+        <p id="restore-hint">
+          <strong class="d-block mb-1">{{ (selected.settings.enabled ? 'newsletter.automation.history.restoreActive' : 'newsletter.automation.history.restorePaused')|trans }}</strong>
+          {{ 'newsletter.automation.history.hint'|trans }}
+        </p>
+        <button type="submit" class="btn btn-secondary" aria-describedby="restore-hint">{{ 'newsletter.automation.history.restore'|trans({'%number%': selected.version}) }}</button>
       </form>
     {% endif %}
   {% endif %}

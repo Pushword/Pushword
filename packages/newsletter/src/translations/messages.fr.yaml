@@ -69,16 +69,21 @@ newsletter:
       triggerWhen: Déclencher quand
       triggerWhen.help: Ajoutez des conditions pour limiter les événements qui démarrent la séquence. Sans condition, tous les événements de cette source correspondent.
     history:
+      absent: "Absent"
       back: "Retour à l’automatisation"
+      blank: "Vide"
       compare: "Comparer"
       compareWith: "Comparer avec"
       conflict: "Cette automatisation a changé. Rechargez-la avant de réessayer."
       current: "Version actuelle"
       empty: "Les versions précédentes apparaîtront ici après la première modification."
-      hint: "La restauration remplace les réglages, y compris le statut actif ou en pause, et tous les e-mails. Les contacts gardent leur place dans la séquence. La version actuelle reste dans l’historique."
+      field: "Champ modifié"
+      hint: "La restauration remplace les réglages actuels et tous les e-mails. Les contacts gardent leur place dans la séquence. La version actuelle reste dans l’historique."
       identical: "Ces versions sont identiques."
       invalid: "Impossible de restaurer cette version. Vérifiez l’audience, le déclencheur et les règles."
       restore: "Restaurer la version %number%"
+      restoreActive: "L’automatisation sera active."
+      restorePaused: "L’automatisation sera en pause."
       restored: "Version restaurée."
       saved: "Version enregistrée"
       title: "Historique des versions"

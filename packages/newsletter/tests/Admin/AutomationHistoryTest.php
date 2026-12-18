@@ -55,7 +55,7 @@ final class AutomationHistoryTest extends AbstractNewsletterTestCase
         self::assertResponseIsSuccessful();
         self::assertTrue($this->client->getResponse()->headers->hasCacheControlDirective('no-store'));
         self::assertSelectorTextContains('#main', 'Edited <script>alert(1)</script>');
-        self::assertSelectorNotExists('#main pre script');
+        self::assertSelectorNotExists('#main td script');
         self::assertSelectorTextContains('#main', '**Hi**');
         self::assertSelectorTextContains('#main', 'Second');
         self::assertSelectorExists('.pw-newsletter-nav a[aria-current="page"][href$="/automation"]');
@@ -63,8 +63,11 @@ final class AutomationHistoryTest extends AbstractNewsletterTestCase
         self::assertSelectorTextContains('#main', 'Email 2 · Email number');
         self::assertSelectorTextContains('#main', 'Email 2 · Delay (minutes)');
         $this->client->submitForm('Compare', ['version' => '1', 'compare' => '2'], Request::METHOD_GET);
-        self::assertSelectorTextContains('#main', 'First');
-        self::assertSelectorTextContains('#main', 'Edited <script>alert(1)</script>');
+        self::assertSelectorTextContains('#main th[scope="col"]:nth-child(2)', 'Version 1');
+        self::assertSelectorTextContains('#main th[scope="col"]:nth-child(3)', 'Version 2');
+        $subject = '#main th[scope="row"]:contains("Email 1 · Subject")';
+        self::assertSelectorTextSame($subject.' + td', 'Version 1 First');
+        self::assertSelectorTextSame($subject.' + td + td', 'Version 2 Edited <script>alert(1)</script>');
         self::assertSelectorTextNotContains('#main', '**Hi**');
         $this->client->submitForm('Restore version 1');
         self::assertResponseRedirects($path.'/edit', Response::HTTP_SEE_OTHER);
@@ -81,6 +84,8 @@ final class AutomationHistoryTest extends AbstractNewsletterTestCase
         self::assertSelectorTextContains('#main', '**Hi**');
         $this->client->request(Request::METHOD_GET, $path.'/history?version=1');
         self::assertSelectorTextContains('#main', 'These versions are identical');
+        self::assertSelectorNotExists('#main table');
+        self::assertSelectorNotExists('#main form[method="post"]');
     }
 
     public function testStepEditsAreGroupedAndRestoringKeepsDeliveryProgress(): void
@@ -157,7 +162,14 @@ final class AutomationHistoryTest extends AbstractNewsletterTestCase
         $automation->stopWhen = [];
         $automation->activeFrom = new DateTimeImmutable();
         $this->entityManager->flush();
-        $this->client->request(Request::METHOD_GET, '/admin/newsletter/automation/'.$automation->id.'/history');
+        $history = '/admin/newsletter/automation/'.$automation->id.'/history';
+        $this->client->request(Request::METHOD_GET, $history.'?version=2&compare=2');
+        self::assertSelectorTextContains('#main', 'These versions are identical');
+        self::assertSelectorNotExists('#main table');
+        self::assertSelectorExists('#main form[action$="/history/2/restore"]');
+        $this->client->request(Request::METHOD_GET, $history.'?version=1&compare=2');
+        self::assertSelectorTextContains('#restore-hint', 'The automation will be active.');
+        $this->client->request(Request::METHOD_GET, $history);
         self::assertSelectorTextContains('#main', 'Original audience');
         self::assertSelectorTextContains('#main', 'Test audience');
         self::assertSelectorTextContains('#main', 'Trigger when');
@@ -166,6 +178,7 @@ final class AutomationHistoryTest extends AbstractNewsletterTestCase
         self::assertSelectorTextContains('#main', '2024-01-03 14:15:16');
         self::assertSelectorTextContains('#main', 'Yes');
         self::assertSelectorTextContains('#main', 'No');
+        self::assertSelectorTextContains('#restore-hint', 'The automation will be paused.');
         $this->client->submitForm('Restore version 2');
         self::assertResponseRedirects('/admin/newsletter/automation/'.$automation->id.'/edit', Response::HTTP_SEE_OTHER);
         $saved = $this->reload($automation);
@@ -235,6 +248,10 @@ final class AutomationHistoryTest extends AbstractNewsletterTestCase
         $this->entityManager->flush();
         $id = $automation->id;
         $this->client->request(Request::METHOD_GET, '/admin/newsletter/automation/'.$id.'/history');
+        $body = '#main th[scope="row"]:contains("Email 1 · Body")';
+        self::assertSelectorTextSame($body.' + td', 'Version 1 Not present');
+        self::assertSelectorTextSame($body.' + td + td', 'Current version Empty');
+        self::assertSelectorTextSame('#main th:contains("Delay (minutes)") + td + td', 'Current version 0');
         $this->client->submitForm('Restore version 1');
         $saved = $this->reload($automation);
         self::assertSame(0, $saved->countSteps());

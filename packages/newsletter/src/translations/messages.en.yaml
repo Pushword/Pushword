@@ -69,16 +69,21 @@ newsletter:
       triggerWhen: Trigger when
       triggerWhen.help: Add conditions to limit the events that start this sequence. With no conditions, every event from this source matches.
     history:
+      absent: "Not present"
       back: "Back to automation"
+      blank: "Empty"
       compare: "Compare"
       compareWith: "Compare with"
       conflict: "This automation has changed. Reload it before trying again."
       current: "Current version"
       empty: "Previous versions will appear here after the first edit."
-      hint: "Restoring replaces the settings, including the active or paused state, and all emails. Contacts keep their place. The current version stays in the history."
+      field: "Changed field"
+      hint: "Restoring replaces the current settings and all emails. Contacts keep their place. The current version stays in the history."
       identical: "These versions are identical."
       invalid: "This version can no longer be restored. Check the audience, trigger and rules."
       restore: "Restore version %number%"
+      restoreActive: "The automation will be active."
+      restorePaused: "The automation will be paused."
       restored: "Version restored."
       saved: "Saved version"
       title: "Version history"
