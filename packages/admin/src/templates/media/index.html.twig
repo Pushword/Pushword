@@ -1,4 +1,4 @@
-{% extends '@EasyAdmin/crud/index.html.twig' %}
+{% extends '@pwAdmin/crud/index.html.twig' %}
 
 {# MediaCrudController resolves this: the query parameter when there is one, otherwise
    the choice remembered for the session, otherwise mosaic. #}
@@ -109,9 +109,12 @@
             </a>
 
             <div class="media-mosaic__body">
-              <h3 class="media-mosaic__title">
-                {{ media.fileName }}
-              </h3>
+              <div class="d-flex align-items-center justify-content-between gap-2">
+                <h3 class="media-mosaic__title">{{ media.fileName }}</h3>
+                {% if not app.request.query.get('pwMediaPicker') %}
+                  {{ include('@pwAdmin/crud/list_pin.html.twig') }}
+                {% endif %}
+              </div>
 
               {% if media.alt and media.alt != media.fileName %}
                 <p class="media-mosaic__filename" title="{{ media.alt }}">{{ media.alt }}</p>
@@ -296,6 +299,7 @@
                 <td class="pw-m-date">{% if media.updatedAt %}<span title="{{ media.updatedAt|format_datetime }}">{{ media.updatedAt|format_date('short') }}</span>{% endif %}</td>
                 <td class="pw-row-actions">
                   <span class="pw-row-status d-inline"></span>
+                  {{ include('@pwAdmin/crud/list_pin.html.twig') }}
                   {# Same row menu as the page list: one quiet toggle, delete behind it
                      rather than a red button standing at full strength on every row. #}
                   <twig:ea:ActionMenu class="dropdown-actions pw-row-menu">
@@ -433,6 +437,19 @@
     .pw-m-altsinput:focus { min-height: 56px; overflow: auto; }
 
     .pw-media-table .pw-row-actions { white-space: nowrap; text-align: right; }
+    .pw-media-table .pw-row-actions .pw-row-menu { display: inline-flex; vertical-align: middle; }
+    @media (max-width: 767px) {
+      .pw-media-table, .pw-media-table thead, .pw-media-table tbody { display: block; }
+      .pw-media-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; }
+      .pw-media-table thead tr { grid-template-columns: 1fr auto; }
+      .pw-media-table th.pw-m-meta-col, .pw-media-table th:last-child { display: none; }
+      .pw-media-table tbody tr { border-bottom: 1px solid var(--bs-border-color); }
+      .pw-media-table tbody td { border: 0; }
+      .pw-media-table .pw-m-cell { grid-column: 1 / -1; }
+      .pw-media-table td.pw-m-meta-col { white-space: normal; overflow-wrap: anywhere; text-align: left; }
+      .pw-media-table td.pw-m-meta-col > div { display: inline-block; margin-inline-end: 4px; }
+      .pw-media-table td:not(.pw-m-cell) { padding-top: 0; }
+    }
     .pw-status-ok { color: #198754; }
     .pw-status-err { color: #dc3545; }
     .pw-status-spin { display: inline-block; width: 16px; height: 16px; border: 2px solid #ccc; border-top-color: #0d6efd; border-radius: 50%; animation: pw-spin .6s linear infinite; }

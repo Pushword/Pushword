@@ -18,6 +18,22 @@ final class MediaListActionsTest extends AbstractAdminTestClass
 {
     use QueryCountingTrait;
 
+    public function testTableAndMosaicShareTheSamePins(): void
+    {
+        $table = $this->mediaListCrawler();
+        $client = $this->loginUser();
+        $row = $table->filter('#pw-media-table tbody tr[data-id]')->last();
+        $id = $row->attr('data-id');
+        $client->submit($row->selectButton('Pin to top #'.$id)->form());
+        self::assertResponseRedirects('/admin/media?view=table', Response::HTTP_SEE_OTHER);
+
+        $mosaic = $client->request(Request::METHOD_GET, '/admin/media?view=mosaic');
+        $first = $mosaic->filter('article[data-id]')->first();
+        self::assertSame($id, $first->attr('data-id'));
+        $client->submit($first->selectButton('Unpin #'.$id)->form());
+        self::assertResponseRedirects('/admin/media?view=mosaic', Response::HTTP_SEE_OTHER);
+    }
+
     protected function tearDown(): void
     {
         $this->stopCountingQueries();

@@ -36,6 +36,8 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, Stringa
 
     public const string PASSWORD_CHANGE_REQUIRED = 'passwordChangeRequired';
 
+    private const string LIST_PINS = 'adminListPins';
+
     public const string ROLE_DEFAULT = 'ROLE_USER';
 
     public const string ROLE_PASSWORD_CHANGE = 'ROLE_PASSWORD_CHANGE';
@@ -133,7 +135,44 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, Stringa
     /** @return string[] */
     public function getManagedPropertyKeys(): array
     {
-        return [self::PASSWORD_CHANGE_REQUIRED, ...array_keys($this->runtimeManagedKeys)];
+        return [self::PASSWORD_CHANGE_REQUIRED, self::LIST_PINS, ...array_keys($this->runtimeManagedKeys)];
+    }
+
+    /** @return array<mixed> */
+    private function allListPins(): array
+    {
+        $pins = $this->customProperties[self::LIST_PINS] ?? [];
+
+        return \is_array($pins) ? $pins : [];
+    }
+
+    /** @return list<int> */
+    public function getListPins(string $list): array
+    {
+        $ids = $this->allListPins()[$list] ?? [];
+
+        return \is_array($ids) ? array_values(array_filter($ids, \is_int(...))) : [];
+    }
+
+    public function setListPin(string $list, int $id, bool $pinned): void
+    {
+        $pins = $this->allListPins();
+        $ids = array_diff($this->getListPins($list), [$id]);
+        if ($pinned) {
+            $ids[] = $id;
+        }
+
+        if ([] === $ids) {
+            unset($pins[$list]);
+        } else {
+            $pins[$list] = array_values($ids);
+        }
+
+        if ([] === $pins) {
+            unset($this->customProperties[self::LIST_PINS]);
+        } else {
+            $this->customProperties[self::LIST_PINS] = $pins;
+        }
     }
 
     public function requirePasswordChange(): self

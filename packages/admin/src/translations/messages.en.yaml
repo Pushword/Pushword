@@ -97,6 +97,9 @@ adminLabelTools: Tools
 adminLabelUpdate: Refresh
 adminLabelUser: User
 adminLabelUsers: Users
+adminListPin: Pin to top
+adminListPinnedFirst: Pinned first
+adminListUnpin: Unpin
 adminMediaAcquireLicensePageHelp: "Page where the image can be licensed. On its own it does not qualify the image — Google also needs a creator, a credit, a copyright notice or a license URL."
 adminMediaAcquireLicensePageLabel: "Acquire license page"
 adminMediaAltHelp: "Alternative text, used for web page accessibility (visually impaired).<br><small>Choose one or more words describing your file. Feel free to use keywords to easily find your image (e.g. Massif des Ecrins - Glacier de la Meije).</small>"

@@ -12,6 +12,8 @@ includes:
 
 parameters:
     level: max
+    stubFiles:
+        - .scripts/phpstan/EntityRepositoryInterface.stub
     shipmonkDeadCode:
         reportTransitivelyDeadMethodAsSeparateError: true
         usageProviders:

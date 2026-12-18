@@ -1,5 +1,14 @@
 {% extends '@EasyAdmin/crud/index.html.twig' %}
 
+{% block sort_actions %}
+  {{ parent() }}
+  {% if ea.search.customSort and app.user.listPins(app.current_route) and not calendarView|default(false) %}
+    <a class="btn btn-secondary" href="{{ ea_url().unset('sort').unset('page') }}">
+      <i class="fa fa-thumbtack" aria-hidden="true"></i> {{ 'adminListPinnedFirst'|trans }}
+    </a>
+  {% endif %}
+{% endblock %}
+
 {% block main %}
   <div class="d-flex justify-content-end mb-2">
     {% if pageSizeOptions is defined and not calendarView|default(false) %}

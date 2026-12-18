@@ -97,6 +97,9 @@ adminLabelTools: Outils
 adminLabelUpdate: Actualiser
 adminLabelUser: Utilisateur
 adminLabelUsers: Utilisateurs
+adminListPin: Épingler en tête de liste
+adminListPinnedFirst: Épinglés en premier
+adminListUnpin: Désépingler
 adminMediaAcquireLicensePageHelp: "Page permettant d'acquérir une licence. Seule, elle ne qualifie pas l'image : Google demande aussi un auteur, un crédit, une mention de copyright ou une URL de licence."
 adminMediaAcquireLicensePageLabel: "Page d'acquisition de licence"
 adminMediaAltHelp: "Texte alternatif, utilisé pour l'accessibilité des pages web (non-voyant).<br><small>Choisissez un à plusieurs mots décrivant votre fichier. N'hésitez pas à utiliser des mots clefs pour retrouver facilement votre image (ex: Massif des Ecrins - Glacier de la Meije).</small>"

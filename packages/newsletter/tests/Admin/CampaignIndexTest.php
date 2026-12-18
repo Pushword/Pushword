@@ -96,6 +96,28 @@ final class CampaignIndexTest extends AbstractNewsletterTestCase
         self::assertCount(1, $crawler->selectLink('Manage in Pushword'));
     }
 
+    public function testPinningACampaignKeepsTheSearchAndRespectsSendDateSorting(): void
+    {
+        $this->login();
+        $audience = $this->createAudience();
+        $draft = $this->createCampaign($audience, subject: 'Pinnable draft');
+        $scheduled = $this->createCampaign($audience, subject: 'Pinnable scheduled')->schedule(new DateTimeImmutable('+1 day'));
+        $this->createCampaign($audience, subject: 'Other campaign');
+        $this->entityManager->flush();
+
+        $url = '/admin/newsletter/campaign?query=Pinnable';
+        $crawler = $this->client->request(Request::METHOD_GET, $url);
+        $this->client->submit($crawler->selectButton('Pin to top #'.$draft->id)->form());
+        $pinned = $this->client->followRedirect();
+        self::assertSame([(string) $draft->id, (string) $scheduled->id], $pinned->filter('tbody tr[data-id]')->extract(['data-id']));
+
+        $sorted = $this->client->click($pinned->filter('th[data-column="sendDate"] a')->link());
+        self::assertSame([(string) $scheduled->id, (string) $draft->id], $sorted->filter('tbody tr[data-id]')->extract(['data-id']));
+        $this->client->submit($sorted->selectButton('Unpin #'.$draft->id)->form());
+        $this->client->followRedirect();
+        self::assertSame(['sendDate' => 'DESC'], $this->client->getRequest()->query->all('sort'));
+    }
+
     public function testListsShowMeasuredProgressPerChannelAndEditorialStageOnlyForDrafts(): void
     {
         $this->login();

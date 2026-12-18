@@ -1,0 +1,16 @@
+{% set list = app.current_route %}
+{% set id = entity.primaryKeyValue %}
+{% set pinned = id in app.user.listPins(list) %}
+{% set label = (pinned ? 'adminListUnpin' : 'adminListPin')|trans %}
+<form class="d-inline-flex align-middle" method="post"
+      action="{{ path('pushword_admin_list_pin', app.request.query.all|merge({list: list, id: id})) }}">
+  <input type="hidden" name="_token" value="{{ csrf_token('list_pin_' ~ list ~ '_' ~ id) }}">
+  <button type="submit" class="pw-list-pin" name="pinned" value="{{ pinned ? '0' : '1' }}"
+          title="{{ label }}" data-bs-toggle="tooltip">
+    <span class="visually-hidden">{{ label }} #{{ id }}</span>
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="{{ pinned ? 'currentColor' : 'none' }}"
+         stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M7 3h10l-1 8 3 3v2H5v-2l3-3-1-8ZM12 16v6"/>
+    </svg>
+  </button>
+</form>

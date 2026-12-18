@@ -4,7 +4,8 @@
 {% set more = entity.actions|filter(action => action.name not in [iconAction, primaryAction]) %}
 
 <td class="actions actions-as-dropdown">
-  <div class="d-inline-flex align-items-center gap-2">
+  <div class="d-inline-flex flex-wrap flex-sm-nowrap align-items-center gap-sm-2">
+    {{ include('@pwAdmin/crud/list_pin.html.twig') }}
     {% if icon %}
       {% set iconLabel = icon.label|trans %}
       <twig:ea:Button color="default" variant="ghost" htmlElement="a" href="{{ icon.linkUrl }}" icon="{{ icon.icon }}"

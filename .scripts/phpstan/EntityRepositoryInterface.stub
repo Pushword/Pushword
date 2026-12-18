@@ -1,0 +1,27 @@
+<?php
+
+namespace EasyCorp\Bundle\EasyAdminBundle\Dto;
+
+/** @template TEntity of object */
+final class EntityDto {}
+final class SearchDto {}
+
+namespace EasyCorp\Bundle\EasyAdminBundle\Collection;
+
+final class FieldCollection {}
+final class FilterCollection {}
+
+namespace EasyCorp\Bundle\EasyAdminBundle\Contracts\Orm;
+
+use Doctrine\ORM\QueryBuilder;
+use EasyCorp\Bundle\EasyAdminBundle\Collection\FieldCollection;
+use EasyCorp\Bundle\EasyAdminBundle\Collection\FilterCollection;
+use EasyCorp\Bundle\EasyAdminBundle\Dto\EntityDto;
+use EasyCorp\Bundle\EasyAdminBundle\Dto\SearchDto;
+
+// EasyAdmin leaves EntityDto unparameterized here. Its decorators accept any entity.
+interface EntityRepositoryInterface
+{
+    /** @param EntityDto<*> $entityDto */
+    public function createQueryBuilder(SearchDto $searchDto, EntityDto $entityDto, FieldCollection $fields, FilterCollection $filters): QueryBuilder;
+}
