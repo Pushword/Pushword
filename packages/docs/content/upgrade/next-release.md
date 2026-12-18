@@ -1,6 +1,5 @@
 ---
-title: 'newsletter automations keep a version history'
-run: 'doctrine:schema:update --force'
+title: ''
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -35,10 +34,3 @@ belongs in the feature doc, which you link to instead.
 
 Several changes land here between two tags: append to the file, do not replace it.
 -->
-
-**Concerns:** `pushword/newsletter`
-
-## Automation history
-
-Run `php bin/console doctrine:schema:update --force` before editing or running automations.
-The first edit preserves the existing settings and emails in the [version history](/extension/newsletter#version-history).
