@@ -17,7 +17,7 @@
     }
   ],
   "require": {
-    "pushword/core": "*",
+    "pushword/core": "^1.0.167",
     "easycorp/easyadmin-bundle": "^5.9",
     "symfony/ux-twig-component": "^2.35 || ^3.0",
     "twig/extra-bundle": "^3"

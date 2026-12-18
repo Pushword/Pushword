@@ -38,7 +38,11 @@ final readonly class PinnedEntityRepository implements EntityRepositoryInterface
         }
 
         $request = $searchDto->getRequest();
-        $pins = $user->getListPins($request->attributes->getString('_route'));
+        $list = $request->attributes->getString('_route');
+        // After upload the picker can only select a card rendered on the first page.
+        $pins = 'admin_media_index' === $list && $request->query->has('pwMediaPickerSelect')
+            ? [$request->query->getInt('pwMediaPickerSelect')]
+            : $user->getListPins($list);
         if ([] === $pins || 'calendar' === $request->query->get('view')) {
             return $query;
         }

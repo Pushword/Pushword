@@ -26,6 +26,16 @@ php bin/console pw:user:create
 
 For block-based editing, install the [Admin Block Editor](/extension/admin-block-editor).
 
+## Pin items to the top of a list
+
+Select **Pin to top** beside an item to show it above other matching results.
+Pins are personal to your account and apply to one list. The media table
+and mosaic share the same pins. Select **Unpin** to remove one.
+
+Search and filters still apply. Sorting by a column takes precedence over pins.
+Select **Pinned first** to restore the default order with pinned items first.
+The publication calendar always follows dates.
+
 ## Publication calendar
 
 From **Pages**, switch between **List** and **Calendar** to view publications by

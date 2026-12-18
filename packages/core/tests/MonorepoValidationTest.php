@@ -12,14 +12,23 @@ use Symfony\Component\Process\Process;
 
 final class MonorepoValidationTest extends TestCase
 {
-    public function testRevisionHistoryBundlesExcludeCoreWithoutRevisionRetention(): void
+    /** @return iterable<string, array{string, string, string}> */
+    public static function coreRequirements(): iterable
     {
+        yield 'admin list pins' => ['admin', '1.0.166', '1.0.167'];
         foreach (['newsletter', 'repurpose', 'version'] as $bundle) {
-            $manifest = \dirname(__DIR__, 2).'/'.$bundle.'/composer.json';
-            /** @var array{require: array{'pushword/core': string}} $package */
-            $package = json_decode((string) file_get_contents($manifest), true, flags: \JSON_THROW_ON_ERROR);
-            self::assertFalse(Semver::satisfies('1.0.164', $package['require']['pushword/core']), $bundle);
+            yield $bundle.' revision retention' => [$bundle, '1.0.164', '1.0.165'];
         }
+    }
+
+    #[DataProvider('coreRequirements')]
+    public function testBundleRequiresCoreWithTheApiItUses(string $bundle, string $previous, string $minimum): void
+    {
+        $manifest = \dirname(__DIR__, 2).'/'.$bundle.'/composer.json';
+        /** @var array{require: array{'pushword/core': string}} $package */
+        $package = json_decode((string) file_get_contents($manifest), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertFalse(Semver::satisfies($previous, $package['require']['pushword/core']));
+        self::assertTrue(Semver::satisfies($minimum, $package['require']['pushword/core']));
     }
 
     /** @return iterable<string, array{string, int}> */

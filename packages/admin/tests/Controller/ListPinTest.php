@@ -8,7 +8,9 @@ use DateTime;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\Group;
 use Pushword\Admin\Tests\AbstractAdminTestClass;
+use Pushword\Core\Entity\Media;
 use Pushword\Core\Entity\Page;
+use Pushword\Core\Entity\User;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -74,6 +76,46 @@ final class ListPinTest extends AbstractAdminTestClass
             self::assertSame(2, $client->getRequest()->query->getInt('page'));
             self::assertSame([$ids[10]], $rows($sorted));
             self::assertCount(1, $sorted->selectButton('Unpin #'.$ids[10]));
+        } finally {
+            $em->rollback();
+        }
+    }
+
+    public function testPickerSelectionStaysVisibleWithAFullPageOfPins(): void
+    {
+        $client = $this->loginUser();
+        $client->disableReboot();
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $em->beginTransaction();
+
+        try {
+            $user = $em->getRepository(User::class)->findOneBy(['email' => 'admin@example.tld']);
+            self::assertNotNull($user);
+            $media = [];
+            for ($i = 0; $i <= 20; ++$i) {
+                $file = 'picker-pin-'.$i.'.txt';
+                $item = new Media()->setFileName($file)->setMimeType('text/plain')->setHash(sha1($file, true));
+                $em->persist($item);
+                $media[] = $item;
+            }
+
+            $em->flush();
+            $selected = array_pop($media);
+            self::assertNotNull($selected);
+            foreach ($media as $item) {
+                self::assertNotNull($item->id);
+                $user->setListPin('admin_media_index', $item->id, true);
+            }
+
+            $em->flush();
+            $url = '/admin/media?view=mosaic&pwMediaPicker=1';
+            $card = '.media-mosaic__card[data-id="'.$selected->id.'"]';
+            $picker = $client->request(Request::METHOD_GET, $url);
+            self::assertCount(20, $picker->filter('.media-mosaic__card'));
+            self::assertCount(0, $picker->filter($card));
+
+            $picker = $client->request(Request::METHOD_GET, $url.'&pwMediaPickerSelect='.$selected->id);
+            self::assertCount(1, $picker->filter($card));
         } finally {
             $em->rollback();
         }
