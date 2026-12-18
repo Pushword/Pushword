@@ -1,0 +1,6 @@
+{% if current > 1 %}
+  <link rel="prev" href="{{ page(page, true, current - 1) }}">
+{% endif %}
+{% if current < last %}
+  <link rel="next" href="{{ page(page, true, current + 1) }}">
+{% endif %}

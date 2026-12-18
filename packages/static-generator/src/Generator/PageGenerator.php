@@ -143,6 +143,30 @@ class PageGenerator extends AbstractGenerator
 
     protected function saveAsStatic(string $liveUri, string $destination, ?Page $page = null, bool $feed = false): void
     {
+        $current = 1;
+        while (null !== ($next = $this->saveStaticFile($liveUri, $destination, $page, $feed)) && $page instanceof Page) {
+            if ($next !== $current + 1) {
+                $this->setErrorFor($liveUri, $page, 'Invalid pager '.$next.', expected '.($current + 1));
+
+                return;
+            }
+
+            $slug = ltrim($page->getRealSlug().'/'.$next, '/');
+            if ($this->pageRepository->getPage($slug, $this->app->getHostForDoctrineSearch()) instanceof Page) {
+                $this->setErrorFor($liveUri, $page, 'Pager conflicts with page '.$slug);
+
+                return;
+            }
+
+            $current = $next;
+            $liveUri = rtrim($this->generateLivePathFor($page), '/').'/'.$next;
+            $destination = $this->generateFilePath($page, $next);
+        }
+    }
+
+    /** Returns the next page number, including when the file is unchanged. */
+    private function saveStaticFile(string $liveUri, string $destination, ?Page $page, bool $feed): ?int
+    {
         $revision = $page instanceof Page && 'static' === $this->app->getStr('cache', 'none')
             ? $this->cachePublication->revision($page)
             : null;
@@ -178,7 +202,7 @@ class PageGenerator extends AbstractGenerator
                 $this->redirectionManager->add($liveUri, $location, $response->getStatusCode());
             }
 
-            return;
+            return null;
         }
 
         if (Response::HTTP_OK !== $response->getStatusCode()) {
@@ -199,26 +223,28 @@ class PageGenerator extends AbstractGenerator
                 $this->logWarning($liveUri, $page, 'status code '.$response->getStatusCode().' - skipping');
             }
 
-            return;
+            return null;
         }
 
         $content = $response->getContent();
         if (false === $content) {
             $this->setErrorFor($liveUri, $page, 'no content');
 
-            return;
+            return null;
         }
 
         $isHtml = $this->responseIsHtml($response);
         if ($isHtml && ! mb_check_encoding($content, 'UTF-8')) {
             $this->setErrorFor($liveUri, $page, 'invalid UTF-8 before minification');
 
-            return;
+            return null;
         }
 
+        $next = null;
         if ($isHtml && $page instanceof Page) {
             if (str_contains($content, '<!-- pager:')) {
-                $this->extractPager($page, $content);
+                preg_match('#<!-- pager:(\d+) -->#', $content, $match);
+                $next = (int) ($match[1] ?? 0);
             }
 
             $stopwatch?->start('html.compress');
@@ -229,12 +255,12 @@ class PageGenerator extends AbstractGenerator
         if ($isHtml && ! mb_check_encoding($content, 'UTF-8')) {
             $this->setErrorFor($liveUri, $page, 'invalid UTF-8 after minification');
 
-            return;
+            return null;
         }
 
         // Skip write+compression if content is identical (useful in incremental mode)
         if (file_exists($destination) && $content === file_get_contents($destination)) {
-            return;
+            return $next;
         }
 
         $write = function () use ($stopwatch, $destination, $content, $isHtml, $revision): void {
@@ -258,6 +284,8 @@ class PageGenerator extends AbstractGenerator
         } else {
             $write();
         }
+
+        return $next;
     }
 
     private ?Compressor $compressor = null;
@@ -344,13 +372,6 @@ class PageGenerator extends AbstractGenerator
     private function responseIsHtml(Response $response): bool
     {
         return str_contains($response->headers->all()['content-type'][0] ?? '', 'html');
-    }
-
-    private function extractPager(Page $page, string $content): void
-    {
-        preg_match('#<!-- pager:(\d+) -->#', $content, $match);
-        $pager = (int) ($match[1] ?? throw new Exception('Pager not found'));
-        $this->saveAsStatic(rtrim($this->generateLivePathFor($page), '/').'/'.$pager, $this->generateFilePath($page, $pager), $page);
     }
 
     protected function compress(string $html): string

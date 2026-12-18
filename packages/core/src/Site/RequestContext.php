@@ -22,6 +22,8 @@ final class RequestContext implements ResetInterface
 
     public private(set) int $currentPager = 1;
 
+    public private(set) ?int $lastPager = null;
+
     public function __construct(
         private readonly SiteRegistry $siteRegistry,
     ) {
@@ -42,6 +44,7 @@ final class RequestContext implements ResetInterface
         $this->currentRoute = null;
         $this->currentSlug = null;
         $this->currentPager = 1;
+        $this->lastPager = null;
     }
 
     public function switchSite(Page|string $host): self
@@ -69,10 +72,21 @@ final class RequestContext implements ResetInterface
     {
         $this->currentHost = $host;
         $this->currentRoute = $route;
-        $this->currentSlug = $slug;
-        $this->currentPager = $pager;
+        $this->setPager($slug, $pager);
 
         return $this;
+    }
+
+    public function setPager(string $slug, int $pager): void
+    {
+        $this->currentSlug = $slug;
+        $this->currentPager = $pager;
+        $this->lastPager = null;
+    }
+
+    public function registerPagination(int $lastPage): void
+    {
+        $this->lastPager = max($this->lastPager ?? 1, $lastPage);
     }
 
     public function getLocale(): string

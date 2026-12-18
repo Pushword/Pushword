@@ -30,6 +30,8 @@ mediaLicenseWasReset: "La licence que vous aviez saisie a été réinitialisée 
 mediaNameWasChanged: "Le nom a été changé du fait d'un média similaire."
 new: Nouveau
 navigationToggle: "Afficher/Cacher le menu"
+paginationLabel: Pagination
+paginationPage: 'Page %number%'
 powered_by: "Propulsé par"
 publish: Publier
 backToLogin: "Retour à la connexion"

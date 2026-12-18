@@ -13,6 +13,7 @@ use Pushword\Core\Site\SiteRegistry;
 use Pushword\Core\Utils\FilesizeFormatter;
 use Pushword\Core\Utils\HtmlBeautifer;
 use Symfony\Bundle\SecurityBundle\Security;
+use Symfony\Contracts\Translation\TranslatorInterface;
 use Twig\Attribute\AsTwigFilter;
 use Twig\Attribute\AsTwigFunction;
 
@@ -24,6 +25,7 @@ final class AppExtension
         private Security $security,
         private LinkCollectorService $linkCollector,
         private Date $dateFilter,
+        private TranslatorInterface $translator,
     ) {
     }
 
@@ -115,6 +117,14 @@ final class AppExtension
         }
 
         $breadcrumbs = array_reverse($breadcrumbs);
+        $number = $this->apps->getCurrentPager();
+        if ($number > 1 && $page === $this->apps->getCurrentPage()) {
+            $breadcrumbs[] = [
+                '@type' => 'ListItem',
+                'name' => $this->translator->trans('paginationPage', ['%number%' => $number]),
+                'item' => $this->router->generate($page, true, $number),
+            ];
+        }
 
         foreach ($breadcrumbs as $index => &$breadcrumb) {
             $breadcrumb['position'] = $index + 1;

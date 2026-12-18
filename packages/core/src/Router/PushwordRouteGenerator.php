@@ -74,10 +74,12 @@ final class PushwordRouteGenerator implements ResetInterface
 
         if (! $canonical) {
             if ($forceUseCustomPath || $this->mayUseCustomPath($host)) {
-                return $this->router->generate(self::CUSTOM_HOST_PATH, [
+                $url = $this->router->generate(self::CUSTOM_HOST_PATH, [
                     'host' => $host ?? $this->apps->requirePage()->host,
                     'slug' => $slug,
                 ]);
+
+                return $this->withPager($url, $pager);
             }
 
             if ($page instanceof Page && ! $this->apps->sameHost($page->host)
@@ -95,11 +97,12 @@ final class PushwordRouteGenerator implements ResetInterface
 
         $url = $baseUrl.$this->router->generate(self::PATH, ['slug' => $slug]);
 
-        if (null !== $pager && 1 !== $pager) {
-            return rtrim($url, '/').'/'.$pager;
-        }
+        return $this->withPager($url, $pager);
+    }
 
-        return $url;
+    private function withPager(string $url, ?int $pager): string
+    {
+        return $pager > 1 ? rtrim($url, '/').'/'.$pager : $url;
     }
 
     public function mayUseCustomPath(?string $host = null): bool

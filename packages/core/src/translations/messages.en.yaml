@@ -30,6 +30,8 @@ mediaLicenseWasReset: 'The license you had set by hand was reset: it described t
 mediaNameWasChanged: 'Name was changed because another media has a similar name one.'
 new: New
 navigationToggle: 'Toggle Navigation'
+paginationLabel: Pagination
+paginationPage: 'Page %number%'
 powered_by: 'Powered by'
 publish: Publish
 backToLogin: 'Back to login'

@@ -117,9 +117,23 @@ final class PageController extends AbstractPushwordController
 
         $view = $this->getView($page->getTemplate() ?? '/page/page.html.twig');
 
-        $response = new Response();
+        $response = $this->render($view, $params, new Response());
+        $html = (string) $response->getContent();
+        $current = $this->requestContext->currentPager;
+        $last = $this->requestContext->lastPager;
+        if (null !== $last && $current > $last) {
+            throw $this->createNotFoundException();
+        }
 
-        return $this->render($view, $params, $response);
+        // The list in the body determines the bounds after the head was rendered.
+        $links = $last > 1 ? $this->renderView($this->getView('/page/_pagination_links.html.twig'), [
+            'page' => $page, 'current' => $current, 'last' => $last,
+        ]) : '';
+        if ($current < $last && ! str_contains($html, '<!-- pager:')) {
+            $links .= '<!-- pager:'.($current + 1).' -->';
+        }
+
+        return $response->setContent(str_replace('<!-- pushword:pagination -->', $links, $html));
     }
 
     private function redirectEditorial(string $url, int $code): RedirectResponse

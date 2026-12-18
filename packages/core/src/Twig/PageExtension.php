@@ -10,6 +10,9 @@ use LogicException;
 use Pagerfanta\Adapter\ArrayAdapter;
 use Pagerfanta\Pagerfanta;
 use Pagerfanta\PagerfantaInterface;
+use Pagerfanta\Position\PagePosition;
+use Pagerfanta\Position\Position;
+use Pagerfanta\RouteGenerator\PositionRouteGeneratorDecorator;
 use Pagerfanta\RouteGenerator\PositionRouteGeneratorFactoryInterface;
 use Pagerfanta\Twig\View\TwigView;
 use Pushword\Core\Entity\Media;
@@ -23,7 +26,9 @@ use Pushword\Core\Query\Group;
 use Pushword\Core\Query\Search\PageSearchVocabulary;
 use Pushword\Core\Query\Search\SearchParser;
 use Pushword\Core\Repository\PageRepository;
+use Pushword\Core\Router\PushwordRouteGenerator;
 use Pushword\Core\Service\LinkCollectorService;
+use Pushword\Core\Site\RequestContext;
 use Pushword\Core\Site\SiteRegistry;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
@@ -41,6 +46,8 @@ final class PageExtension
         private readonly LinkCollectorService $linkCollector,
         private readonly EventDispatcherInterface $eventDispatcher,
         private readonly Security $security,
+        private readonly RequestContext $requestContext,
+        private readonly PushwordRouteGenerator $routes,
     ) {
     }
 
@@ -378,10 +385,11 @@ final class PageExtension
         }
 
         if ($maxPages > 1) {
-            $pagerfanta = new Pagerfanta(new ArrayAdapter($pages))
-                ->setMaxNbPages($maxPages)
-                ->setMaxPerPage($max)
-                ->setCurrentPage($this->getCurrentPagerNumber());
+            $pagerfanta = $this->paginate($pages, $max, $maxPages);
+            if ($this->apps->getCurrentPager() > $pagerfanta->getNbPages()) {
+                return '';
+            }
+
             $pages = [...$pagerfanta->getCurrentPageResults()];
         }
 
@@ -558,8 +566,17 @@ final class PageExtension
     ): string {
         $pagerFantaTwigView = new TwigView($this->twig, $this->apps->get()->getView($template));
 
+        $page = $this->apps->getCurrentPage();
+        $routes = $page instanceof Page && ([] === $options || ($options['routeName'] ?? null) === $this->getPagerRouteName())
+            ? new PositionRouteGeneratorDecorator(function (Position $position) use ($page): string {
+                assert($position instanceof PagePosition);
+
+                return $this->routes->generate($page, pager: $position->page);
+            })
+            : $this->routeGeneratorFactory->createPositionRouteGenerator($options);
+
         return $pagerFantaTwigView
-            ->render($pagerfanta, $this->routeGeneratorFactory->createPositionRouteGenerator($options), $options)
+            ->render($pagerfanta, $routes, $options)
             .($pagerfanta->hasNextPage() ? '<!-- pager:'.$pagerfanta->getNextPage().' -->' : '');
     }
 
@@ -571,9 +588,27 @@ final class PageExtension
         return \is_int($max) ? $max : (isset($max[1]) ? $max[1] * $max[0] : 0);
     }
 
-    private function getCurrentPagerNumber(): int
+    /**
+     * @template T
+     *
+     * @param array<array-key, T> $items
+     *
+     * @return PagerfantaInterface<T>
+     */
+    #[AsTwigFunction('paginate')]
+    public function paginate(array $items, int $perPage, ?int $maxPages = null): PagerfantaInterface
     {
-        return $this->apps->getCurrentPager();
+        $pager = new Pagerfanta(new ArrayAdapter($items))->setMaxPerPage($perPage);
+        if (null !== $maxPages) {
+            $pager->setMaxNbPages($maxPages);
+        }
+
+        $lastPage = $pager->getNbPages();
+        $this->requestContext->registerPagination($lastPage);
+
+        // Inline Twig turns rendering exceptions into editor notices. The controller
+        // checks the requested number after all lists have supplied their bounds.
+        return $pager->setCurrentPage(min($this->apps->getCurrentPager(), $lastPage));
     }
 
     #[AsTwigFunction('isInstanceOfPage')]

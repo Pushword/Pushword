@@ -54,18 +54,30 @@ final readonly class PageResolver
         return $page;
     }
 
-    private function extractPager(Request $request, string &$slug): ?Page
+    private function extractPager(Request $request, string $slug): ?Page
     {
-        if (1 !== preg_match('#(/([1-9]\d*)|^([1-9]\d*))$#', $slug, $match)) {
+        if (1 !== preg_match('#(?:^|/)([1-9]\d*)$#', $slug, $match)) {
             return null;
         }
 
-        /** @var array{1: string, 2: string, 3:string} $match */
-        $unpaginatedSlug = substr($slug, 0, -\strlen($match[1]));
-        $request->attributes->set('pager', (int) $match[2] >= 1 ? $match[2] : $match[3]);
+        /** @var array{0: string, 1: string} $match */
+        $pager = filter_var($match[1], \FILTER_VALIDATE_INT, ['options' => ['min_range' => 2]]);
+        if (false === $pager) {
+            return null;
+        }
+
+        $unpaginatedSlug = substr($slug, 0, -\strlen($match[0]));
+        $page = $this->findPageOr404($request, $unpaginatedSlug);
+        if (! $page instanceof Page) {
+            return null;
+        }
+
+        // The request listener ran before we knew this was a pager rather than a numeric slug.
+        $this->requestContext->setPager($unpaginatedSlug, $pager);
+        $request->attributes->set('pager', $pager);
         $request->attributes->set('slug', $unpaginatedSlug);
 
-        return $this->findPageOr404($request, $unpaginatedSlug);
+        return $page;
     }
 
     public static function normalizeSlug(?string $slug): string

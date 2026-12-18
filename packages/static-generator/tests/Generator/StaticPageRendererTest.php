@@ -105,6 +105,65 @@ final class StaticPageRendererTest extends KernelTestCase
         }
     }
 
+    public function testStaticPaginationFollowsOnlyTheNextPage(): void
+    {
+        self::bootKernel();
+        $generator = self::getContainer()->get(PagesGenerator::class);
+        $app = self::getContainer()->get(StaticAppGenerator::class);
+        $generator->setStaticAppGenerator($app);
+        $filesystem = new Filesystem();
+        $dir = sys_get_temp_dir().'/static-pager-'.getmypid();
+        $generator->setStaticDirOverride($dir);
+        new ReflectionMethod(AbstractGenerator::class, 'init')->invoke($generator, 'localhost.dev');
+
+        $manager = self::getContainer()->get(EntityManagerInterface::class);
+        $listing = $this->syntheticPage('static-listing', '{{ paginate(["First card", "Second card", "Last card"], 1).currentPageResults|first }}');
+        $broken = $this->syntheticPage('static-broken', '<!-- pager:2 -->');
+        $malformed = $this->syntheticPage('static-malformed', '<!-- pager:wrong -->');
+        $numeric = $this->syntheticPage('static-listing/2', 'Real numeric page');
+        $manager->persist($listing);
+        $manager->persist($broken);
+        $manager->persist($malformed);
+        $manager->flush();
+
+        try {
+            $generator->generatePage($listing);
+            self::assertSame('', implode("\n", $app->getErrors()));
+            self::assertFileExists($dir.'/static-listing.html');
+            self::assertFileDoesNotExist($dir.'/static-listing/1.html');
+            self::assertFileExists($dir.'/static-listing/2.html');
+            self::assertFileExists($dir.'/static-listing/3.html');
+            self::assertFileDoesNotExist($dir.'/static-listing/4.html');
+            self::assertStringContainsString('Second card', (string) file_get_contents($dir.'/static-listing/2.html'));
+            $filesystem->remove($dir.'/static-listing/3.html');
+            $generator->generatePage($listing);
+            self::assertFileExists($dir.'/static-listing/3.html');
+
+            // A repeated marker must stop the export before it requests the same URL again.
+            $generator->generatePage($broken);
+            $generator->generatePage($malformed);
+
+            $manager->persist($numeric);
+            $manager->flush();
+            $filesystem->dumpFile($dir.'/static-listing/2.html', 'Previous publication');
+            $generator->generatePage($listing);
+            $errors = $app->getErrors();
+            self::assertCount(3, $errors);
+            self::assertStringContainsString('Invalid pager 2, expected 3', $errors[0]);
+            self::assertStringContainsString('Invalid pager 0, expected 2', $errors[1]);
+            self::assertStringContainsString('Pager conflicts with page static-listing/2', $errors[2]);
+            self::assertSame('Previous publication', file_get_contents($dir.'/static-listing/2.html'));
+        } finally {
+            $generator->finishCompression();
+            $filesystem->remove($dir);
+            $manager->remove($listing);
+            $manager->remove($broken);
+            $manager->remove($malformed);
+            $manager->remove($numeric);
+            $manager->flush();
+        }
+    }
+
     public function testNonPageRouteIsRejected(): void
     {
         self::bootKernel();

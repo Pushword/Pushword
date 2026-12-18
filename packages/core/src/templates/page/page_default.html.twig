@@ -6,7 +6,7 @@
 <html lang="{{ page.locale|default(apps.get().locale) }}" {{ mergeAttr({class: 'leading-tight text-gray-900'}, page.htmlOpenerAttr|default({})) }}>
 {% endblock %}
 
-{% block title %}{{ pw(page).title|striptags }}{% endblock %}
+{% block title %}{{ pw(page).title|striptags }}{% if apps.getCurrentPager() > 1 %} · {{ 'paginationPage'|trans({'%number%': apps.getCurrentPager()}) }}{% endif %}{% endblock %}
 
 {% block robots %}
   {% if page.searchExcerpt is defined and page.searchExcerpt is not null %}
@@ -25,13 +25,14 @@
   {% elseif not page.hasNoindex %}
     <link rel="canonical" href="{{ page(page, true, apps.getCurrentPager()) }}">
   {% endif %}
+  <!-- pushword:pagination -->
 {% endblock %}
 
 {% block alternate_language %}
   {# A variant is not self-canonical (canonical → master), so it emits no hreflang cluster.
      Neither does a noindex page: an hreflang cluster only holds indexable members, and
      its first entry is that same self-reference. #}
-  {% if page.locale is not null and not page.variantOf and not page.hasNoindex %}
+  {% if apps.getCurrentPager() == 1 and page.locale is not null and not page.variantOf and not page.hasNoindex %}
     <link rel="alternate" hreflang="{{ page.locale }}" href="{{ page(page, true) }}">
     {# x-default must be used only for a page where user must choose language
     {% if  page.locale == apps.get().defaultLocale %}
@@ -54,7 +55,7 @@
   {# Where is `base` used ? #}
 
   <meta property="og:title" content="{{ page.ogTitle|default(pw(page).title)|striptags|date_shortcode }}">
-  <meta property="og:url" content="{{ page(page, true) }}">
+  <meta property="og:url" content="{{ page(page, true, apps.getCurrentPager()) }}">
   {% if page.searchExcerpt or page.ogDescription %}
     <meta property="og:description" content="{{ page.ogDescription|default(page.searchExcerpt)|striptags|date_shortcode }}">
   {% endif %}

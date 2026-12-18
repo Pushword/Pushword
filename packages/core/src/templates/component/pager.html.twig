@@ -1,1 +1,9 @@
 {% extends '@BabDevPagerfanta/tailwind.html.twig' %}
+
+{% block pager_widget %}
+  {% if sequential|default(false) or pagerfanta.haveToPaginate %}
+    <nav aria-label="{{ 'paginationLabel'|trans }}" class="flex flex-wrap justify-center gap-1">
+      {{ block('pager') }}
+    </nav>
+  {% endif %}
+{% endblock %}

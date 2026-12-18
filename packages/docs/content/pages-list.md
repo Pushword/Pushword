@@ -245,15 +245,32 @@ The pager appends the page number as a path segment on the current page:
 /blog/2    ← page 2
 ```
 
-Page 1 is the bare URL. The route is built from the current page, so pagination works
-on any page and host without configuration. Caveats:
+Link to the bare URL for page 1. The default theme gives each following page its own
+title, canonical URL and Open Graph URL, links to adjacent pages and a breadcrumb back
+to the listing. Explicit `/0`, `/1` and pages past the end of a paginated list return
+404. A matching CMS page takes precedence, so avoid numeric child slugs that collide
+with the pager. The static export reports such a collision.
 
 - **`excludeAlreadyLinked` only sees the current pager page.** The other pages are
   never rendered, so they cannot register their cards with the
   [Link Collector](/link-collector).
-- **Avoid paginating the homepage.** Its pager URLs are `/2`, `/3`… at the site
-  root, which collide with any page whose slug is a bare number, and the page wins —
-  the pager silently shows page 1 again. Paginate a section page instead.
+
+### Paginate an array in a theme
+
+Use `paginate(items, perPage)` for a collection you already have in display order.
+The returned Pagerfanta object uses the current request and registers the last page
+for the response and static export.
+
+```twig
+{% set results = paginate(items, 12) %}
+{% for item in results.currentPageResults %}
+  <a href="{{ page(item) }}">{{ item.h1 }}</a>
+{% endfor %}
+{{ pager(results) }}
+```
+
+For custom controls, check `results.hasPreviousPage` or `results.hasNextPage` before
+using `page(page, false, results.previousPage)` or `page(page, false, results.nextPage)`.
 
 ## Listing What Is Not Online Yet
 
