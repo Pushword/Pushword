@@ -368,6 +368,27 @@ body[data-newsletter] .field-collection-add-button {
   text-decoration: none;
 }
 
+body[data-newsletter] .pw-help-label {
+  margin-block-end: 0;
+}
+
+body[data-newsletter] .ea-switch-check > label {
+  padding-block-end: 0;
+}
+
+@media (min-width: 992px) {
+  body[data-newsletter] form[name='Audience'].pw-compact-form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 2rem;
+    max-inline-size: 60rem;
+  }
+
+  form[name='Audience'] > :not(.form-fieldset) {
+    grid-column: 1 / -1;
+  }
+}
+
 /* Automation setup and the email sequence share the same reading order on mobile. */
 body[data-newsletter] form[name='Automation'] {
   max-inline-size: none;
@@ -396,12 +417,7 @@ form[name='Automation'] .pw-automation-identity .form-fieldset-header,
   display: none;
 }
 
-form[name='Automation'] .pw-help-label {
-  margin-block-end: 0;
-}
-
 form[name='Automation'] .ea-switch-check > label {
-  padding-block-end: 0;
   font-weight: 600;
 }
 
@@ -421,23 +437,23 @@ form[name='Automation'] :is(.field-datetime, .field-association) > label {
   min-block-size: 1.75rem;
 }
 
-form[name='Automation'] .pw-criteria-conjunction:has(+ .pw-criteria-rows > .pw-criteria-empty) {
+body[data-newsletter] .pw-criteria-conjunction:has(+ .pw-criteria-rows > .pw-criteria-empty) {
   display: none;
 }
 
-form[name='Automation'] .pw-criteria-foot {
+body[data-newsletter] .pw-criteria-foot {
   border: 0;
   padding: 0;
 }
 
-form[name='Automation'] :is(.pw-criteria-foot .btn, .pw-criteria-actions .btn + .btn) {
+body[data-newsletter] :is(.pw-criteria-foot .btn, .pw-criteria-actions .btn + .btn) {
   background: transparent;
   box-shadow: none;
   border-color: transparent;
   color: var(--bs-secondary-color);
 }
 
-form[name='Automation'] .pw-criteria .btn:is(:hover, [aria-pressed='true']) {
+body[data-newsletter] .pw-criteria .btn:is(:hover, [aria-pressed='true']) {
   background: var(--bs-tertiary-bg);
   color: var(--bs-body-color);
   text-decoration: underline;
@@ -517,10 +533,6 @@ form[name='Automation'] .pw-criteria .btn:is(:hover, [aria-pressed='true']) {
 
 body[data-newsletter] .pw-step :is(.form-fieldset, .pw-newsletter-variables) {
   margin-block-end: 0;
-}
-
-.pw-step .pw-newsletter-design {
-  scroll-margin-block-start: var(--pw-newsletter-header-offset);
 }
 
 .pw-step-delay {
@@ -616,8 +628,24 @@ body[data-newsletter] .pw-step :is(.form-fieldset, .pw-newsletter-variables) {
   display: none;
 }
 
+.pw-newsletter-design[data-mobile-panel] {
+  scroll-margin-block-start: var(--pw-newsletter-header-offset, 0px);
+}
+
 .pw-newsletter-design-switch {
   display: none;
+  position: sticky;
+  inset-block-start: var(--pw-newsletter-header-offset, 0px);
+  z-index: 5;
+  padding-block: 0.5rem;
+  background: var(--bs-body-bg);
+}
+
+.pw-newsletter-design-switch .btn {
+  flex: 1 1 auto;
+  white-space: normal;
+  text-wrap: balance;
+  color: var(--bs-body-color);
 }
 
 .pw-newsletter-design :is(legend, h2) {
@@ -1164,15 +1192,6 @@ body[data-newsletter].ea-index-Audience .datagrid td[data-column='fromEmail'] a:
   }
   .pw-newsletter-design-switch {
     display: flex;
-    position: sticky;
-    inset-block-start: var(--pw-newsletter-header-offset, 0px);
-    z-index: 5;
-    padding-block: 0.5rem;
-    background: var(--bs-body-bg);
-  }
-  .pw-newsletter-design-switch button {
-    flex: 1;
-    color: var(--bs-body-color);
   }
   .pw-newsletter-design[data-mobile-panel='settings'] .pw-newsletter-design-preview,
   .pw-newsletter-design[data-mobile-panel='preview'] .pw-newsletter-design-editor {
@@ -1446,15 +1465,6 @@ body[data-newsletter] :is(.form-fieldset-body, .form-group)[hidden] {
   }
   .pw-newsletter-composer .pw-newsletter-design-switch {
     display: flex;
-    position: sticky;
-    inset-block-start: var(--pw-newsletter-header-offset, 0px);
-    z-index: 5;
-    padding-block: 0.5rem;
-    background: var(--bs-body-bg);
-  }
-  .pw-newsletter-composer .pw-newsletter-design-switch button {
-    flex: 1;
-    color: var(--bs-body-color);
   }
   .pw-newsletter-composer[data-mobile-panel='settings'] .pw-newsletter-design-preview,
   .pw-newsletter-composer[data-mobile-panel='preview'] .pw-newsletter-design-editor {

@@ -1,5 +1,6 @@
 newsletter:
   audience:
+    addInterest: Aggiungi un interesse
     field:
       clickTracking: "Tracciamento dei clic"
       clickTracking.help: "Registra i clic solo per i contatti che hanno dato un consenso esplicito al tracciamento. Gli altri link restano invariati."

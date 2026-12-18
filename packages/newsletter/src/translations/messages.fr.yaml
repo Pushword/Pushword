@@ -1,5 +1,6 @@
 newsletter:
   audience:
+    addInterest: Ajouter un centre d’intérêt
     label:
       plural: Audiences
       singular: Audience

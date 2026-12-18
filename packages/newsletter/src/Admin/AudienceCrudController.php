@@ -58,6 +58,8 @@ class AudienceCrudController extends AbstractCrudController
         return $crud
             ->overrideTemplate('layout', '@PushwordNewsletter/admin/layout.html.twig')
             ->overrideTemplate('crud/index', '@PushwordNewsletter/admin/audience_index.html.twig')
+            ->overrideTemplate('crud/edit', '@PushwordNewsletter/admin/edit.html.twig')
+            ->addFormTheme('@PushwordNewsletter/admin/form_theme.html.twig')
             ->setEntityLabelInSingular('newsletter.audience.label.singular')
             ->setEntityLabelInPlural('newsletter.audience.label.plural')
             ->setDefaultSort(['slug' => 'ASC'])
@@ -184,7 +186,7 @@ class AudienceCrudController extends AbstractCrudController
         yield BooleanField::new('requireDoubleOptIn', 'newsletter.audience.field.doubleOptIn')
             ->setHelp('newsletter.audience.field.doubleOptIn.help')
             ->setFormTypeOption('context_help', 'newsletterHelpDoubleOptIn');
-        yield ArrayField::new('interests', 'newsletter.audience.field.interests')->hideOnIndex()
+        yield ArrayField::new('interests', 'newsletter.audience.field.interests')->hideOnIndex()->setRequired(false)
             ->setHelp('newsletter.audience.field.interests.help')
             ->setFormTypeOption('context_help', true);
 

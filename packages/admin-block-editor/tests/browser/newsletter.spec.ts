@@ -1,5 +1,5 @@
 import { test, expect, render } from './fixtures'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 async function openCampaign(page: Page): Promise<void> {
   await page.setViewportSize({ width: 1440, height: 1000 })
@@ -10,6 +10,14 @@ async function openCampaign(page: Page): Promise<void> {
     return holder && window.editors?.[holder.id]?.blocks
   })
   await expect(page.locator('.pw-newsletter-design-canvas')).toBeVisible()
+}
+
+async function expectClickable(control: Locator): Promise<void> {
+  await expect.poll(() => control.evaluate((element) => {
+    const { left, right, top, width, height } = element.getBoundingClientRect()
+    const hit = document.elementFromPoint(left + width / 2, top + height / 2)
+    return left >= 0 && right <= innerWidth && element.contains(hit)
+  })).toBe(true)
 }
 
 for (const interaction of ['mouse', 'keyboard', 'mobile'] as const) {
@@ -260,6 +268,48 @@ test('campaign table options remain usable beside the live preview', async ({ pa
   await expect(cell).toHaveCSS('text-align', 'center')
 })
 
+test('campaign segments offer all or any once a condition exists', async ({ page }) => {
+  await openCampaign(page)
+  const conjunction = page.locator('.pw-criteria-conjunction')
+  await expect(page.locator('.pw-criteria-empty')).toBeVisible()
+  await expect(conjunction).toBeHidden()
+  await page.getByRole('button', { name: 'Add a condition' }).click()
+  await expect(conjunction).toBeVisible()
+})
+
+test('audience interests can be added and removed before opening email design', async ({ page }) => {
+  await openCampaign(page)
+  const audience = await page.locator('#Campaign_audience').inputValue()
+  await page.goto(`/admin/newsletter/audience/${audience}/edit`)
+  const interests = page.locator('#Audience_interests input')
+  const count = await interests.count()
+  await page.getByRole('button', { name: 'Add an interest' }).click()
+  await expect(interests).toHaveCount(count + 1)
+  await expect(interests.last()).toBeFocused()
+  await page.locator('#Audience_interests .field-collection-delete-button').last().click()
+  await expect(interests).toHaveCount(count)
+
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.locator('.pw-newsletter-more-actions .dropdown-toggle').click()
+  await page.getByRole('button', { name: 'Email design' }).click()
+  await page.evaluate(() => window.scrollTo({ top: 780, behavior: 'instant' }))
+  const preview = page.locator('[data-design-panel="preview"]')
+  await expectClickable(preview)
+  await preview.click()
+  await expectClickable(page.locator('[data-preview-width="desktop"]'))
+})
+
+test('saving from a campaign preview reveals the invalid field', async ({ page }) => {
+  await openCampaign(page)
+  await page.setViewportSize({ width: 375, height: 812 })
+  const rate = page.locator('#Campaign_rateSeconds')
+  await rate.evaluate((input: HTMLInputElement) => { input.value = '1.5' })
+  await page.locator('[data-design-panel="preview"]').click()
+  await page.locator('.action-saveAndReturn').click()
+  await expect(rate).toBeFocused()
+  await expectClickable(rate)
+})
+
 test('campaign editor and preview switches stay clickable below the sticky header', async ({
   page,
 }) => {
@@ -275,22 +325,11 @@ test('campaign editor and preview switches stay clickable below the sticky heade
   const editorButton = page.locator('[data-design-panel="settings"]')
   for (const width of [1199, 768, 375]) {
     await page.setViewportSize({ width, height: 812 })
-    await page.locator('.ce-paragraph').scrollIntoViewIfNeeded()
-    await expect
-      .poll(() =>
-        previewButton.evaluate((el) => {
-          const rect = el.getBoundingClientRect()
-          return el.contains(
-            document.elementFromPoint(
-              rect.left + rect.width / 2,
-              rect.top + rect.height / 2,
-            ),
-          )
-        }),
-      )
-      .toBe(true)
+    await page.evaluate(() => window.scrollTo({ top: 780, behavior: 'instant' }))
+    await expectClickable(previewButton)
     await previewButton.click()
     await expect(editor).toBeHidden()
+    await expectClickable(page.locator('[data-preview-width="desktop"]'))
     await editorButton.click()
     await expect(editor).toBeVisible()
   }
@@ -310,23 +349,7 @@ test('automation preview width controls fit and remain clickable on a narrow scr
   await expect(preview.locator('[data-test-url]')).toBeVisible()
   const desktop = preview.locator('[data-preview-width="desktop"]')
   await desktop.scrollIntoViewIfNeeded()
-  await expect
-    .poll(() =>
-      desktop.evaluate((el) => {
-        const rect = el.getBoundingClientRect()
-        return (
-          rect.left >= 0 &&
-          rect.right <= innerWidth &&
-          el.contains(
-            document.elementFromPoint(
-              rect.left + rect.width / 2,
-              rect.top + rect.height / 2,
-            ),
-          )
-        )
-      }),
-    )
-    .toBe(true)
+  await expectClickable(desktop)
   await desktop.click()
   await expect(preview).toHaveAttribute('data-viewport', 'desktop')
   await preview.locator('[data-preview-width="mobile"]').click()

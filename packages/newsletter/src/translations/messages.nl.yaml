@@ -1,5 +1,6 @@
 newsletter:
   audience:
+    addInterest: Interesse toevoegen
     field:
       clickTracking: "Kliktracking"
       clickTracking.help: "Registreert klikken alleen voor contacten die uitdrukkelijk toestemming voor tracking hebben gegeven. Andere links blijven ongewijzigd."

@@ -1,5 +1,19 @@
 {% extends '@pwAdmin/form/admin_form_theme.html.twig' %}
 
+{% block _Audience_interests_widget %}
+  <div class="ea-form-collection-items" id="{{ id }}">{{ block('form_rows') }}</div>
+  {% if allow_add and not disabled %}
+    <button type="button" class="btn btn-secondary field-collection-add-button">
+      <i class="fa fa-plus" aria-hidden="true"></i> {{ 'newsletter.audience.addInterest'|trans }}
+    </button>
+  {% endif %}
+{% endblock %}
+
+{% block _Audience_interests_entry_widget %}
+  {% set attr = attr|merge({'aria-label': 'newsletter.audience.field.interests'|trans}) %}
+  {{ block('form_widget_simple') }}
+{% endblock %}
+
 {% block _Automation_enabled_label %}
   {% if widget is defined %}
     {{ widget|raw }}

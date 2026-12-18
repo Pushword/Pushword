@@ -1,5 +1,6 @@
 newsletter:
   audience:
+    addInterest: Interesse hinzufügen
     field:
       clickTracking: "Klicktracking"
       clickTracking.help: "Klicks nur für Kontakte mit ausdrücklicher Tracking-Einwilligung erfassen. Andere Links bleiben unverändert."

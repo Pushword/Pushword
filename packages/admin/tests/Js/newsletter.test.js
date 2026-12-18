@@ -42,41 +42,44 @@ it('refreshes an open automation preview when the postal address setting changes
   }
 })
 
+function dispatchAdminEvent(name, detail) {
+  // DOM listener exceptions go to window instead of the dispatchEvent caller.
+  const onError = vi.fn(event => event.preventDefault())
+  window.addEventListener('error', onError)
+  document.dispatchEvent(new CustomEvent(name, { detail }))
+  window.removeEventListener('error', onError)
+  expect(onError).not.toHaveBeenCalled()
+}
+
 it.each(['automation', 'campaign'])('keeps the %s preview controls accessible on mobile', (kind) => {
-  document.body.innerHTML = `<form>
-    <input name="Campaign[audience]"><input name="Automation[audience]">
-    <details class="${kind === 'automation' ? 'pw-step' : ''}" open>
-      <div data-pw-email-preview data-preview-kind="${kind}">
-        <button type="button" data-design-panel="preview">Preview</button>
-        <button type="button" data-design-panel="settings">Write</button>
-        <input required>
-        <iframe></iframe><span data-preview-status></span><button data-preview-retry></button>
-      </div>
-    </details>
-  </form>`
+  const fields = `<input name="Campaign[audience]"><input name="Automation[audience]"><input required>`
+  const workspace = `
+    <div data-pw-email-preview data-preview-kind="${kind}">
+      <button type="button" data-design-panel="preview">Preview</button>
+      <button type="button" data-design-panel="settings">Write</button>
+      <div class="pw-newsletter-design-editor">${kind === 'automation' ? fields : `<form>${fields}</form>`}</div>
+      <iframe></iframe><span data-preview-status></span><button data-preview-retry></button>
+    </div>`
+  document.body.innerHTML = kind === 'automation' ? `<form><details class="pw-step" open>${workspace}</details></form>` : workspace
   const panel = document.querySelector('[data-pw-email-preview]')
   panel.scrollIntoView = vi.fn()
   initEmailPreview()
   const form = document.querySelector('form')
   const entry = document.querySelector('details')
-  const reportError = () => {
-    // DOM listener exceptions go to window instead of the dispatchEvent caller.
-    const onError = vi.fn(event => event.preventDefault())
-    window.addEventListener('error', onError)
-    document.dispatchEvent(new CustomEvent('ea.form.error', { detail: { form } }))
-    window.removeEventListener('error', onError)
-    expect(onError).not.toHaveBeenCalled()
-  }
+  const reportError = () => dispatchAdminEvent('ea.form.error', { form })
   reportError()
   expect(panel.scrollIntoView).not.toHaveBeenCalled()
   panel.querySelector('button').click()
   expect(panel.dataset.mobilePanel).toBe('preview')
-  if (kind === 'automation') expect(panel.scrollIntoView).toHaveBeenCalledWith({ block: 'start', behavior: 'instant' })
-  else expect(panel.scrollIntoView).not.toHaveBeenCalled()
-  entry.open = false
+  expect(panel.scrollIntoView).toHaveBeenCalledWith({ block: 'start', behavior: 'instant' })
+  if (entry) entry.open = false
   reportError()
-  expect(entry.open).toBe(kind === 'automation')
-  expect(panel.dataset.mobilePanel).toBe(kind === 'automation' ? 'settings' : 'preview')
+  if (entry) expect(entry.open).toBe(true)
+  expect(panel.dataset.mobilePanel).toBe('settings')
+  form.querySelector('[required]').value = 'Valid'
+  panel.querySelector('button').click()
+  reportError()
+  expect(panel.dataset.mobilePanel).toBe('preview')
   document.body.innerHTML = ''
 })
 
@@ -401,11 +404,18 @@ describe('newsletter asset self-wiring', () => {
       <div data-pw-email-preview data-preview-kind="automation">
         <iframe></iframe><span data-preview-status></span><button data-preview-retry></button>
       </div>`)
-    document.dispatchEvent(new CustomEvent('ea.collection.item-added', { detail: { newElement } }))
+    dispatchAdminEvent('ea.collection.item-added', { newElement })
     expect(newElement.querySelector('summary').textContent).toBe('Email 4 Hello 1 h')
     expect(document.activeElement).toBe(document.querySelector('#delay_subject'))
     expect(newElement.querySelector('[data-pw-variable-source]').hidden).toBe(true)
     expect(newElement.querySelector('[data-preview-status]').dataset.state).toBe('empty')
+  })
+
+  it('focuses a new audience interest so it can be typed straight away', () => {
+    document.body.innerHTML = '<div><input name="Audience[interests][1]"></div>'
+    const newElement = document.querySelector('div')
+    dispatchAdminEvent('ea.collection.item-added', { newElement })
+    expect(document.activeElement).toBe(newElement.querySelector('input'))
   })
 
   it('leaves focus alone for other EasyAdmin collections', () => {
@@ -413,7 +423,7 @@ describe('newsletter asset self-wiring', () => {
     const button = document.querySelector('button')
     button.focus()
     const newElement = document.querySelector('div')
-    document.dispatchEvent(new CustomEvent('ea.collection.item-added', { detail: { newElement } }))
+    dispatchAdminEvent('ea.collection.item-added', { newElement })
     expect(document.activeElement).toBe(button)
   })
 })

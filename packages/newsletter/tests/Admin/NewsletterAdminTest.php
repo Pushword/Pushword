@@ -169,7 +169,7 @@ final class NewsletterAdminTest extends AbstractAdminTestClass
         self::assertCount(1, $secondary->selectLink('Duplicate as draft'));
         self::assertCount(1, $secondary->selectLink('Count audience'));
         self::assertCount(1, $secondary->selectButton('Send'));
-        self::assertCount(1, $crawler->filter('.page-actions')->selectLink('Send test'));
+        self::assertCount(1, $secondary->selectLink('Send test'));
         $form = $secondary->selectButton('Save and continue editing')->form();
         $form['Campaign[workingTitle]'] = 'Updated working title';
         $client->submit($form);
@@ -2450,7 +2450,7 @@ final class NewsletterAdminTest extends AbstractAdminTestClass
         self::assertSame('subscribed', $this->reloadContact($contactId)->getStatusLabel());
     }
 
-    public function testTheAudienceFormOffersTheClickTrackingSwitch(): void
+    public function testTheAudienceFormOffersTrackingDesignAndInterestEditing(): void
     {
         $client = $this->loginUser();
         $audience = $this->seed();
@@ -2458,8 +2458,19 @@ final class NewsletterAdminTest extends AbstractAdminTestClass
         $crawler = $client->request(Request::METHOD_GET, '/admin/newsletter/audience/'.$audience->id.'/edit');
 
         self::assertSelectorExists('form#edit-Audience-form.pw-compact-form.pw-compact-form--single[data-pw-ctrl-s-native=".action-saveAndContinue"]');
-        self::assertSelectorExists('button.action-saveAndContinue[type="submit"][form="edit-Audience-form"]');
+        self::assertSelectorExists('.page-actions > button.action-saveAndReturn[form="edit-Audience-form"]');
         self::assertCount(1, $crawler->filter('input[name="Audience[clickTracking]"]'));
+        self::assertCount(1, $crawler->selectButton('Add an interest'));
+        self::assertSelectorExists('input[name="Audience[interests][0]"][aria-label="Interests"]:not([required])');
+
+        $menu = $crawler->filter('.pw-newsletter-more-actions');
+        self::assertStringEndsWith('/admin/newsletter/audience/'.$audience->id.'/email-design', $menu->selectLink('Email design')->link()->getUri());
+        $form = $menu->selectButton('Save and continue editing')->form();
+        $form['Audience[interests][0]'] = 'Travel';
+        $client->submit($form);
+        self::assertResponseRedirects('/admin/newsletter/audience/'.$audience->id.'/edit');
+        $this->entityManager()->clear();
+        self::assertSame(['Travel'], $this->seed()->interests);
     }
 
     /** The consent field is editable on the form, and clearing it purges the clicks it covered. */

@@ -448,10 +448,10 @@ class CampaignCrudController extends RevisionedNewsletterCrudController
             ->setFormTypeOption('disabled', ! $preparing);
 
         yield FormField::addFieldset('newsletter.editorial.preparation')->setIcon('fa fa-calendar')->hideOnIndex();
-        yield TextField::new('workingTitle', 'newsletter.editorial.workingTitle')->setRequired(false)->hideOnIndex()->setColumns('col-12');
+        yield TextField::new('workingTitle', 'newsletter.editorial.workingTitle')->setRequired(false)->hideOnIndex()->setColumns('col-12 col-sm-7');
         yield ChoiceField::new('editorialStage', 'newsletter.editorial.stage')
             ->hideOnIndex()
-            ->setColumns('col-12')
+            ->setColumns('col-12 col-sm-5')
             ->renderAsNativeWidget()
             ->setFormTypeOption('placeholder', false)
             ->setFormTypeOption('disabled', ! $preparing);
@@ -470,6 +470,7 @@ class CampaignCrudController extends RevisionedNewsletterCrudController
         }
 
         yield CriteriaField::new('segmentAsJson', 'newsletter.campaign.field.segment', CriteriaController::SIDE_CONTACT, $this->urlGenerator)->setFormTypeOption('disabled', ! $preparing)
+            ->setColumns('col-12')
             ->setNumOfRows(6)
             ->setHelp('newsletter.campaign.field.segment.help')
             ->setFormTypeOption('context_help', true);

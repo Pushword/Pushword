@@ -275,7 +275,7 @@ export function initEmailPreview(root = document) {
         panel.querySelectorAll('[data-design-panel]').forEach((option) => {
           option.setAttribute('aria-pressed', String(option === button))
         })
-        if (step) panel.scrollIntoView({ block: 'start', behavior: 'instant' })
+        panel.scrollIntoView({ block: 'start', behavior: 'instant' })
       })
     })
     const kind = panel.dataset.previewKind || 'audience'
@@ -409,13 +409,11 @@ export function initEmailPreview(root = document) {
       timer = setTimeout(() => update(version), 250)
     }
 
-    if (step) {
-      step.addEventListener('toggle', () => schedule())
-      step.addEventListener('invalid', () => {
-        step.open = true
-        if (panel.dataset.mobilePanel === 'preview') panel.querySelector('[data-design-panel="settings"]').click()
-      }, true)
-    }
+    step?.addEventListener('toggle', () => schedule())
+    panel.addEventListener('invalid', () => {
+      if (step) step.open = true
+      if (panel.dataset.mobilePanel === 'preview') panel.querySelector('[data-design-panel="settings"]').click()
+    }, true)
     form.addEventListener('input', schedule)
     form.addEventListener('change', schedule)
     form.addEventListener('submit', () => { submitting = true })
@@ -442,7 +440,7 @@ export function initEmailPreview(root = document) {
 
 // EasyAdmin cancels a save click before the browser can report the invalid field.
 document.addEventListener('ea.form.error', ({ detail: { form } }) => {
-  form.querySelector('.pw-step input:invalid')?.reportValidity()
+  form.querySelector('.pw-newsletter-design-editor :is(input, select, textarea):invalid')?.reportValidity()
 })
 
 document.addEventListener('ea.collection.item-added', (event) => {
@@ -452,6 +450,7 @@ document.addEventListener('ea.collection.item-added', (event) => {
   initNewsletterVariables(newElement)
   initEmailPreview(newElement)
   if (newElement.matches('.pw-step')) newElement.querySelector('[id$="_subject"]').focus()
+  newElement.querySelector('input[name^="Audience[interests]"]')?.focus()
 })
 
 window.addEventListener('load', () => {

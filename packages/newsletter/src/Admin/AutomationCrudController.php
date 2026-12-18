@@ -68,7 +68,7 @@ class AutomationCrudController extends RevisionedNewsletterCrudController
         $crud = $crud
             ->overrideTemplate('layout', '@PushwordNewsletter/admin/layout.html.twig')
             ->overrideTemplate('crud/index', '@PushwordNewsletter/admin/index.html.twig')
-            ->overrideTemplate('crud/edit', '@PushwordNewsletter/admin/automation_edit.html.twig')
+            ->overrideTemplate('crud/edit', '@PushwordNewsletter/admin/edit.html.twig')
             ->addFormTheme('@PushwordNewsletter/admin/form_theme.html.twig')
             ->setEntityLabelInSingular('newsletter.automation.label.singular')
             ->setEntityLabelInPlural('newsletter.automation.label.plural')

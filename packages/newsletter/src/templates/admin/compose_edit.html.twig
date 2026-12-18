@@ -1,23 +1,4 @@
-{% extends app.request.query.get('_pw_form_snapshot') == '1' ? '@pwAdmin/components/edit_form_snapshot.html.twig' : '@EasyAdmin/crud/edit.html.twig' %}
-
-{% block page_actions %}
-  {% if ea.crud.entityFqcn ends with '\\Campaign' %}
-    {% set secondary = ['saveAndContinue', 'send', 'cancelSchedule', 'duplicate', 'previewSegment', 'recipients'] %}
-    {% for action in entity.actions|reverse|filter(action => action.name not in secondary) %}
-      {{ include(action.templatePath, {action: action, entity: entity}, with_context: false) }}
-    {% endfor %}
-    <div class="dropdown pw-newsletter-more-actions">
-      <button type="button" class="btn btn-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">{{ 'newsletter.campaign.review.moreActions'|trans }}</button>
-      <div class="dropdown-menu dropdown-menu-end">
-        {% for action in entity.actions|reverse|filter(action => action.name in secondary) %}
-          {{ include(action.templatePath, {action: action, entity: entity, isIncludedInDropdown: true}, with_context: false) }}
-        {% endfor %}
-      </div>
-    </div>
-  {% else %}
-    {{ parent() }}
-  {% endif %}
-{% endblock %}
+{% extends app.request.query.get('_pw_form_snapshot') == '1' ? '@pwAdmin/components/edit_form_snapshot.html.twig' : '@PushwordNewsletter/admin/edit.html.twig' %}
 
 {% block page_actions_wrapper %}
   <div class="page-actions">
