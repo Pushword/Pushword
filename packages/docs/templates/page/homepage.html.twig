@@ -1,5 +1,19 @@
 {% extends view('/page/page_default.html.twig') %}
 
+{% block open_graph %}
+  {{ parent() }}
+  {% set url = page(page, true) %}
+  <script type="application/ld+json">{{ page.software|merge({
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareSourceCode',
+    '@id': url ~ '#software',
+    name: app_name,
+    description: page.searchExcerpt,
+    url: url,
+    image: app_base_url ~ '/assets/logo.svg',
+  })|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>
+{% endblock %}
+
 {% block content %}
 <div class="flex flex-wrap items-stretch">
 
