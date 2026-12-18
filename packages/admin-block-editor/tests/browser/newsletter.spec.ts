@@ -115,14 +115,15 @@ for (const kind of ['campaign', 'automation'] as const) {
   })
 }
 
-test('automation steps keep campaign tools and independent editors when added, saved and reopened', async ({ page }) => {
+test('automation steps keep campaign tools and independent editors when added, saved and reopened', async ({ page }, testInfo) => {
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
   await openCampaign(page)
   const campaignTools = await page.evaluate(() => Object.keys(window.editorjsConfig!.tools).sort())
   expect(campaignTools).toContain('newsletterBlock')
   await page.goto('/admin/newsletter/automation/new')
-  await page.locator('#Automation_name').fill('Editor sequence')
+  const sequenceName = `Editor sequence ${testInfo.project.name} ${testInfo.repeatEachIndex}`
+  await page.locator('#Automation_name').fill(sequenceName)
   await page.locator('#Automation_audience').selectOption({ label: 'Localhost news (localhost.dev)' })
   await expect(page.locator('textarea[data-pw-criteria]:not(.pw-criteria-hidden)')).toHaveCount(0)
   await page.locator('.field-collection-add-button').first().click()
@@ -171,8 +172,8 @@ test('automation steps keep campaign tools and independent editors when added, s
   await expect(page.locator('body')).toHaveAttribute('data-copied-markdown', 'Second message')
   await page.getByRole('button', { name: 'Create automation', exact: true }).click()
   await page.waitForURL('**/admin/newsletter/automation')
-  const row = page.locator('tr').filter({ hasText: 'Editor sequence' })
-  await row.getByRole('button', { name: 'Actions for row 1' }).click()
+  const row = page.locator('tr').filter({ hasText: sequenceName })
+  await row.getByRole('button', { name: /^Actions for row / }).click()
   await row.locator('.action-edit').click()
   await expect(entries).toHaveCount(2)
   await expect(first.locator('[id$="_subject"]')).toBeHidden()
@@ -292,6 +293,7 @@ test('audience interests can be added and removed before opening email design', 
   await page.setViewportSize({ width: 320, height: 568 })
   await page.locator('.pw-newsletter-more-actions .dropdown-toggle').click()
   await page.getByRole('button', { name: 'Email design' }).click()
+  await expect(page.locator('[data-pw-email-preview]')).toHaveAttribute('data-initialized', 'true')
   await page.evaluate(() => window.scrollTo({ top: 780, behavior: 'instant' }))
   const preview = page.locator('[data-design-panel="preview"]')
   await expectClickable(preview)
