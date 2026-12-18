@@ -111,6 +111,12 @@ final class PageController extends AbstractPushwordController
 
     public function showPage(Page $page): Response
     {
+        // The CMS error page is a subrequest. A failed listing's bounds would
+        // otherwise raise another 404 while Symfony renders the first one.
+        if ($page->isErrorPage()) {
+            $this->requestContext->setPager($page->getRealSlug(), 1);
+        }
+
         $this->requestContext->currentPage = $page;
 
         $params = ['page' => $page, ...$this->requestContext->currentSite->getParamsForRendering()];

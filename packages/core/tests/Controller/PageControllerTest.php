@@ -616,6 +616,27 @@ final class PageControllerTest extends KernelTestCase
         }
     }
 
+    public function testCustomErrorPageDoesNotInheritAnInvalidPageNumber(): void
+    {
+        $page = $this->persistPage('404');
+        $context = self::getContainer()->get(RequestContext::class);
+        $context->setPager('listing', 7);
+        $context->registerPagination(6);
+
+        try {
+            // Invoke the fragment directly so a second 404 fails here instead of recursing.
+            $response = $this->getPageController()->showPage($page);
+            self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+            self::assertStringContainsString('Head of 404', (string) $response->getContent());
+            self::assertStringNotContainsString('Page 7', (string) $response->getContent());
+            self::assertSame('404', $context->currentSlug);
+            self::assertSame(1, $context->currentPager);
+            self::assertNull($context->lastPager);
+        } finally {
+            $this->removePage($page);
+        }
+    }
+
     /**
      * What the head holds is dictated by the page's own properties, so each case
      * renders the page it is about, then drops it.
