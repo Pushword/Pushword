@@ -359,9 +359,9 @@ lightningcss@^1.33.0:
     lightningcss-win32-x64-msvc "1.33.0"
 
 lru-cache@^11.6.0:
-  version "11.6.0"
-  resolved "https://registry.yarnpkg.com/lru-cache/-/lru-cache-11.6.0.tgz#605d91f94adddbaf19a17d61d2c73bb542e84b71"
-  integrity sha512-YkzBl7mf6lJnQyG73hQg/cP4ScPVne3glI5MWlBRdHawpugolNHSQE6hQQ98JhSLldiMpC0JC38DUgZsKqXrDQ==
+  version "11.6.2"
+  resolved "https://registry.yarnpkg.com/lru-cache/-/lru-cache-11.6.2.tgz#c18a687787565b46cd33edfe8052ae27fa524400"
+  integrity sha512-dc+TJW5SVJQK/tHLKO5WjtqdXQi0VJkBrBHAqC14pcPGlVO1XT5XXv7YhXJfJD+vz6ZLtALz4DHgoj7CfSkLBw==
 
 magic-string@^1.4.5:
   version "1.5.1"
