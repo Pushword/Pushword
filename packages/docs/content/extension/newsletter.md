@@ -635,7 +635,8 @@ Returning from audience settings in another tab refreshes the design choices
 and the inherited audience layout without discarding the campaign draft. Web links
 in the live preview open in a new tab.
 
-In **Newsletter → Audiences**, open **Email design** for the audience. Choose
+In **Newsletter → Audiences**, edit an audience and open
+**More actions → Email design**. Choose
 **Without a frame** for a simple email or **With a frame** for centered content
 on a light gray background, or select a configured Twig preset. Standard
 layouts use the audience's editable Markdown header and footer; Twig presets supply
@@ -743,6 +744,9 @@ use ordinary links, absolute image URLs and email-compatible HTML.
 - Bare addresses, `<address@example.com>` and Markdown `mailto:` links stay
   readable and clickable, with no JavaScript. Web page email obfuscation is
   unchanged.
+- To make a link a button, write `[Book](https://example.com/book){.link-btn}`
+  or use `{.link-btn-outline}` for a lighter background. Both use dark text
+  so the label stays readable when a mail client removes the background.
 - Images take an absolute public URL:
   `![Descriptive alt text](https://your-public-host/photo.jpg)`. They render as a
   plain full-width `<img>` (inline `width:100%;max-width:100%;height:auto`, no
@@ -912,14 +916,17 @@ day after it goes out". An automation has:
   written in the source's own vocabulary;
 - **steps** — the mails, in order, each after its own delay.
 
-Each step uses the block editor when `pushword/admin-block-editor` is installed,
-including existing Markdown messages. Switch an individual step to Markdown or
-JSON with its editor controls; messages remain stored as Markdown.
+Under **Recipients**, select the audience. Open an email in **Email sequence**
+to edit its order, delay and content. Every email needs a subject. Set the delay
+in minutes, hours or days, or enter zero for immediate delivery. The API uses
+`delayMinutes` regardless of the unit you choose.
 
-Each step shows a **Live preview** beside the editor, including the selected
-audience’s design and sender. Switch between mobile and desktop widths. On
-narrow screens, use **Write email** and **Live preview** to switch panels for
-that step. The preview follows unsaved edits and sends no email.
+With `pushword/admin-block-editor` installed, you can switch each email between
+blocks, Markdown and JSON. Pushword stores the message as Markdown.
+
+**Live preview** shows unsaved edits with the audience’s design and sender
+at mobile or desktop width. On narrow screens, use **Write email** to return
+to the editor. Previewing sends no email.
 
 **Send me a test** sends just that step to the signed-in editor’s email address,
 with a `[TEST]` subject prefix. It uses the current subject, Markdown, audience
@@ -997,10 +1004,10 @@ on reader state unrelated to the article:
 comes to match is enrolled once. "Two mails after subscription" is an empty
 `triggerWhen` and two steps.
 
-It says *who*, never *when*: timing is each step's delay. A contact is enrolled
-once subscribed — with double opt-in, when they confirm, since a pending contact
-matches nothing — and the first step's delay counts from when they signed up. "Two
-days after sign-up" is an empty `triggerWhen` and a first step at 2880 minutes.
+The first delay starts at sign-up. With double opt-in, delivery waits for
+confirmation even if the delay has elapsed. Subsequent delays start when the
+previous email goes out. To send a welcome message two days after sign-up,
+leave `triggerWhen` empty and set the first delay to **2 days**.
 
 ### Watching pages
 
