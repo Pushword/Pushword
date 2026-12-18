@@ -4,6 +4,18 @@ h1: 'Finally, a CMS that gets out of your way'
 searchExcerpt: 'Pushword is an open-source PHP CMS for content sites. Edit in the browser, sync Markdown with Git and publish a dynamic or static site.'
 publishedAt: '2025-12-21 21:55'
 name: Pushword
+software:
+  codeRepository: 'https://github.com/Pushword/Pushword'
+  license: 'https://spdx.org/licenses/MIT.html'
+  author:
+    '@type': Person
+    '@id': 'https://piedweb.fr/#robin-delattre'
+    name: Robin Delattre
+    affiliation:
+      '@type': Organization
+      '@id': 'https://piedweb.fr/#business'
+      name: Pied Web
+      url: 'https://piedweb.fr/'
 template: /page/homepage.html.twig
 prose: ''
 twig: 1
@@ -24,7 +36,7 @@ raw: 1
     <a href="/installation" class="inline-flex items-center px-5 py-2.5 bg-stone-900 text-stone-50 text-sm font-medium rounded-md hover:bg-stone-700 dark:bg-stone-100 dark:text-stone-900 dark:hover:bg-stone-300">
       Get started
     </a>
-    <a href="https://github.com/Pushword/Pushword" class="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-stone-900 border border-stone-300 rounded-md hover:border-stone-500 dark:text-stone-100 dark:border-stone-700 dark:hover:border-stone-500">
+    <a href="{{ page.software.codeRepository }}" class="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-stone-900 border border-stone-300 rounded-md hover:border-stone-500 dark:text-stone-100 dark:border-stone-700 dark:hover:border-stone-500">
       {{ svg('github', {'class': 'w-4 h-4'}) }}
       Star on GitHub
     </a>
