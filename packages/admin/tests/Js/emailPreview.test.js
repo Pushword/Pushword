@@ -155,12 +155,17 @@ describe('live email design preview', () => {
   })
 
   it('switches mobile panels and leaves the editor state intact', () => {
+    const panel = document.querySelector('[data-pw-email-preview]')
+    panel.scrollIntoView = vi.fn()
     editHeader('Draft')
     document.querySelector('[data-design-panel="preview"]').click()
-    expect(document.querySelector('[data-pw-email-preview]').dataset.mobilePanel).toBe('preview')
+    expect(panel.dataset.mobilePanel).toBe('preview')
+    expect(panel.scrollIntoView).toHaveBeenCalledWith({ block: 'start', behavior: 'instant' })
     expect(document.querySelector('[data-design-panel="preview"]').getAttribute('aria-pressed')).toBe('true')
     expect(document.querySelector('[data-design-panel="settings"]').getAttribute('aria-pressed')).toBe('false')
     document.querySelector('[data-design-panel="settings"]').click()
+    expect(panel.dataset.mobilePanel).toBe('settings')
+    expect(panel.scrollIntoView).toHaveBeenCalledTimes(2)
     expect(document.querySelector('textarea').value).toBe('Draft')
   })
 
