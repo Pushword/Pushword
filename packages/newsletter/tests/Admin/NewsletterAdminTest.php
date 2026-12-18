@@ -116,6 +116,7 @@ final class NewsletterAdminTest extends AbstractAdminTestClass
         $this->entityManager()->flush();
         $crawler = $client->request(Request::METHOD_GET, '/admin/newsletter/automation/'.$automation->id.'/edit');
         self::assertResponseIsSuccessful();
+        self::assertCount(1, $crawler->filter('details[open] [data-step-subject]'));
         $help = $crawler->filter('[data-pw-mail-variables]');
         self::assertCount(1, $help);
         self::assertCount(1, $help->filter('[data-pw-variable-source="'.$source.'"]:not([hidden])'));
@@ -1011,7 +1012,16 @@ final class NewsletterAdminTest extends AbstractAdminTestClass
         self::assertSame(1440, $automation->getStep(1)?->delayMinutes);
 
         $crawler = $client->request(Request::METHOD_GET, '/admin/newsletter/automation/'.$automation->id.'/edit');
-        self::assertCount(2, $crawler->filter('.pw-newsletter-sequence .accordion-collapse.show'));
+        self::assertSame(['Welcome', 'One day later'], $crawler->filter('details:not([open]) > summary [data-step-subject]')->each(static fn (Crawler $node): string => $node->text()));
+        self::assertSame(['1', '2'], $crawler->filter('summary [data-step-number]')->each(static fn (Crawler $node): string => $node->text()));
+        self::assertCount(1, $crawler->filter('[data-pw-automation-recipients] #Automation_audience[aria-labelledby="newsletter-automation-audience-label"]'));
+        self::assertCount(1, $crawler->filter('label#newsletter-automation-audience-label'));
+        self::assertCount(2, $crawler->filter('input[id$="_subject"][required]'));
+        self::assertCount(1, $crawler->filter('.page-actions > button.action-saveAndReturn'));
+        foreach (['saveAndContinue', 'previewTrigger', 'history'] as $action) {
+            self::assertCount(1, $crawler->filter('.page-actions .dropdown-menu [data-action-name="'.$action.'"]'));
+        }
+
         self::assertCount(2, $crawler->filter('[data-pw-mail-variables]'));
         self::assertSame('Welcome', $crawler->filter('input[name="Automation[steps][0][subject]"]')->attr('value'));
         self::assertCount(1, $crawler->filter('[data-preview-step="0"]'));
@@ -1037,6 +1047,31 @@ final class NewsletterAdminTest extends AbstractAdminTestClass
         self::assertSame('Some news.', $crawler->filter('#Automation_steps_1_bodyMarkdown')->text());
         self::assertSelectorExists('form#edit-Automation-form[data-pw-ctrl-s-native=".action-saveAndContinue"]');
         self::assertSelectorExists('button.action-saveAndContinue[form="edit-Automation-form"]');
+    }
+
+    public function testAnInvalidEmailOpensWithItsErrorInTheSequence(): void
+    {
+        $client = $this->loginUser();
+        $automation = new Automation();
+        $automation->name = 'Invalid email';
+        $automation->audience = $this->seed();
+        foreach (['Welcome', 'Follow up'] as $position => $subject) {
+            $step = new AutomationStep();
+            $step->position = $position;
+            $step->subject = $subject;
+            $automation->addStep($step);
+        }
+
+        $this->entityManager()->persist($automation);
+        $this->entityManager()->flush();
+        $crawler = $client->request(Request::METHOD_GET, '/admin/newsletter/automation/'.$automation->id.'/edit');
+        $form = $crawler->filter('form[name="Automation"]')->form();
+        $form['Automation[steps][1][subject]'] = '';
+        $client->submit($form);
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorExists('details[open] #Automation_steps_1_subject[aria-invalid="true"]');
+        self::assertSelectorExists('details:not([open]) #Automation_steps_0_subject');
     }
 
     public function testTheAutomationPreviewReflectsTheUnsavedPostalAddressSetting(): void

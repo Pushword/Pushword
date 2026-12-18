@@ -1,0 +1,15 @@
+{% extends '@EasyAdmin/crud/edit.html.twig' %}
+
+{% block page_actions %}
+  {% for action in entity.actions|filter(action => action.name == 'saveAndReturn') %}
+    {{ include(action.templatePath, {action: action, entity: entity}, with_context: false) }}
+  {% endfor %}
+  <div class="dropdown pw-newsletter-more-actions">
+    <button type="button" class="btn btn-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">{{ 'newsletter.campaign.review.moreActions'|trans }}</button>
+    <div class="dropdown-menu dropdown-menu-end">
+      {% for action in entity.actions|reverse|filter(action => action.name != 'saveAndReturn') %}
+        {{ include(action.templatePath, {action: action, entity: entity, isIncludedInDropdown: true}, with_context: false) }}
+      {% endfor %}
+    </div>
+  </div>
+{% endblock %}

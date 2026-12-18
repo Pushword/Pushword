@@ -1,27 +1,40 @@
 {% extends '@pwAdmin/form/admin_form_theme.html.twig' %}
 
-{% block integer_widget %}
-  {% if attr['data-pw-sequence-number'] is defined %}
-    {% set attr = attr|merge({'data-email-label': 'newsletter.step.email'|trans}) %}
-  {% endif %}
-  {{ parent() }}
-  {% if attr['data-pw-delay-preview'] is defined %}
-    <output class="form-text pw-newsletter-delay" for="{{ id }}" data-delay-output data-immediate="{{ 'newsletter.step.immediate'|trans }}" data-days="{{ 'newsletter.step.days'|trans }}" data-hours="{{ 'newsletter.step.hours'|trans }}" data-minutes="{{ 'newsletter.step.minutes'|trans }}" aria-live="polite"></output>
+{% block _Automation_enabled_label %}
+  {% if widget is defined %}
+    {{ widget|raw }}
+    <label class="checkbox-switch form-check-label" for="{{ id }}">
+      <span class="visually-hidden">{{ label|trans }}</span>
+      <span aria-hidden="true" class="pw-automation-active">{{ 'newsletter.automation.status.active'|trans }}</span>
+      <span aria-hidden="true" class="pw-automation-paused">{{ 'newsletter.automation.status.paused'|trans }}</span>
+    </label>
   {% endif %}
 {% endblock %}
 
-{% block _Automation_steps_widget %}
-  {% set isEmptyCollection = value is null or (value is iterable and value is empty) %}
-  <div class="ea-form-collection-items pw-newsletter-sequence">
-    {% if isEmptyCollection %}
-      {{ block('newsletter_steps_empty') }}
-    {% else %}
-      <div class="accordion">{{ block('form_widget') }}</div>
-    {% endif %}
+{% block _Automation_steps_entry_delayMinutes_widget %}
+  <div class="pw-step-delay">
+    {% set attr = attr|merge({min: 0}) %}
+    {{ block('integer_widget') }}
+    <noscript>{{ 'newsletter.step.minutes'|trans }}</noscript>
+    <select class="form-select" id="{{ id }}-unit" hidden data-delay-unit>
+      <option value="1">{{ 'newsletter.criteria.unitMinutes'|trans }}</option>
+      <option value="60">{{ 'newsletter.criteria.unitHours'|trans }}</option>
+      <option value="1440">{{ 'newsletter.criteria.unitDays'|trans }}</option>
+    </select>
+    <label class="visually-hidden" for="{{ id }}-unit">{{ 'newsletter.step.unit'|trans }}</label>
   </div>
-  {% if isEmptyCollection or form.vars.prototype is defined %}
-    {% set attr = attr|merge({'data-empty-collection': block('newsletter_steps_empty')}) %}
-  {% endif %}
+  <output class="form-text pw-newsletter-delay" for="{{ id }} {{ id }}-unit" data-delay-output data-immediate="{{ 'newsletter.step.immediate'|trans }}" data-days="{{ 'newsletter.step.days'|trans }}" data-hours="{{ 'newsletter.step.hours'|trans }}" data-minutes="{{ 'newsletter.step.minutes'|trans }}" aria-live="polite"></output>
+{% endblock %}
+
+{% block _Automation_steps_widget %}
+  <div class="ea-form-collection-items pw-newsletter-sequence">
+    <div class="accordion">
+      <div class="form-widget-compound">
+        <div id="{{ id }}" data-empty-collection>{{ block('form_rows') }}</div>
+      </div>
+    </div>
+    <p class="pw-newsletter-sequence-empty">{{ 'newsletter.step.empty'|trans }}</p>
+  </div>
   {% if allow_add|default(false) and not disabled %}
     <button type="button" class="btn btn-secondary field-collection-add-button">
       <i class="fa fa-plus" aria-hidden="true"></i> {{ 'newsletter.step.add'|trans }}
@@ -29,27 +42,38 @@
   {% endif %}
 {% endblock %}
 
-{% block newsletter_steps_empty %}
-  <div class="empty collection-empty pw-newsletter-sequence-empty">
-    <i class="fa fa-envelope" aria-hidden="true"></i>
-    <p>{{ 'newsletter.step.empty'|trans }}</p>
-  </div>
+{% block _Automation_steps_entry_row %}
+  {% set expanded = ea_is_unsaved_entry|default(false) or not valid or form.parent|length == 1 %}
+  <details class="field-collection-item pw-step"{{ expanded ? ' open' }}>
+    <summary class="accordion-button">
+      <span class="pw-step-number">{{ 'newsletter.step.email'|trans }} <span data-step-number>{{ form.sequenceNumber.vars.value }}</span></span>
+      <span class="pw-step-subject" data-step-subject>{{ form.subject.vars.value }}</span>
+      <span class="pw-step-wait"><i class="fa-regular fa-clock" aria-hidden="true"></i> <span data-step-delay>{{ form.delayMinutes.vars.value }} {{ 'newsletter.step.minutes'|trans }}</span></span>
+      <i class="fa fa-chevron-right" aria-hidden="true"></i>
+    </summary>
+    <div class="accordion-collapse">
+      {{ form_widget(form) }}
+      {% if form.parent.vars.allow_delete and not disabled %}
+        <button type="button" class="btn btn-link field-collection-delete-button">
+          <i class="fa fa-trash" aria-hidden="true"></i> {{ 'newsletter.step.remove'|trans }}
+        </button>
+      {% endif %}
+    </div>
+  </details>
 {% endblock %}
 
 {% block _Automation_steps_entry_widget %}
   {% set editor_form %}
     <div class="row">{{ block('ea_crud_widget') }}</div>
   {% endset %}
-  <div class="col-12">
-    {{ include('@PushwordNewsletter/admin/_form_workspace.html.twig', {editor_form: editor_form, automation_step: form}, with_context: false) }}
-  </div>
+  {{ include('@PushwordNewsletter/admin/_form_workspace.html.twig', {editor_form: editor_form, automation_step: form}, with_context: false) }}
 {% endblock %}
 
 {% block _Automation_steps_entry_subject_row %}
+  {{ block('form_row') }}
   <div class="col-12">
     {{ include('@PushwordNewsletter/admin/_personalization_help.html.twig', {usage: 'automation', source: form.parent.parent.parent.source.vars.value}, with_context: false) }}
   </div>
-  {{ block('form_row') }}
 {% endblock %}
 
 {% block _EmailBlock_bodyMarkdown_row %}

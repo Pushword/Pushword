@@ -1,5 +1,5 @@
 ---
-title: ''
+title: 'automation emails require a subject in the admin'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -34,3 +34,10 @@ belongs in the feature doc, which you link to instead.
 
 Several changes land here between two tags: append to the file, do not replace it.
 -->
+
+**Concerns:** `pushword/newsletter`
+
+## Automation email subjects
+
+The admin now checks the subject of every email when you save an automation.
+**If an existing sequence has an email with no subject**, fill it in before saving.

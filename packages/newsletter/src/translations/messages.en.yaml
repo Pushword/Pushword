@@ -33,7 +33,7 @@ newsletter:
       utmSource: Analytics source
       utmSource.help: Add analytics tags to links pointing to your sites. Leave empty to keep links unchanged.
   automation:
-    contactRecipients: "Sent to the triggering contact."
+    contactRecipients: "Only the contact who triggers the sequence receives these emails."
     label:
       plural: Automations
       singular: Automation
@@ -42,11 +42,11 @@ newsletter:
       preview: Preview trigger
     fieldset:
       advanced: Advanced options
-      recipients: 2. Choose recipients
+      recipients: "Recipients"
       recipientsHelp: For a publication, target the relevant subscribers. For a contact event, the sequence goes to the contact who triggers it.
       setup: Your automation
-      steps: 3. Write the sequence
-      trigger: 1. Set the trigger
+      steps: "Email sequence"
+      trigger: "Trigger"
     field:
       activeFrom: "Events from"
       audience: Audience
@@ -56,9 +56,9 @@ newsletter:
       hosts.help: The sites to watch, for the sources scoped to one; empty watches every one. An audience often spans several locale hosts, so pick the ones worth a mail.
       name: Name
       omitPostalAddress: Hide the postal address in this sequence
-      recipientWhen: Recipients
+      recipientWhen: "Subscriber filters"
       recipientWhen.help: With no conditions, every subscriber in this audience receives publication announcements.
-      source: Trigger on
+      source: "Event"
       source.help: A contact event starts an individual sequence. A publication emails the selected subscribers.
       stepCount: Steps
       steps: Steps
@@ -378,7 +378,7 @@ newsletter:
     previewContacts: subscribed contact(s)
     previewFailed: This rule could not be counted.
     previewNeedsAudience: Pick an audience to count this rule.
-    previewSaveFirst: Save the automation to count what its trigger would catch.
+    previewSaveFirst: "Save the automation to see how many events match."
     previewTrigger: waiting
     property: Property key
     raw: Edit as text
@@ -719,21 +719,25 @@ newsletter:
     days: d
     editor: "Write email"
     email: Email
-    empty: Your sequence is empty. Add the first email.
+    empty: "Add the first email to start your sequence."
     field:
       body: Body
       delay: Delay (minutes)
-      delay.help: Wait after sign-up for the first email, or after the previous email. 0 = send immediately. With double opt-in, the sequence starts after confirmation.
+      delay.help: "Wait after the trigger for the first email, then after the previous email. Use 0 for immediate delivery. With double opt-in, the sequence starts after confirmation."
+      order: "Order"
       position: Email number
       position.help: Order within the sequence, counting from 1. Equal numbers keep the order they were added in.
       subject: Subject
+      wait: "Delay"
     hours: h
     immediate: Send immediately
     minutes: min
+    remove: "Remove this email"
     sendTest: "Send me a test"
     testFailed: "Could not send the test email. Try again."
     testSending: "Sending test email…"
     testSent: "Test sent to %email%."
+    unit: "Delay unit"
   subscribe:
     done: You are subscribed. Thank you!
     invalidEmail: This email address does not look valid.

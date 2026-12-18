@@ -31,6 +31,7 @@ use Pushword\Newsletter\Trigger\TriggerSource;
 use Pushword\Newsletter\Trigger\TriggerSourceRegistry;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Component\Validator\Constraints\Valid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
@@ -67,6 +68,7 @@ class AutomationCrudController extends RevisionedNewsletterCrudController
         $crud = $crud
             ->overrideTemplate('layout', '@PushwordNewsletter/admin/layout.html.twig')
             ->overrideTemplate('crud/index', '@PushwordNewsletter/admin/index.html.twig')
+            ->overrideTemplate('crud/edit', '@PushwordNewsletter/admin/automation_edit.html.twig')
             ->addFormTheme('@PushwordNewsletter/admin/form_theme.html.twig')
             ->setEntityLabelInSingular('newsletter.automation.label.singular')
             ->setEntityLabelInPlural('newsletter.automation.label.plural')
@@ -124,38 +126,44 @@ class AutomationCrudController extends RevisionedNewsletterCrudController
         $automation = $this->getContext()?->getEntity()->getInstance();
         $automationId = $automation instanceof Automation ? $automation->id : null;
 
-        yield FormField::addFieldset('newsletter.automation.fieldset.setup')->setIcon('fa fa-sliders');
-        yield TextField::new('name', 'newsletter.automation.field.name')->setColumns('col-12 col-lg-7');
-        yield AssociationField::new('audience', 'newsletter.automation.field.audience')
-            ->setColumns('col-12 col-lg-5')
-            ->setFormTypeOption('label_attr', ['id' => 'newsletter-automation-audience-label'])
-            ->setFormTypeOption('attr', ['aria-labelledby' => 'newsletter-automation-audience-label']);
+        yield FormField::addFieldset('newsletter.automation.fieldset.setup')->addCssClass('pw-automation-identity');
+        yield TextField::new('name', 'newsletter.automation.field.name')->setColumns('col-12 col-sm-8');
+        yield AssociationField::new('audience', 'newsletter.automation.field.audience')->hideOnForm();
         yield ChoiceField::new('enabled', 'newsletter.automation.field.enabled')
             ->onlyOnIndex()
             ->setChoices(['newsletter.automation.status.active' => 1, 'newsletter.automation.status.paused' => 0])
             ->renderAsBadges(['1' => 'success', '0' => 'secondary']);
         yield BooleanField::new('enabled', 'newsletter.automation.field.enabled')
             ->hideOnIndex()
+            ->setColumns('col-12 col-sm-4')
             ->setHelp('newsletter.automation.field.enabled.help')
             ->setFormTypeOption('context_help', true);
 
-        yield FormField::addFieldset('newsletter.automation.fieldset.trigger')->setIcon('fa fa-bolt');
+        yield FormField::addFieldset('newsletter.automation.fieldset.trigger')->setIcon('fa fa-bolt')->addCssClass('pw-automation-trigger');
         yield ChoiceField::new('source', 'newsletter.automation.field.source')
+            ->setColumns('col-12 col-sm-6')
             ->setChoices($sources)
             ->renderAsNativeWidget()
             ->setHelp('newsletter.automation.field.source.help')
             ->setFormTypeOption('context_help', true);
+        yield DateTimeField::new('activeFrom', 'newsletter.automation.field.activeFrom')->hideOnIndex()->setColumns('col-12 col-sm-6');
         yield CriteriaField::new('triggerWhenAsJson', 'newsletter.automation.field.triggerWhen', CriteriaController::SIDE_TRIGGER, $this->urlGenerator, $automationId)
+            ->setColumns('col-12')
             ->setNumOfRows(6)
             ->setHelp('newsletter.automation.field.triggerWhen.help')
             ->setFormTypeOption('context_help', true);
-        yield DateTimeField::new('activeFrom', 'newsletter.automation.field.activeFrom')->hideOnIndex();
 
         yield FormField::addFieldset('newsletter.automation.fieldset.recipients')->setIcon('fa fa-users')
             ->setFormTypeOption('attr', ['data-pw-automation-recipients' => $this->translator->trans('newsletter.automation.contactRecipients')])
             ->setHelp('newsletter.automation.fieldset.recipientsHelp')
             ->setFormTypeOption('context_help', true);
+        yield AssociationField::new('audience', 'newsletter.automation.field.audience')
+            ->onlyOnForms()
+            ->setColumns('col-12')
+            ->setFormTypeOption('label_attr', ['id' => 'newsletter-automation-audience-label'])
+            ->setFormTypeOption('attr', ['aria-labelledby' => 'newsletter-automation-audience-label']);
         yield CriteriaField::new('recipientWhenAsJson', 'newsletter.automation.field.recipientWhen', CriteriaController::SIDE_CONTACT, $this->urlGenerator)
+            ->setColumns('col-12')
             ->setNumOfRows(4)
             ->setHelp('newsletter.automation.field.recipientWhen.help')
             ->setFormTypeOption('context_help', true);
@@ -164,14 +172,14 @@ class AutomationCrudController extends RevisionedNewsletterCrudController
             ->onlyOnIndex()
             ->setSortable(false)
             ->formatValue(static fn (mixed $value, ?Automation $automation): string => (string) ($automation?->countSteps() ?? 0));
-        // No label: the fieldset above already says "Steps". Full width, because a
-        // step embeds a whole mail.
+        // Symfony only marks a child field as required when its parent is required too.
         yield CollectionField::new('steps', false)
             ->hideOnIndex()
             ->setColumns('col-12')
+            ->setRequired(true)
             ->allowAdd()
             ->allowDelete()
-            ->renderExpanded()
+            ->setFormTypeOption('constraints', [new Valid()])
             ->useEntryCrudForm(AutomationStepCrudController::class);
 
         yield FormField::addFieldset('newsletter.automation.fieldset.advanced')->setIcon('fa fa-gear')

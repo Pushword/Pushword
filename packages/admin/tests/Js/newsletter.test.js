@@ -9,7 +9,10 @@ it('refreshes an open automation preview when the postal address setting changes
   document.body.innerHTML = `<form>
     <input name="Automation[audience]" value="1">
     <input name="Automation[omitPostalAddress]" type="checkbox" value="1">
-    <details open><div data-pw-email-preview data-preview-kind="automation" data-preview-step="0" data-preview-url="/automation-preview">
+    <details class="pw-step"><div data-pw-email-preview data-preview-kind="automation" data-preview-step="0" data-preview-url="/automation-preview">
+      <input name="Automation[steps][0][sequenceNumber]" value="2">
+      <input name="Automation[steps][0][subject]" value="Welcome">
+      <textarea name="Automation[steps][0][bodyMarkdown]">Hello!</textarea>
       <iframe></iframe><span data-preview-status></span><button data-preview-retry></button>
     </div></details>
   </form>`
@@ -17,7 +20,16 @@ it('refreshes an open automation preview when the postal address setting changes
   try {
     initEmailPreview()
     await vi.advanceTimersByTimeAsync(250)
-    expect(fetchPreview.mock.lastCall[1].body.has('Automation[omitPostalAddress]')).toBe(false)
+    expect(fetchPreview).not.toHaveBeenCalled()
+    const step = document.querySelector('details')
+    step.open = true
+    step.dispatchEvent(new Event('toggle'))
+    await vi.advanceTimersByTimeAsync(250)
+    const data = fetchPreview.mock.lastCall[1].body
+    expect(data.get('Automation[steps][0][sequenceNumber]')).toBe('2')
+    expect(data.get('Automation[steps][0][subject]')).toBe('Welcome')
+    expect(data.get('Automation[steps][0][bodyMarkdown]')).toBe('Hello!')
+    expect(data.has('Automation[omitPostalAddress]')).toBe(false)
 
     const checkbox = document.querySelector('[type="checkbox"]')
     checkbox.click()
@@ -28,6 +40,44 @@ it('refreshes an open automation preview when the postal address setting changes
     vi.unstubAllGlobals()
     vi.useRealTimers()
   }
+})
+
+it.each(['automation', 'campaign'])('keeps the %s preview controls accessible on mobile', (kind) => {
+  document.body.innerHTML = `<form>
+    <input name="Campaign[audience]"><input name="Automation[audience]">
+    <details class="${kind === 'automation' ? 'pw-step' : ''}" open>
+      <div data-pw-email-preview data-preview-kind="${kind}">
+        <button type="button" data-design-panel="preview">Preview</button>
+        <button type="button" data-design-panel="settings">Write</button>
+        <input required>
+        <iframe></iframe><span data-preview-status></span><button data-preview-retry></button>
+      </div>
+    </details>
+  </form>`
+  const panel = document.querySelector('[data-pw-email-preview]')
+  panel.scrollIntoView = vi.fn()
+  initEmailPreview()
+  const form = document.querySelector('form')
+  const entry = document.querySelector('details')
+  const reportError = () => {
+    // DOM listener exceptions go to window instead of the dispatchEvent caller.
+    const onError = vi.fn(event => event.preventDefault())
+    window.addEventListener('error', onError)
+    document.dispatchEvent(new CustomEvent('ea.form.error', { detail: { form } }))
+    window.removeEventListener('error', onError)
+    expect(onError).not.toHaveBeenCalled()
+  }
+  reportError()
+  expect(panel.scrollIntoView).not.toHaveBeenCalled()
+  panel.querySelector('button').click()
+  expect(panel.dataset.mobilePanel).toBe('preview')
+  if (kind === 'automation') expect(panel.scrollIntoView).toHaveBeenCalledWith({ block: 'start', behavior: 'instant' })
+  else expect(panel.scrollIntoView).not.toHaveBeenCalled()
+  entry.open = false
+  reportError()
+  expect(entry.open).toBe(kind === 'automation')
+  expect(panel.dataset.mobilePanel).toBe(kind === 'automation' ? 'settings' : 'preview')
+  document.body.innerHTML = ''
 })
 
 describe('newsletter personalization variables', () => {
@@ -76,9 +126,18 @@ describe('newsletter personalization variables', () => {
   })
 })
 
+function stepFields(value, id = 'delay') {
+  return `<details class="pw-step" open>
+    <summary>Email <span data-step-number></span> <span data-step-subject></span> <span data-step-delay></span></summary>
+    <input data-pw-sequence-number value="1"><input id="${id}_subject" value="Hello">
+    <input id="${id}" type="number" name="${id}" value="${value}" data-pw-delay-preview>
+    <select hidden data-delay-unit><option value="1">minutes</option><option value="60">hours</option><option value="1440">days</option></select>
+    <output for="${id} ${id}-unit" data-delay-output data-immediate="Immediately" data-days="d" data-hours="h" data-minutes="min"></output>
+  </details>`
+}
+
 function renderDelay(value) {
-  document.body.innerHTML = `<input id="delay" type="number" value="${value}" data-pw-delay-preview>
-    <output for="delay" data-delay-output data-immediate="Immediately" data-days="d" data-hours="h" data-minutes="min"></output>`
+  document.body.innerHTML = `<form>${stepFields(value)}</form>`
   initNewsletterDelays()
   return document.querySelector('output')
 }
@@ -86,38 +145,70 @@ function renderDelay(value) {
 describe('newsletter email delays', () => {
   afterEach(() => { document.body.innerHTML = '' })
 
-  it('explains immediate delivery without a minutes conversion', () => {
-    expect(renderDelay(0).textContent).toBe('Immediately')
+  it.each([
+    [0, '0', '1', 'Immediately'],
+    [1, '1', '1', '1 min'],
+    [120, '2', '60', '2 h'],
+    [1440, '1', '1440', '1 d'],
+    [1501, '1501', '1', '1 d 1 h 1 min'],
+  ])('displays %i minutes in the largest exact unit and posts the original minutes', (minutes, amount, unit, summary) => {
+    const output = renderDelay(minutes)
+    initNewsletterDelays()
+    expect(document.querySelector('[name="delay"]').type).toBe('hidden')
+    expect(document.querySelector('#delay').value).toBe(amount)
+    expect(document.querySelector('select').hidden).toBe(false)
+    expect(document.querySelector('select').value).toBe(unit)
+    expect(output.textContent).toBe(summary)
+    expect(document.querySelector('[data-step-delay]').textContent).toBe(summary)
+    expect(new FormData(document.querySelector('form')).getAll('delay')).toEqual([String(minutes)])
   })
 
-  it('shows days, hours and minutes as the delay changes', () => {
-    const output = renderDelay(2880)
-    expect(output.textContent).toBe('2 d')
-    const input = document.querySelector('input')
-    input.value = '1501'
+  it('updates the submitted minutes and summary on both unit and amount changes', () => {
+    const output = renderDelay(60)
+    const form = document.querySelector('form')
+    const unit = form.querySelector('select')
+    unit.value = '1440'
+    unit.dispatchEvent(new Event('change'))
+    expect(new FormData(form).get('delay')).toBe('1440')
+    expect(output.textContent).toBe('1 d')
+    const input = form.querySelector('#delay')
+    input.value = '3'
     input.dispatchEvent(new Event('input'))
-    expect(output.textContent).toBe('1 d 1 h 1 min')
-  })
-
-  it('keeps an empty or invalid delay blank', () => {
-    expect(renderDelay('').textContent).toBe('')
+    expect(new FormData(form).get('delay')).toBe('4320')
+    expect(form.querySelector('[data-step-delay]').textContent).toBe('3 d')
+    input.value = ''
+    input.dispatchEvent(new Event('input'))
+    expect(new FormData(form).get('delay')).toBe('')
+    expect(output.textContent).toBe('')
     expect(renderDelay(-1).textContent).toBe('')
   })
 
-  it('initializes newly added email fields without duplicating existing output', () => {
-    renderDelay(60)
-    document.body.insertAdjacentHTML('beforeend', '<input id="added" type="number" value="1440" data-pw-delay-preview><output for="added" data-delay-output data-days="d"></output>')
+  it('preserves disabled fields without submitting their values', () => {
+    document.body.innerHTML = `<form>${stepFields(1440)}</form>`
+    document.querySelector('#delay').disabled = true
     initNewsletterDelays()
-    expect(document.querySelector('[for="added"]').textContent).toBe('1 d')
-    expect(document.querySelectorAll('output')).toHaveLength(2)
+    expect(document.querySelector('select').disabled).toBe(true)
+    expect(new FormData(document.querySelector('form')).has('delay')).toBe(false)
   })
 
-  it('numbers a new email after existing steps and retains the collapse icon', () => {
-    document.body.innerHTML = '<form><input data-pw-sequence-number value="1"><input data-pw-sequence-number value="3"><div id="added"><button class="accordion-button"><i></i> Email 1</button><input data-pw-sequence-number data-email-label="Email" value="1"></div></form>'
-    numberNewNewsletterStep(document.querySelector('#added'))
-    expect(document.querySelector('#added input').value).toBe('4')
-    expect(document.querySelector('.accordion-button').textContent.trim()).toBe('Email 4')
-    expect(document.querySelector('.accordion-button i')).not.toBeNull()
+  it('updates only the current summary when changing order or subject', () => {
+    renderDelay(60)
+    const form = document.querySelector('form')
+    form.insertAdjacentHTML('beforeend', stepFields(1440, 'added'))
+    initNewsletterDelays()
+    const step = form.querySelector('details:last-child')
+    numberNewNewsletterStep(step)
+    const number = step.querySelector('[data-pw-sequence-number]')
+    expect(number.value).toBe('2')
+    number.value = '4'
+    number.dispatchEvent(new Event('input'))
+    expect(step.querySelector('[data-step-number]').textContent).toBe('4')
+    const subject = step.querySelector('#added_subject')
+    subject.value = '<b>New subject</b>'
+    subject.dispatchEvent(new Event('input'))
+    expect(step.querySelector('summary').textContent).toBe('Email 4 <b>New subject</b> 1 d')
+    expect(step.querySelector('summary b')).toBeNull()
+    expect(form.querySelector('summary').textContent).toBe('Email 1 Hello 1 h')
   })
 
   it('labels selection and action controls while preserving their original inputs', () => {
@@ -271,19 +362,20 @@ describe('campaign email design selection', () => {
 })
 
 it('shows recipients according to the trigger and retains publication conditions', () => {
-  document.body.innerHTML = `<form><select name="Automation[source]"><option value="contact">Contact</option><option value="page">Page</option></select><div data-pw-automation-recipients="The triggering contact"><div class="form-fieldset-body"><textarea>Saved rule</textarea></div></div><div class="form-group"><textarea name="Automation[stopWhenAsJson]">Stop rule</textarea></div></form>`
+  document.body.innerHTML = `<form><select name="Automation[source]"><option value="contact">Contact</option><option value="page">Page</option></select><div data-pw-automation-recipients="The triggering contact"><div class="form-fieldset-body"><select name="Automation[audience]"></select><div class="form-group"><textarea name="Automation[recipientWhenAsJson]">Saved rule</textarea></div></div></div><div class="form-group"><textarea name="Automation[stopWhenAsJson]">Stop rule</textarea></div></form>`
   initAutomationRecipients()
   initAutomationRecipients()
-  const fields = document.querySelector('.form-fieldset-body')
+  const fields = document.querySelector('.form-group')
+  expect(document.querySelector('.form-fieldset-body').hidden).toBe(false)
   expect(fields.hidden).toBe(true)
-  expect(document.querySelector('.form-group').hidden).toBe(false)
+  expect(document.querySelector('[name="Automation[stopWhenAsJson]"]').closest('.form-group').hidden).toBe(false)
   expect(document.querySelectorAll('.pw-newsletter-recipient-note')).toHaveLength(1)
   const source = document.querySelector('select')
   source.value = 'page'
   source.dispatchEvent(new Event('change'))
   expect(fields.hidden).toBe(false)
   expect(document.querySelector('.pw-newsletter-recipient-note').hidden).toBe(true)
-  expect(document.querySelector('.form-group').hidden).toBe(true)
+  expect(document.querySelector('[name="Automation[stopWhenAsJson]"]').closest('.form-group').hidden).toBe(true)
   expect(document.querySelector('[name="Automation[stopWhenAsJson]"]').value).toBe('Stop rule')
   expect(document.querySelector('textarea').value).toBe('Saved rule')
   document.body.innerHTML = ''
@@ -293,17 +385,36 @@ describe('newsletter asset self-wiring', () => {
   afterEach(() => { document.body.innerHTML = '' })
 
   it('initialises the screen on window load', () => {
-    document.body.innerHTML = `<input id="delay" type="number" value="2880" data-pw-delay-preview>
-      <output for="delay" data-delay-output data-immediate="Immediately" data-days="d" data-hours="h" data-minutes="min"></output>`
+    document.body.innerHTML = `<form>${stepFields(2880)}</form>`
     window.dispatchEvent(new Event('load'))
     expect(document.querySelector('output').textContent).toBe('2 d')
   })
 
   it('initialises a collection item added later', () => {
-    document.body.innerHTML = `<form><div id="added"><input id="delay" type="number" value="60" data-pw-delay-preview>
-      <output for="delay" data-delay-output data-immediate="Immediately" data-days="d" data-hours="h" data-minutes="min"></output></div></form>`
-    document.dispatchEvent(new CustomEvent('ea.collection.item-added', { detail: { newElement: document.querySelector('#added') } }))
-    expect(document.querySelector('output').textContent).toBe('1 h')
+    document.body.innerHTML = `<form>
+      <input name="Automation[source]" value="page"><input name="Automation[audience]">
+      <input data-pw-sequence-number value="3">${stepFields(60)}
+    </form>`
+    const newElement = document.querySelector('details')
+    newElement.insertAdjacentHTML('beforeend', `
+      <div data-pw-mail-variables><span data-pw-variable-source="contact"></span></div>
+      <div data-pw-email-preview data-preview-kind="automation">
+        <iframe></iframe><span data-preview-status></span><button data-preview-retry></button>
+      </div>`)
+    document.dispatchEvent(new CustomEvent('ea.collection.item-added', { detail: { newElement } }))
+    expect(newElement.querySelector('summary').textContent).toBe('Email 4 Hello 1 h')
+    expect(document.activeElement).toBe(document.querySelector('#delay_subject'))
+    expect(newElement.querySelector('[data-pw-variable-source]').hidden).toBe(true)
+    expect(newElement.querySelector('[data-preview-status]').dataset.state).toBe('empty')
+  })
+
+  it('leaves focus alone for other EasyAdmin collections', () => {
+    document.body.innerHTML = '<form><button>Add</button><div><input id="other_subject"></div></form>'
+    const button = document.querySelector('button')
+    button.focus()
+    const newElement = document.querySelector('div')
+    document.dispatchEvent(new CustomEvent('ea.collection.item-added', { detail: { newElement } }))
+    expect(document.activeElement).toBe(button)
   })
 })
 

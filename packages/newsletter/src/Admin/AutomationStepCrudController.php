@@ -33,18 +33,17 @@ class AutomationStepCrudController extends AbstractCrudController
     {
         // Explicit columns, or EasyAdmin gives every field a row of its own: the two
         // numbers pair up, the mail itself takes the full width.
-        yield IntegerField::new('sequenceNumber', 'newsletter.step.field.position')
-            ->setColumns('col-6 col-lg-3')
+        yield IntegerField::new('sequenceNumber', 'newsletter.step.field.order')
+            ->setColumns('col-4 col-sm-3')
             ->setFormTypeOption('attr', ['min' => 1, 'data-pw-sequence-number' => ''])
             ->setHelp('newsletter.step.field.position.help')
             ->setFormTypeOption('context_help', true);
-        yield IntegerField::new('delayMinutes', 'newsletter.step.field.delay')
-            ->setColumns('col-6 col-lg-5')
+        yield IntegerField::new('delayMinutes', 'newsletter.step.field.wait')
+            ->setColumns('col-8 col-sm-9')
             ->setFormTypeOption('attr', ['data-pw-delay-preview' => ''])
             ->setHelp('newsletter.step.field.delay.help')
             ->setFormTypeOption('context_help', true);
-        yield TextField::new('subject', 'newsletter.step.field.subject')
-            ->setColumns('col-12');
+        yield TextField::new('subject', 'newsletter.step.field.subject')->setColumns('col-12');
         if (! class_exists(EditorjsType::class)) {
             yield TextareaField::new('bodyMarkdown', 'newsletter.step.field.body')
                 ->setColumns('col-12')

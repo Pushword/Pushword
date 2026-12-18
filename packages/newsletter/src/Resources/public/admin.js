@@ -124,35 +124,64 @@ export function numberNewNewsletterStep(element) {
   const numbers = Array.from(input.form.querySelectorAll('[data-pw-sequence-number]'))
     .filter((other) => other !== input).map((other) => Number(other.value))
   input.value = String(Math.max(0, ...numbers) + 1)
-  const title = element.querySelector('.accordion-button')
-  Array.from(title.childNodes).filter((node) => node.nodeType === Node.TEXT_NODE).forEach((node) => node.remove())
-  title.append(` ${input.dataset.emailLabel} ${input.value}`)
+}
+
+// Keep Symfony's single minutes field on the wire, including for non-round delays.
+function initStepDelay(input, unit) {
+  const minutes = document.createElement('input')
+  minutes.type = 'hidden'
+  minutes.name = input.name
+  minutes.disabled = input.disabled
+  input.removeAttribute('name')
+  input.after(minutes)
+  const value = input.valueAsNumber
+  if (value > 0) {
+    if (value % 1440 === 0) unit.value = '1440'
+    else if (value % 60 === 0) unit.value = '60'
+    input.value = String(value / Number(unit.value))
+  }
+  unit.hidden = false
+  unit.disabled = input.disabled
+  return minutes
+}
+
+function formatDelay(minutes, labels) {
+  if (minutes === 0) return labels.immediate
+  return [
+    [Math.floor(minutes / 1440), labels.days],
+    [Math.floor((minutes % 1440) / 60), labels.hours],
+    [minutes % 60, labels.minutes],
+  ].filter(([value]) => value > 0).map(([value, unit]) => `${value} ${unit}`).join(' ')
 }
 
 export function initNewsletterDelays(root = document) {
   root.querySelectorAll('[data-pw-delay-preview]').forEach((input) => {
     if (input.dataset.delayInitialized) return
     input.dataset.delayInitialized = 'true'
-    const output = root.querySelector(`[data-delay-output][for="${input.id}"]`)
+    const step = input.closest('.pw-step')
+    const output = step.querySelector('[data-delay-output]')
+    const unit = step.querySelector('[data-delay-unit]')
+    const minutes = initStepDelay(input, unit)
 
     function update() {
-      const minutes = input.valueAsNumber
-      if (!Number.isFinite(minutes) || minutes < 0) {
-        output.textContent = ''
-        return
-      }
-      if (minutes === 0) {
-        output.textContent = output.dataset.immediate
-        return
-      }
-      output.textContent = [
-        [Math.floor(minutes / 1440), output.dataset.days],
-        [Math.floor((minutes % 1440) / 60), output.dataset.hours],
-        [minutes % 60, output.dataset.minutes],
-      ].filter(([value]) => value > 0).map(([value, unit]) => `${value} ${unit}`).join(' ')
+      const value = input.valueAsNumber * Number(unit.value)
+      minutes.value = Number.isFinite(value) ? String(value) : ''
+      output.textContent = formatDelay(value, output.dataset)
+      step.querySelector('[data-step-delay]').textContent = output.textContent
     }
     input.addEventListener('input', update)
+    unit.addEventListener('change', update)
     update()
+
+    const number = step.querySelector('[data-pw-sequence-number]')
+    const subject = step.querySelector('[id$="_subject"]')
+    function summarize() {
+      step.querySelector('[data-step-number]').textContent = number.value
+      step.querySelector('[data-step-subject]').textContent = subject.value
+    }
+    number.addEventListener('input', summarize)
+    subject.addEventListener('input', summarize)
+    summarize()
   })
 }
 
@@ -163,7 +192,7 @@ export function initAutomationRecipients(root = document) {
     const form = panel.closest('form')
     const source = form.elements.namedItem('Automation[source]')
     const stop = form.elements.namedItem('Automation[stopWhenAsJson]')?.closest('.form-group')
-    const fields = panel.querySelector('.form-fieldset-body')
+    const fields = panel.querySelector('[name="Automation[recipientWhenAsJson]"]').closest('.form-group')
     const note = document.createElement('p')
     note.className = 'pw-newsletter-recipient-note'
     note.textContent = panel.dataset.pwAutomationRecipients
@@ -231,6 +260,7 @@ export function initEmailPreview(root = document) {
       updateHeaderOffset()
     }
 
+    const step = panel.closest('.pw-step')
     panel.querySelectorAll('[data-preview-width]').forEach((button) => {
       button.addEventListener('click', () => {
         panel.dataset.viewport = button.dataset.previewWidth
@@ -245,6 +275,7 @@ export function initEmailPreview(root = document) {
         panel.querySelectorAll('[data-design-panel]').forEach((option) => {
           option.setAttribute('aria-pressed', String(option === button))
         })
+        if (step) panel.scrollIntoView({ block: 'start', behavior: 'instant' })
       })
     })
     const kind = panel.dataset.previewKind || 'audience'
@@ -253,11 +284,11 @@ export function initEmailPreview(root = document) {
     let previewFields
     if (kind === 'campaign') previewFields = ['audience', 'emailLayout', 'senderProfile', 'subject', 'preheader', 'bodyMarkdown', 'transactional', 'segmentAsJson'].map((name) => `Campaign[${name}]`)
     if (kind === 'automation') {
-      const step = `Automation[steps][${panel.dataset.previewStep}]`
+      const prefix = `Automation[steps][${panel.dataset.previewStep}]`
       previewFields = [
         'Automation[audience]', 'Automation[source]', 'Automation[hosts][]',
         'Automation[transactional]', 'Automation[omitPostalAddress]',
-        `${step}[sequenceNumber]`, `${step}[subject]`, `${step}[bodyMarkdown]`,
+        `${prefix}[sequenceNumber]`, `${prefix}[subject]`, `${prefix}[bodyMarkdown]`,
       ]
     }
     const frame = panel.querySelector('iframe')
@@ -350,7 +381,7 @@ export function initEmailPreview(root = document) {
     }
 
     function schedule(event) {
-      if (!panel.isConnected) return
+      if (!panel.isConnected || (step && !step.open)) return
       if (event && previewFields && !previewFields.includes(event.target.name)) return
       updateLayout(event?.target.name === 'email_design[emailLayout]')
       clearTimeout(timer)
@@ -378,6 +409,13 @@ export function initEmailPreview(root = document) {
       timer = setTimeout(() => update(version), 250)
     }
 
+    if (step) {
+      step.addEventListener('toggle', () => schedule())
+      step.addEventListener('invalid', () => {
+        step.open = true
+        if (panel.dataset.mobilePanel === 'preview') panel.querySelector('[data-design-panel="settings"]').click()
+      }, true)
+    }
     form.addEventListener('input', schedule)
     form.addEventListener('change', schedule)
     form.addEventListener('submit', () => { submitting = true })
@@ -402,11 +440,18 @@ export function initEmailPreview(root = document) {
   })
 }
 
+// EasyAdmin cancels a save click before the browser can report the invalid field.
+document.addEventListener('ea.form.error', ({ detail: { form } }) => {
+  form.querySelector('.pw-step input:invalid')?.reportValidity()
+})
+
 document.addEventListener('ea.collection.item-added', (event) => {
-  numberNewNewsletterStep(event.detail.newElement)
-  initNewsletterDelays(event.detail.newElement)
-  initNewsletterVariables(event.detail.newElement)
-  initEmailPreview(event.detail.newElement)
+  const { newElement } = event.detail
+  numberNewNewsletterStep(newElement)
+  initNewsletterDelays(newElement)
+  initNewsletterVariables(newElement)
+  initEmailPreview(newElement)
+  if (newElement.matches('.pw-step')) newElement.querySelector('[id$="_subject"]').focus()
 })
 
 window.addEventListener('load', () => {

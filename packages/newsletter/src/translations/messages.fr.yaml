@@ -33,7 +33,7 @@ newsletter:
       utmSource: Source analytics
       utmSource.help: Ajoute les paramètres de suivi aux liens vers vos sites. Laissez vide pour conserver les liens inchangés.
   automation:
-    contactRecipients: "Envoyée au contact déclencheur."
+    contactRecipients: "Seul le contact qui déclenche la séquence reçoit ces emails."
     label:
       plural: Automatisations
       singular: Automatisation
@@ -42,11 +42,11 @@ newsletter:
       preview: Prévisualiser le déclencheur
     fieldset:
       advanced: Options avancées
-      recipients: 2. Choisir les destinataires
+      recipients: "Destinataires"
       recipientsHelp: Pour une publication, ciblez les abonnés concernés. Pour un événement de contact, la séquence est envoyée au contact qui le déclenche.
       setup: Votre automatisation
-      steps: 3. Composer la séquence
-      trigger: 1. Définir le déclencheur
+      steps: "Séquence d’emails"
+      trigger: "Déclencheur"
     field:
       activeFrom: "Événements à partir du"
       audience: Audience
@@ -56,9 +56,9 @@ newsletter:
       hosts.help: Les sites à surveiller, pour les sources qui s'y limitent ; vide surveille tout. Une audience couvre souvent plusieurs sites de langue, choisissez ceux qui méritent un envoi.
       name: Nom
       omitPostalAddress: Masquer l’adresse postale dans cette séquence
-      recipientWhen: Destinataires
+      recipientWhen: "Filtres sur les abonnés"
       recipientWhen.help: Sans condition, tous les abonnés de cette audience reçoivent les annonces de publication.
-      source: Déclencher sur
+      source: "Événement"
       source.help: Un événement de contact lance une séquence individuelle. Une publication envoie un email aux abonnés sélectionnés.
       stepCount: Étapes
       steps: Étapes
@@ -378,7 +378,7 @@ newsletter:
     previewContacts: contact(s) inscrit(s)
     previewFailed: Cette règle n'a pas pu être comptée.
     previewNeedsAudience: Choisissez une audience pour compter cette règle.
-    previewSaveFirst: Enregistrez l'automatisation pour compter ce que son déclencheur attraperait.
+    previewSaveFirst: "Enregistrez l’automatisation pour voir combien d’événements correspondent."
     previewTrigger: en attente
     property: Clé de propriété
     raw: Éditer en texte
@@ -719,21 +719,25 @@ newsletter:
     days: j
     editor: "Rédiger l’email"
     email: Email
-    empty: Votre séquence est vide. Ajoutez le premier email.
+    empty: "Ajoutez le premier email de la séquence."
     field:
       body: Contenu
       delay: Délai (minutes)
-      delay.help: Délai après l'inscription pour le premier email, ou après l'email précédent. 0 = envoi immédiat. Avec double opt-in, la séquence commence après confirmation.
+      delay.help: "Le délai court à partir du déclenchement pour le premier email, puis à partir de l’email précédent. Saisissez 0 pour un envoi immédiat. En double opt-in, la séquence commence après confirmation."
+      order: "Ordre"
       position: Numéro de l'email
       position.help: Ordre dans la séquence, à partir de 1. À numéro égal, l'ordre d'ajout est conservé.
       subject: Objet
+      wait: "Délai"
     hours: h
     immediate: Envoi immédiat
     minutes: min
+    remove: "Retirer cet email"
     sendTest: "M’envoyer un test"
     testFailed: "Échec de l’envoi du test. Réessayez."
     testSending: "Envoi du test en cours…"
     testSent: "Test envoyé à %email%."
+    unit: "Unité du délai"
   subscribe:
     done: Vous êtes inscrit. Merci !
     invalidEmail: Cette adresse email ne semble pas valide.
