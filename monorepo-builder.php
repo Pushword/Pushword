@@ -18,7 +18,7 @@ return static function (MBConfig $mbConfig): void {
         __DIR__.'/packages',
     ]);
     $mbConfig->packageDirectoriesExcludes(['target', 'twigstan/tools']);
-    // TwigStan requires the core adapter introduced in 1.0.108; other bundles use "*".
+    // Bundles require different core versions depending on the APIs they use.
     $mbConfig->parameters()->set(Option::EXCLUDE_PACKAGE_VERSION_CONFLICTS, ['pushword/core']);
     $mbConfig->workers([
         UpdateReplaceReleaseWorker::class,

@@ -962,10 +962,11 @@ All versions younger than 30 days are kept, then the latest per day up to 90 day
 then the latest per week. Retained versions keep their numbers.
 
 **Restore** saves the selected version as the current one and keeps the version
-it replaces. Check the audience, active or paused state and **Events from** date
-before restoring. The next run uses these settings. Contacts keep their place,
-handled events stay handled, and existing campaigns and delivery records stay
-unchanged. Restoring sends no email.
+it replaces. Check the source, audience, active or paused state and **Events from**
+date before restoring. Restoring sends no email and leaves delivery records intact.
+On the next run, existing contacts keep their place in the restored sequence even
+if the audience changed. A change of source can cancel pending campaigns whose
+subject no longer matches.
 
 ### Two ways a sequence is delivered
 

@@ -19,7 +19,7 @@
   "require": {
     "cocur/slugify": "^4.6",
     "ext-zlib": "*",
-    "pushword/core": "*"
+    "pushword/core": "^1.0.165"
   },
   "conflict": {
     "pushword/admin": "<1.0.135"

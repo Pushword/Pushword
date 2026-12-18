@@ -18,7 +18,7 @@
   ],
   "require": {
     "ext-zlib": "*",
-    "pushword/core": "*",
+    "pushword/core": "^1.0.165",
     "symfony/serializer": "^8.0"
   },
   "suggest": {
