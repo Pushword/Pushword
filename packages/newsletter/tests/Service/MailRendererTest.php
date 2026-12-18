@@ -72,9 +72,12 @@ final class MailRendererTest extends AbstractNewsletterTestCase
         $html = $renderer->html($audience, $contact, 'Subject', $body, null, self::UNSUBSCRIBE, null);
         $links = new Crawler($html)->filter('a.link-btn, a.link-btn-outline');
         self::assertCount(2, $links);
+        self::assertSame('https://example.test/book', $links->first()->attr('href'));
+        self::assertSame('https://example.test/more', $links->last()->attr('href'));
         $buttonStyle = $links->first()->attr('style') ?? '';
         self::assertStringContainsString('display:inline-block', $buttonStyle);
-        self::assertStringContainsString('background-color:#1c1c1c', $buttonStyle);
+        self::assertStringContainsString('background-color:#e5e7eb', $buttonStyle);
+        self::assertStringContainsString(';color:#1c1c1c;', $buttonStyle);
         self::assertStringContainsString('background-color:#fafafa', $links->last()->attr('style') ?? '');
         self::assertStringContainsString('https://example.test/book', $renderer->text($audience, $contact, $body, null));
     }
@@ -455,21 +458,28 @@ final class MailRendererTest extends AbstractNewsletterTestCase
         self::getContainer()->get(SiteRegistry::class)->get('localhost.dev')
             ->setCustomProperty('css_var:color_primary', '#92400e');
 
-        self::assertStringContainsString('background-color:#92400e', $this->confirmation());
+        $button = new Crawler($this->confirmation('https://localhost.dev/track'))->filter('a')->first();
+        $style = $button->attr('style');
+        self::assertSame('https://localhost.dev/track', $button->attr('href'));
+        self::assertIsString($style);
+        self::assertStringContainsString('border:2px solid #92400e', $style);
+        self::assertStringContainsString(';color:#1c1c1c;', $style);
     }
 
     public function testWithoutAPrimaryColorTheConfirmationButtonKeepsItsDefault(): void
     {
-        self::assertStringContainsString('background-color:#1c1c1c', $this->confirmation());
+        $style = new Crawler($this->confirmation())->filter('a')->attr('style') ?? '';
+        self::assertStringContainsString('border:2px solid #1c1c1c', $style);
+        self::assertStringContainsString(';color:#1c1c1c;', $style);
     }
 
-    private function confirmation(): string
+    private function confirmation(?string $trackingUrl = null): string
     {
         $audience = $this->createAudience();
         $contact = $this->createContact($audience, 'reader@example.tld', subscribed: false);
 
         return self::getContainer()->get(MailRenderer::class)
-            ->confirmationHtml($audience, $contact, 'Subject', 'https://localhost.dev/newsletter/confirm/'.str_repeat('a', 64));
+            ->confirmationHtml($audience, $contact, 'Subject', 'https://localhost.dev/newsletter/confirm/'.str_repeat('a', 64), $trackingUrl);
     }
 
     private function render(Audience $audience, string $bodyMarkdown, ?UtmTag $utmTag): string

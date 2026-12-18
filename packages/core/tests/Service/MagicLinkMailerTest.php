@@ -14,6 +14,7 @@ use Pushword\Core\Service\MagicLinkMailer;
 use Pushword\Core\Site\SiteRegistry;
 use Symfony\Bridge\Twig\Mime\TemplatedEmail;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\Mailer\Envelope;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\Mailer;
@@ -27,6 +28,42 @@ use Twig\Environment;
 #[Group('integration')]
 final class MagicLinkMailerTest extends KernelTestCase
 {
+    public function testAccountButtonsRemainReadableWithoutBackgrounds(): void
+    {
+        $twig = self::getContainer()->get(Environment::class);
+        $context = [
+            'user' => ['username' => 'Reader'],
+            'appName' => 'Example',
+            'expiresInMinutes' => 60,
+            'loginUrl' => 'https://example.test/login',
+            'setPasswordUrl' => 'https://example.test/set',
+            'resetUrl' => 'https://example.test/reset',
+        ];
+
+        $expectedLinks = [
+            'magic_link' => [
+                ['url' => $context['loginUrl'], 'background' => '#eff6ff'],
+                ['url' => $context['setPasswordUrl'], 'background' => '#ecfdf5'],
+            ],
+            'password_reset' => [
+                ['url' => $context['resetUrl'], 'background' => '#eff6ff'],
+            ],
+        ];
+
+        foreach ($expectedLinks as $template => $expected) {
+            $links = new Crawler($twig->render('@Pushword/user/email/'.$template.'.html.twig', $context))->filter('a');
+            self::assertCount(\count($expected), $links);
+            $links->each(static function (Crawler $link, int $index) use ($expected): void {
+                $style = $link->attr('style');
+                self::assertIsString($style);
+                self::assertSame($expected[$index]['url'], $link->attr('href'));
+                self::assertStringContainsString('; color: #1f2937;', $style);
+                self::assertStringContainsString('border: 2px solid', $style);
+                self::assertStringContainsString('background-color: '.$expected[$index]['background'].';', $style);
+            });
+        }
+    }
+
     public function testFailedCodeDeliveryCanBeRetriedImmediately(): void
     {
         self::bootKernel();

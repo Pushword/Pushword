@@ -17,6 +17,7 @@ use Pushword\Flat\Sync\ConflictResolver;
 use ReflectionProperty;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Filesystem\Filesystem;
+use Twig\Environment;
 
 #[Group('integration')]
 final class AdminNotificationServiceTest extends KernelTestCase
@@ -103,6 +104,25 @@ final class AdminNotificationServiceTest extends KernelTestCase
 
         self::assertNotNull($notification->id);
         self::assertSame('test_type', $notification->type);
+    }
+
+    public function testNotificationEmailHeaderUsesReadableFallbackColorsForEachType(): void
+    {
+        $twig = self::getContainer()->get(Environment::class);
+        $notification = new AdminNotification();
+        $notification->message = 'Test notification';
+
+        foreach ([
+            AdminNotification::TYPE_CONFLICT => '#dc2626',
+            AdminNotification::TYPE_SYNC_ERROR => '#d97706',
+            AdminNotification::TYPE_LOCK_INFO => '#2563eb',
+        ] as $type => $borderColor) {
+            $notification->type = $type;
+            $html = $twig->render('@pwFlat/email/admin_notification.html.twig', ['notification' => $notification]);
+
+            self::assertStringContainsString('background: #f3f4f6; border-top: 4px solid '.$borderColor.'; color: #1f2937;', $html);
+            self::assertStringContainsString('font-size: 12px; color: #4b5563;', $html);
+        }
     }
 
     public function testNotifyConflictCreatesCorrectMessageFormat(): void

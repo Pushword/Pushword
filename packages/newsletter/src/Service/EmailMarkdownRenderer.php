@@ -51,7 +51,20 @@ final readonly class EmailMarkdownRenderer
                 $classes = $node->data->get('attributes.class', '');
                 if (\is_string($classes) && 1 === preg_match('/(?:^|\s)link-btn(-outline)?(?:\s|$)/', $classes, $match)) {
                     $outline = isset($match[1]);
-                    $node->data->set('attributes.style', 'display:inline-block;padding:12px 20px;border:1px solid #1c1c1c;border-radius:4px;font-weight:bold;text-decoration:none;'.($outline ? 'color:#1c1c1c;background-color:#fafafa;' : 'color:#fafafa;background-color:#1c1c1c;'));
+                    $backgroundColor = $outline ? '#fafafa' : '#e5e7eb';
+                    $style = implode(';', [
+                        'display:inline-block',
+                        'box-sizing:border-box',
+                        'max-width:100%',
+                        'padding:12px 20px',
+                        'border:1px solid #1c1c1c',
+                        'border-radius:4px',
+                        'font-weight:bold',
+                        'text-decoration:none',
+                        'color:#1c1c1c',
+                        'background-color:'.$backgroundColor,
+                    ]).';';
+                    $node->data->set('attributes.style', $style);
                 }
             }
 

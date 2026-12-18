@@ -14,6 +14,7 @@
     <tr>
         <td style="padding:24px 16px;font-family:Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;color:#1c1c1c;">
             <p style="margin:0 0 24px;">{{ 'newsletter.confirm.body'|trans({'%audience%': audience.name}, null, contact.locale) }}</p>
+            {% set buttonStyle = 'display:inline-block;box-sizing:border-box;max-width:100%;padding:10px 22px;border:2px solid ' ~ primaryColor ~ ';background-color:#f3f4f6;color:#1c1c1c;text-decoration:none;border-radius:4px;font-weight:bold;text-align:center;' %}
             {% if confirmTrackingUrl %}
               <p style="margin:0 0 12px;font-size:14px;color:#555555;">
                   {{ 'newsletter.confirm.trackingHint'|trans({}, null, contact.locale) }}
@@ -23,7 +24,7 @@
                  visible gaps come out at 16px inside the pair, 34px after it. #}
               <p style="margin:0 0 6px;">
                   <a href="{{ confirmTrackingUrl }}"
-                     style="display:inline-block;padding:12px 24px;background-color:{{ primaryColor }};color:#ffffff;text-decoration:none;border-radius:4px;font-weight:bold;">
+                     style="{{ buttonStyle }}">
                       {{ 'newsletter.confirm.buttonTracking'|trans({}, null, contact.locale) }}
                   </a>
               </p>
@@ -35,7 +36,7 @@
             {% else %}
               <p style="margin:0 0 24px;">
                   <a href="{{ confirmUrl }}"
-                     style="display:inline-block;padding:12px 24px;background-color:{{ primaryColor }};color:#ffffff;text-decoration:none;border-radius:4px;font-weight:bold;">
+                     style="{{ buttonStyle }}">
                       {{ 'newsletter.confirm.button'|trans({}, null, contact.locale) }}
                   </a>
               </p>
