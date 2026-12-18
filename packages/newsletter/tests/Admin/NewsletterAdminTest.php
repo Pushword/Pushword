@@ -842,7 +842,10 @@ final class NewsletterAdminTest extends AbstractAdminTestClass
         $delete = $row->filter('.dropdown-menu [data-action-name="delete"][data-action-confirmation="true"]');
         self::assertSame('/admin/newsletter/campaign/'.$campaign->id.'/delete', parse_url($delete->attr('formaction') ?? '', \PHP_URL_PATH));
         self::assertCount(0, $row->filter('.dropdown-menu [data-action-name="recipients"]'));
-        self::assertCount(0, $row->filter('form[method="post"]'));
+        // Only pinning can post from the row. Sending still requires the review page.
+        $forms = $row->filter('form[method="post"]');
+        self::assertCount(1, $forms);
+        self::assertSame('/admin/list-pin/admin_newsletter_campaign_index/'.$campaign->id, parse_url($forms->attr('action') ?? '', \PHP_URL_PATH));
 
         $client->click($row->filter('a.action-detail')->link());
         self::assertResponseIsSuccessful();
