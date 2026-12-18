@@ -16,6 +16,7 @@ Package names omit `pushword/`; `js-helper` is the npm package
 
 | Version | Packages | What changed |
 | --- | --- | --- |
+| [1.0.164](/upgrade/1.0.164) | `core` `static-generator` | numbered listings use the requested page and link back to the first |
 | [1.0.163](/upgrade/1.0.163) | `newsletter` | newsletter automations keep a version history — run `doctrine:schema:update --force` |
 | [1.0.161](/upgrade/1.0.161) | `dev-app` | the Docker image uses patched Go libraries and a pinned PEAR installer |
 | [1.0.159](/upgrade/1.0.159) | `core` | mobile navigation opens with an accessible button |

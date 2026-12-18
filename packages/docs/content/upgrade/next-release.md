@@ -1,5 +1,5 @@
 ---
-title: 'numbered listings use the requested page and link back to the first'
+title: ''
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -34,12 +34,3 @@ belongs in the feature doc, which you link to instead.
 
 Several changes land here between two tags: append to the file, do not replace it.
 -->
-
-**Concerns:** `pushword/core`, `pushword/static-generator`
-
-## Paginated listings
-
-[Paginated lists](/pages-list) now return 404 for `/0`, `/1` and numbers past the last page.
-Link to the bare URL for page 1. If your theme overrides the `robots` block, keep
-`{{ parent() }}` or its `<!-- pushword:pagination -->` placeholder for adjacent links.
-Custom static markers must point to the immediately following page.
