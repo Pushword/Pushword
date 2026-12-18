@@ -141,7 +141,8 @@ if (1 !== preg_match('/^(?:(1\.0\.\d+)|1\.0\.0-(rc\d+))$/', $argument, $version)
 
 $slug = $version[2] ?? $version[1];
 [$frontmatter, $body] = splitNote((string) file_get_contents(DRAFT));
-$body = trim((string) preg_replace('/<!--.*?-->/s', '', $body));
+// Keep literal HTML markers in inline code, such as `<!-- pushword:pagination -->`.
+$body = trim((string) preg_replace('/(?<!`)<!--.*?-->/s', '', $body));
 
 if (! str_contains($body, '## ')) {
     exit(NOTHING_DRAFTED);

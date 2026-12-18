@@ -46,7 +46,8 @@ final class ReleaseUpgradeNoteTest extends TestCase
 
                 ## Update the setting
 
-                Apply the new value.
+                <!-- Draft instructions -->
+                Keep the `<!-- pushword:pagination -->` marker.
                 MD,
         );
     }
@@ -73,7 +74,10 @@ final class ReleaseUpgradeNoteTest extends TestCase
 
         $releasedPath = $this->testRoot.'/packages/docs/content/upgrade/'.$slug.'.md';
         self::assertFileExists($releasedPath);
-        self::assertStringContainsString("h1: 'Upgrade to ".$version."'", (string) file_get_contents($releasedPath));
+        $released = (string) file_get_contents($releasedPath);
+        self::assertStringContainsString("h1: 'Upgrade to ".$version."'", $released);
+        self::assertStringContainsString('`<!-- pushword:pagination -->`', $released);
+        self::assertStringNotContainsString('Draft instructions', $released);
 
         $index = (string) file_get_contents($this->testRoot.'/packages/docs/content/upgrade.md');
         self::assertStringContainsString('| ['.$slug.'](/upgrade/'.$slug.') | `core` | a setting changed — run `cache:clear` |', $index);
