@@ -52,7 +52,17 @@ sha256=b7e9a28e23daf8178c80bb768bc3fd12047e92ef16ea5724af432314a4c01964
 phar="$PWD/.infection/infection-$version.phar"
 mkdir -p .infection
 run_dir=$(mktemp -d "$PWD/.infection/run.XXXXXX")
-trap 'rm -rf -- "$run_dir"' EXIT
+infection_pid=
+
+cleanup() {
+    # Upload tests start detached image workers, which can launch optimizers in turn.
+    if [[ -n $infection_pid ]]; then
+        while timeout 30 pidwait --session "$infection_pid"; do :; done
+    fi
+
+    rm -rf -- "$run_dir"
+}
+trap cleanup EXIT
 
 verify_phar() {
     if ! printf '%s  %s\n' "$sha256" "$1" | sha256sum --check --status; then
@@ -93,6 +103,15 @@ cp "$phar" "$run_dir/infection.phar"
 php -d phar.readonly=0 -r 'new Phar($argv[1])->addFile($argv[2], $argv[3]);' \
     "$run_dir/infection.phar" "$run_dir/tool/$adapter" "$adapter"
 
-php "$run_dir/infection.phar" run --configuration="$run_dir/infection.json" \
-    --no-interaction --no-progress --threads=1 \
-    --with-uncovered --with-timeouts "${infection_args[@]}"
+infection=(php "$run_dir/infection.phar" run --configuration="$run_dir/infection.json"
+    --no-interaction --no-progress --threads=1
+    --with-uncovered --with-timeouts "${infection_args[@]}")
+
+# A private session lets cleanup wait for this run's workers only.
+if command -v setsid >/dev/null && command -v pidwait >/dev/null && command -v timeout >/dev/null; then
+    setsid "${infection[@]}" &
+    infection_pid=$!
+    wait "$infection_pid"
+else
+    "${infection[@]}"
+fi
