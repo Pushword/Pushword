@@ -89,6 +89,8 @@ final class AdminSharedFormBrowserTest extends AbstractPantherAdminTest
             $window->setSize(new WebDriverDimension(390, 844));
             $selector = '[data-preview-step="1"] [data-design-panel="preview"]';
             $this->waitForElement($client, $selector, 'Narrow screens should offer a preview switch');
+            // After resizing, Chrome can scroll the focused subject while WebDriver is aiming at the switch.
+            $client->executeScript('document.querySelector(arguments[0]).scrollIntoView({block: "center", behavior: "instant"})', [$selector]);
             $client->findElement(WebDriverBy::cssSelector($selector))->click();
             self::assertTrue($this->pollUntilTrue($client, <<<'JS'
                 const first = document.querySelector('[data-preview-step="0"]');
@@ -98,6 +100,14 @@ final class AdminSharedFormBrowserTest extends AbstractPantherAdminTest
                     && second.querySelector('[data-test-url]').offsetWidth > 0
                     && document.documentElement.scrollWidth <= window.innerWidth;
                 JS), 'Only the second step should switch to preview, without overflowing the page');
+            self::assertTrue($client->executeScript(<<<'JS'
+                const unit = document.querySelector('[data-preview-step="0"] [data-delay-unit]');
+                const style = getComputedStyle(unit);
+                const available = unit.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+                const context = document.createElement('canvas').getContext('2d');
+                context.font = style.font;
+                return available >= Math.floor(context.measureText(unit.selectedOptions[0].text).width);
+                JS), 'The delay unit should be readable in full on a narrow screen');
         } finally {
             $window->setSize($originalSize);
         }

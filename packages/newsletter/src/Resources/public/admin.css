@@ -537,14 +537,17 @@ body[data-newsletter] .pw-step :is(.form-fieldset, .pw-newsletter-variables) {
 
 .pw-step-delay {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
 }
 
 .pw-step-delay .form-select {
-  flex: 0 1 9rem;
+  flex: none;
+  width: auto;
 }
 
 .pw-step-delay input {
+  flex: 1 1 4.5rem;
   min-inline-size: 0;
   max-inline-size: 7rem;
 }
@@ -573,10 +576,6 @@ body[data-newsletter] .pw-step :is(.form-fieldset, .pw-newsletter-variables) {
 
   .pw-step > .accordion-collapse {
     padding-inline: 0;
-  }
-
-  .pw-step-delay .form-select {
-    flex-basis: 7rem;
   }
 
   .pw-newsletter-nav {
