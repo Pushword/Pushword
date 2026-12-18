@@ -16,6 +16,7 @@ versionEditorError: 'The comparison editor could not load. Reload the page to tr
 versionEditorUnknown: 'Unknown author'
 versionEditPage: 'Edit page'
 versionEditSnippet: 'Edit snippet'
+versionEmpty: 'Empty'
 versionFields: 'Other fields'
 versionFirstVersion: 'First version (no previous)'
 versionHold: 'On hold'

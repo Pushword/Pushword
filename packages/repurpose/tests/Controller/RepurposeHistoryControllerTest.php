@@ -100,6 +100,8 @@ final class RepurposeHistoryControllerTest extends WebTestCase
         self::assertResponseIsSuccessful();
         self::assertTrue($this->client->getResponse()->headers->hasCacheControlDirective('no-store'));
         self::assertSelectorTextContains('[aria-current="page"] time', '2024');
+        self::assertSelectorTextSame('th[scope="col"]#selected-version', 'Version 1');
+        self::assertSelectorTextSame('th[scope="col"]#compared-version', 'Current version');
         self::assertEqualsCanonicalizing(['slides[1].title', 'slides[2]', 'status', 'caption'], $original->filter('.field-name')->each(static fn (Crawler $field): string => $field->text()));
         self::assertSelectorTextContains('.comparison', 'Edited <script>headline</script>');
         self::assertSelectorNotExists('.values script');
@@ -109,8 +111,10 @@ final class RepurposeHistoryControllerTest extends WebTestCase
 
         $this->client->submitForm('Compare', ['compare' => '2'], Request::METHOD_GET);
         self::assertSelectorTextContains('#compared-version', 'Version 2');
-        self::assertSelectorTextContains('.values', 'Original headline');
-        self::assertSelectorNotExists('#field-2');
+        self::assertSelectorTextSame('th[scope="row"] + td', 'Version 1 Original headline');
+        self::assertSelectorTextSame('th[scope="row"] + td + td', 'Version 2 Edited <script>headline</script>');
+        self::assertSelectorCount(1, 'th[scope="row"]');
+        self::assertSelectorTextContains('#restore-hint', 'Draft');
 
         $this->client->submitForm('Restore version 1');
         self::assertResponseRedirects($studio, Response::HTTP_SEE_OTHER);
@@ -139,6 +143,50 @@ final class RepurposeHistoryControllerTest extends WebTestCase
 
         $this->client->request(Request::METHOD_GET, $history.'?version=1');
         self::assertSelectorTextContains('.empty', 'These versions contain the same values.');
+        self::assertSelectorNotExists('table');
+        self::assertSelectorNotExists('form[method="post"]');
+        self::assertSelectorTextContains('summary', 'View source of version 1');
+    }
+
+    public function testTheComparisonDistinguishesMissingAndEmptyValuesAndShowsTheRestoredStatus(): void
+    {
+        $post = $this->createPost('article');
+        $post->spec = [...$post->spec, 'status' => 'planned', 'caption' => ''];
+        $this->entityManager()->flush();
+        $post->spec = [...$post->spec, 'status' => 'posted', 'caption' => '0'];
+        $this->entityManager()->flush();
+
+        $history = '/admin/repurpose/studio/'.$post->id.'/history?version=2';
+        $this->client->request(Request::METHOD_GET, $history.'&compare=1');
+        $caption = 'th[scope="row"]:contains("caption")';
+        self::assertSelectorTextSame($caption.' + td', 'Version 2 Empty');
+        self::assertSelectorTextSame($caption.' + td + td', 'Version 1 Field absent');
+        self::assertSelectorTextContains('#restore-hint', 'Planned');
+
+        $this->client->request(Request::METHOD_GET, $history);
+        self::assertSelectorTextSame($caption.' + td + td', 'Current version 0');
+    }
+
+    public function testRestoreAvailabilityDependsOnTheCurrentCarouselWhenComparingArchives(): void
+    {
+        $post = $this->createPost('article');
+        $published = [...$post->spec, 'status' => 'posted'];
+        $withoutStatus = $post->spec;
+        unset($withoutStatus['status']);
+        foreach ([$withoutStatus, $published, $withoutStatus, $published] as $spec) {
+            $post->spec = $spec;
+            $this->entityManager()->flush();
+        }
+
+        $history = '/admin/repurpose/studio/'.$post->id.'/history';
+        $this->client->request(Request::METHOD_GET, $history.'?version=3&compare=2');
+        self::assertSelectorExists('.values');
+        self::assertSelectorNotExists('form[method="post"]');
+
+        $this->client->request(Request::METHOD_GET, $history.'?version=2&compare=4');
+        self::assertSelectorTextContains('.empty', 'These versions contain the same values.');
+        self::assertSelectorTextContains('#restore-hint', 'Posted');
+        self::assertSelectorTextSame('form[method="post"] button', 'Restore version 2');
     }
 
     public function testRestoreRejectsStaleAndForgedRequests(): void

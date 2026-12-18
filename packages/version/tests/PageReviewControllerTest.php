@@ -67,6 +67,8 @@ final class PageReviewControllerTest extends AbstractAdminTestClass
             self::assertSelectorTextSame('#review-submitted-editor', 'Unknown author');
             self::assertSelectorTextSame('#review-original', '');
             self::assertSelectorTextContains('#review-submitted', 'Draft for review.');
+            self::assertSelectorTextSame('#review-field-h1 dt', 'Submitted revision');
+            self::assertSelectorTextSame('#review-field-h1 dd', 'Unpublished article');
         } finally {
             $this->removeReviewFixtures($id, $reviewerId);
         }
@@ -99,6 +101,7 @@ final class PageReviewControllerTest extends AbstractAdminTestClass
         try {
             $page->setHoldPublication(true);
             $page->mainContent = 'The submitted version.';
+            $page->title = 'Title for review';
             $tokenStorage = self::getContainer()->get('security.token_storage');
             $requesterToken = $tokenStorage->getToken();
             $tokenStorage->setToken(new UsernamePasswordToken($editor, 'main', $editor->getRoles()));
@@ -127,6 +130,10 @@ final class PageReviewControllerTest extends AbstractAdminTestClass
             self::assertSelectorTextContains('#main', 'Assigned to '.$reviewer->email);
             self::assertSelectorTextContains('#review-original', 'The published version.');
             self::assertSelectorTextContains('#review-submitted', 'The submitted version.');
+            self::assertSelectorTextSame('#review-field-title dt', 'Last recorded live revision');
+            self::assertSelectorTextSame('#review-field-title dd', 'Empty');
+            self::assertSelectorTextSame('#review-field-title div:last-child dt', 'Submitted revision');
+            self::assertSelectorTextSame('#review-field-title div:last-child dd', 'Title for review');
             self::assertSelectorNotExists('button[name="decision"]');
             $client->submit($form);
             self::assertResponseRedirects($reviewUrl);

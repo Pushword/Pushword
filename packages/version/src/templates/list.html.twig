@@ -4,6 +4,15 @@
 
 {% block page_title %}{{ entity.slug }} › {{ 'versionVersions'|trans }}{% endblock %}
 
+{% block head_stylesheets %}
+    {{ parent() }}
+    <style>
+        @media (max-width: 767.98px) {
+            .version-actions .btn { min-block-size: 2.75rem; }
+        }
+    </style>
+{% endblock %}
+
 {% block page_actions %}
     {% if versions is not empty %}
     <a class="btn btn-secondary" href="{{ editUrl }}">
@@ -67,11 +76,11 @@
                     <td class="d-none d-lg-table-cell text-body-secondary">{{ reason ?: '—' }}</td>
                     <td class="d-none d-lg-table-cell text-body-secondary">{{ isHeld ? hold : '—' }}</td>
                     <td class="text-end">
-                        <div class="d-flex flex-column flex-lg-row align-items-end justify-content-end gap-1 text-nowrap">
-                            <a href="{{ compareUrl }}" class="btn btn-outline-primary btn-sm px-2">{{ 'versionCompare'|trans }}</a>
+                        <div class="version-actions d-flex flex-column flex-lg-row align-items-end justify-content-end gap-1 text-nowrap">
+                            <a href="{{ compareUrl }}" class="btn btn-outline-primary btn-sm px-2">{{ 'versionCompare'|trans }}<span class="visually-hidden"> #{{ loop.revindex }}</span></a>
                             <form method="post" action="{{ path('admin_version_load', {type: type, id: entity.id, version: version}) }}">
                                 <input type="hidden" name="_token" value="{{ csrf_token('version_load_' ~ type ~ '_' ~ entity.id) }}">
-                                <button type="submit" class="btn btn-outline-secondary btn-sm px-2">{{ 'versionRestore'|trans }}</button>
+                                <button type="submit" class="btn btn-outline-secondary btn-sm px-2">{{ 'versionRestore'|trans }}<span class="visually-hidden"> #{{ loop.revindex }}</span></button>
                             </form>
                         </div>
                     </td>

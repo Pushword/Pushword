@@ -23,21 +23,27 @@
     .versions a:hover { background: var(--bg); text-decoration: underline; }
     .versions a[aria-current] { background: #eaf2ff; color: #084298; font-weight: 600; }
     time { font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-    .toolbar { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem; padding: 1rem; }
-    .toolbar form { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
+    .comparison { container-type: inline-size; }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: 1rem; }
     .toolbar label { font-size: .875rem; }
     button, select { min-height: 2.5rem; max-width: 100%; padding: .4rem .65rem; border: 1px solid #a7b0ba; border-radius: 6px; color: inherit; background: var(--panel); font: inherit; font-size: .875rem; }
     button { font-weight: 600; cursor: pointer; }
     button:hover { background: var(--bg); }
-    .restore button { color: var(--panel); border-color: var(--accent); background: var(--accent); }
-    .restore button:hover { background: #084298; }
-    .comparison-head, .values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .comparison-head { background: var(--bg); }
-    .comparison-head > *, .values > * { padding: .65rem 1rem; min-width: 0; }
-    .comparison-head > :last-child, .values > :last-child { border-left: 1px solid var(--line); }
-    .field-name { margin: 0; padding: .35rem 1rem; border-block: 1px solid var(--line); background: var(--bg); color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
+    .toolbar button { color: var(--panel); border-color: var(--accent); background: var(--accent); }
+    .toolbar button:hover { background: #084298; }
+    table { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: start; font-size: .875rem; overflow-wrap: anywhere; }
+    thead { position: sticky; top: 0; background: var(--bg); }
+    thead th:first-child { width: 25%; }
+    th, td { padding: .75rem 1rem; vertical-align: top; }
+    th { text-align: start; font-weight: 600; }
+    .values + .values { border-top: 1px solid var(--line); }
+    .version-label { display: none; }
     pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .875rem; }
-    .missing { font-size: .875rem; color: var(--muted); }
+    td pre { font: inherit; max-inline-size: 70ch; }
+    .missing, .version-label { color: var(--muted); }
+    .restore { padding: 1rem; border-top: 1px solid var(--line); }
+    .restore p { margin: 0 0 .75rem; max-inline-size: 70ch; }
+    .restore strong { display: block; margin-bottom: .25rem; color: var(--text); }
     .empty, .source { padding: 1rem; margin: 0; border-top: 1px solid var(--line); }
     .comparison > .empty { border-top: 0; }
     .source summary { cursor: pointer; }
@@ -46,8 +52,15 @@
     @media (max-width: 45rem) {
       .history { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
       .versions ul { max-height: 13rem; }
+    }
+    @container (max-width: 38rem) {
+      .toolbar { display: grid; grid-template-columns: minmax(0, 1fr); }
       button, select { min-height: 2.75rem; }
-      .comparison-head > *, .values > * { padding-inline: .65rem; }
+      thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+      .values { display: grid; gap: .5rem; padding: 1rem; }
+      th, td { padding: 0; }
+      .field-name { font-size: 1rem; }
+      .version-label { display: block; margin-bottom: .125rem; }
     }
   </style>
 </head>
@@ -81,57 +94,76 @@
         {% if selected is null %}
           <p class="empty">{{ 'repurposeHistoryEmpty'|trans }}</p>
         {% else %}
-          <div class="toolbar">
-            {% if versions|length > 1 %}
-              <form method="get" action="{{ path('repurpose_history_index', {id: post.id}) }}">
-                <input type="hidden" name="version" value="{{ selected.version }}">
-                <label for="compare">{{ 'repurposeHistoryCompareWith'|trans }}</label>
-                <select id="compare" name="compare">
-                  <option value="">{{ 'repurposeHistoryCurrent'|trans }}</option>
-                  {% for version, savedAt in versions %}
-                    {% if version != selected.version %}
-                      <option value="{{ version }}"{% if compared and compared.version == version %} selected{% endif %}>{{ 'repurposeHistoryVersion'|trans({'%number%': version}) }} · {{ savedAt|format_datetime('medium', 'medium', locale: app.request.locale) }}</option>
-                    {% endif %}
-                  {% endfor %}
-                </select>
-                <button type="submit">{{ 'repurposeHistoryCompare'|trans }}</button>
-              </form>
-            {% endif %}
-            <div>
-              <form class="restore" method="post" action="{{ path('repurpose_history_restore', {id: post.id, version: selected.version}) }}">
-                <input type="hidden" name="_token" value="{{ csrf_token('repurpose_restore_' ~ post.id ~ '_' ~ selected.version) }}">
-                <input type="hidden" name="revision" value="{{ post.revision() }}">
-                <button type="submit" aria-describedby="restore-hint">{{ 'repurposeHistoryRestore'|trans({'%number%': selected.version}) }}</button>
-              </form>
-              <p class="hint" id="restore-hint">{{ 'repurposeHistoryRestoreHint'|trans }}</p>
-            </div>
-          </div>
-          <div class="comparison-head">
-            <h2 id="selected-version">{{ 'repurposeHistoryVersion'|trans({'%number%': selected.version}) }}</h2>
-            <h2 id="compared-version">{{ compared ? 'repurposeHistoryVersion'|trans({'%number%': compared.version}) : 'repurposeHistoryCurrent'|trans }}</h2>
-          </div>
-          {% for change in differences %}
-            <div>
-              <h3 class="field-name" id="field-{{ loop.index }}"><code>{{ change.field }}</code></h3>
-              <div class="values">
-                {% for version, value in {selected: change.left, compared: change.right} %}
-                  <div role="group" aria-labelledby="{{ version }}-version">
-                    {% if value is null %}
-                      <span class="missing">{{ 'repurposeHistoryMissing'|trans }}</span>
-                    {% else %}
-                      <pre>{{ value }}</pre>
-                    {% endif %}
-                  </div>
+          {% if versions|length > 1 %}
+            <form class="toolbar" method="get" action="{{ path('repurpose_history_index', {id: post.id}) }}">
+              <input type="hidden" name="version" value="{{ selected.version }}">
+              <label for="compare">{{ 'repurposeHistoryCompareWith'|trans }}</label>
+              <select id="compare" name="compare">
+                <option value="">{{ 'repurposeHistoryCurrent'|trans }}</option>
+                {% for version, savedAt in versions %}
+                  {% if version != selected.version %}
+                    <option value="{{ version }}"{% if compared and compared.version == version %} selected{% endif %}>#{{ version }} · {{ savedAt|format_datetime('short', 'medium', locale: app.request.locale) }}</option>
+                  {% endif %}
                 {% endfor %}
-              </div>
-            </div>
+              </select>
+              <button type="submit">{{ 'repurposeHistoryCompare'|trans }}</button>
+            </form>
+          {% endif %}
+
+          {% if differences %}
+            {% set headings = {
+              selected: 'repurposeHistoryVersion'|trans({'%number%': selected.version}),
+              compared: compared ? 'repurposeHistoryVersion'|trans({'%number%': compared.version}) : 'repurposeHistoryCurrent'|trans,
+            } %}
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">{{ 'repurposeHistoryField'|trans }}</th>
+                  {% for side, heading in headings %}
+                    <th scope="col" id="{{ side }}-version">{{ heading }}</th>
+                  {% endfor %}
+                </tr>
+              </thead>
+              <tbody>
+                {% for change in differences %}
+                  <tr class="values">
+                    <th scope="row" class="field-name">{{ change.field }}</th>
+                    {% for side, value in {selected: change.left, compared: change.right} %}
+                      <td>
+                        <span class="version-label" aria-hidden="true">{{ headings[side] }}</span>
+                        {% if value is null %}
+                          <em class="missing">{{ 'repurposeHistoryMissing'|trans }}</em>
+                        {% elseif value is same as('') %}
+                          <em class="missing">{{ 'repurposeHistoryBlank'|trans }}</em>
+                        {% else %}
+                          <pre>{{ value }}</pre>
+                        {% endif %}
+                      </td>
+                    {% endfor %}
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
           {% else %}
             <p class="empty">{{ 'repurposeHistoryNoChanges'|trans }}</p>
-          {% endfor %}
+          {% endif %}
           <details class="source">
             <summary>{{ 'repurposeHistorySource'|trans({'%number%': selected.version}) }}</summary>
             <pre>{{ selected.spec|json_encode(constant('JSON_PRETTY_PRINT') b-or constant('JSON_UNESCAPED_SLASHES') b-or constant('JSON_UNESCAPED_UNICODE')) }}</pre>
           </details>
+
+          {% if selected.spec is not same as(post.spec) %}
+            {% set status = selected.spec.status ?? post.status %}
+            <form class="restore" method="post" action="{{ path('repurpose_history_restore', {id: post.id, version: selected.version}) }}">
+              <input type="hidden" name="_token" value="{{ csrf_token('repurpose_restore_' ~ post.id ~ '_' ~ selected.version) }}">
+              <input type="hidden" name="revision" value="{{ post.revision() }}">
+              <p class="hint" id="restore-hint">
+                <strong>{{ 'repurposeHistoryRestoreStatus'|trans({'%status%': ('repurposeStatus' ~ status|capitalize)|trans}) }}</strong>
+                {{ 'repurposeHistoryRestoreHint'|trans }}
+              </p>
+              <button type="submit" aria-describedby="restore-hint">{{ 'repurposeHistoryRestore'|trans({'%number%': selected.version}) }}</button>
+            </form>
+          {% endif %}
         {% endif %}
       </section>
     </div>

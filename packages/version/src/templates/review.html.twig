@@ -8,6 +8,13 @@
   <a class="btn btn-secondary" href="{{ path('admin_page_reviews', {id: review.page.id}) }}">{{ 'versionReviewHistory'|trans }}</a>
 {% endblock %}
 
+{% block head_stylesheets %}
+  {{ parent() }}
+  <style>
+    .review-value { white-space: pre-wrap; overflow-wrap: anywhere; max-inline-size: 70ch; }
+  </style>
+{% endblock %}
+
 {% block head_javascript %}
   {{ parent() }}
   <script src="{{ versionedAsset('/bundles/pushwordadmin/monaco/app.js') }}" defer></script>
@@ -50,24 +57,37 @@
     {% set lines = max(review.reference.mainContent|default('')|split('\n')|length, review.submitted.mainContent|split('\n')|length) %}
     <div id="review-diff" class="border rounded overflow-hidden" style="height: clamp(11rem, calc({{ min(lines, 30) }} * 1.25rem + 5rem), min(48dvh, 32rem))" hidden></div>
     <div id="review-diff-fallback" class="row g-2">
-      <div class="col-sm-6">
+      <div class="col-md-6">
+        <span class="d-md-none small text-body-secondary" aria-hidden="true">{{ referenceLabel|trans }}</span>
         <textarea id="review-original" class="form-control" rows="8" aria-labelledby="review-reference-label" readonly>{{ review.reference.mainContent|default('') }}</textarea>
       </div>
-      <div class="col-sm-6">
+      <div class="col-md-6">
+        <span class="d-md-none small text-body-secondary" aria-hidden="true">{{ 'versionReviewSubmitted'|trans }}</span>
         <textarea id="review-submitted" class="form-control" rows="8" aria-labelledby="review-submitted-label" readonly>{{ review.submitted.mainContent }}</textarea>
       </div>
     </div>
   </section>
 
+  {% set revisions = review.reference is empty ? {} : {(referenceLabel): review.reference} %}
+  {% set revisions = revisions|merge({versionReviewSubmitted: review.submitted}) %}
   {% for field, label in {h1: 'H1', title: 'versionTitle', slug: 'Slug', properties: 'versionCustomProperties'} %}
-    {% set previous = review.reference[field]|default('') %}
-    {% if previous != review.submitted[field] %}
-      <section class="mb-3">
-        <h3 class="fs-6">{{ label|trans }}</h3>
-        <div class="row g-2">
-          <div class="col-sm-6"><pre class="border rounded p-2 text-wrap mb-0">{{ previous }}</pre></div>
-          <div class="col-sm-6"><pre class="border rounded p-2 text-wrap mb-0">{{ review.submitted[field] }}</pre></div>
-        </div>
+    {% if review.reference[field]|default('') != review.submitted[field] %}
+      <section class="mb-4">
+        <h3 class="fs-6 fw-semibold mb-1">{{ label|trans }}</h3>
+        <dl id="review-field-{{ field }}" class="row g-2 my-0">
+          {% for heading, revision in revisions %}
+            <div class="col-md">
+              <dt class="small fw-normal text-body-secondary mt-0 mb-1">{{ heading|trans }}</dt>
+              <dd class="m-0 ps-0">
+                {% if revision[field] is same as('') %}
+                  <em class="text-body-secondary">{{ 'versionEmpty'|trans }}</em>
+                {% else %}
+                  <div class="review-value{{ field == 'properties' ? ' font-monospace' }}">{{ revision[field] }}</div>
+                {% endif %}
+              </dd>
+            </div>
+          {% endfor %}
+        </dl>
       </section>
     {% endif %}
   {% endfor %}

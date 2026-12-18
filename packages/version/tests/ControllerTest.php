@@ -144,6 +144,7 @@ final class ControllerTest extends AbstractAdminTestClass
         self::assertSelectorTextContains('tbody', 'Archive test edit');
         self::assertSelectorTextContains('tbody', 'admin@example.tld');
         self::assertSelectorExists('tbody .badge');
+        self::assertSelectorTextContains('tbody button[type="submit"]', 'Restore #3');
 
         $editUrl = $this->generateAdminUrl('admin_page_edit', ['id' => $id]);
         $client->request(Request::METHOD_GET, $editUrl);
@@ -157,6 +158,10 @@ final class ControllerTest extends AbstractAdminTestClass
         $client->followRedirect();
         self::assertResponseIsSuccessful();
         self::assertSelectorExists('#version-slider');
+        self::assertSelectorTextContains('label[for="left-h1"]', 'Reference revision');
+        self::assertSelectorTextContains('label[for="field-h1"]', 'Editable version');
+        self::assertSelectorExists('#left-h1[readonly][placeholder="Empty"]');
+        self::assertSelectorTextSame('#field-h1', 'Archived page title');
         self::assertSelectorTextSame('#version-left-editor', 'By admin@example.tld');
         self::assertSelectorTextSame('#version-right-editor', 'By '.$latestEditor->email);
 
@@ -327,6 +332,9 @@ final class ControllerTest extends AbstractAdminTestClass
         self::assertSame(200, $client->getResponse()->getStatusCode(), (string) $client->getResponse()->getContent());
         self::assertSelectorTextSame('#version-left-editor', 'Unknown author');
         self::assertSelectorTextSame('#version-right-editor', 'Unknown author');
+        self::assertSelectorTextContains('label[for="left-name"]', 'Reference revision');
+        self::assertSelectorTextContains('label[for="field-name"]', 'Editable version');
+        self::assertSelectorTextSame('#field-name', 'Snippet version route');
 
         $dataUrl = $router->generate('admin_version_data', ['type' => 'snippet', 'id' => $snippet->id, 'version' => $versions[0]]);
         $client->request(Request::METHOD_GET, $dataUrl);

@@ -15,6 +15,9 @@
     #diff-container { height: clamp(20rem, 48vh, 34rem); }
     #cp-diff-container { height: 14rem; }
     .version-field { field-sizing: content; min-height: 3.5rem; }
+    @media (max-width: 767.98px) {
+      .version-control :is(.form-range, .form-select), #restore-version-form .btn { min-block-size: 2.75rem; }
+    }
   </style>
 {% endblock %}
 
@@ -76,25 +79,25 @@
 
 <section class="mb-4" aria-labelledby="version-fields-heading">
   <h2 id="version-fields-heading" class="fs-6 fw-semibold mb-3">{{ 'versionFields'|trans }}</h2>
-  <div class="row g-2 mb-2 small text-body-secondary">
-    <span id="version-reference-field-label" class="col-6">{{ 'versionReference'|trans }}</span>
-    <span id="version-editable-field-label" class="col-6">{{ 'versionEditable'|trans }}</span>
-  </div>
   {% for field, label in fields|filter((label, field) => field != contentField) %}
     {% set leftValue = attribute(leftEntity, field)|default('') %}
     {% set rightValue = attribute(rightEntity, field)|default('') %}
-    <div class="row g-2 mb-3" data-field-row="{{ field }}">
-      <div class="col-12">
-        <label id="version-label-{{ field }}" class="small fw-semibold" for="field-{{ field }}">{{ label|trans }}</label>
+    <fieldset class="mb-4" data-field-row="{{ field }}">
+      <legend class="float-none fs-6 fw-semibold mb-1">
+        {{ label|trans }}
         <span class="badge text-bg-light" data-field-badge {{ leftValue == rightValue ? 'hidden' : '' }}>{{ 'versionChanged'|trans }}</span>
+      </legend>
+      <div class="row g-2">
+        <div class="col-md-6">
+          <label class="small text-body-secondary mb-1" for="left-{{ field }}">{{ 'versionReference'|trans }}<span class="visually-hidden"> · {{ label|trans }}</span></label>
+          <textarea class="form-control form-control-sm version-field bg-body-tertiary" id="left-{{ field }}" rows="2" placeholder="{{ 'versionEmpty'|trans }}" readonly>{{ leftValue }}</textarea>
+        </div>
+        <div class="col-md-6">
+          <label class="small text-body-secondary mb-1" for="field-{{ field }}">{{ 'versionEditable'|trans }}<span class="visually-hidden"> · {{ label|trans }}</span></label>
+          <textarea class="form-control form-control-sm version-field textarea-no-newline" id="field-{{ field }}" rows="2" placeholder="{{ 'versionEmpty'|trans }}">{{ rightValue }}</textarea>
+        </div>
       </div>
-      <div class="col-6">
-        <textarea class="form-control form-control-sm version-field bg-body-tertiary" id="left-{{ field }}" rows="2" aria-labelledby="version-label-{{ field }} version-reference-field-label" readonly>{{ leftValue }}</textarea>
-      </div>
-      <div class="col-6">
-        <textarea class="form-control form-control-sm version-field textarea-no-newline" id="field-{{ field }}" rows="2" aria-labelledby="version-label-{{ field }} version-editable-field-label">{{ rightValue }}</textarea>
-      </div>
-    </div>
+    </fieldset>
   {% endfor %}
 </section>
 

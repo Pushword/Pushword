@@ -16,6 +16,7 @@ versionEditorError: 'Le comparateur n’a pas pu se charger. Rechargez la page p
 versionEditorUnknown: 'Auteur inconnu'
 versionEditPage: 'Éditer la page'
 versionEditSnippet: 'Éditer le snippet'
+versionEmpty: 'Vide'
 versionFields: 'Autres champs'
 versionFirstVersion: 'Première version (pas de précédente)'
 versionHold: 'En attente'
