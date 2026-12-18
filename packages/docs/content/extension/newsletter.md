@@ -956,6 +956,11 @@ current one or another saved version. Each edit in the admin or through the API
 archives the previous settings and the entire ordered sequence, including delays,
 subjects and Markdown. Existing automations start their history on the first edit.
 
+New revisions compress settings and emails when that saves space. Earlier JSON
+revisions remain readable. Each new revision trims this automation's history.
+All versions younger than 30 days are kept, then the latest per day up to 90 days,
+then the latest per week. Retained versions keep their numbers.
+
 **Restore** saves the selected version as the current one and keeps the version
 it replaces. Check the audience, active or paused state and **Events from** date
 before restoring. The next run uses these settings. Contacts keep their place,

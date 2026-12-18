@@ -12,6 +12,7 @@ use Pushword\Repurpose\Repository\SocialPostRevisionRepository;
 
 #[ORM\Entity(repositoryClass: SocialPostRevisionRepository::class)]
 #[ORM\Table(name: 'social_post_revision')]
+#[ORM\Index(columns: ['post_id', 'saved_at', 'version'])]
 class SocialPostRevision
 {
     #[ORM\Id]

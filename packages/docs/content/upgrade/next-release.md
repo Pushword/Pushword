@@ -1,5 +1,6 @@
 ---
-title: ''
+title: 'automation and carousel histories follow page retention'
+run: 'doctrine:schema:update --force'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -34,3 +35,12 @@ belongs in the feature doc, which you link to instead.
 
 Several changes land here between two tags: append to the file, do not replace it.
 -->
+
+**Concerns:** `pushword/newsletter`, `pushword/repurpose`
+
+## Automation and carousel history
+
+Each new revision keeps all versions under 30 days old, then one per day until 90 days, then one per week.
+Back up existing histories before editing if you need every older version.
+Run `php bin/console doctrine:schema:update --force` to add the retention indexes.
+New automation snapshots use compression when smaller. Existing JSON needs no conversion.

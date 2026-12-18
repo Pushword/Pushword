@@ -18,6 +18,7 @@
   ],
   "require": {
     "cocur/slugify": "^4.6",
+    "ext-zlib": "*",
     "pushword/core": "*"
   },
   "conflict": {

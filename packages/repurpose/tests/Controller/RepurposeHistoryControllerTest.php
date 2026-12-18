@@ -11,6 +11,7 @@ use Doctrine\ORM\Event\OnFlushEventArgs;
 use Doctrine\ORM\Events;
 use Override;
 use PHPUnit\Framework\Attributes\Group;
+use Pushword\Core\Collaboration\LiveWrite;
 use Pushword\Core\Entity\User;
 use Pushword\Repurpose\Entity\SocialPost;
 use Pushword\Repurpose\Entity\SocialPostRevision;
@@ -274,6 +275,42 @@ final class RepurposeHistoryControllerTest extends WebTestCase
         self::assertInstanceOf(SocialPost::class, $persisted);
         self::assertSame($latest, $persisted->spec);
         self::assertSame([1], array_keys($this->entityManager()->getRepository(SocialPostRevision::class)->datesFor($persisted)));
+    }
+
+    public function testCarouselEditPrunesOldVersionsWithoutRenumberingSurvivors(): void
+    {
+        $post = $this->createPost('article');
+        $other = $this->createPost('other');
+        $manager = $this->entityManager();
+        $other->spec = [...$other->spec, 'caption' => 'Separate history'];
+        for ($i = 1; $i <= 5; ++$i) {
+            $post->spec = [...$post->spec, 'caption' => 'Change '.$i];
+            $manager->flush();
+        }
+
+        $day = intdiv(time() - 60 * 86400, 86400) * 86400;
+        $week = intdiv(time() - 150 * 86400, 604800) * 604800;
+        foreach ([$week + 10, $week + 86400, $day + 10, $day + 20] as $index => $timestamp) {
+            $manager->getConnection()->update('social_post_revision', ['saved_at' => date('Y-m-d H:i:s', $timestamp)], ['post_id' => $post->id, 'version' => $index + 1]);
+        }
+
+        $revisions = $manager->getRepository(SocialPostRevision::class);
+        $live = self::getContainer()->get(LiveWrite::class);
+        $live->begin($post, false);
+
+        try {
+            $post->spec = [...$post->spec, 'caption' => 'Live edit'];
+            $manager->flush();
+        } finally {
+            $live->end();
+        }
+
+        self::assertSame([5, 4, 3, 2, 1], array_keys($revisions->datesFor($post)));
+        $post->spec = [...$post->spec, 'caption' => 'Latest'];
+        $manager->flush();
+        self::assertSame([7, 5, 4, 2], array_keys($revisions->datesFor($post)));
+        self::assertSame([1], array_keys($revisions->datesFor($other)));
+        self::assertSame('Change 3', $revisions->findFor($post, 4)?->spec['caption']);
     }
 
     public function testHistoryTracksOnlySpecEditsAndIsDeletedWithTheCarousel(): void

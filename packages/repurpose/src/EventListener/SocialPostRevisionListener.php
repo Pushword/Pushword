@@ -13,6 +13,7 @@ use Doctrine\ORM\Event\PostUpdateEventArgs;
 use Doctrine\ORM\Event\PreUpdateEventArgs;
 use Doctrine\ORM\Events;
 use Pushword\Core\Collaboration\LiveWrite;
+use Pushword\Core\Service\RevisionRetention;
 use Pushword\Repurpose\Doctrine\CompressedJsonType;
 use Pushword\Repurpose\Entity\SocialPost;
 
@@ -47,11 +48,13 @@ final readonly class SocialPostRevisionListener
         // the same transaction, including the first edit of pre-existing posts.
         /** @var DateTimeInterface $savedAt */
         $savedAt = $changes['updatedAt'][0] ?? $post->updatedAt;
-        $entityManager->getConnection()->insert('social_post_revision', [
+        $connection = $entityManager->getConnection();
+        $connection->insert('social_post_revision', [
             'post_id' => $post->id,
             'version' => $post->version - 1,
             'saved_at' => DateTimeImmutable::createFromInterface($savedAt),
             'spec' => $changes['spec'][0],
         ], ['saved_at' => Types::DATETIME_IMMUTABLE, 'spec' => CompressedJsonType::NAME]);
+        RevisionRetention::prune($connection, 'social_post_revision', 'post_id', (int) $post->id);
     }
 }

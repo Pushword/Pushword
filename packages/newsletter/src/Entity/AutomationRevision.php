@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Pushword\Core\Entity\SharedTrait\IdTrait;
+use Pushword\Newsletter\Doctrine\AutomationRevisionJsonType;
 use Pushword\Newsletter\Repository\AutomationRevisionRepository;
 use Pushword\Newsletter\Segment\SegmentCriteria;
 
@@ -18,6 +19,7 @@ use Pushword\Newsletter\Segment\SegmentCriteria;
 #[ORM\Entity(repositoryClass: AutomationRevisionRepository::class)]
 #[ORM\Table(name: 'newsletter_automation_revision')]
 #[ORM\Index(columns: ['automation_id', 'version'])]
+#[ORM\Index(columns: ['automation_id', 'saved_at', 'version'])]
 class AutomationRevision
 {
     use IdTrait;
@@ -34,9 +36,9 @@ class AutomationRevision
         public private(set) int $version,
         #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
         public private(set) DateTimeImmutable $savedAt,
-        #[ORM\Column(type: Types::JSON)]
+        #[ORM\Column(type: AutomationRevisionJsonType::NAME)]
         public private(set) array $settings,
-        #[ORM\Column(type: Types::JSON)]
+        #[ORM\Column(type: AutomationRevisionJsonType::NAME)]
         public private(set) array $steps,
     ) {
     }

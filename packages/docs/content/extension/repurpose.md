@@ -62,6 +62,10 @@ its source page and publishing settings, and archives the previous state. Histor
 includes edits from Studio, the API and flat-file imports. Versions reference media
 in the library. Deleting a carousel also deletes its history.
 
+Each new revision trims this carousel's history. Studio keeps every version younger
+than 30 days, then the latest per day up to 90 days, then the latest per week.
+Retained versions keep their numbers.
+
 ### Edit slides
 
 Studio opens at the network's mobile feed width. Use the zoom slider or

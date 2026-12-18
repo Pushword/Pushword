@@ -20,6 +20,7 @@ use Pushword\Core\Entity\SharedTrait\IdInterface;
 use Pushword\Core\EventListener\PageListener;
 use Pushword\Core\Security\ApiTokenCredentials;
 use Pushword\Core\Service\RevisionCalculator;
+use Pushword\Core\Service\RevisionRetention;
 use Pushword\Core\Utils\Entity;
 use Pushword\Snippet\Entity\Snippet;
 use Pushword\Version\Entity\VersionLog;
@@ -258,14 +259,10 @@ class Versionner
                 continue; // never prune names we cannot date
             }
 
-            $age = $now - $timestamp;
-            if ($age < 30 * 86400) {
-                continue; // keep all recent versions
+            $bucket = RevisionRetention::bucket($timestamp, $now);
+            if (null === $bucket) {
+                continue;
             }
-
-            $bucket = $age < 90 * 86400
-                ? 'd'.intdiv($timestamp, 86400)     // 1/day in the 30–90 days window
-                : 'w'.intdiv($timestamp, 7 * 86400); // 1/week beyond 90 days
 
             if (! isset($keep[$bucket])) {
                 $keep[$bucket] = $version;

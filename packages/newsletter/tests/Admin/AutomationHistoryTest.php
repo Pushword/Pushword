@@ -24,6 +24,74 @@ use Symfony\Component\HttpFoundation\Response;
 #[Group('integration')]
 final class AutomationHistoryTest extends AbstractNewsletterTestCase
 {
+    public function testCompressedHistoryCanBeComparedWithAndRestoredFromLegacyJson(): void
+    {
+        $this->loginEditor();
+        $automation = $this->createAutomation($this->createAudience(), [['delay' => 10, 'subject' => 'Original']]);
+        $revisions = $this->entityManager->getRepository(AutomationRevision::class);
+        $original = $revisions->snapshot($automation);
+        $body = str_repeat("Café **welcome**\n", 500);
+        $step = $automation->getStep(0);
+        self::assertNotNull($step);
+        $step->bodyMarkdown = $body;
+        $this->entityManager->flush();
+        $automation->name = 'Renamed';
+        $this->entityManager->flush();
+
+        $db = $this->entityManager->getConnection();
+        $db->update('newsletter_automation_revision', [
+            'settings' => json_encode($original->settings, \JSON_THROW_ON_ERROR),
+            'steps' => json_encode($original->steps, \JSON_THROW_ON_ERROR),
+        ], ['automation_id' => $automation->id, 'version' => 1]);
+        $stored = $db->fetchOne('SELECT steps FROM newsletter_automation_revision WHERE automation_id = ? AND version = 2', [$automation->id]);
+        self::assertIsString($stored);
+        self::assertLessThan(\strlen($body), \strlen($stored));
+        $current = $this->reload($automation);
+        self::assertSame($body, $revisions->findFor($current, 2)?->steps[0]['bodyMarkdown']);
+
+        $this->client->request(Request::METHOD_GET, '/admin/newsletter/automation/'.$automation->id.'/history?version=1&compare=2');
+        self::assertSelectorTextContains('#main', 'Step body.');
+        self::assertSelectorTextContains('#main', 'Café **welcome**');
+        $this->client->submitForm('Restore version 1');
+        self::assertResponseRedirects();
+        $restored = $this->reload($current);
+        self::assertSame('Welcome', $restored->name);
+        self::assertSame('Step body.', $restored->getStep(0)?->bodyMarkdown);
+    }
+
+    public function testStepEditPrunesOnlyTheEditedAutomationsHistory(): void
+    {
+        $audience = $this->createAudience();
+        $automation = $this->createAutomation($audience, [['delay' => 10, 'subject' => 'Original']]);
+        $other = $this->createAutomation($audience, []);
+        $db = $this->entityManager->getConnection();
+        $day = intdiv(time() - 45 * 86400, 86400) * 86400;
+        $week = intdiv(time() - 120 * 86400, 604800) * 604800;
+        for ($index = 0; $index < 6; ++$index) {
+            $automation->name = 'Edit '.$index;
+            $other->name = 'Edit '.$index;
+            $this->entityManager->flush();
+        }
+
+        foreach ([$automation, $other] as $entity) {
+            foreach ([$week + 10, $week + 86400, $day + 10, $day + 10] as $index => $timestamp) {
+                $db->update('newsletter_automation_revision', ['saved_at' => date('Y-m-d H:i:s', $timestamp)], ['automation_id' => $entity->id, 'version' => $index + 1]);
+            }
+        }
+
+        $step = $automation->getStep(0);
+        self::assertNotNull($step);
+        $step->subject = 'Edited';
+        $this->entityManager->flush();
+        $this->entityManager->flush(); // An unchanged flush must not advance the version.
+        self::assertSame(8, $automation->version);
+        $revisions = $this->entityManager->getRepository(AutomationRevision::class);
+        self::assertSame([7, 6, 5, 4, 2], array_keys($revisions->datesFor($automation)));
+        self::assertSame([6, 5, 4, 3, 2, 1], array_keys($revisions->datesFor($other)));
+        self::assertNull($revisions->findFor($automation, 1));
+        self::assertSame('Edit 0', $revisions->findFor($automation, 2)?->settings['name']);
+    }
+
     public function testAnEditorCanCompareAndRestoreAdminAndApiEdits(): void
     {
         $token = $this->loginEditor();
@@ -339,12 +407,17 @@ final class AutomationHistoryTest extends AbstractNewsletterTestCase
     {
         $token = $this->loginEditor();
         $automation = $this->createAutomation($this->createAudience(), [['delay' => 0, 'subject' => 'Original']]);
+        $automation->name = 'Second version';
+        $this->entityManager->flush();
         $step = $automation->getStep(0);
         self::assertNotNull($step);
         $step->subject = 'Latest';
         $this->entityManager->flush();
+        $connection = $this->entityManager->getConnection();
+        // Both archives would be in the same weekly bucket if the write succeeded.
+        $connection->update('newsletter_automation_revision', ['saved_at' => '2024-01-01 10:00:00'], ['automation_id' => $automation->id]);
         $history = '/admin/newsletter/automation/'.$automation->id.'/history';
-        $this->client->request(Request::METHOD_GET, $history);
+        $this->client->request(Request::METHOD_GET, $history.'?version=1');
         $events = $this->entityManager->getEventManager();
         $writer = new readonly class($automation->id) {
             public function __construct(private ?int $id)
@@ -373,9 +446,8 @@ final class AutomationHistoryTest extends AbstractNewsletterTestCase
             $events->removeEventListener([Events::onFlush], $writer);
         }
 
-        $connection = $this->entityManager->getConnection();
         self::assertSame(['Latest'], $connection->fetchFirstColumn('SELECT subject FROM newsletter_automation_step WHERE automation_id = ?', [$automation->id]));
-        self::assertSame([1], $connection->fetchFirstColumn('SELECT version FROM newsletter_automation_revision WHERE automation_id = ?', [$automation->id]));
+        self::assertSame([1, 2], $connection->fetchFirstColumn('SELECT version FROM newsletter_automation_revision WHERE automation_id = ? ORDER BY version', [$automation->id]));
     }
 
     /** @return iterable<string, array{bool}> */

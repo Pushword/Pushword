@@ -6,14 +6,18 @@ namespace Pushword\Newsletter\EventListener;
 
 use DateTime;
 use Doctrine\Bundle\DoctrineBundle\Attribute\AsDoctrineListener;
+use Doctrine\Bundle\DoctrineBundle\Attribute\AsEntityListener;
 use Doctrine\ORM\Event\OnFlushEventArgs;
+use Doctrine\ORM\Event\PostPersistEventArgs;
 use Doctrine\ORM\Events;
+use Pushword\Core\Service\RevisionRetention;
 use Pushword\Newsletter\Entity\Automation;
 use Pushword\Newsletter\Entity\AutomationRevision;
 use Pushword\Newsletter\Entity\AutomationStep;
 use Pushword\Newsletter\Repository\AutomationRevisionRepository;
 
 #[AsDoctrineListener(event: Events::onFlush)]
+#[AsEntityListener(event: Events::postPersist, entity: AutomationRevision::class)]
 final readonly class AutomationRevisionListener
 {
     public function __construct(private AutomationRevisionRepository $revisions)
@@ -60,5 +64,12 @@ final readonly class AutomationRevisionListener
             $manager->persist($previous);
             $work->computeChangeSet($manager->getClassMetadata(AutomationRevision::class), $previous);
         }
+    }
+
+    public function postPersist(AutomationRevision $revision, PostPersistEventArgs $event): void
+    {
+        // onFlush runs before Doctrine starts the transaction that checks the optimistic lock.
+        $connection = $event->getObjectManager()->getConnection();
+        RevisionRetention::prune($connection, 'newsletter_automation_revision', 'automation_id', (int) $revision->automation->id);
     }
 }
