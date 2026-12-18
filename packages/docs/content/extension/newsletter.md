@@ -930,7 +930,9 @@ To illustrate trigger variables in both actions, listen for
 `Pushword\Newsletter\Event\PreviewAutomation`. Check `$event->source` and
 `$event->audience` and provide fictitious values, for example
 `$event->placeholders['booking.name'] = 'Alps'`. Unknown placeholders remain
-visible. Previewing and testing a step never run the trigger or prepare a real delivery.
+visible. Use `$event->hosts` for the sites checked in the editor and
+`$event->stepPosition` for the zero-based position of the email, including
+unsaved changes. Previewing and testing a step never run the trigger or prepare a real delivery.
 
 Under **Advanced options**, **Hide the postal address in this sequence** removes
 the audience’s postal address from the sequence’s HTML and plain-text emails.

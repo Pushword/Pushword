@@ -101,6 +101,7 @@ final class EmailTemplateAdminTest extends AbstractAdminTestClass
         $this->entityManager()->flush();
         $crawler = $client->request(Request::METHOD_GET, '/admin/newsletter/automation/new');
         self::assertResponseIsSuccessful();
+        self::assertGreaterThan(0, $crawler->filter('input[name="Automation[hosts][]"]')->count());
         $prototype = $crawler->filter('[data-prototype]')->attr('data-prototype');
         self::assertIsString($prototype);
         self::assertStringContainsString('data-preview-kind="automation"', $prototype);
@@ -137,6 +138,32 @@ final class EmailTemplateAdminTest extends AbstractAdminTestClass
         self::assertSame(0, $this->entityManager()->getConnection()->fetchOne('SELECT COUNT(*) FROM newsletter_automation WHERE audience_id = ?', [$audience->id]));
     }
 
+    public function testPreviewUsesTheFormIndexUntilTheEditorSuppliesASequenceNumber(): void
+    {
+        $client = $this->loginUser();
+        $client->disableReboot();
+        $audience = $this->audience();
+        $panel = $this->automationPanel($client);
+        $positions = [];
+        self::getContainer()->get(EventDispatcherInterface::class)->addListener(PreviewAutomation::class, static function (PreviewAutomation $event) use (&$positions): void {
+            self::assertSame([], $event->hosts);
+            $positions[] = $event->stepPosition;
+        });
+        foreach (['', '0', '1', 'invalid'] as $number) {
+            $client->request(Request::METHOD_POST, '/admin/newsletter/automation-preview', [
+                '_preview_step' => '4',
+                '_preview_token' => $panel->attr('data-preview-token'),
+                'Automation' => [
+                    'audience' => (string) $audience->id,
+                    'steps' => [4 => ['subject' => 'Hello', 'bodyMarkdown' => 'Welcome', 'sequenceNumber' => $number]],
+                ],
+            ]);
+            self::assertResponseIsSuccessful();
+        }
+
+        self::assertSame([4, 0, 0, 0], $positions);
+    }
+
     public function testAnAutomationTestUsesOnlyTheSelectedUnsavedStepAndTheCurrentEditor(): void
     {
         $client = $this->loginUser();
@@ -152,6 +179,8 @@ final class EmailTemplateAdminTest extends AbstractAdminTestClass
         self::getContainer()->get(EventDispatcherInterface::class)->addListener(PreviewAutomation::class, function (PreviewAutomation $event) use ($audience): void {
             self::assertFalse($this->entityManager()->contains($event->audience));
             self::assertSame('booking', $event->source);
+            self::assertSame(['one.example', 'two.example'], $event->hosts);
+            self::assertSame(6, $event->stepPosition);
             self::assertSame($audience->slug, $event->audience->slug);
             $event->placeholders['booking.name'] = '<em>Alps</em>';
         });
@@ -162,11 +191,12 @@ final class EmailTemplateAdminTest extends AbstractAdminTestClass
             'Automation' => [
                 'audience' => (string) $audience->id,
                 'source' => 'booking',
+                'hosts' => ['one.example', ['invalid'], 'two.example'],
                 'omitPostalAddress' => '1',
                 'steps' => [
                     0 => ['subject' => 'Wrong step', 'bodyMarkdown' => 'Wrong message'],
                     -1 => ['subject' => 'Negative index', 'bodyMarkdown' => 'Invalid step'],
-                    3 => ['subject' => 'Trip to {{ booking.name }}', 'bodyMarkdown' => 'Visit **tomorrow** in {{ booking.name }}.'],
+                    3 => ['sequenceNumber' => '7', 'subject' => 'Trip to {{ booking.name }}', 'bodyMarkdown' => 'Visit **tomorrow** in {{ booking.name }}.'],
                 ],
             ],
         ];

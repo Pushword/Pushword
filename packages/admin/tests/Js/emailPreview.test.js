@@ -346,6 +346,9 @@ describe('automation step and rendered email previews', () => {
       <input name="Automation[steps][0][subject]" value="Other email">
       <input type="checkbox" checked name="Automation[transactional]" value="1">
       <select name="Automation[source]"><option value="booking">Booking</option></select>
+      <input type="checkbox" name="Automation[hosts][]" value="one.example">
+      <input type="checkbox" name="Automation[hosts][]" value="two.example">
+      <input type="number" name="Automation[steps][2][sequenceNumber]" value="3">
       <div data-pw-email-preview data-preview-kind="automation" data-preview-step="2" data-preview-url="/automation-preview" data-preview-token="token">
         <p data-preview-status data-empty="Choose an audience" data-updating="Updating" data-ready="Ready" data-failed="Failed"></p>
         <button data-preview-retry hidden>Retry</button><div class="pw-newsletter-design-canvas"><iframe></iframe></div>
@@ -390,6 +393,35 @@ describe('automation step and rendered email previews', () => {
     expect(document.querySelector('textarea').value).toBe('Unsaved content')
   })
 
+  it('refreshes on site or sequence changes and sends every checked site with the test', async () => {
+    const { audience, button } = automationForm()
+    const hosts = 'Automation[hosts][]'
+    const sequence = 'Automation[steps][2][sequenceNumber]'
+    const [first, second] = document.getElementsByName(hosts)
+    audience.value = '1'
+    first.click()
+    await vi.advanceTimersByTimeAsync(250)
+    expect(fetch.mock.lastCall[1].body.getAll(hosts)).toEqual(['one.example'])
+    const number = document.getElementsByName(sequence)[0]
+    number.value = '7'
+    number.dispatchEvent(new Event('input', { bubbles: true }))
+    await vi.advanceTimersByTimeAsync(250)
+    expect(fetch.mock.lastCall[1].body.get(sequence)).toBe('7')
+    second.click()
+    await vi.advanceTimersByTimeAsync(250)
+    expect(fetch.mock.lastCall[1].body.getAll(hosts)).toEqual(['one.example', 'two.example'])
+    button.click()
+    await vi.advanceTimersByTimeAsync(0)
+    const [url, options] = fetch.mock.lastCall
+    expect(url).toBe('/automation-test')
+    expect(options.body.getAll(hosts)).toEqual(['one.example', 'two.example'])
+    expect(options.body.get(sequence)).toBe('7')
+    first.click()
+    second.click()
+    await vi.advanceTimersByTimeAsync(250)
+    expect(fetch.mock.lastCall[1].body.has(hosts)).toBe(false)
+  })
+
   it('tests only the unsaved step, blocks duplicate sends and reports errors', async () => {
     const { audience, button, status } = automationForm()
     audience.value = '1'
@@ -409,6 +441,7 @@ describe('automation step and rendered email previews', () => {
       'Automation[audience]': '1',
       'Automation[source]': 'booking',
       'Automation[transactional]': '1',
+      'Automation[steps][2][sequenceNumber]': '3',
       'Automation[steps][2][subject]': 'Second email',
       'Automation[steps][2][bodyMarkdown]': 'Unsaved content',
       _preview_step: '2',

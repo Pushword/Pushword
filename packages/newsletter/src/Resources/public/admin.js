@@ -198,7 +198,7 @@ function automationStepData(form, fields, step) {
   const values = new FormData(form)
   const data = new FormData()
   for (const name of fields) {
-    if (values.has(name)) data.set(name, values.get(name))
+    for (const value of values.getAll(name)) data.append(name, value)
   }
   data.set('_preview_step', step)
   return data
@@ -254,7 +254,11 @@ export function initEmailPreview(root = document) {
     if (kind === 'campaign') previewFields = ['audience', 'emailLayout', 'senderProfile', 'subject', 'preheader', 'bodyMarkdown', 'transactional', 'segmentAsJson'].map((name) => `Campaign[${name}]`)
     if (kind === 'automation') {
       const step = `Automation[steps][${panel.dataset.previewStep}]`
-      previewFields = ['Automation[audience]', 'Automation[source]', 'Automation[transactional]', 'Automation[omitPostalAddress]', `${step}[subject]`, `${step}[bodyMarkdown]`]
+      previewFields = [
+        'Automation[audience]', 'Automation[source]', 'Automation[hosts][]',
+        'Automation[transactional]', 'Automation[omitPostalAddress]',
+        `${step}[sequenceNumber]`, `${step}[subject]`, `${step}[bodyMarkdown]`,
+      ]
     }
     const frame = panel.querySelector('iframe')
     const status = panel.querySelector('[data-preview-status]')

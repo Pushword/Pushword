@@ -184,7 +184,13 @@ final class EmailPreviewController extends AbstractController
             $design->postalAddress = null;
         }
 
-        $sample = new PreviewAutomation($data->getString('source'), $design);
+        $sequence = $step->getString('sequenceNumber');
+        $sample = new PreviewAutomation(
+            $data->getString('source'),
+            $design,
+            array_values(array_filter($data->all('hosts'), \is_string(...))),
+            '' === $sequence ? $index : max(0, (int) $sequence - 1),
+        );
         $this->events->dispatch($sample);
 
         return [

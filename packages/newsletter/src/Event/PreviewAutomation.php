@@ -12,9 +12,12 @@ final class PreviewAutomation
     /** @var array<string, string> */
     public array $placeholders = [];
 
+    /** @param list<string> $hosts */
     public function __construct(
         public readonly string $source,
         public readonly Audience $audience,
+        public readonly array $hosts = [],
+        public readonly int $stepPosition = 0,
     ) {
     }
 }
