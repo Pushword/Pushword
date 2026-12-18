@@ -16,6 +16,7 @@ Package names omit `pushword/`; `js-helper` is the npm package
 
 | Version | Packages | What changed |
 | --- | --- | --- |
+| [1.0.168](/upgrade/1.0.168) | `newsletter` | automation emails require a subject in the admin |
 | [1.0.165](/upgrade/1.0.165) | `core` `newsletter` `repurpose` | automation and carousel histories follow page retention, and invalid page numbers render the custom 404 — run `doctrine:schema:update --force` |
 | [1.0.164](/upgrade/1.0.164) | `core` `static-generator` | numbered listings use the requested page and link back to the first |
 | [1.0.163](/upgrade/1.0.163) | `newsletter` | newsletter automations keep a version history — run `doctrine:schema:update --force` |
