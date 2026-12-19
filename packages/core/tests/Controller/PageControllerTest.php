@@ -6,6 +6,7 @@ namespace Pushword\Core\Tests\Controller;
 
 use DateTime;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Pushword\Core\Cache\PageCacheSuppressor;
 use Pushword\Core\Controller\FeedController;
@@ -151,6 +152,78 @@ final class PageControllerTest extends KernelTestCase
         $response = $this->getFeedController()->showMain(Request::create('/feed.xml'));
         self::assertSame(Response::HTTP_OK, $response->getStatusCode(), (string) $response->getContent());
         self::assertSame('application/rss+xml; charset=UTF-8', $response->headers->get('Content-Type'));
+    }
+
+    /** @return iterable<string, array{string, string, string, string}> */
+    public static function mainFeedLocales(): iterable
+    {
+        yield 'unprefixed request' => ['', 'fr', 'feed.xml', 'fr/homepage'];
+        yield 'primary locale requested by the static generator' => ['fr/', 'fr', 'feed.xml', 'fr/homepage'];
+        yield 'Symfony default as secondary locale' => ['en/', 'en', 'en/feed.xml', 'kitchen-sink'];
+        yield 'regional locale' => ['fr-CA/', 'fr-CA', 'fr-CA/feed.xml', 'fr-ca/homepage'];
+    }
+
+    #[DataProvider('mainFeedLocales')]
+    public function testMainFeedUsesSiteAndRouteLocales(string $prefix, string $locale, string $feedUri, string $itemSlug): void
+    {
+        $site = self::getContainer()->get(RequestContext::class)->currentSite;
+        $previousLocale = $site->locale;
+        $site->setCustomProperty('locale', 'fr');
+        $request = Request::create('/'.$prefix.'feed.xml');
+        if ('' !== $prefix) {
+            $request->attributes->set('_locale', $prefix);
+            $request->setLocale($prefix);
+        }
+
+        try {
+            $content = (string) $this->getFeedController()->showMain($request)->getContent();
+
+            self::assertStringContainsString('href="https://localhost.dev/'.$feedUri.'"', $content);
+            self::assertStringContainsString('<guid>https://localhost.dev/'.$itemSlug.'</guid>', $content);
+            self::assertSame($locale, $request->getLocale());
+        } finally {
+            $site->setCustomProperty('locale', $previousLocale);
+        }
+    }
+
+    public function testMainFeedWithoutAHomepageIsNotFound(): void
+    {
+        self::getContainer()->get(RequestContext::class)->switchSite('pushword.piedweb.com');
+
+        $this->expectException(NotFoundHttpException::class);
+        $this->getFeedController()->showMain(Request::create('/feed.xml'));
+    }
+
+    public function testMainFeedUsesTheLocalizedHomepageAndListsItsFiveNewestArticles(): void
+    {
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $em->beginTransaction();
+
+        try {
+            self::getContainer()->get(PageCacheSuppressor::class)->suppress(function () use ($em): void {
+                foreach (['de', 'de/one', 'de/two', 'de/three', 'de/four', 'de/five'] as $index => $slug) {
+                    $page = $this->createFeedPage($slug, $slug);
+                    $page->locale = 'de';
+                    $page->publishedAt = new DateTime((6 - $index).' days ago');
+                    $em->persist($page);
+                }
+
+                $em->flush();
+            });
+
+            $request = Request::create('/de/feed.xml');
+            $request->attributes->set('_locale', 'de/');
+            $content = (string) $this->getFeedController()->showMain($request)->getContent();
+        } finally {
+            $em->rollback();
+        }
+
+        $feed = new Crawler($content);
+        self::assertSame('https://localhost.dev/de', $feed->filterXPath('//channel/link')->text());
+        self::assertSame(
+            ['five', 'four', 'three', 'two', 'one'],
+            $feed->filterXPath('//channel/item/guid')->each(static fn (Crawler $guid): string => basename($guid->text())),
+        );
     }
 
     /**

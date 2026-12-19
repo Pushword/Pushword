@@ -8,7 +8,6 @@ use Pushword\Core\Entity\Page;
 use Pushword\Core\Repository\PageRepository;
 use Pushword\Core\Site\RequestContext;
 use Pushword\Core\Site\SiteRegistry;
-use Symfony\Component\DependencyInjection\ParameterBag\ParameterBagInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -20,7 +19,6 @@ final class FeedController extends AbstractPushwordController
         SiteRegistry $apps,
         RequestContext $requestContext,
         Twig $twig,
-        private readonly ParameterBagInterface $params,
         private readonly PageRepository $pageRepository,
         private readonly PageResolver $pageResolver,
     ) {
@@ -31,19 +29,21 @@ final class FeedController extends AbstractPushwordController
     #[Route('/{host}/{_locale}feed.xml', name: 'custom_host_pushword_page_main_feed', requirements: ['_locale' => RoutePatterns::LOCALE, 'host' => RoutePatterns::HOST], methods: ['GET', 'HEAD'], priority: -21)]
     public function showMain(Request $request): Response
     {
-        $locale = '' !== $request->getLocale() ? rtrim($request->getLocale(), '/') : $this->apps->getApp()->getDefaultLocale();
+        $site = $this->requestContext->currentSite;
+        $requestedLocale = rtrim($request->attributes->getString('_locale'), '/');
+        $locale = '' !== $requestedLocale ? $requestedLocale : $site->locale;
         $localeHomepage = $this->pageResolver->findPageOr404($request, $locale);
         $page = $localeHomepage ?? $this->pageResolver->findPageOr404($request, 'homepage');
         if (! $page instanceof Page) {
             throw $this->createNotFoundException('The page `homepage` was not found');
         }
 
-        $request->setLocale($page->locale);
+        $request->setLocale($locale);
 
         $params = [
-            'pages' => $this->getPages($request, 5),
+            'pages' => $this->getPages($locale),
             'page' => $page,
-            'feedUri' => ($this->params->get('kernel.default_locale') === $locale ? '' : $locale.'/').'feed.xml',
+            'feedUri' => $locale === $site->locale ? 'feed.xml' : $locale.'/feed.xml',
         ];
 
         $response = new Response();
@@ -51,7 +51,7 @@ final class FeedController extends AbstractPushwordController
 
         return $this->render(
             $this->getView('/page/rss.xml.twig'),
-            [...$params, ...$this->apps->getApp()->getParamsForRendering()],
+            [...$params, ...$site->getParamsForRendering()],
             $response,
         );
     }
@@ -86,17 +86,11 @@ final class FeedController extends AbstractPushwordController
     /**
      * @return list<Page>
      */
-    private function getPages(Request $request, ?int $limit = null): array
+    private function getPages(string $locale): array
     {
-        $requestedLocale = rtrim($request->getLocale(), '/');
-
         /** @var list<Page> */
-        return $this->pageRepository->getIndexablePagesQuery(
-            $this->apps->getMainHost(),
-            '' !== $requestedLocale ? $requestedLocale : $this->params->get('kernel.default_locale'),
-            $limit
-        )
-        ->orderBy('p.publishedAt', 'DESC')
-        ->getQuery()->getResult();
+        return $this->pageRepository->getIndexablePagesQuery($this->apps->getMainHost(), $locale, 5)
+            ->orderBy('p.publishedAt', 'DESC')
+            ->getQuery()->getResult();
     }
 }

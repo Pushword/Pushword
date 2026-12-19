@@ -1,5 +1,5 @@
 ---
-title: 'page actions use the Pages token section'
+title: 'page actions use the Pages token section, RSS feeds follow the site locale'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -35,10 +35,16 @@ belongs in the feature doc, which you link to instead.
 Several changes land here between two tags: append to the file, do not replace it.
 -->
 
-**Concerns:** `pushword/api`
+**Concerns:** `pushword/api`, `pushword/core`, `pushword/static-generator`
 
 ## Named tokens for page actions
 
 **Sites using section tokens** should review their grants. Publication toggles, holds,
 inline page edits and translation reviews now use Pages. Reissue tokens with Pages
 if they previously relied on Redirections for quick edits. Full access is unchanged.
+
+## RSS feeds
+
+The primary feed links to `/feed.xml` and secondary feeds link to `/<locale>/feed.xml`.
+Each lists articles in the requested language even when it shares a homepage with another language.
+**Static sites** should regenerate their feeds with `php bin/console pw:static <host>`.
