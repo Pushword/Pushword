@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Pushword\Api\Service;
 
+use DOMElement;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -36,7 +37,7 @@ final class AdminView
             'forms' => $page->filter('form')->each(fn (Crawler $form): array => $this->form($request, $form)),
             'buttons' => $page->filter('button[type="submit"], input[type="submit"], button[formaction], form button:not([type])')->each(static fn (Crawler $button): array => [
                 'label' => $button->text(''),
-                'form' => $button->attr('form') ?? $button->closest('form')?->attr('id'),
+                'form' => $button->attr('form') ?? self::parentFormId($button),
                 'name' => $button->attr('name'),
                 'value' => $button->attr('value'),
                 'action' => self::url($request, $button->attr('formaction') ?? ''),
@@ -67,6 +68,21 @@ final class AdminView
         $result['text'] = ($main->count() > 0 ? $main : $page)->text('');
 
         return $result;
+    }
+
+    // Crawler::closest() searches the whole document for every submit button.
+    private static function parentFormId(Crawler $button): ?string
+    {
+        $parent = $button->getNode(0)?->parentNode;
+        while ($parent instanceof DOMElement) {
+            if ('form' === $parent->tagName) {
+                return $parent->hasAttribute('id') ? $parent->getAttribute('id') : null;
+            }
+
+            $parent = $parent->parentNode;
+        }
+
+        return null;
     }
 
     /** @return array<string, mixed> */

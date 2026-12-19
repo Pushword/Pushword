@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pushword\Api\Service;
 
 use Pushword\Api\Controller\ApiControllerInterface;
+use Pushword\Api\EventListener\AdminListListener;
 use Pushword\Api\Routing\AdminRoutes;
 use Pushword\Api\Security\ApiTokenSections;
 use Pushword\Core\PropertySchema\PagePropertySchemaRegistry;
@@ -168,6 +169,12 @@ final readonly class OpenApiBuilder
                     $operation['tags'] = ['Admin'];
                     $operation['x-pushword-admin-route'] = $original;
                     $operation['x-pushword-section'] = $this->sections->forRoute($original, $route->getDefault('_controller'));
+                    if ('GET' === $method && \in_array($original, AdminListListener::ROUTES, true)) {
+                        $operation['parameters'][] = [
+                            'name' => 'apiView', 'in' => 'query', 'schema' => ['type' => 'string', 'enum' => ['items']],
+                            'description' => 'Return items, page, per_page and total without rendering forms or issuing action tokens.',
+                        ];
+                    }
                 }
 
                 if (\in_array($method, ['POST', 'PATCH', 'PUT', 'DELETE'], true)) {

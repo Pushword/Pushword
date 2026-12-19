@@ -252,6 +252,47 @@ final class ApiAccessTokenTest extends WebTestCase
         self::assertNull($copy['frontmatter']['publishedAt']);
     }
 
+    public function testCompactIndexesKeepAdminFilteringAndPermissionsWithoutRenderingForms(): void
+    {
+        $pages = $this->issue(['section:pages'], null);
+        $media = $this->issue(['section:media'], null);
+        $this->send('POST', '/api/page/localhost.dev', $pages, [
+            'frontmatter' => ['slug' => $this->slug, 'h1' => 'Compact list', 'publishedAt' => 'draft'],
+        ]);
+        self::assertResponseStatusCodeSame(201);
+        $url = '/api/admin/page?query='.$this->slug.'&pageSize=25';
+        $this->send('GET', $url, $pages);
+        self::assertResponseIsSuccessful();
+        $rows = $this->decode()['rows'];
+        self::assertIsArray($rows);
+        $ids = array_values(array_filter(array_column($rows, 'id'), is_string(...)));
+        self::assertCount(1, $ids);
+        $this->send('GET', $url.'&apiView=items', $pages);
+        self::assertResponseIsSuccessful();
+        self::assertTrue($this->client->getResponse()->headers->hasCacheControlDirective('no-store'));
+        self::assertSame([
+            'route' => 'admin_page_index',
+            'items' => [['id' => (int) $ids[0], 'host' => 'localhost.dev', 'slug' => $this->slug, 'h1' => 'Compact list']],
+            'page' => 1, 'per_page' => 25, 'total' => 1,
+        ], $this->decode());
+        $this->send('GET', $url.'&apiView=items', $media);
+        self::assertResponseStatusCodeSame(403);
+        $this->send('GET', '/api/admin/media?apiView=items', $pages);
+        self::assertResponseStatusCodeSame(403);
+        $this->send('GET', '/api/admin/media?apiView=items', $media);
+        self::assertResponseIsSuccessful();
+        $result = $this->decode();
+        self::assertSame('admin_media_index', $result['route']);
+        self::assertIsArray($result['items']);
+        self::assertNotEmpty($result['items']);
+        foreach ($result['items'] as $item) {
+            self::assertIsArray($item);
+            self::assertSame(['id', 'filename'], array_keys($item));
+            self::assertIsInt($item['id']);
+            self::assertIsString($item['filename']);
+        }
+    }
+
     public function testAdminApiRequiresANamedTokenEvenWithCookiesAndReturnsTheSecretOnce(): void
     {
         $path = '/api/admin/api-access';

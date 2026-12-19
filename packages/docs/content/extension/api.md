@@ -78,6 +78,17 @@ Send the bearer header on **every request** and keep a separate cookie jar per t
 In `GET /api/docs`, look for `x-pushword-admin-route` and `x-pushword-section`.
 A null section requires full access. A token never grants a role the owner lacks.
 
+### Read large lists
+
+Use `/api/page/search` or `/api/media` for bulk reads. When you need the Admin's
+filters, ordering and numeric IDs, use `GET /api/admin/page?apiView=items&pageSize=100`
+or `GET /api/admin/media?apiView=items`. Add the usual `query`, `filters` and `page`
+parameters. The JSON object contains `route`, `items`, `page`, `per_page` and `total`.
+Each page has `id`, `host`, `slug` and `h1`. Each media item has `id` and `filename`.
+This skips HTML rendering and omits the action forms and their CSRF tokens.
+Omit `apiView` when you need the full view. Calendar views and explicit
+`Accept: text/html` requests keep their original format.
+
 ### Read and submit an action
 
 1. Request the list, form or confirmation with `Accept: application/json`.

@@ -82,9 +82,12 @@ final class AdminViewTest extends TestCase
     {
         $view = new AdminView()->describe(new Request(), <<<'HTML'
             <form id="first"><button type="submit" form="other">Go</button></form>
-            <form id="other"></form><button type="submit">Detached</button>
+            <form id="other"><div id="nested"><span><button>Nested</button></span></div></form>
+            <form><button type="submit">Anonymous</button></form>
+            <form id=""><input type="submit"></form>
+            <button type="submit">Detached</button>
             HTML);
         self::assertIsArray($view['buttons']);
-        self::assertSame(['other', null], array_column($view['buttons'], 'form'));
+        self::assertSame(['other', 'other', null, '', null], array_column($view['buttons'], 'form'));
     }
 }

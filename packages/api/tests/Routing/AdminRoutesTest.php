@@ -6,6 +6,7 @@ namespace Pushword\Api\Tests\Routing;
 
 use PHPUnit\Framework\TestCase;
 use Pushword\Api\Controller\ApiControllerInterface;
+use Pushword\Api\Controller\DocsApiController;
 use Pushword\Api\PushwordApiBundle;
 use Pushword\Api\Routing\AdminRoutes;
 use Pushword\Api\Security\ApiTokenSections;
@@ -13,9 +14,11 @@ use Pushword\Api\Service\OpenApiBuilder;
 use Pushword\Core\PropertySchema\PagePropertySchemaRegistry;
 use Pushword\Core\Site\SiteRegistry;
 use Pushword\Core\Template\TemplateResolver;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\DependencyInjection\ParameterBag\ParameterBag;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Route;
 use Symfony\Component\Routing\RouteCollection;
 use Symfony\Component\Routing\RouterInterface;
@@ -157,14 +160,83 @@ final class AdminRoutesTest extends TestCase
         }
     }
 
+    public function testCompactViewIsAdvertisedOnlyForListReads(): void
+    {
+        $routes = new RouteCollection();
+        foreach (['page', 'media', 'user'] as $name) {
+            $routes->add($name, new Route('/api/admin/'.$name, [AdminRoutes::ORIGINAL => 'admin_'.$name.'_index'], methods: ['GET', 'POST']));
+        }
+
+        $paths = $this->describe($routes)['paths'];
+        self::assertIsArray($paths);
+        self::assertSame(['/api/admin/media', '/api/admin/page', '/api/admin/user'], array_keys($paths));
+        foreach ($paths as $path => $operations) {
+            self::assertIsArray($operations);
+            self::assertIsArray($operations['post']);
+            self::assertSame([], $operations['post']['parameters']);
+            self::assertIsArray($operations['get']);
+            $parameters = $operations['get']['parameters'];
+            if ('/api/admin/user' === $path) {
+                self::assertSame([], $parameters);
+
+                continue;
+            }
+
+            self::assertIsArray($parameters);
+            self::assertCount(1, $parameters);
+            self::assertIsArray($parameters[0]);
+            self::assertSame('apiView', $parameters[0]['name']);
+            self::assertSame('query', $parameters[0]['in']);
+            self::assertSame(['type' => 'string', 'enum' => ['items']], $parameters[0]['schema']);
+            self::assertNotEmpty($parameters[0]['description']);
+        }
+    }
+
+    public function testProductionDocsReuseEncodedRoutesUntilSystemCacheIsCleared(): void
+    {
+        $routes = new RouteCollection();
+        $routes->add('index', new Route('/api/admin/page', [AdminRoutes::ORIGINAL => 'admin_page_index']));
+        $builder = $this->builder($routes);
+        $cache = new ArrayAdapter();
+        $docs = new DocsApiController($builder, $cache, false);
+        $response = $docs->index();
+        self::assertSame('application/json', $response->headers->get('Content-Type'));
+        self::assertTrue($response->headers->hasCacheControlDirective('public'));
+        self::assertSame(60, $response->getMaxAge());
+        $first = $response->getContent();
+        self::assertIsString($first);
+        self::assertSame(new JsonResponse($builder->build())->getContent(), $first);
+        $routes->remove('index');
+        self::assertSame($first, new DocsApiController($builder, $cache, false)->index()->getContent());
+        $live = new DocsApiController($builder, $cache, true)->index()->getContent();
+        self::assertNotSame($first, $live);
+        self::assertSame($first, $docs->index()->getContent());
+        $cache->clear();
+        self::assertSame($live, $docs->index()->getContent());
+    }
+
+    public function testDocumentationEndpointIsPublicAndDescribesItself(): void
+    {
+        self::assertSame(['paths' => ['/api/docs' => ['get' => [
+            'summary' => 'Self-describing OpenAPI 3.1 document',
+            'security' => [],
+            'responses' => ['200' => ['description' => 'OpenAPI document', 'content' => ['application/json' => ['schema' => ['type' => 'object']]]]],
+        ]]]], DocsApiController::describe());
+    }
+
     /** @return array<string, mixed> */
     private function describe(RouteCollection $routes, ApiControllerInterface ...$controllers): array
+    {
+        return $this->builder($routes, ...$controllers)->build();
+    }
+
+    private function builder(RouteCollection $routes, ApiControllerInterface ...$controllers): OpenApiBuilder
     {
         $router = self::createStub(RouterInterface::class);
         $router->method('getRouteCollection')->willReturn($routes);
         $templates = new TemplateResolver(new Environment(new ArrayLoader()), self::createStub(CacheInterface::class));
         $sites = new SiteRegistry([], $templates, new ParameterBag());
 
-        return new OpenApiBuilder($controllers, new PagePropertySchemaRegistry($sites, []), $sites, $router, new ApiTokenSections($router))->build();
+        return new OpenApiBuilder($controllers, new PagePropertySchemaRegistry($sites, []), $sites, $router, new ApiTokenSections($router));
     }
 }
