@@ -17,6 +17,8 @@ use Pushword\Core\PropertySchema\PagePropertySchemaRegistry;
 use Pushword\Core\Site\SiteRegistry;
 use Pushword\Core\Template\TemplateResolver;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Cache\Adapter\TraceableAdapter;
+use Symfony\Component\Cache\Adapter\TraceableAdapterEvent;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\DependencyInjection\ParameterBag\ParameterBag;
@@ -227,6 +229,80 @@ final class AdminRoutesTest extends TestCase
         self::assertSame($first, $docs->index(new Request())->getContent());
         $cache->clear();
         self::assertSame($live, $docs->index(new Request())->getContent());
+    }
+
+    public function testCachedViewsServeEncodedJsonWithoutReadingTheFullDocument(): void
+    {
+        $routes = new RouteCollection();
+        $routes->add('status', new Route('/api/flat/status', methods: ['GET']));
+        $routes->add('home', new Route('/api/admin', [AdminRoutes::ORIGINAL => 'home']));
+        $builder = $this->builder($routes);
+        $pool = new ArrayAdapter();
+        $cache = new TraceableAdapter($pool);
+        $docs = new DocsApiController($builder, $cache, false);
+        $reader = new DocsApiController($builder, $cache, false);
+        $live = new DocsApiController($builder, $cache, true);
+        $queries = [
+            ['format' => 'agent'],
+            ['format' => 'agent', 'section' => 'flat'],
+            ['section' => 'flat'],
+            ['section' => 'admin.full'],
+            ['operation' => 'GET /api/admin'],
+            ['operation' => 'POST /api/admin'],
+            ['format' => 'agent', 'operation' => 'status_GET'],
+        ];
+
+        foreach ($queries as $query) {
+            $request = new Request($query);
+            $expected = $live->index($request)->getContent();
+            self::assertIsString($expected);
+            $response = $docs->index($request);
+            self::assertSame(200, $response->getStatusCode());
+            self::assertSame($expected, $response->getContent());
+
+            $cache->clearCalls();
+            $hit = $reader->index(new Request($query + ['ignored' => 'extra']));
+            self::assertSame($expected, $hit->getContent());
+            self::assertTrue($hit->headers->hasCacheControlDirective('public'));
+            self::assertSame(60, $hit->getMaxAge());
+            $calls = $cache->getCalls();
+            self::assertCount(1, $calls);
+            self::assertInstanceOf(TraceableAdapterEvent::class, $calls[0]);
+            self::assertSame(1, $calls[0]->hits);
+            self::assertIsArray($calls[0]->result);
+            $key = array_key_first($calls[0]->result);
+            self::assertIsString($key);
+            self::assertSame($expected, $pool->getItem($key)->get());
+        }
+
+        $cache->clearCalls();
+        $routes->remove('status');
+        $this->requestDocs($live, ['section' => 'flat'], 404);
+        self::assertSame([], $cache->getCalls());
+        $this->requestDocs($docs, ['section' => 'flat']);
+        $cache->clear('pushword.api.openapi.');
+        self::assertSame(['pushword.api.openapi'], array_keys($pool->getValues()));
+        $this->requestDocs($docs, ['section' => 'flat']);
+        $cache->clear('pushword.api.openapi');
+        $this->requestDocs($docs, ['section' => 'flat'], 404);
+    }
+
+    public function testInvalidFiltersDoNotPopulateTheSystemCache(): void
+    {
+        $routes = new RouteCollection();
+        $routes->add('status', new Route('/api/flat/status', methods: ['GET']));
+        $cache = new ArrayAdapter(maxItems: 20);
+        $docs = new DocsApiController($this->builder($routes), $cache, false);
+        $this->requestDocs($docs, ['format' => 'html'], 400);
+        self::assertSame([], $cache->getValues());
+
+        $this->requestDocs($docs, ['operation' => 'status_GET']);
+        $stored = array_keys($cache->getValues());
+        $this->requestDocs($docs, ['operation' => 'status_GET', 'section' => 'wrong'], 404);
+        $this->requestDocs($docs, ['operation' => ''], 404);
+        $this->requestDocs($docs, ['format' => 'agent', 'section' => 'missing'], 404);
+        $this->requestDocs($docs, ['operation' => 'GET /api/unknown'], 404);
+        self::assertEqualsCanonicalizing($stored, array_keys($cache->getValues()));
     }
 
     public function testDiscoveryUsesTheSameCachedRoutesAsTheFullSpec(): void
