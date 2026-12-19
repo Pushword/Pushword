@@ -10,6 +10,7 @@ use Pushword\Admin\Controller\ApiAccessController;
 use Pushword\Admin\Controller\MarkdownCheatsheetController;
 use Pushword\Admin\Controller\PageCheatSheetCrudController;
 use Pushword\Admin\Controller\PageRedirectionCrudController;
+use Pushword\Admin\Controller\TranslationReviewController;
 use Pushword\Admin\Controller\UserCrudController;
 use Pushword\Api\Controller\MediaApiController;
 use Pushword\Api\Controller\PageApiController;
@@ -55,6 +56,10 @@ final class ApiTokenSectionsTest extends TestCase
         ], $sections->choices());
         self::assertSame('users', $sections->forRoute('admin_user_list', UserCrudController::class.'::index'));
         self::assertSame('pages', $sections->forRoute('admin_fragment', AdminFragmentController::class.'::render'));
+        self::assertSame('pages', $sections->forRoute('admin_translation_review', TranslationReviewController::class.'::index'));
+        foreach (['pushword_page_toggle_publish', 'pushword_page_toggle_hold', 'pushword_page_inline_update'] as $action) {
+            self::assertSame('pages', $sections->forRoute($action, PageRedirectionCrudController::class.'::inlineUpdate'));
+        }
         self::assertSame('cheatsheet', $sections->forRoute('admin_markdown_cheatsheet', MarkdownCheatsheetController::class.'::index'));
         self::assertNull($sections->forRoute('admin_api_access', ApiAccessController::class.'::access'));
     }

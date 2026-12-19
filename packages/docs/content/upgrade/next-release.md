@@ -1,5 +1,5 @@
 ---
-title: ''
+title: 'page actions use the Pages token section'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -34,3 +34,11 @@ belongs in the feature doc, which you link to instead.
 
 Several changes land here between two tags: append to the file, do not replace it.
 -->
+
+**Concerns:** `pushword/api`
+
+## Named tokens for page actions
+
+**Sites using section tokens** should review their grants. Publication toggles, holds,
+inline page edits and translation reviews now use Pages. Reissue tokens with Pages
+if they previously relied on Redirections for quick edits. Full access is unchanged.

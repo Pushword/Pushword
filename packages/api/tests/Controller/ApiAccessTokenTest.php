@@ -15,11 +15,15 @@ use Pushword\Core\Entity\User;
 use Pushword\Core\Repository\UserRepository;
 use Pushword\Core\Security\ApiTokenStore;
 use Pushword\Core\Site\SiteRegistry;
+use Pushword\Newsletter\Entity\EmailBlock;
+use Pushword\Repurpose\Entity\SocialPost;
+use Pushword\Snippet\Entity\Snippet;
 use Pushword\Version\Entity\VersionLog;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Clock\Clock;
 use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 #[Group('integration')]
 final class ApiAccessTokenTest extends WebTestCase
@@ -54,7 +58,7 @@ final class ApiAccessTokenTest extends WebTestCase
     protected function tearDown(): void
     {
         try {
-            foreach ($this->entities->getRepository(Page::class)->findBy(['slug' => $this->slug]) as $page) {
+            foreach ($this->entities->getRepository(Page::class)->findBy(['slug' => [$this->slug, $this->slug.'-copy']]) as $page) {
                 $this->entities->remove($page);
             }
 
@@ -192,6 +196,246 @@ final class ApiAccessTokenTest extends WebTestCase
         } finally {
             $site->setCustomProperty('api_drafts_on_held_pages', false);
         }
+    }
+
+    public function testAdminApiKeepsScopesAndCsrfWhenEditingAndCloning(): void
+    {
+        $pages = $this->issue(['section:pages'], null);
+        $this->send('POST', '/api/page/localhost.dev', $pages, [
+            'frontmatter' => ['slug' => $this->slug, 'h1' => 'Original', 'publishedAt' => 'draft'],
+            'body' => 'Saved text',
+        ]);
+        self::assertResponseStatusCodeSame(201);
+        $url = '/api/page/localhost.dev/'.$this->slug;
+        $this->send('GET', $url.'?return=editing', $pages);
+        $id = $this->decode()['id'];
+        self::assertIsInt($id);
+        $this->send('GET', '/api/admin/page?query='.$this->slug, $pages);
+        self::assertResponseIsSuccessful();
+        $list = $this->decode();
+        self::assertIsArray($list['rows']);
+        self::assertContains((string) $id, array_column($list['rows'], 'id'));
+        $csrf = $list['csrf'];
+        self::assertIsArray($csrf);
+        $action = '/api/admin/page/'.$id.'/inline-update';
+        $update = ['field' => 'weight', 'value' => '8', '_token' => $csrf['page_inline_'.$id]];
+        $this->send('POST', $action, $this->issue(['section:redirections'], null), $update);
+        self::assertResponseStatusCodeSame(403);
+        $this->send('POST', $action, $pages, $update);
+        self::assertResponseIsSuccessful();
+        $this->send('GET', '/api/admin/page/'.$id.'/edit', $pages);
+        $edit = $this->decode();
+        self::assertIsArray($edit['csrf']);
+        self::assertIsString($edit['csrf']['page-preview-'.$id]);
+        $this->client->jsonRequest('POST', '/api/admin/page/'.$id.'/preview', ['mainContent' => 'Unsaved text'], [
+            'HTTP_AUTHORIZATION' => 'Bearer '.$pages,
+            'HTTP_X_CSRF_TOKEN' => $edit['csrf']['page-preview-'.$id],
+        ]);
+        self::assertResponseIsSuccessful();
+        $html = $this->decode()['html'];
+        self::assertIsString($html);
+        self::assertStringContainsString('Unsaved text', $html);
+        $clone = '/api/admin/page/clone/'.$id;
+        $this->send('POST', $clone, $pages, ['_token' => 'invalid']);
+        self::assertResponseStatusCodeSame(403);
+        $this->send('POST', $clone, $pages, ['_token' => $csrf['admin_action_clonePage_'.$id]]);
+        self::assertResponseIsSuccessful();
+        self::assertResponseNotHasHeader('Location');
+        $redirect = $this->decode()['redirect'];
+        self::assertIsString($redirect);
+        self::assertMatchesRegularExpression('~^/api/admin/page/\d+/edit~', $redirect);
+        $this->send('GET', $url.'-copy', $pages);
+        $copy = $this->decode();
+        self::assertSame('Saved text', $copy['body']);
+        self::assertIsArray($copy['frontmatter']);
+        self::assertSame(8, $copy['frontmatter']['weight']);
+        self::assertNull($copy['frontmatter']['publishedAt']);
+    }
+
+    public function testAdminApiRequiresANamedTokenEvenWithCookiesAndReturnsTheSecretOnce(): void
+    {
+        $path = '/api/admin/api-access';
+        $secret = $this->issue([ApiAccessToken::ADMIN], null);
+        $this->send('GET', $path, $secret);
+        self::assertResponseHeaderSame('Cache-Control', 'no-store, private');
+        $form = $this->adminForm('form');
+        $form['name'] = 'Media agent';
+        $form['host'] = '@all';
+        $form['sections'] = ['section:media'];
+        $this->send('POST', $path, $secret, ['form' => $form]);
+        $generated = $this->decode()['secret'];
+        self::assertIsString($generated);
+        $this->send('GET', $path, $secret);
+        self::assertArrayNotHasKey('secret', $this->decode());
+        $this->client->request('GET', $path);
+        self::assertResponseStatusCodeSame(401);
+        $this->send('GET', $path, $generated);
+        self::assertResponseStatusCodeSame(403);
+        $this->send('GET', '/api/admin/media', $generated);
+        self::assertResponseIsSuccessful();
+        self::assertIsString($this->owner->apiToken);
+        foreach ([$this->owner->apiToken, $this->issue([ApiAccessToken::READ])] as $limited) {
+            $this->send('GET', '/api/admin/page', $limited);
+            self::assertResponseStatusCodeSame(403);
+        }
+
+        $token = $this->entities->getRepository(ApiAccessToken::class)->findOneBy(['user' => $this->owner, 'name' => 'Media agent']);
+        self::assertInstanceOf(ApiAccessToken::class, $token);
+        $this->send('GET', $path, $secret);
+        $csrf = $this->decode()['csrf'];
+        self::assertIsArray($csrf);
+        $this->send('POST', $path.'/'.$token->id.'/revoke', $secret, ['_token' => $csrf['api-access-revoke-'.$token->id]]);
+        self::assertResponseIsSuccessful();
+        $this->send('GET', '/api/admin/media', $generated);
+        self::assertResponseStatusCodeSame(401);
+    }
+
+    public function testAdminApiSubmitsExtensionFormsAndReturnsViolations(): void
+    {
+        $secret = $this->issue(['section:Newsletter', 'section:Snippet'], null);
+        $path = '/api/admin/newsletter/block/new';
+        $this->send('GET', $path, $secret);
+        $form = $this->adminForm('EmailBlock');
+        $form['name'] = $this->slug;
+        $this->send('POST', $path, $secret, ['EmailBlock' => $form]);
+        self::assertResponseStatusCodeSame(422);
+        self::assertNotEmpty($this->decode()['errors']);
+        $form['bodyMarkdown'] = 'New block';
+        $this->send('POST', $path, $secret, ['EmailBlock' => $form]);
+        self::assertResponseIsSuccessful();
+        $block = $this->entities->getRepository(EmailBlock::class)->findOneBy(['name' => $this->slug]);
+        self::assertInstanceOf(EmailBlock::class, $block);
+        $this->entities->remove($block);
+        $this->entities->flush();
+        self::assertSame('New block', $block->bodyMarkdown);
+
+        $path = '/api/admin/snippet/new';
+        $this->send('GET', $path, $secret);
+        $form = $this->adminForm('Snippet');
+        $form['slug'] = $this->slug;
+        $form['content'] = 'Shared';
+        $form['host'] = '';
+        $this->send('POST', $path, $secret, ['Snippet' => $form]);
+        self::assertResponseIsSuccessful();
+        $snippet = $this->entities->getRepository(Snippet::class)->findOneBy(['slug' => $this->slug]);
+        self::assertInstanceOf(Snippet::class, $snippet);
+
+        try {
+            self::assertSame('', $snippet->host);
+            $edit = '/api/admin/snippet/'.$snippet->id.'/edit';
+            $this->send('GET', $edit, $secret);
+            $form = $this->adminForm('Snippet');
+            $form['slug'] = $this->slug.'-renamed';
+            $form['host'] = 'localhost.dev';
+            $this->send('POST', $edit, $secret, ['Snippet' => $form]);
+            self::assertResponseIsSuccessful();
+            $this->send('GET', '/api/snippet/localhost.dev/'.$form['slug'], $secret);
+            self::assertSame('Shared', $this->decode()['content']);
+        } finally {
+            $stored = $this->entities->find(Snippet::class, $snippet->id);
+            self::assertNotNull($stored);
+            $this->entities->remove($stored);
+            $this->entities->flush();
+        }
+    }
+
+    public function testAdminApiCreatesAStudioDraftAndDownloadsTheExport(): void
+    {
+        $secret = $this->issue(['section:Repurpose'], null);
+        $path = '/api/admin/repurpose/studio/new';
+        $this->send('GET', $path, $secret);
+        $csrf = $this->decode()['csrf'];
+        self::assertIsArray($csrf);
+        $this->send('POST', $path, $secret, ['_csrf_token' => $csrf['repurpose_create']]);
+        $studio = $this->decode()['redirect'];
+        self::assertIsString($studio);
+        self::assertMatchesRegularExpression('~^/api/admin/repurpose/studio/\d+$~', $studio);
+        $id = (int) basename($studio);
+
+        try {
+            $this->send('POST', $studio.'/export', $secret, ['svgs' => ['<svg xmlns="http://www.w3.org/2000/svg"/>']]);
+            self::assertResponseIsSuccessful();
+            self::assertResponseHeaderSame('Content-Type', 'application/zip');
+            $zip = $this->client->getResponse()->getContent();
+            self::assertIsString($zip);
+            self::assertStringStartsWith("PK\x03\x04", $zip);
+            self::assertStringContainsString('.svg', $zip);
+        } finally {
+            $post = $this->entities->find(SocialPost::class, $id);
+            self::assertNotNull($post);
+            $this->entities->remove($post);
+            $this->entities->flush();
+        }
+    }
+
+    public function testAdminApiCanEnterAndLeaveImpersonationUsingOnlyJson(): void
+    {
+        $editor = new (EntityClassRegistry::getUserClass())();
+        $editor->email = $this->slug.'-editor@example.test';
+        $editor->setRoles(['ROLE_EDITOR']);
+        $this->entities->persist($editor);
+        $this->entities->flush();
+
+        try {
+            $secret = $this->issue([ApiAccessToken::ADMIN], null);
+            foreach (['/api/admin/user?query='.urlencode($editor->email) => 403, '/api/admin/page' => 200] as $path => $status) {
+                $this->send('GET', $path, $secret);
+                $forms = $this->decode()['forms'];
+                self::assertIsArray($forms);
+                $switch = array_column($forms, 'values', 'action')['/api/admin/_switch-user'] ?? null;
+                self::assertIsArray($switch);
+                $this->client->jsonRequest('POST', '/api/admin/_switch-user', $switch, ['HTTP_AUTHORIZATION' => 'Bearer '.$secret]);
+                self::assertResponseIsSuccessful();
+                $this->send('GET', '/api/admin/user', $secret);
+                self::assertResponseStatusCodeSame($status);
+            }
+        } finally {
+            $stored = $this->entities->find($editor::class, $editor->id);
+            self::assertNotNull($stored);
+            $this->entities->remove($stored);
+            $this->entities->flush();
+        }
+    }
+
+    public function testAdminApiPassesMultipartFilesToMediaValidation(): void
+    {
+        $secret = $this->issue(['section:media'], null);
+        $this->send('GET', '/api/admin/multi-upload', $secret);
+        $csrf = $this->decode()['csrf'];
+        self::assertIsArray($csrf);
+        $file = tempnam(sys_get_temp_dir(), 'pw-api-media');
+        self::assertIsString($file);
+
+        try {
+            file_put_contents($file, 'invalid image');
+            $this->client->request('POST', '/api/admin/multi-upload/upload', [
+                '_token' => $csrf['media_multi_upload'],
+            ], ['file' => new UploadedFile($file, 'invalid.png', 'image/png', test: true)], [
+                'HTTP_AUTHORIZATION' => 'Bearer '.$secret,
+            ]);
+            self::assertResponseStatusCodeSame(400);
+            self::assertNotSame('No file received.', $this->decode()['error']);
+        } finally {
+            unlink($file);
+        }
+    }
+
+    /** @return array<mixed> */
+    private function adminForm(string $name): array
+    {
+        $forms = $this->decode()['forms'];
+        self::assertIsArray($forms);
+        foreach ($forms as $form) {
+            self::assertIsArray($form);
+            if ($form['name'] === $name) {
+                self::assertIsArray($form['values']);
+                self::assertIsArray($form['values'][$name]);
+
+                return $form['values'][$name];
+            }
+        }
+
+        self::fail('Missing form '.$name);
     }
 
     public function testTokenIsRevokedForAdminRequestsEvenWithTheSessionCookie(): void

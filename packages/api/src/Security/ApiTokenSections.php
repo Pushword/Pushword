@@ -49,6 +49,12 @@ final readonly class ApiTokenSections
             return 'users';
         }
 
+        // These inherited PageCrudController actions can be registered on the
+        // redirection subclass, depending on the order EasyAdmin loads routes.
+        if (\in_array($name, ['pushword_page_toggle_publish', 'pushword_page_toggle_hold', 'pushword_page_inline_update'], true)) {
+            return 'pages';
+        }
+
         if (! \is_string($controller) || 1 !== preg_match('/^([A-Za-z_][A-Za-z0-9_]*)\\\\([A-Za-z_][A-Za-z0-9_]*)\\\\/', $controller, $parts)) {
             return null;
         }
@@ -71,7 +77,7 @@ final readonly class ApiTokenSections
         return match (true) {
             str_starts_with($class, 'PageRedirection') => 'redirections',
             str_starts_with($class, 'PageCheatSheet'), str_starts_with($class, 'MarkdownCheatsheet') => 'cheatsheet',
-            str_starts_with($class, 'Page'), 'AdminFragmentController' === $class => 'pages',
+            str_starts_with($class, 'Page'), 'AdminFragmentController' === $class, 'TranslationReviewController' === $class => 'pages',
             str_starts_with($class, 'Media') => 'media',
             'UserCrudController' === $class => 'users',
             default => null,

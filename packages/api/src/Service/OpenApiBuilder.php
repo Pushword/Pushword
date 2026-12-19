@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Pushword\Api\Service;
 
 use Pushword\Api\Controller\ApiControllerInterface;
+use Pushword\Api\Routing\AdminRoutes;
+use Pushword\Api\Security\ApiTokenSections;
 use Pushword\Core\PropertySchema\PagePropertySchemaRegistry;
 use Pushword\Core\Site\SiteRegistry;
+use Symfony\Component\Routing\RouterInterface;
 
 /**
  * Assembles the /api/docs OpenAPI document from each controller's `describe()`
@@ -23,6 +26,8 @@ final readonly class OpenApiBuilder
         private iterable $controllers,
         private PagePropertySchemaRegistry $pageProperties,
         private SiteRegistry $apps,
+        private RouterInterface $router,
+        private ApiTokenSections $sections,
         private string $title = 'Pushword API',
         private string $version = '1.0.0',
     ) {
@@ -89,6 +94,7 @@ final readonly class OpenApiBuilder
             }
         }
 
+        $this->addActions($paths);
         ksort($paths);
         ksort($schemas);
         ksort($securitySchemes);
@@ -110,7 +116,7 @@ final readonly class OpenApiBuilder
             'info' => [
                 'title' => $this->title,
                 'version' => $this->version,
-                'description' => 'Editor-facing REST API mirror of the Pushword admin. Authenticate by sending `Authorization: Bearer <user.apiToken>` (issue tokens via `bin/console pw:user:token <email>`).',
+                'description' => 'Send Authorization: Bearer <token>. For /api/admin use a named token on every request and retain cookies. Read forms[].values and csrf on GET, then submit JSON or multipart data. Follow redirect in the JSON result. Native JSON and downloads retain their original format.',
             ],
             'security' => [['bearerAuth' => []]],
             'paths' => $paths,
@@ -122,5 +128,55 @@ final readonly class OpenApiBuilder
                 'schemas' => $schemas,
             ],
         ];
+    }
+
+    /** @param array<string, array<string, mixed>> $paths */
+    private function addActions(array &$paths): void
+    {
+        foreach ($this->router->getRouteCollection()->all() as $name => $route) {
+            $path = $route->getPath();
+            $original = $route->getDefault(AdminRoutes::ORIGINAL);
+            $summary = match ($path) {
+                '/api/flat/lock' => 'Acquire a sync lock with host, reason and ttl',
+                '/api/flat/unlock' => 'Release the sync lock for host',
+                '/api/flat/status' => 'Read the sync lock for the host query parameter',
+                '/api/pages/{id}/draft', '/api/repurpose/{id}/draft', '/api/collaboration-poc/{room}/sync' => 'Synchronize a collaborative draft',
+                default => \is_string($original) ? str_replace('_', ' ', $original) : null,
+            };
+            if (null === $summary) {
+                continue;
+            }
+
+            $parameters = [];
+            foreach ($route->compile()->getPathVariables() as $variable) {
+                $parameters[] = ['name' => $variable, 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string']];
+            }
+
+            foreach ($route->getMethods() ?: ['GET', 'POST'] as $method) {
+                $operation = [
+                    'summary' => $summary,
+                    'operationId' => $name.'_'.$method,
+                    'parameters' => $parameters,
+                    'responses' => [
+                        '200' => ['description' => 'Action result, form, redirect target or download'],
+                        '401' => ['description' => 'Missing or invalid bearer token'],
+                        '403' => ['description' => 'Insufficient scope, role or invalid CSRF token'],
+                        '422' => ['description' => 'Validation errors'],
+                    ],
+                ];
+                if (\is_string($original)) {
+                    $operation['tags'] = ['Admin'];
+                    $operation['x-pushword-admin-route'] = $original;
+                    $operation['x-pushword-section'] = $this->sections->forRoute($original, $route->getDefault('_controller'));
+                }
+
+                if (\in_array($method, ['POST', 'PATCH', 'PUT', 'DELETE'], true)) {
+                    $body = ['schema' => ['type' => 'object', 'additionalProperties' => true]];
+                    $operation['requestBody'] = ['content' => ['application/json' => $body, 'multipart/form-data' => $body]];
+                }
+
+                $paths[$path][strtolower($method)] ??= $operation;
+            }
+        }
     }
 }

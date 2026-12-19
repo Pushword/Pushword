@@ -63,6 +63,71 @@ the hold. Put the page on hold in the admin before giving the agent the task.
 With [Version](/extension/version), a write appears as `Owner (Token name)` in the activity
 log. Legacy bearer writes use `Owner (Global API)`.
 
+{id=admin-actions}
+## Admin actions
+
+Every installed route at `/admin` or below it has a matching action under
+`/api/admin`. Keep the method, path parameters, filters and query string. For example,
+`GET /api/admin/page?query=summer` lists matching pages. The same controller checks the
+account, action permissions, CSRF, revision and any locks. Disabled actions stay disabled.
+The resource endpoints below keep their own contracts, including their revision checks.
+
+Use a **named token** with the corresponding section or full admin access. A legacy
+token, site-specific page permission or session cookie alone cannot open these actions.
+Send the bearer header on **every request** and keep a separate cookie jar per token.
+In `GET /api/docs`, look for `x-pushword-admin-route` and `x-pushword-section`.
+A null section requires full access. A token never grants a role the owner lacks.
+
+### Read and submit an action
+
+1. Request the list, form or confirmation with `Accept: application/json`.
+   Use `rows`, `links`, `events` and `text` to locate the item. On an HTML view the
+   API returns `forms` with the action URL, method, field definitions, choices and
+   nested `values`. The latter include the CSRF and revision fields supplied by the
+   form. The separate `csrf` object also includes tokens issued for scripted actions.
+2. Copy the selected form's `values`, edit the desired fields and submit the result
+   as a JSON object. Preserve the form name and nesting. For example, update
+   `values.Snippet.slug` or `values.Snippet.host` on a snippet edit form.
+   For a specific submit button include its name and value and respect its action
+   and method overrides in `buttons`. File uploads use `multipart/form-data`.
+3. Check the HTTP status, `errors` and `messages`. The API returns a redirect as
+   HTTP 200 with the original `status` and a `redirect` URL. Follow only trusted
+   same-origin API URLs with credentials. Validation can return HTTP 422 with
+   the form to submit again. Read the one-time `secret` immediately
+   after successful token issuance. Keep all credentials and responses private.
+
+Clone a page by its numeric ID with curl and jq. Set `BASE`, `TOKEN`, `ID` and a `SLUG` that finds the page on the first results page.
+
+```bash
+set -eu
+jar=$(mktemp)
+trap 'rm -f "$jar"' EXIT
+action() {
+  curl --fail-with-body --silent --show-error -b "$jar" -c "$jar" \
+    -H "Authorization: Bearer $TOKEN" -H 'Accept: application/json' "$@"
+}
+list=$(action --get --data-urlencode "query=$SLUG" "$BASE/api/admin/page")
+token=$(printf '%s' "$list" | jq -er --arg id "$ID" '.csrf["admin_action_clonePage_" + $id]')
+action --json "$(jq -nc --arg token "$token" '{_token: $token}')" \
+  "$BASE/api/admin/page/clone/$ID"
+```
+
+| Task | Action |
+| --- | --- |
+| Inline weight or tags | Read `page_inline_ID` in the page list, POST `_token`, `field`, `value` to `/api/admin/page/ID/inline-update`. |
+| Full page preview | Read `page-preview-ID` in the edit form, POST JSON with `mainContent`, `title` or `h1` and an `X-CSRF-Token` header to `/api/admin/page/ID/preview`. |
+| History and reviews | Read `/api/admin/version/page/ID/list` or `/api/admin/version/page-reviews/ID` and use the returned forms. |
+| Upload media | Read `media_multi_upload` from `/api/admin/multi-upload`, POST it as `_token` with `file` to `/api/admin/multi-upload/upload`. |
+| Users and access | Use `/api/admin/user`, `/api/admin/user/new`, `/api/admin/api-access` and the returned impersonation and revocation forms. |
+| Templates | Start at `/api/admin/template/list` or `/api/admin/template/create`. |
+| Newsletter | Edit blocks at `/api/admin/newsletter/block`, view the calendar at `/api/admin/newsletter/calendar` and download CSV at `/api/admin/newsletter/statistics/export`. |
+| Repurpose | Read `/api/admin/repurpose/studio/ID/preview` for the spec, slides and revision. POST `svgs` or PNG data URLs in `slides` to `/api/admin/repurpose/studio/ID/export` for a ZIP. Video export uses `export-video` with PNG slides and requires a configured encoder. |
+
+Native JSON, files and streams retain the controller's response format. To get an
+original rendered view, request `Accept: text/html` explicitly. Client-side settings,
+local recovery copies and unsent editor changes live on the client. Supply the asset
+or draft data when the corresponding action needs it.
+
 {id=conventions}
 ## Conventions
 

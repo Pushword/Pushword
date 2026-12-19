@@ -7,10 +7,52 @@ namespace Pushword\Api\Tests\Controller;
 use PHPUnit\Framework\Attributes\Group;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Routing\RouterInterface;
 
 #[Group('integration')]
 final class DocsApiControllerTest extends WebTestCase
 {
+    public function testEveryInstalledAdminActionHasTheSameRouteAndAnApiContract(): void
+    {
+        $client = self::createClient();
+        $client->request('GET', '/api/docs');
+        self::assertResponseIsSuccessful();
+        $content = $client->getResponse()->getContent();
+        self::assertIsString($content);
+        $spec = json_decode($content, true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsArray($spec);
+        $paths = $spec['paths'];
+        self::assertIsArray($paths);
+        $router = self::getContainer()->get(RouterInterface::class);
+        $routes = $router->getRouteCollection();
+        self::assertNotNull($routes->get('admin_page_index'));
+        foreach ($routes->all() as $name => $route) {
+            $path = $route->getPath();
+            $admin = '/admin' === $path || str_starts_with($path, '/admin/');
+            if ($admin) {
+                $api = $routes->get('pushword_api_admin_'.$name);
+                self::assertNotNull($api, $name);
+                $path = '/api'.$path;
+                self::assertSame($path, $api->getPath());
+                self::assertSame($route->getMethods(), $api->getMethods());
+                self::assertSame($route->getRequirements(), $api->getRequirements());
+                self::assertSame($route->getDefaults() + ['_pushword_admin_route' => $name], $api->getDefaults());
+            } elseif (! str_starts_with($path, '/api/') || str_starts_with($path, '/api/admin')) {
+                continue;
+            }
+
+            $operations = $paths[$path] ?? null;
+            self::assertIsArray($operations, $path);
+            foreach ($route->getMethods() ?: ['GET', 'POST'] as $method) {
+                $operation = $operations[strtolower($method)] ?? null;
+                self::assertIsArray($operation, $method.' '.$path);
+                if ($admin) {
+                    self::assertSame($name, $operation['x-pushword-admin-route']);
+                }
+            }
+        }
+    }
+
     public function testDocsIsPublicAndListsKnownRoutes(): void
     {
         $client = self::createClient();
