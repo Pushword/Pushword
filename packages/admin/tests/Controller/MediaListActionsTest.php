@@ -91,10 +91,11 @@ final class MediaListActionsTest extends AbstractAdminTestClass
         $rows = $crawler->filter('#pw-media-table tbody tr[data-id]')->count();
         self::assertGreaterThan(0, $rows, 'At least one media must render a row');
 
-        self::assertJson(
-            (string) $crawler->filter('#pw-media-table')->attr('data-all-tags'),
-            'the container carries the candidate list admin.tagsField.js reads',
-        );
+        $tagSuggestions = (string) $crawler->filter('#pw-media-table')->attr('data-all-tags');
+        self::assertJson($tagSuggestions, 'the container carries the candidate list admin.tagsField.js reads');
+        $tags = json_decode($tagSuggestions, true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsArray($tags);
+        self::assertContains('mountain-lodge', $tags);
 
         $tagInputs = $crawler->filter('#pw-media-table .pw-m-tagsinput');
         self::assertCount($rows, $tagInputs, 'every row keeps its tag input');

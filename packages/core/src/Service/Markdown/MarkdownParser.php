@@ -25,6 +25,7 @@ use Pushword\Core\Service\NativeWorker;
 use Pushword\Core\Site\SiteConfig;
 use Pushword\Core\Site\SiteRegistry;
 use Pushword\Core\Twig\MediaExtension;
+use Pushword\Core\Utils\MarkdownUtils;
 use RuntimeException;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Contracts\Service\ResetInterface;
@@ -38,7 +39,7 @@ class MarkdownParser implements ResetInterface
      * Bump when the renderer configuration changes in a way that
      * alters output, to invalidate previously cached fragments.
      */
-    private const int CACHE_VERSION = 48;
+    private const int CACHE_VERSION = 49;
 
     private const int NATIVE_CACHE_VERSION = 4;
 
@@ -112,8 +113,8 @@ class MarkdownParser implements ResetInterface
         $context = null;
         $cache = $this->cache;
         foreach ($texts as $index => $text) {
-            // The native renderer does not expand elapsed-time shortcodes.
-            if (str_contains($text, 'yearsSince(') || str_contains($text, 'durationSince(')) {
+            // The native renderer cannot expand elapsed-time shortcodes or Twig notices.
+            if (str_contains($text, 'yearsSince(') || str_contains($text, 'durationSince(') || MarkdownUtils::mayContainNotice($text)) {
                 continue;
             }
 
@@ -226,9 +227,8 @@ class MarkdownParser implements ResetInterface
     /**
      * The input is the post-Twig block text, so any dynamic content (snippets,
      * page lists, galleries) is already baked into $text and thus into the cache
-     * key. The only convert-time dependency left is media (image rendering),
-     * covered by the media version token — but only for fragments that actually
-     * contain a Markdown image (see cacheKeyVersion()). Elapsed-time fragments
+     * key. Notices resolve Twig templates during conversion and bypass this cache.
+     * Images use the media version token (see cacheKeyVersion()). Elapsed-time fragments
      * refresh daily so an anniversary does not require saving the page. date()
      * shortcodes are cached as-is: the key hashes the text, so a fragment keeps its
      * date until that text changes, the pool entry expires (MARKDOWN_CACHE_LIFETIME
@@ -244,6 +244,10 @@ class MarkdownParser implements ResetInterface
      */
     private function convertCached(string $keyPrefix, string $text, bool $inline): string
     {
+        if (! $inline && MarkdownUtils::mayContainNotice($text)) {
+            return $this->convert($text, false);
+        }
+
         return $this->literal($text, $inline) ?? $this->cached($keyPrefix, $text, fn (): string => $this->convert($text, $inline));
     }
 
@@ -279,7 +283,7 @@ class MarkdownParser implements ResetInterface
     public function transformBlocks(array $blocks): string
     {
         if (1 === \count($blocks) || ! $this->cache instanceof CacheItemPoolInterface
-            || array_all($blocks, $this->isLiteral(...))) {
+            || array_all($blocks, $this->isLiteral(...)) || array_any($blocks, MarkdownUtils::mayContainNotice(...))) {
             return $this->renderBlocks($blocks, useFragmentCache: true);
         }
 
@@ -410,7 +414,8 @@ class MarkdownParser implements ResetInterface
      *
      * A fragment also carries whichever per-site render setting its own syntax can
      * reach: `body_image_sizes` for an image, `fenced_code_pre_class` for a fenced
-     * block. This pool is content-keyed and shared by every host, so without them
+     * block, or the site locale for a date or duration. This pool is content-keyed
+     * and shared by every host, so without these settings
      * two apps rendering the same markdown collide on one entry, and editing a
      * value never invalidates anything — the pool lives beside the cache dir
      * precisely to survive cache:clear. Appending them only where the syntax
@@ -439,7 +444,7 @@ class MarkdownParser implements ResetInterface
             $version .= 'l'.$this->apps->getLocale();
         }
 
-        if (str_contains($text, 'durationSince(')) {
+        if (str_contains($text, 'durationSince(') || false !== stripos($text, 'date(')) {
             $version .= 'l'.$this->apps->get()->locale;
         }
 

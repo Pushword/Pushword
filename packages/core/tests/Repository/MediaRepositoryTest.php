@@ -442,6 +442,28 @@ final class MediaRepositoryTest extends KernelTestCase
         ], $repo->getFileNameToIdMap());
     }
 
+    public function testFileNameMapReusesTheCurrentNamesWhenThereIsNoHistory(): void
+    {
+        self::bootKernel();
+        $registry = self::getContainer()->get(ManagerRegistry::class);
+        $current = [];
+        for ($id = 1; $id <= 4096; ++$id) {
+            $current['media-'.$id.'.jpg'] = $id;
+        }
+
+        $cache = new ArrayAdapter();
+        $cache->save($cache->getItem(MediaRepository::INDEX_CACHE_KEY_PREFIX.'0')->set(['current' => $current, 'history' => []]));
+        $repo = new MediaRepository($registry, $cache, debug: false);
+        $repo->warmupFileNameIndexLight();
+
+        $before = memory_get_usage();
+        $map = $repo->getFileNameToIdMap();
+        $allocated = memory_get_usage() - $before;
+
+        self::assertSame($current, $map);
+        self::assertLessThan(4096, $allocated, 'The map should share the warmed current names via copy-on-write.');
+    }
+
     public function testHistoricalLookupKeepsFirstMatchAndRebuildsAfterVersionChange(): void
     {
         self::bootKernel();

@@ -154,6 +154,24 @@ final class PageControllerTest extends KernelTestCase
         self::assertSame('application/rss+xml; charset=UTF-8', $response->headers->get('Content-Type'));
     }
 
+    /** @return iterable<string, array{string, string}> */
+    public static function advertisedFeedLocales(): iterable
+    {
+        yield 'primary locale' => ['homepage', 'feed.xml'];
+        yield 'configured secondary locale' => ['fr/homepage', 'fr/feed.xml'];
+        yield 'locale absent from the site feed list' => ['fr-ca/homepage', 'feed.xml'];
+    }
+
+    #[DataProvider('advertisedFeedLocales')]
+    public function testPageAdvertisesItsLocaleFeed(string $slug, string $feedUri): void
+    {
+        $response = $this->getPageController()->show(Request::create('/'.$slug), $slug);
+        $page = new Crawler((string) $response->getContent());
+
+        self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+        self::assertSame('https://localhost.dev/'.$feedUri, $page->filter('link[rel="alternate"][type="application/rss+xml"]')->attr('href'));
+    }
+
     /** @return iterable<string, array{string, string, string, string}> */
     public static function mainFeedLocales(): iterable
     {

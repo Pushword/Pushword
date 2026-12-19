@@ -51,6 +51,7 @@ class Markdown implements FilterInterface
             // local to the image and never cache raw HTML as a Markdown paragraph.
             $group = ! $this->needsTwigProtection($textPart)
                 && ! str_contains($textPart, '![')
+                && ! MarkdownUtils::mayContainNotice($textPart)
                 && ! MarkdownUtils::isItRawBlock($textPart);
             if (! $group && [] !== $blocks) {
                 $filteredText .= $this->markdownParser->transformBlocks($blocks);

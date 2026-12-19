@@ -1,5 +1,5 @@
 ---
-title: 'page actions use the Pages token section, RSS feeds follow the site locale, OpenAPI actions share a request body'
+title: 'page actions use the Pages token section, RSS feeds follow the site locale, OpenAPI actions share a request body, media tag suggestions load in Twig'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -35,7 +35,7 @@ belongs in the feature doc, which you link to instead.
 Several changes land here between two tags: append to the file, do not replace it.
 -->
 
-**Concerns:** `pushword/api`, `pushword/core`, `pushword/static-generator`
+**Concerns:** `pushword/admin`, `pushword/api`, `pushword/core`, `pushword/static-generator`
 
 ## Named tokens for page actions
 
@@ -47,10 +47,16 @@ if they previously relied on Redirections for quick edits. Full access is unchan
 
 The primary feed links to `/feed.xml` and secondary feeds link to `/<locale>/feed.xml`.
 Each lists articles in the requested language even when it shares a homepage with another language.
-**Static sites** should regenerate their feeds with `php bin/console pw:static <host>`.
+Pages in a configured secondary locale advertise its feed in the document head.
+**Static sites** should regenerate their pages and feeds with `php bin/console pw:static <host>`.
 
 ## OpenAPI action bodies
 
 **Scripts reading raw [API documentation](/extension/api#discovery)** should resolve
-`requestBody.$ref` to `#/components/requestBodies/Action` for admin and sync actions.
-Clients that already resolve OpenAPI references need no changes.
+`requestBody.$ref` to `#/components/requestBodies/Action` for generated admin actions.
+Flat lock and collaboration sync operations publish their JSON request bodies directly.
+
+## Media table templates
+
+**Themes overriding the media table** should call `pw_media_tag_suggestions()` in Twig
+to load tag suggestions where they previously used the `all_tags` controller parameter.

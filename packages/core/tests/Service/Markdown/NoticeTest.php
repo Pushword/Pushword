@@ -5,8 +5,21 @@ declare(strict_types=1);
 namespace Pushword\Core\Tests\Service\Markdown;
 
 use PHPUnit\Framework\Attributes\Group;
+use Pushword\Core\Component\EntityFilter\Filter\Markdown;
+use Pushword\Core\Content\ContentPipelineFactory;
+use Pushword\Core\Entity\Page;
+use Pushword\Core\Service\LinkProvider;
 use Pushword\Core\Service\Markdown\MarkdownParser;
+use Pushword\Core\Site\RequestContext;
+use Pushword\Core\Site\SiteRegistry;
+use Pushword\Core\Template\TemplateResolver;
+use Pushword\Core\Tests\Support\MarkdownCacheVersion;
+use Pushword\Core\Twig\MediaExtension;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\DependencyInjection\ParameterBag\ParameterBag;
+use Twig\Environment;
+use Twig\Loader\ArrayLoader;
 
 /**
  * Notices: `> [!label]` opens a blockquote rendered through the notice
@@ -20,6 +33,56 @@ final class NoticeTest extends KernelTestCase
         self::bootKernel();
 
         return self::getContainer()->get(MarkdownParser::class);
+    }
+
+    public function testNoticesRenderWithTheCurrentThemeAcrossSharedCacheReads(): void
+    {
+        $container = self::getContainer();
+        $twig = new Environment(new ArrayLoader([
+            '@First/component/notice/note.html.twig' => '<aside>First {{ content|raw }}</aside>',
+            '@Second/component/notice/note.html.twig' => '<aside>Second {{ content|raw }}</aside>',
+        ]));
+        $sites = new SiteRegistry([
+            'first.test' => ['hosts' => ['first.test'], 'locale' => 'en', 'template' => '@First'],
+            'second.test' => ['hosts' => ['second.test'], 'locale' => 'en', 'template' => '@Second'],
+        ], new TemplateResolver($twig, new ArrayAdapter()), new ParameterBag());
+        $sites->setRequestContext(new RequestContext($sites));
+
+        $pool = new ArrayAdapter();
+        $link = $container->get(LinkProvider::class);
+        $media = $container->get(MediaExtension::class);
+        $parser = new MarkdownParser($link, $media, $sites, $twig, $pool);
+        $filter = new Markdown($parser);
+        $page = new Page();
+        $page->host = 'localhost.dev';
+        $manager = $container->get(ContentPipelineFactory::class)->getLegacyManager($page);
+        $notice = "> [!NOTE]\n> Info";
+        $nested = ">>[!NOTE]\n>> Info";
+        $body = "## Start\n\n**Intro**\n\n".$notice;
+
+        foreach (['first.test' => 'First', 'second.test' => 'Second'] as $host => $label) {
+            $sites->switchSite($host);
+            self::assertStringContainsString('<aside>'.$label, $parser->transform($notice));
+            self::assertStringContainsString("<blockquote>\n<aside>".$label, $parser->transformBlocks(['Intro', $nested]));
+            $html = $filter->apply($body, $page, $manager);
+            self::assertIsString($html);
+            self::assertStringContainsString('<aside>'.$label, $html);
+        }
+
+        // Only the two ordinary blocks share a cache entry.
+        self::assertCount(1, $pool->getValues());
+        self::assertStringContainsString('<blockquote>', $parser->transform('> [!NOTE]without a separating space'));
+        $parser->transformInline('> [!NOTE] inline');
+        self::assertCount(3, $pool->getValues());
+
+        $key = 'pw_md.'.hash('xxh3', MarkdownCacheVersion::get().'|'.$notice);
+        $pool->save($pool->getItem($key)->set('Stale notice'));
+        $ordinary = '**Intro**';
+        $ordinaryKey = 'pw_md.'.hash('xxh3', MarkdownCacheVersion::get().'|'.$ordinary);
+        $pool->save($pool->getItem($ordinaryKey)->set('<p><strong>Intro</strong></p>'));
+        $native = new MarkdownParser($link, $media, $sites, $twig, $pool, nativeBinary: '/unused-native-renderer');
+        self::assertSame([null, '<p><strong>Intro</strong></p>'], $native->renderNativeMany([$notice, $ordinary]));
+        self::assertTrue($native->hasNativeMarkdown());
     }
 
     public function testLabelAndTitle(): void

@@ -142,14 +142,8 @@ final readonly class OpenApiBuilder
         foreach ($this->router->getRouteCollection()->all() as $name => $route) {
             $path = $route->getPath();
             $original = $route->getDefault(AdminRoutes::ORIGINAL);
-            $summary = match ($path) {
-                '/api/flat/lock' => 'Acquire a sync lock with host, reason and ttl',
-                '/api/flat/unlock' => 'Release the sync lock for host',
-                '/api/flat/status' => 'Read the sync lock for the host query parameter',
-                '/api/pages/{id}/draft', '/api/repurpose/{id}/draft', '/api/collaboration-poc/{room}/sync' => 'Synchronize a collaborative draft',
-                default => \is_string($original) ? str_replace('_', ' ', $original) : null,
-            };
-            if (null === $summary) {
+            $sync = self::describeSyncRoute($path);
+            if (null === $sync && ! \is_string($original)) {
                 continue;
             }
 
@@ -164,18 +158,17 @@ final readonly class OpenApiBuilder
                     continue;
                 }
 
-                $operation = [
-                    'summary' => $summary,
-                    'operationId' => $name.'_'.$method,
-                    'parameters' => $parameters,
-                    'responses' => [
+                $operation = $sync ?? [];
+                $operation['operationId'] = $name.'_'.$method;
+                $operation['parameters'] = [...$parameters, ...($sync['parameters'] ?? [])];
+                if (null === $sync) {
+                    $operation['summary'] = str_replace('_', ' ', $original);
+                    $operation['responses'] = [
                         '200' => ['description' => 'Action result, form, redirect target or download'],
                         '401' => ['description' => 'Missing or invalid bearer token'],
                         '403' => ['description' => 'Insufficient scope, role or invalid CSRF token'],
                         '422' => ['description' => 'Validation errors'],
-                    ],
-                ];
-                if (\is_string($original)) {
+                    ];
                     $operation['tags'] = ['Admin'];
                     $operation['x-pushword-admin-route'] = $original;
                     $operation['x-pushword-section'] = $this->sections->forRoute($original, $route->getDefault('_controller'));
@@ -185,15 +178,107 @@ final readonly class OpenApiBuilder
                             'description' => 'Return items, page, per_page and total without rendering forms or issuing action tokens.',
                         ];
                     }
-                }
 
-                if (\in_array($method, ['POST', 'PATCH', 'PUT', 'DELETE'], true)) {
-                    $components['requestBodies']['Action'] ??= ['content' => ['application/json' => $body, 'multipart/form-data' => $body]];
-                    $operation['requestBody'] = ['$ref' => '#/components/requestBodies/Action'];
+                    if (\in_array($method, ['POST', 'PATCH', 'PUT', 'DELETE'], true)) {
+                        $components['requestBodies']['Action'] ??= ['content' => ['application/json' => $body, 'multipart/form-data' => $body]];
+                        $operation['requestBody'] = ['$ref' => '#/components/requestBodies/Action'];
+                    }
                 }
 
                 $paths[$path][$key] = $operation;
             }
         }
+    }
+
+    /**
+     * @return array{summary: string, responses: array<int, array{description: string}>, parameters?: list<array<string, mixed>>, requestBody?: array<string, mixed>}|null
+     */
+    private static function describeSyncRoute(string $path): ?array
+    {
+        $host = ['type' => 'string', 'description' => 'Omit for the global sync lock.'];
+        $after = ['type' => 'integer', 'minimum' => 0, 'description' => 'Cursor from the last response. Start with 0.'];
+        $auth = [
+            401 => ['description' => 'Missing or invalid bearer token'],
+            403 => ['description' => 'Insufficient scope or role'],
+        ];
+
+        return match ($path) {
+            '/api/flat/lock' => [
+                'summary' => 'Acquire a sync lock',
+                'requestBody' => self::jsonRequestBody([
+                    'host' => $host,
+                    'reason' => ['type' => 'string', 'default' => 'Webhook lock'],
+                    'ttl' => ['type' => 'integer', 'description' => 'Lock lifetime in seconds.'],
+                ]),
+                'responses' => [200 => ['description' => 'Lock acquired']] + $auth + [
+                    409 => ['description' => 'Lock already held'],
+                ],
+            ],
+            '/api/flat/unlock' => [
+                'summary' => 'Release a webhook sync lock',
+                'requestBody' => self::jsonRequestBody(['host' => $host]),
+                'responses' => [200 => ['description' => 'Lock released'], 403 => ['description' => 'Insufficient scope or role, or the lock is not a webhook lock']] + $auth,
+            ],
+            '/api/flat/status' => [
+                'summary' => 'Read the sync lock status',
+                'parameters' => [['name' => 'host', 'in' => 'query', 'schema' => $host]],
+                'responses' => [200 => ['description' => 'Lock status and remaining lifetime']] + $auth,
+            ],
+            '/api/pages/{id}/draft', '/api/repurpose/{id}/draft' => [
+                'summary' => 'Synchronize a collaborative draft',
+                'parameters' => [[
+                    'name' => 'If-Match', 'in' => 'header', 'schema' => ['type' => 'string'],
+                    'description' => 'An earlier revision to join from. Send when joining without a room.',
+                ]],
+                'requestBody' => self::jsonRequestBody([
+                    'after' => $after,
+                    'room' => ['type' => 'string', 'description' => 'Room from the last response. Omit to join.'],
+                    'snapshot' => ['type' => 'string', 'contentEncoding' => 'base64', 'description' => 'Full Yjs snapshot. Send with room and content to save.'],
+                    'content' => ['type' => 'string', 'description' => 'Markdown or carousel JSON text from the snapshot.'],
+                ], ['after']),
+                'responses' => [
+                    200 => ['description' => 'Draft state and synchronization cursor'],
+                    400 => ['description' => 'Invalid draft update'],
+                ] + $auth + [
+                    404 => ['description' => 'Page or carousel not found'],
+                    409 => ['description' => 'The room or revision is no longer usable'],
+                    413 => ['description' => 'Draft update exceeds 4 MiB'],
+                    422 => ['description' => 'Invalid Yjs state or carousel specification'],
+                    503 => ['description' => 'Draft synchronization temporarily unavailable'],
+                ],
+            ],
+            '/api/collaboration-poc/{room}/sync' => [
+                'summary' => 'Exchange updates in a collaboration demo room',
+                'requestBody' => self::jsonRequestBody([
+                    'after' => $after,
+                    'update' => ['type' => 'string', 'contentEncoding' => 'base64', 'description' => 'Optional Yjs update to append.'],
+                ], ['after']),
+                'responses' => [
+                    200 => ['description' => 'Cursor and updates since the supplied cursor'],
+                    400 => ['description' => 'Invalid cursor or update'],
+                ] + $auth + [
+                    409 => ['description' => 'The demo room was cleared'],
+                    413 => ['description' => 'Update exceeds 256 KiB'],
+                    503 => ['description' => 'Update storage temporarily unavailable'],
+                ],
+            ],
+            default => null,
+        };
+    }
+
+    /**
+     * @param array<string, array<string, mixed>> $properties
+     * @param list<string>                        $required
+     *
+     * @return array<string, mixed>
+     */
+    private static function jsonRequestBody(array $properties, array $required = []): array
+    {
+        $schema = ['type' => 'object', 'properties' => $properties];
+        if ([] !== $required) {
+            $schema['required'] = $required;
+        }
+
+        return ['required' => [] !== $required, 'content' => ['application/json' => ['schema' => $schema]]];
     }
 }

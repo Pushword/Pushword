@@ -47,7 +47,10 @@
     {% endblock %}
 
     {% block feed %}
-      <link rel="alternate" type="application/rss+xml" href="{{ apps.get().baseUrl|default('') }}/feed.xml" title="{{ apps.get().name|default('') }} &raquo; {{ 'feedAlternateTitle'|trans }}">
+      {% set site = apps.get() %}
+      {% set locale = apps.getLocale() %}
+      {% set feedPrefix = locale != site.locale and locale in site.locales ? locale ~ '/' : '' %}
+      <link rel="alternate" type="application/rss+xml" href="{{ site.baseUrl|default('') }}/{{ feedPrefix }}feed.xml" title="{{ site.name|default('') }} &raquo; {{ 'feedAlternateTitle'|trans }}">
     {% endblock %}
 
     {% block robots %}{% endblock %}

@@ -159,7 +159,8 @@ same line.
   It can also close the marker line — `> [!warning] Version {#version}` — the way a
   heading takes its anchor; write both and they merge.
 - Rendering goes through `/component/notice.html.twig`: override it in your theme to
-  change the palette, add icons, or drop the wrapper entirely.
+  change the palette, add icons, or drop the wrapper entirely. Notice fragments
+  use the active theme on every render, outside the shared Markdown fragment cache.
 
 A blockquote that does not open with a marker stays a plain blockquote, so quoting
 someone is unaffected.
@@ -179,9 +180,8 @@ the body as the `text` of an `acceptedAnswer`.
 The answer stays in the HTML while folded, so find-in-page reaches it — browsers open a
 `<details>` on a match — and so does a crawler.
 
-The `Question` is a top-level microdata item, not the `mainEntity` of a `FAQPage`: its
-render cache is shared by every page, so it cannot know whether the page is a FAQ. To
-declare FAQ pages, add `itemprop="mainEntity"` to your own
+The bundled template emits a top-level `Question`. To declare FAQ pages, add
+`itemprop="mainEntity"` to your own
 `component/notice/question.html.twig` and the
 `itemscope itemtype="https://schema.org/FAQPage"` scope to the content container.
 

@@ -52,6 +52,12 @@ final class MarkdownUtils
         return str_starts_with($text, '{') || str_starts_with($text, '<') || str_starts_with($text, '-->');
     }
 
+    public static function mayContainNotice(string $text): bool
+    {
+        // A notice can be nested in a list or another quote.
+        return str_contains($text, '[!') && 1 === preg_match('/>[ \t]*\[![a-z][a-z0-9_-]*\](?=\s|$)/i', $text);
+    }
+
     public static function detectMarkdownBlockType(string $text): string
     {
         $text = trim($text);

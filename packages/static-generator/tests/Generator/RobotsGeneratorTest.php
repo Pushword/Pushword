@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace Pushword\StaticGenerator\Tests\Generator;
 
+use Doctrine\ORM\EntityManagerInterface;
 use Override;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Pushword\Core\Entity\Page;
+use Pushword\Core\Repository\PageRepository;
 use Pushword\StaticGenerator\Generator\Compressor;
 use Pushword\StaticGenerator\Generator\PageGenerator;
 use Pushword\StaticGenerator\Generator\RobotsGenerator;
@@ -16,6 +20,46 @@ use Symfony\Component\Filesystem\Filesystem;
 
 final class RobotsGeneratorTest extends KernelTestCase
 {
+    /** @return iterable<string, array{string, string, string, string}> */
+    public static function feedHomepages(): iterable
+    {
+        yield 'localized homepage only' => ['homepage', 'localhost.dev', 'en', '/en'];
+        yield 'localized and canonical homepages' => ['kitchen-sink', 'localhost.dev', 'en', '/en'];
+        yield 'legacy homepage with no host' => ['homepage', '', 'homepage', '/'];
+    }
+
+    #[DataProvider('feedHomepages')]
+    public function testExportsMainFeedWhenLiveRouteCanResolveTheHomepage(string $originalSlug, string $host, string $slug, string $channelPath): void
+    {
+        $container = self::getContainer();
+        $repository = $container->get(PageRepository::class);
+        $id = $repository->getPage($originalSlug, 'localhost.dev')?->id;
+        self::assertIsInt($id);
+        $updateHomepage = $container->get(EntityManagerInterface::class)->createQuery(
+            'UPDATE '.Page::class.' p SET p.host = :host, p.slug = :slug WHERE p.id = :id',
+        )->setParameter('id', $id);
+
+        $staticDir = sys_get_temp_dir().'/pushword-robots-test-'.uniqid();
+        $generator = $container->get(GeneratorBag::class)->get(RobotsGenerator::class);
+        self::assertInstanceOf(RobotsGenerator::class, $generator);
+        $generator->setStaticAppGenerator($container->get(StaticAppGenerator::class));
+        $generator->setStaticDirOverride($staticDir);
+
+        try {
+            $updateHomepage->setParameter('host', $host)->setParameter('slug', $slug)->execute();
+            $generator->generate('localhost.dev');
+
+            $feed = $staticDir.'/feed.xml';
+            self::assertFileExists($feed);
+            $content = (string) file_get_contents($feed);
+            self::assertStringContainsString('<link>https://localhost.dev'.$channelPath.'</link>', $content);
+            self::assertStringContainsString('href="https://localhost.dev/feed.xml"', $content);
+        } finally {
+            $updateHomepage->setParameter('host', 'localhost.dev')->setParameter('slug', $originalSlug)->execute();
+            new Filesystem()->remove($staticDir);
+        }
+    }
+
     public function testFinishesSitemapAndFeedCompressionBeforeReturning(): void
     {
         self::bootKernel();

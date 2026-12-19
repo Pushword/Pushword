@@ -174,9 +174,12 @@ final class LinkGraphApiControllerTest extends WebTestCase
             [self::HOST.'/homepage' => [self::HOST.'/target'], self::HOST.'/other' => [self::HOST.'/target']],
         );
 
-        $body = $this->request('/api/link-graph?host='.self::HOST.'&page=target');
+        $body = $this->request('/api/link-graph?host='.self::HOST.'&page=%2Ftarget%2F');
 
         self::assertResponseIsSuccessful();
+        self::assertSame(3, $body['pageCount']);
+        self::assertSame(2, $body['edgeCount']);
+        self::assertSame(1, $body['orphanCount']);
         self::assertIsArray($body['pages']);
         self::assertCount(1, $body['pages']);
 
@@ -193,6 +196,10 @@ final class LinkGraphApiControllerTest extends WebTestCase
         $this->seed([self::HOST.'/homepage'], []);
 
         $this->request('/api/link-graph?host='.self::HOST.'&page=does-not-exist');
+
+        self::assertSame(Response::HTTP_NOT_FOUND, $this->client->getResponse()->getStatusCode());
+
+        $this->request('/api/link-graph?host='.self::HOST.'&page=%2F');
 
         self::assertSame(Response::HTTP_NOT_FOUND, $this->client->getResponse()->getStatusCode());
     }

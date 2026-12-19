@@ -12,8 +12,8 @@ Token-authenticated **REST API** mirroring the Pushword admin — manage Pages, 
 ## Features
 
 - REST endpoints for **Page, Media and page redirections**.
-- **Bearer-token** auth against the User `apiToken` (`pw:user:token` to fetch one).
-- **OpenAPI**-described, machine-readable docs endpoint.
+- **Bearer-token** authentication, with named tokens for installed admin actions.
+- **OpenAPI** discovery at `GET /api/docs`, with a compact section index at `?format=agent`.
 - Built for **scripted workflows** and external tooling (CI, headless editing).
 
 ## Installation

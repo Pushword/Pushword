@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Pushword\Core\Tests\Service;
 
+use IntlDateFormatter;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Pushword\Core\Repository\MediaRepository;
@@ -221,6 +222,24 @@ final class MarkdownParserCacheTest extends KernelTestCase
 
         self::assertSame($first, $second);
         self::assertNotSame([], $pool->getValues(), 'date() content is cached too (slight staleness is acceptable)');
+    }
+
+    public function testDateShortcodeUsesTheCurrentSiteLocaleWithASharedCache(): void
+    {
+        $container = self::getContainer();
+        $pool = new ArrayAdapter();
+        $markdown = 'Published in date(B)';
+
+        foreach (['fr', 'en'] as $locale) {
+            $apps = new SiteRegistry(['example.test' => ['locale' => $locale]], $container->get(TemplateResolver::class), new ParameterBag());
+            $parser = new MarkdownParser($container->get(LinkProvider::class), $container->get(MediaExtension::class), $apps, $container->get(Twig::class), $pool);
+            $month = new IntlDateFormatter($locale, IntlDateFormatter::FULL, IntlDateFormatter::NONE, pattern: 'MMMM')->format(time());
+            self::assertIsString($month);
+
+            self::assertSame('Published in '.$month, $parser->transformInline($markdown));
+            self::assertSame('<p>Published in '.$month."</p>\n", $parser->transform($markdown));
+            self::assertSame("<p>Intro</p>\n\n\n<p>Published in ".$month."</p>\n\n\n", $parser->transformBlocks(['Intro', $markdown]));
+        }
     }
 
     public function testYearsSinceShortcodeRefreshesDaily(): void

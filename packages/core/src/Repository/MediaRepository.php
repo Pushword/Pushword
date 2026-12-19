@@ -188,15 +188,21 @@ class MediaRepository extends ServiceEntityRepository implements ObjectRepositor
             return $this->fileNameToId;
         }
 
+        $current = $this->fileNameIndexLight['current'] ?? [];
+        $history = $this->fileNameIndexLight['history'] ?? [];
+        if ([] === $history) {
+            return $this->fileNameToId = $current;
+        }
+
         $map = [];
         // Current filename order determines the winner even after a duplicate row.
-        foreach ($this->fileNameIndexLight['current'] ?? [] as $id) {
-            foreach ($this->fileNameIndexLight['history'][$id] ?? [] as $name) {
+        foreach ($current as $id) {
+            foreach ($history[$id] ?? [] as $name) {
                 $map[$name] = $id;
             }
         }
 
-        return $this->fileNameToId = array_replace($map, $this->fileNameIndexLight['current'] ?? []);
+        return $this->fileNameToId = array_replace($map, $current);
     }
 
     /**

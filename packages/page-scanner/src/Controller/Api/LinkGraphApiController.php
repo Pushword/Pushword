@@ -57,16 +57,11 @@ final class LinkGraphApiController extends AbstractApiController
             ], JsonResponse::HTTP_NOT_FOUND);
         }
 
-        $graph = $this->builder->build($snapshot['nodes'], $snapshot['edges']);
         $slug = $request->query->getString('page', '');
-        $pages = '' === $slug
-            ? $graph['pages']
-            : array_values(array_filter(
-                $graph['pages'],
-                static fn (array $page): bool => $page['slug'] === trim($slug, '/'),
-            ));
+        $selectedSlug = '' === $slug ? null : trim($slug, '/');
+        $graph = $this->builder->build($snapshot['nodes'], $snapshot['edges'], $selectedSlug);
 
-        if ('' !== $slug && [] === $pages) {
+        if (null !== $selectedSlug && [] === $graph['pages']) {
             return $this->notFound('Page not in the graph (never scanned, or not indexable: unpublished, noindex, or a redirection).');
         }
 
@@ -82,7 +77,7 @@ final class LinkGraphApiController extends AbstractApiController
             'edgeCount' => $graph['edgeCount'],
             'orphanCount' => $graph['orphanCount'],
             'homepageScanned' => $graph['homepageScanned'],
-            'pages' => $pages,
+            'pages' => $graph['pages'],
         ]);
     }
 

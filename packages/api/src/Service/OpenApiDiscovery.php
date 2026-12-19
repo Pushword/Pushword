@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Pushword\Api\Service;
 
+use stdClass;
+
 final class OpenApiDiscovery
 {
     private const array METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'];
@@ -11,26 +13,30 @@ final class OpenApiDiscovery
     /** @return array<string, mixed>|null */
     public static function select(string $json, bool $agent, ?string $section, ?string $operation): ?array
     {
-        /** @var array{paths: array<string, array<string, mixed>>, components: array<string, array<string, mixed>>, security: list<array<string, mixed>>, ...} $document */
-        $document = json_decode($json, true, flags: \JSON_THROW_ON_ERROR);
+        /** @var array{paths: stdClass, components: stdClass, security: list<stdClass>, ...} $document */
+        $document = (array) json_decode($json, flags: \JSON_THROW_ON_ERROR);
         $methodKeys = array_flip(self::METHODS);
         $counts = [];
         $paths = [];
         $index = [];
         $security = $document['security'];
-        foreach ($document['paths'] as $path => $item) {
-            $methods = array_intersect_key($item, $methodKeys);
+        /** @var array<string, stdClass> $pathItems */
+        $pathItems = (array) $document['paths'];
+        foreach ($pathItems as $path => $item) {
+            $fields = (array) $item;
+            $methods = array_intersect_key($fields, $methodKeys);
             foreach ($methods as $method => $action) {
-                /** @var array{operationId?: string, x-pushword-section?: ?string, x-pushword-admin-route?: string, security?: list<array<string, mixed>>} $action */
-                $name = isset($action['x-pushword-admin-route'])
-                    ? 'admin.'.($action['x-pushword-section'] ?? 'full')
+                /** @var array{operationId?: string, x-pushword-section?: ?string, x-pushword-admin-route?: string, security?: list<stdClass>} $details */
+                $details = (array) $action;
+                $name = isset($details['x-pushword-admin-route'])
+                    ? 'admin.'.($details['x-pushword-section'] ?? 'full')
                     : self::resource($path);
                 $verb = strtoupper($method);
                 if (null !== $section && $name !== $section) {
                     continue;
                 }
 
-                if (null !== $operation && $operation !== $verb.' '.$path && $operation !== ($action['operationId'] ?? null)) {
+                if (null !== $operation && $operation !== $verb.' '.$path && $operation !== ($details['operationId'] ?? null)) {
                     continue;
                 }
 
@@ -42,9 +48,9 @@ final class OpenApiDiscovery
                 }
 
                 // Preserve shared path parameters and other Path Item fields.
-                $paths[$path] ??= array_diff_key($item, $methodKeys);
+                $paths[$path] ??= array_diff_key($fields, $methodKeys);
                 $paths[$path][$method] = $action;
-                array_push($security, ...($action['security'] ?? []));
+                array_push($security, ...($details['security'] ?? []));
             }
         }
 
@@ -70,16 +76,22 @@ final class OpenApiDiscovery
             unset($document['x-pushword-page-properties']);
         }
 
-        $used = ['securitySchemes' => array_merge(...$security)];
-        self::collectReferences($paths, $document['components'], $used);
-        foreach ($document['components'] as $group => $entries) {
-            $selected = array_intersect_key($entries, $used[$group] ?? []);
-            if ([] === $selected) {
-                unset($document['components'][$group]);
-            } else {
-                $document['components'][$group] = $selected;
+        /** @var array<string, stdClass|array<array-key, mixed>> $components */
+        $components = (array) $document['components'];
+        $used = ['securitySchemes' => []];
+        foreach ($security as $requirement) {
+            $used['securitySchemes'] += array_fill_keys(array_keys((array) $requirement), true);
+        }
+        self::collectReferences($paths, $components, $used);
+        $selectedComponents = [];
+        foreach ($components as $group => $entries) {
+            $selected = array_intersect_key((array) $entries, $used[$group] ?? []);
+            if ([] !== $selected) {
+                $selectedComponents[$group] = (object) $selected;
             }
         }
+
+        $document['components'] = (object) $selectedComponents;
 
         return $document;
     }
@@ -92,14 +104,14 @@ final class OpenApiDiscovery
     }
 
     /**
-     * @param array<array-key, mixed>             $node
-     * @param array<string, array<string, mixed>> $components
-     * @param array<string, array<string, mixed>> $used
+     * @param array<array-key, mixed>|stdClass                $node
+     * @param array<string, stdClass|array<array-key, mixed>> $components
+     * @param array<string, array<array-key, true>>           $used
      */
-    private static function collectReferences(array $node, array $components, array &$used): void
+    private static function collectReferences(array|stdClass $node, array $components, array &$used): void
     {
-        foreach ($node as $key => $value) {
-            if (\is_array($value)) {
+        foreach ((array) $node as $key => $value) {
+            if (\is_array($value) || $value instanceof stdClass) {
                 self::collectReferences($value, $components, $used);
 
                 continue;
@@ -110,8 +122,8 @@ final class OpenApiDiscovery
             }
 
             [, $group, $name] = $parts;
-            $target = $components[$group][$name] ?? null;
-            if (\is_array($target) && ! isset($used[$group][$name])) {
+            $target = ((array) ($components[$group] ?? []))[$name] ?? null;
+            if ((\is_array($target) || $target instanceof stdClass) && ! isset($used[$group][$name])) {
                 $used[$group][$name] = true;
                 self::collectReferences($target, $components, $used);
             }

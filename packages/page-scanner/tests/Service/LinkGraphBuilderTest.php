@@ -180,6 +180,24 @@ final class LinkGraphBuilderTest extends TestCase
         );
     }
 
+    public function testSelectedSlugKeepsWholeGraphTotalsAndOrdering(): void
+    {
+        $nodes = ['a.tld/target', 'b.tld/target', 'a.tld/isolated', 'a.tld/homepage', 'b.tld/homepage', 'b.tld/source'];
+        $edges = [
+            'a.tld/homepage' => ['a.tld/target', 'b.tld/target'],
+            'b.tld/homepage' => ['b.tld/source'],
+            'b.tld/source' => ['a.tld/target'],
+        ];
+        $builder = new LinkGraphBuilder();
+        $full = $builder->build($nodes, $edges);
+        $selected = $builder->build($nodes, $edges, 'target');
+
+        self::assertSame(['b.tld', 'a.tld'], array_column($selected['pages'], 'host'));
+        $full['pages'] = array_values(array_filter($full['pages'], static fn (array $page): bool => 'target' === $page['slug']));
+        self::assertSame($full, $selected);
+        self::assertSame(3, $selected['orphanCount']);
+    }
+
     public function testFlagsAGraphWhoseHomepageWasNeverScanned(): void
     {
         $graph = new LinkGraphBuilder()->build(['a.tld/one', 'a.tld/two'], []);

@@ -183,7 +183,7 @@ Your content here...</pre>
     <dl class="grid sm:grid-cols-2 gap-x-10 gap-y-10 mb-14">
       <div>
         <dt class="text-lg font-semibold mb-2 text-stone-900 dark:text-stone-100">Self-describing</dt>
-        <dd class="text-stone-600 dark:text-stone-300 text-[15px]"><code class="font-mono text-[oklch(45%_0.13_35)] dark:text-[oklch(70%_0.13_35)]">GET /api/docs</code> returns a live OpenAPI 3.1 spec built from the controllers themselves. An agent discovers every route and field before it authenticates — no docs to ship, never out of date.</dd>
+        <dd class="text-stone-600 dark:text-stone-300 text-[15px]"><code class="font-mono text-[oklch(45%_0.13_35)] dark:text-[oklch(70%_0.13_35)]">GET /api/docs?format=agent</code> lists the API sections installed on the site. Before authenticating, an agent can request the OpenAPI 3.1 contract for the section or operation it needs.</dd>
       </div>
       <div>
         <dt class="text-lg font-semibold mb-2 text-stone-900 dark:text-stone-100">Token-efficient edits</dt>

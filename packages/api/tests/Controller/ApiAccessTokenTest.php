@@ -12,9 +12,12 @@ use Pushword\Core\Entity\ApiAccessToken;
 use Pushword\Core\Entity\EntityClassRegistry;
 use Pushword\Core\Entity\Page;
 use Pushword\Core\Entity\User;
+use Pushword\Core\Repository\MediaRepository;
+use Pushword\Core\Repository\PageRepository;
 use Pushword\Core\Repository\UserRepository;
 use Pushword\Core\Security\ApiTokenStore;
 use Pushword\Core\Site\SiteRegistry;
+use Pushword\Core\Tests\Perf\QueryCountingTrait;
 use Pushword\Newsletter\Entity\EmailBlock;
 use Pushword\Repurpose\Entity\SocialPost;
 use Pushword\Snippet\Entity\Snippet;
@@ -28,6 +31,8 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 #[Group('integration')]
 final class ApiAccessTokenTest extends WebTestCase
 {
+    use QueryCountingTrait;
+
     private KernelBrowser $client;
 
     private EntityManagerInterface $entities;
@@ -290,6 +295,36 @@ final class ApiAccessTokenTest extends WebTestCase
             self::assertSame(['id', 'filename'], array_keys($item));
             self::assertIsInt($item['id']);
             self::assertIsString($item['filename']);
+        }
+    }
+
+    public function testCompactMediaTableSkipsTagSuggestionQueries(): void
+    {
+        $token = $this->issue(['section:media'], null);
+        $pageTagsQuery = self::getContainer()->get(PageRepository::class)->createQueryBuilder('p')
+            ->select('p.tags')->setMaxResults(30000)->getQuery()->getSQL();
+        $mediaTagsQuery = self::getContainer()->get(MediaRepository::class)->createQueryBuilder('m')
+            ->select('m.tags')->setMaxResults(30000)->getQuery()->getSQL();
+        $url = '/api/admin/media?view=table';
+
+        $this->startCountingQueries($this->entities->getConnection());
+
+        try {
+            $this->send('GET', $url.'&apiView=items', $token);
+            self::assertResponseIsSuccessful();
+            self::assertArrayHasKey('items', $this->decode());
+            self::assertNotContains($pageTagsQuery, $this->queryCounter->queries);
+            self::assertNotContains($mediaTagsQuery, $this->queryCounter->queries);
+
+            $this->client->request('GET', $url, server: [
+                'HTTP_ACCEPT' => 'text/html', 'HTTP_AUTHORIZATION' => 'Bearer '.$token,
+            ]);
+            self::assertResponseIsSuccessful();
+            self::assertSelectorExists('#pw-media-table[data-all-tags]');
+            self::assertContains($pageTagsQuery, $this->queryCounter->queries);
+            self::assertContains($mediaTagsQuery, $this->queryCounter->queries);
+        } finally {
+            $this->stopCountingQueries();
         }
     }
 

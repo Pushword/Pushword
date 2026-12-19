@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pushword\StaticGenerator\Generator;
 
 use Override;
+use Pushword\Core\Controller\PageResolver;
 use Pushword\Core\Entity\Page;
 
 class RobotsGenerator extends PageGenerator
@@ -45,10 +46,11 @@ class RobotsGenerator extends PageGenerator
 
     protected function generateFeed(string $locale): void
     {
-        if (! $this->getPageRepository()->getPage('homepage', $this->app->getMainHost()) instanceof Page) {
+        $hosts = $this->app->getHostForDoctrineSearch();
+        $pages = $this->getPageRepository();
+        if (! $pages->getPage('homepage', $hosts) instanceof Page
+            && ! $pages->getPage(PageResolver::normalizeSlug($locale), $hosts) instanceof Page) {
             return;
-            // we can't generate main feed if no homepage exist
-            // because mainFeed rely on homepage data
         }
 
         $liveUri = $this->generateLivePathFor(

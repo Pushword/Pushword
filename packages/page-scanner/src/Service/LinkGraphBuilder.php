@@ -34,12 +34,13 @@ final class LinkGraphBuilder
     public const int ORPHAN_MAX_INBOUND = 1;
 
     /**
-     * @param list<string>                $nodes a `host/slug` per scanned page
-     * @param array<string, list<string>> $edges source `host/slug` => target `host/slug`[]
+     * @param list<string>                $nodes        a `host/slug` per scanned page
+     * @param array<string, list<string>> $edges        source `host/slug` => target `host/slug`[]
+     * @param ?string                     $selectedSlug restrict page rows to this slug while keeping whole-graph totals
      *
      * @return LinkGraph
      */
-    public function build(array $nodes, array $edges): array
+    public function build(array $nodes, array $edges, ?string $selectedSlug = null): array
     {
         $known = array_fill_keys($nodes, true);
 
@@ -66,13 +67,19 @@ final class LinkGraphBuilder
         $depth = $this->computeDepth($nodes, $outbound);
 
         $pages = [];
+        $orphanCount = 0;
         foreach ($nodes as $node) {
             [$host, $slug] = explode('/', $node, 2);
+            $inboundCount = \count($inbound[$node]);
+            $orphanCount += (int) self::isOrphan(['slug' => $slug, 'inboundCount' => $inboundCount]);
+            if (null !== $selectedSlug && $slug !== $selectedSlug) {
+                continue;
+            }
 
             $pages[] = [
                 'host' => $host,
                 'slug' => $slug,
-                'inboundCount' => \count($inbound[$node]),
+                'inboundCount' => $inboundCount,
                 'outboundCount' => \count($outbound[$node]),
                 'inbound' => $inbound[$node],
                 'depth' => $depth[$node] ?? null,
@@ -86,7 +93,7 @@ final class LinkGraphBuilder
         return [
             'pageCount' => \count($nodes),
             'edgeCount' => $edgeCount,
-            'orphanCount' => \count(array_filter($pages, self::isOrphan(...))),
+            'orphanCount' => $orphanCount,
             'homepageScanned' => $this->hasHomepage($nodes),
             'pages' => $pages,
         ];
@@ -98,7 +105,7 @@ final class LinkGraphBuilder
      * the root never is, however few links point back to it. A locale home
      * (slug `fr/homepage`) is not a root and has to earn its links like any page.
      *
-     * @param LinkGraphPage $page
+     * @param array{slug: string, inboundCount: int, ...} $page
      */
     public static function isOrphan(array $page): bool
     {

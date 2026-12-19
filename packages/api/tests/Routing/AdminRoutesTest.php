@@ -148,14 +148,13 @@ final class AdminRoutesTest extends TestCase
         self::assertSame('1.0.0', $spec['info']['version']);
         self::assertSame([['bearerAuth' => []]], $spec['security']);
         self::assertIsArray($spec['components']);
-        self::assertArrayHasKey('requestBodies', $spec['components']);
         self::assertSame([
             'securitySchemes' => [
                 'bearerAuth' => ['type' => 'http', 'scheme' => 'bearer', 'bearerFormat' => 'opaque'],
                 'siteKey' => ['type' => 'apiKey', 'in' => 'header', 'name' => 'X-Key'],
             ],
             'schemas' => ['Site' => ['type' => 'object']],
-        ], array_diff_key($spec['components'], ['requestBodies' => true]));
+        ], $spec['components']);
         $paths = $spec['paths'];
         self::assertIsArray($paths);
         self::assertSame(['post' => ['summary' => 'Add site'], 'get' => ['summary' => 'Site details']], $paths['/api/site']);
@@ -173,6 +172,73 @@ final class AdminRoutesTest extends TestCase
             self::assertArrayNotHasKey('x-pushword-admin-route', $operation);
             self::assertNotEmpty($operation['summary']);
         }
+    }
+
+    public function testNativeSyncOperationsExposeTheirJsonContracts(): void
+    {
+        $routes = new RouteCollection();
+        $requests = [
+            '/api/flat/lock' => ['host', 'reason', 'ttl'],
+            '/api/flat/unlock' => ['host'],
+            '/api/pages/{id}/draft' => ['after', 'room', 'snapshot', 'content'],
+            '/api/repurpose/{id}/draft' => ['after', 'room', 'snapshot', 'content'],
+            '/api/collaboration-poc/{room}/sync' => ['after', 'update'],
+        ];
+        foreach (array_keys($requests) as $path) {
+            $routes->add($path, new Route($path, methods: ['POST']));
+        }
+
+        $routes->add('status', new Route('/api/flat/status', methods: ['GET']));
+        $docs = new DocsApiController($this->builder($routes), new ArrayAdapter(), false);
+        $full = $this->requestDocs($docs, []);
+        self::assertIsArray($full['paths']);
+        foreach ($requests as $path => $properties) {
+            $spec = $this->requestDocs($docs, ['operation' => 'POST '.$path]);
+            self::assertSame([$path => $full['paths'][$path]], $spec['paths']);
+            self::assertIsArray($full['paths'][$path]);
+            $operation = $full['paths'][$path]['post'];
+            self::assertIsArray($operation);
+            $request = $operation['requestBody'];
+            self::assertIsArray($request);
+            $required = 'after' === $properties[0];
+            self::assertArrayHasKey('required', $request);
+            self::assertSame($required, $request['required']);
+            self::assertIsArray($request['content']);
+            self::assertSame(['application/json'], array_keys($request['content']));
+            self::assertIsArray($request['content']['application/json']);
+            $schema = $request['content']['application/json']['schema'];
+            self::assertIsArray($schema);
+            self::assertIsArray($schema['properties']);
+            self::assertSame($properties, array_keys($schema['properties']));
+            self::assertSame($required ? ['after'] : [], $schema['required'] ?? []);
+            if ($required) {
+                $cursor = $schema['properties']['after'];
+                self::assertIsArray($cursor);
+                self::assertSame('integer', $cursor['type']);
+                self::assertSame(0, $cursor['minimum']);
+            }
+
+            if (str_ends_with($path, '/draft')) {
+                self::assertIsArray($operation['parameters']);
+                self::assertSame(['id', 'If-Match'], array_column($operation['parameters'], 'name'));
+                self::assertIsArray($schema['properties']['snapshot']);
+                self::assertSame('base64', $schema['properties']['snapshot']['contentEncoding']);
+            }
+
+            if ('/api/flat/lock' === $path || $required) {
+                self::assertIsArray($operation['responses']);
+                self::assertArrayHasKey(409, $operation['responses']);
+            }
+        }
+
+        $status = $this->requestDocs($docs, ['operation' => 'status_GET']);
+        self::assertIsArray($status['paths']);
+        self::assertIsArray($status['paths']['/api/flat/status']);
+        $operation = $status['paths']['/api/flat/status']['get'];
+        self::assertIsArray($operation);
+        self::assertArrayNotHasKey('requestBody', $operation);
+        self::assertIsArray($operation['parameters']);
+        self::assertSame(['host'], array_column($operation['parameters'], 'name'));
     }
 
     public function testCompactViewIsAdvertisedOnlyForListReads(): void
@@ -439,6 +505,30 @@ final class AdminRoutesTest extends TestCase
         self::assertSame(['Node'], array_keys($spec['components']['schemas']));
         self::assertIsArray($spec['components']['securitySchemes']);
         self::assertSame(['bearerAuth', 'treeKey'], array_keys($spec['components']['securitySchemes']));
+    }
+
+    public function testFilteredOpenApiPreservesJsonObjectsAndArrays(): void
+    {
+        $controller = new class implements ApiControllerInterface {
+            public static function describe(): array
+            {
+                return ['paths' => ['/api/example' => ['get' => [
+                    'responses' => ['200' => [
+                        'description' => 'An unconstrained response',
+                        'content' => ['application/json' => [
+                            'schema' => (object) [],
+                            'example' => ['map' => (object) ['zero'], 'list' => []],
+                        ]],
+                    ]],
+                ]]]];
+            }
+        };
+        $docs = new DocsApiController($this->builder(new RouteCollection(), $controller), new ArrayAdapter(), false);
+        $content = $docs->index(new Request(['operation' => 'GET /api/example']))->getContent();
+
+        self::assertIsString($content);
+        self::assertStringContainsString('"schema":{}', $content);
+        self::assertStringContainsString('"example":{"map":{"0":"zero"},"list":[]}', $content);
     }
 
     public function testDiscoveryErrorsNeverReturnTheFullSpec(): void

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pushword\Admin\Twig;
 
 use Pushword\Core\Entity\Page;
+use Pushword\Core\Repository\MediaRepository;
 use Pushword\Core\Repository\PageRepository;
 use Pushword\Core\Twig\MediaExtension;
 
@@ -21,6 +22,7 @@ class AdminExtension implements ResetInterface
     public function __construct(
         private readonly PageRepository $pageRepository,
         private readonly MediaExtension $mediaExtension,
+        private readonly MediaRepository $mediaRepository,
     ) {
     }
 
@@ -40,6 +42,13 @@ class AdminExtension implements ResetInterface
         $key = $host ?? '';
 
         return $this->cache[$key] ??= json_encode($this->pageRepository->getAllTags($host));
+    }
+
+    /** @return string[] */
+    #[AsTwigFunction('pw_media_tag_suggestions')]
+    public function getMediaTagSuggestions(): array
+    {
+        return $this->mediaRepository->getAllTags();
     }
 
     /**
