@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Pushword\Core\Service\Markdown;
 
+use Exception;
 use League\CommonMark\Environment\Environment;
 use League\CommonMark\Extension\Attributes\AttributesExtension;
 use League\CommonMark\Extension\CommonMark\CommonMarkCoreExtension;
@@ -243,20 +244,76 @@ class MarkdownParser implements ResetInterface
      */
     private function convertCached(string $keyPrefix, string $text, bool $inline): string
     {
+        return $this->literal($text, $inline) ?? $this->cached($keyPrefix, $text, fn (): string => $this->convert($text, $inline));
+    }
+
+    private function literal(string $text, bool $inline): ?string
+    {
         if ('' === $text) {
             return '';
         }
 
-        // The allowlist excludes Markdown delimiters and the zero that can start a phone number.
-        if (! str_contains($text, '0')
-            && 1 === preg_match('/\A\p{L}[\p{L}\p{M}\p{N} \x{00A0}\x{202F}\'"’.,;:!?«»“”–—…-]*\z/u', $text)) {
-            $escaped = str_replace('"', '&quot;', $text);
-
-            return $inline ? $escaped : '<p>'.$escaped."</p>\n";
+        if (! $this->isLiteral($text)) {
+            return null;
         }
 
+        $escaped = str_replace('"', '&quot;', $text);
+
+        return $inline ? $escaped : '<p>'.$escaped."</p>\n";
+    }
+
+    private function isLiteral(string $text): bool
+    {
+        // The allowlist excludes Markdown delimiters and the zero that can start a phone number.
+        return '' === $text || (! str_contains($text, '0')
+            && 1 === preg_match('/\A\p{L}[\p{L}\p{M}\p{N} \x{00A0}\x{202F}\'"’.,;:!?«»“”–—…-]*\z/u', $text));
+    }
+
+    /**
+     * Cache consecutive text blocks together to avoid a file for every paragraph.
+     * Each block is still parsed independently. The positions are for diagnostics
+     * only, so moving a run within a page does not invalidate it.
+     *
+     * @param array<int, string> $blocks
+     */
+    public function transformBlocks(array $blocks): string
+    {
+        if (1 === \count($blocks) || ! $this->cache instanceof CacheItemPoolInterface
+            || array_all($blocks, $this->isLiteral(...))) {
+            return $this->renderBlocks($blocks, useFragmentCache: true);
+        }
+
+        return $this->cached('pw_mdb.', serialize(array_values($blocks)), fn (): string => $this->renderBlocks($blocks, useFragmentCache: false));
+    }
+
+    /** @param array<int, string> $blocks */
+    private function renderBlocks(array $blocks, bool $useFragmentCache): string
+    {
+        $html = '';
+        foreach ($blocks as $index => $block) {
+            try {
+                $content = $useFragmentCache
+                    ? $this->transform($block)
+                    : $this->literal($block, false) ?? $this->convert($block, false);
+                $html .= $content."\n\n";
+            } catch (Exception $error) {
+                throw self::blockError($index, $block, $error);
+            }
+        }
+
+        return $html;
+    }
+
+    public static function blockError(int $index, string $part, Exception $error): Exception
+    {
+        return new Exception(\sprintf('Error in markdown block #%d: "%s" — %s', $index + 1, mb_substr(trim($part), 0, 100), $error->getMessage()), 0, $error);
+    }
+
+    /** @param callable(): string $render */
+    private function cached(string $keyPrefix, string $text, callable $render): string
+    {
         if (! $this->cache instanceof CacheItemPoolInterface) {
-            return $this->convert($text, $inline);
+            return $render();
         }
 
         try {
@@ -267,10 +324,10 @@ class MarkdownParser implements ResetInterface
             }
         } catch (Throwable) {
             // A cache backend hiccup must never break rendering.
-            return $this->convert($text, $inline);
+            return $render();
         }
 
-        $html = $this->convert($text, $inline);
+        $html = $render();
 
         try {
             $item->set($html);

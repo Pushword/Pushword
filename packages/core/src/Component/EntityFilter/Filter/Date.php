@@ -45,6 +45,10 @@ class Date implements FilterInterface
 
     public function convertDateShortCode(string $string, ?string $locale = null): string
     {
+        if (false === stripos($string, 'date(') && ! str_contains($string, 'Since(')) {
+            return $string;
+        }
+
         $locale = null !== $locale ? $this->convertLocale($locale) : 'fr_FR';
         $intlDateFormatter = $this->getFormatter($locale);
 

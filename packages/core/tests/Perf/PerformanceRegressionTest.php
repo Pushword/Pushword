@@ -406,11 +406,11 @@ final class PerformanceRegressionTest extends KernelTestCase
             $this->mediaRepo->warmupFileNameIndexLight();
 
             $index = $this->readFileNameIndex();
-            $entries = \count($index);
+            $entries = \count($this->mediaRepo->getFileNameToIdMap());
             self::assertGreaterThanOrEqual(300, $entries);
 
             $payloadSize = \strlen(serialize($index));
-            $budget = 120 * $entries;
+            $budget = 36 * $entries;
 
             self::assertLessThan(
                 $budget,
@@ -487,14 +487,14 @@ final class PerformanceRegressionTest extends KernelTestCase
     }
 
     /**
-     * @return array<string, array{id: int, fileName: string, fileNameHistory: list<string>}>
+     * @return array<mixed>
      */
     private function readFileNameIndex(): array
     {
         $prop = new ReflectionProperty(MediaRepository::class, 'fileNameIndexLight');
-        /** @var array<string, array{id: int, fileName: string, fileNameHistory: list<string>}>|null $value */
+        /** @var array<mixed> $value */
         $value = $prop->getValue($this->mediaRepo);
 
-        return $value ?? [];
+        return $value;
     }
 }

@@ -8,6 +8,7 @@ use Doctrine\Bundle\DoctrineBundle\Attribute\AsDoctrineListener;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Common\Collections\Selectable;
 use Doctrine\ORM\Events;
+use Doctrine\ORM\Query;
 use Doctrine\ORM\Query\Expr;
 use Doctrine\ORM\Query\Expr\Orx;
 use Doctrine\Persistence\ManagerRegistry;
@@ -27,6 +28,8 @@ use Symfony\Contracts\Service\ResetInterface;
  * @implements Selectable<int, Media>
  * @implements ObjectRepository<Media>
  *
+ * @phpstan-type FileNameIndex array{current: array<string, int>, history: array<int, list<string>>}
+ *
  * @method Media[] findAll()
  */
 #[AsDoctrineListener(event: Events::onClear)]
@@ -36,7 +39,7 @@ class MediaRepository extends ServiceEntityRepository implements ObjectRepositor
 
     public const string VERSION_CACHE_KEY = 'pw.media.version';
 
-    public const string INDEX_CACHE_KEY_PREFIX = 'pw.media.filename_index.v';
+    public const string INDEX_CACHE_KEY_PREFIX = 'pw.media.filename_index.2.v';
 
     private const int INDEX_CACHE_TTL = 86400;
 
@@ -46,12 +49,10 @@ class MediaRepository extends ServiceEntityRepository implements ObjectRepositor
     public PageRepository $pageRepository;
 
     /**
-     * Lightweight filename index. Scalar rows only — enough to resolve a
-     * filename to a Media id without hydrating the full entity. Built via a
-     * single DQL array-hydration query, then optionally persisted to cache.pushword_media
-     * across requests and invalidated by bumping a version counter on writes.
+     * Store every current name once and only allocate history lists for renamed
+     * media. The cache key includes the layout version as well as the write counter.
      *
-     * @var array<string, array{id: int, fileName: string, fileNameHistory: list<string>}>|null
+     * @var FileNameIndex|null
      */
     private ?array $fileNameIndexLight = null;
 
@@ -133,7 +134,7 @@ class MediaRepository extends ServiceEntityRepository implements ObjectRepositor
 
         $indexItem = $cache->getItem(self::INDEX_CACHE_KEY_PREFIX.$version);
         if ($indexItem->isHit()) {
-            /** @var array<string, array{id: int, fileName: string, fileNameHistory: list<string>}> $index */
+            /** @var FileNameIndex $index */
             $index = $indexItem->get();
             $this->rememberIndex($index, $version);
 
@@ -148,7 +149,7 @@ class MediaRepository extends ServiceEntityRepository implements ObjectRepositor
         // static generator rendering synchronously from a postPersist while
         // media rows are not flushed yet) would poison every later consumer
         // at this version with a hit that misses all media.
-        if ([] === $index) {
+        if ([] === $index['current']) {
             return;
         }
 
@@ -159,7 +160,7 @@ class MediaRepository extends ServiceEntityRepository implements ObjectRepositor
     }
 
     /**
-     * @param array<string, array{id: int, fileName: string, fileNameHistory: list<string>}> $index
+     * @param FileNameIndex $index
      */
     private function rememberIndex(array $index, int $version): void
     {
@@ -188,48 +189,45 @@ class MediaRepository extends ServiceEntityRepository implements ObjectRepositor
         }
 
         $map = [];
-        foreach ($this->fileNameIndexLight ?? [] as $entry) {
-            foreach ($entry['fileNameHistory'] as $historicalFileName) {
-                $map[$historicalFileName] = $entry['id'];
+        // Current filename order determines the winner even after a duplicate row.
+        foreach ($this->fileNameIndexLight['current'] ?? [] as $id) {
+            foreach ($this->fileNameIndexLight['history'][$id] ?? [] as $name) {
+                $map[$name] = $id;
             }
         }
 
-        foreach ($this->fileNameIndexLight ?? [] as $entry) {
-            $map[$entry['fileName']] = $entry['id'];
-        }
-
-        return $this->fileNameToId = $map;
+        return $this->fileNameToId = array_replace($map, $this->fileNameIndexLight['current'] ?? []);
     }
 
     /**
-     * @return array<string, array{id: int, fileName: string, fileNameHistory: list<string>}>
+     * @return FileNameIndex
      */
     private function buildFileNameIndex(): array
     {
-        /** @var list<array{id: int|string, fileName: string, fileNameHistory: mixed}> $rows */
+        /** @var iterable<array{id: int|string, fileName: string, fileNameHistory: mixed}> $rows */
         $rows = $this->createQueryBuilder('m')
             ->select('m.id AS id, m.fileName AS fileName, m.fileNameHistory AS fileNameHistory')
             ->getQuery()
-            ->getArrayResult();
+            ->toIterable([], Query::HYDRATE_ARRAY);
 
-        $index = [];
+        $current = [];
+        $history = [];
         foreach ($rows as $row) {
-            $history = $row['fileNameHistory'];
-            if (! \is_array($history)) {
-                $history = [];
+            $id = (int) $row['id'];
+            $name = $row['fileName'];
+            if (isset($current[$name])) {
+                // A later row with the same filename replaces the entire previous entry.
+                unset($history[$current[$name]]);
             }
 
-            /** @var list<string> $historyList */
-            $historyList = array_values(array_filter($history, \is_string(...)));
-
-            $index[$row['fileName']] = [
-                'id' => (int) $row['id'],
-                'fileName' => $row['fileName'],
-                'fileNameHistory' => $historyList,
-            ];
+            $current[$name] = $id;
+            $names = $row['fileNameHistory'];
+            if (\is_array($names) && [] !== $names) {
+                $history[$id] = array_values(array_filter($names, \is_string(...)));
+            }
         }
 
-        return $index;
+        return ['current' => $current, 'history' => $history];
     }
 
     private function readVersion(): int
@@ -320,12 +318,9 @@ class MediaRepository extends ServiceEntityRepository implements ObjectRepositor
     {
         $this->warmupFileNameIndexLight();
 
-        $entry = $this->fileNameIndexLight[$fileName] ?? null;
-        if (null === $entry) {
-            return null;
-        }
+        $id = $this->fileNameIndexLight['current'][$fileName] ?? null;
 
-        return $this->resolveIndexedId($entry['id'], $fileName);
+        return null === $id ? null : $this->resolveIndexedId($id, $fileName);
     }
 
     /**
@@ -335,16 +330,16 @@ class MediaRepository extends ServiceEntityRepository implements ObjectRepositor
     {
         $this->warmupFileNameIndexLight();
 
-        $entry = $this->fileNameIndexLight[$fileName] ?? null;
-        if (null !== $entry) {
-            return $this->resolveIndexedId($entry['id'], $fileName);
+        $id = $this->fileNameIndexLight['current'][$fileName] ?? null;
+        if (null !== $id) {
+            return $this->resolveIndexedId($id, $fileName);
         }
 
         if (null === $this->historicalFileNameToId) {
             $this->historicalFileNameToId = [];
-            foreach ($this->fileNameIndexLight ?? [] as $candidate) {
-                foreach ($candidate['fileNameHistory'] as $oldName) {
-                    $this->historicalFileNameToId[$oldName] ??= $candidate['id'];
+            foreach ($this->fileNameIndexLight['current'] ?? [] as $owner) {
+                foreach ($this->fileNameIndexLight['history'][$owner] ?? [] as $oldName) {
+                    $this->historicalFileNameToId[$oldName] ??= $owner;
                 }
             }
         }
@@ -371,9 +366,9 @@ class MediaRepository extends ServiceEntityRepository implements ObjectRepositor
         }
 
         $this->rememberIndex($this->buildFileNameIndex(), $this->readVersion());
-        $entry = $this->fileNameIndexLight[$fileName] ?? null;
+        $id = $this->fileNameIndexLight['current'][$fileName] ?? null;
 
-        return null !== $entry ? $this->find($entry['id']) : null;
+        return null !== $id ? $this->find($id) : null;
     }
 
     /**

@@ -38,24 +38,40 @@ class Markdown implements FilterInterface
         // Convert inline heading attributes `## Title {#id}` to block syntax `{#id}\n## Title`
         $text = preg_replace('/^(#{1,6}\s.+?)[\t ]*(\{[#.][^}]+(?<!#)\})\h*\r?$/mu', "$2\n$1", $text);
 
-        $textPartList = MarkdownUtils::prepareText($text);
+        $textPartList = array_values(MarkdownUtils::prepareText($text));
 
         if ($this->markdownParser->hasNativeMarkdown()) {
-            return $this->renderNativeBatch(array_values($textPartList), $manager);
+            return $this->renderNativeBatch($textPartList, $manager);
         }
 
-        // must take care of code block
-
         $filteredText = '';
+        $blocks = [];
         foreach ($textPartList as $index => $textPart) {
+            // Flush before Twig can change the render context. Keep image invalidation
+            // local to the image and never cache raw HTML as a Markdown paragraph.
+            $group = ! $this->needsTwigProtection($textPart)
+                && ! str_contains($textPart, '![')
+                && ! MarkdownUtils::isItRawBlock($textPart);
+            if (! $group && [] !== $blocks) {
+                $filteredText .= $this->markdownParser->transformBlocks($blocks);
+                $blocks = [];
+            }
+
             try {
-                $filteredText .= $this->transformPart($textPart, $manager)."\n\n";
+                [$content, $needsMarkdown] = $this->preparePart($textPart, $manager);
+                if ($group) {
+                    $blocks[$index] = $content;
+
+                    continue;
+                }
+
+                $filteredText .= ($needsMarkdown ? $this->markdownParser->transform($content) : $content)."\n\n";
             } catch (Exception $e) {
-                throw $this->blockError($index, $textPart, $e);
+                throw MarkdownParser::blockError($index, $textPart, $e);
             }
         }
 
-        return $filteredText;
+        return [] === $blocks ? $filteredText : $filteredText.$this->markdownParser->transformBlocks($blocks);
     }
 
     /** @param list<string> $parts */
@@ -67,7 +83,7 @@ class Markdown implements FilterInterface
             try {
                 [$content, $needsMarkdown] = $this->preparePart($part, $manager);
             } catch (Exception $e) {
-                throw $this->blockError($index, $part, $e);
+                throw MarkdownParser::blockError($index, $part, $e);
             }
 
             $prepared[] = [$content, $needsMarkdown];
@@ -90,9 +106,9 @@ class Markdown implements FilterInterface
         foreach ($prepared as $index => [$content, $needsMarkdown]) {
             if ($needsMarkdown) {
                 try {
-                    $content = $native[$markdownIndex] ?? $this->parseMarkdown($content);
+                    $content = $native[$markdownIndex] ?? $this->markdownParser->transform($content);
                 } catch (Exception $e) {
-                    throw $this->blockError($index, $parts[$index], $e);
+                    throw MarkdownParser::blockError($index, $parts[$index], $e);
                 }
 
                 ++$markdownIndex;
@@ -104,21 +120,10 @@ class Markdown implements FilterInterface
         return $filteredText;
     }
 
-    private function blockError(int $index, string $part, Exception $error): Exception
+    private function needsTwigProtection(string $text): bool
     {
-        return new Exception(\sprintf('Error in markdown block #%d: "%s" — %s', $index + 1, mb_substr(trim($part), 0, 100), $error->getMessage()), 0, $error);
-    }
-
-    private function parseMarkdown(string $text): string
-    {
-        return $this->markdownParser->transform($text);
-    }
-
-    private function transformPart(string $text, Manager $manager): string
-    {
-        [$content, $needsMarkdown] = $this->preparePart($text, $manager);
-
-        return $needsMarkdown ? $this->parseMarkdown($content) : $content;
+        // Braces may start Twig or an attribute. Code delimiters must stay protected.
+        return str_contains($text, '{') || str_contains($text, '`') || str_contains($text, '<pre');
     }
 
     /** @return array{string, bool} */
@@ -140,8 +145,7 @@ class Markdown implements FilterInterface
         $textFiltered = null;
         if (! MarkdownUtils::isItCodeBlock($blockText)) {
             $textFiltered = $blockText;
-            // Braces may start Twig or an attribute; code delimiters must stay protected.
-            if (str_contains($blockText, '{') || str_contains($blockText, '`') || str_contains($blockText, '<pre')) {
+            if ($this->needsTwigProtection($blockText)) {
                 $codeBlockProtector = new MarkdownProtectCodeBlock();
                 $inlineCodeProtector = new MarkdownProtectInlineCode();
                 $textFiltered = $codeBlockProtector->protect($blockText);

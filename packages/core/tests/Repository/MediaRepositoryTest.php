@@ -7,6 +7,7 @@ namespace Pushword\Core\Tests\Controller;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
 use PHPUnit\Framework\Attributes\Group;
+use Pushword\Core\BackgroundTask\BackgroundTaskDispatcherInterface;
 use Pushword\Core\Entity\Media;
 use Pushword\Core\Repository\MediaRepository;
 use Pushword\Core\Tests\Perf\QueryCountingTrait;
@@ -201,6 +202,8 @@ final class MediaRepositoryTest extends KernelTestCase
             $this->namedMedia($shared),
             $this->namedMedia('alone-'.$suffix.'.png'),
         ];
+        $medias[0]->fileNameHistory = ['former-a-'.$suffix.'.png'];
+        $medias[1]->fileNameHistory = ['former-b-'.$suffix.'.png'];
         foreach ($medias as $media) {
             $em->persist($media);
         }
@@ -211,6 +214,15 @@ final class MediaRepositoryTest extends KernelTestCase
             $names = $repo->findSharedFileNames();
             self::assertContains($shared, $names);
             self::assertNotContains('alone-'.$suffix.'.png', $names);
+            $map = $repo->getFileNameToIdMap();
+            foreach ([$medias[0], $medias[1]] as $media) {
+                $former = $media->fileNameHistory[0];
+                if ($media->id === $map[$shared]) {
+                    self::assertSame($media->id, $map[$former]);
+                } else {
+                    self::assertArrayNotHasKey($former, $map);
+                }
+            }
         } finally {
             foreach ($medias as $media) {
                 $em->remove($media);
@@ -294,6 +306,7 @@ final class MediaRepositoryTest extends KernelTestCase
     public function testFindOneByFileNameOrHistoryFallsBackToHistory(): void
     {
         self::bootKernel();
+        self::getContainer()->set(BackgroundTaskDispatcherInterface::class, self::createStub(BackgroundTaskDispatcherInterface::class));
         $em = self::getContainer()->get('doctrine.orm.default_entity_manager');
         $repo = $em->getRepository(Media::class);
 
@@ -382,7 +395,7 @@ final class MediaRepositoryTest extends KernelTestCase
         // Another process writes a media: it publishes an index at the next
         // version and bumps the shared counter. Nothing resets us in-process.
         $indexItem = $cache->getItem(MediaRepository::INDEX_CACHE_KEY_PREFIX.'1');
-        $indexItem->set(['written-elsewhere.jpg' => ['id' => $media->id, 'fileName' => 'written-elsewhere.jpg', 'fileNameHistory' => []]]);
+        $indexItem->set(['current' => ['written-elsewhere.jpg' => $media->id], 'history' => []]);
 
         $cache->save($indexItem);
 
@@ -414,11 +427,8 @@ final class MediaRepositoryTest extends KernelTestCase
 
         $index = $cache->getItem(MediaRepository::INDEX_CACHE_KEY_PREFIX.'1');
         $index->set([
-            'external-rename.jpg' => [
-                'id' => $id,
-                'fileName' => 'external-rename.jpg',
-                'fileNameHistory' => ['1.jpg', 'external-history.jpg'],
-            ],
+            'current' => ['external-rename.jpg' => $id],
+            'history' => [$id => ['1.jpg', 'external-history.jpg']],
         ]);
         $cache->save($index);
         $cache->save($cache->getItem(MediaRepository::VERSION_CACHE_KEY)->set(1));
@@ -441,22 +451,31 @@ final class MediaRepositoryTest extends KernelTestCase
         $second = $em->getRepository(Media::class)->findOneByFileName('piedweb-logo.png');
         self::assertNotNull($first);
         self::assertNotNull($second);
+        self::assertIsInt($first->id);
+        self::assertIsInt($second->id);
 
         $cache = new ArrayAdapter();
         $index = $cache->getItem(MediaRepository::INDEX_CACHE_KEY_PREFIX.'0');
         $index->set([
-            'first.jpg' => ['id' => $first->id, 'fileName' => 'first.jpg', 'fileNameHistory' => ['former.jpg']],
-            'second.jpg' => ['id' => $second->id, 'fileName' => 'second.jpg', 'fileNameHistory' => ['former.jpg']],
+            'current' => ['first.jpg' => $first->id, 'second.jpg' => $second->id],
+            // A duplicate current name can replace its owner later in the query.
+            // Historical collisions still follow the order of the current names.
+            'history' => [$second->id => ['former.jpg', 'first.jpg'], $first->id => ['former.jpg']],
         ]);
         $cache->save($index);
 
         $repo = new MediaRepository($registry, $cache, debug: false);
         self::assertSame($first->id, $repo->findOneByFileNameOrHistory('former.jpg')?->id);
-        self::assertSame($first->id, $repo->findOneByFileNameOrHistory('former.jpg')?->id);
+        self::assertSame($first->id, $repo->findOneByFileNameOrHistory('former.jpg')->id);
+
+        self::assertSame($first->id, $repo->findOneByFileNameOrHistory('first.jpg')?->id);
+        self::assertSame($first->id, $repo->getFileNameToIdMap()['first.jpg']);
+        self::assertSame($second->id, $repo->getFileNameToIdMap()['former.jpg']);
 
         $nextIndex = $cache->getItem(MediaRepository::INDEX_CACHE_KEY_PREFIX.'1');
         $nextIndex->set([
-            'second.jpg' => ['id' => $second->id, 'fileName' => 'second.jpg', 'fileNameHistory' => ['former.jpg']],
+            'current' => ['second.jpg' => $second->id],
+            'history' => [$second->id => ['former.jpg']],
         ]);
         $cache->save($nextIndex);
         $version = $cache->getItem(MediaRepository::VERSION_CACHE_KEY);
@@ -486,7 +505,7 @@ final class MediaRepositoryTest extends KernelTestCase
         // Poison the pool at the version already in use: only a rebuild — the
         // thing this must avoid — would read it back.
         $indexItem = $cache->getItem(MediaRepository::INDEX_CACHE_KEY_PREFIX.'0');
-        $indexItem->set(['rebuilt-marker.jpg' => ['id' => 1, 'fileName' => 'rebuilt-marker.jpg', 'fileNameHistory' => []]]);
+        $indexItem->set(['current' => ['rebuilt-marker.jpg' => 1], 'history' => []]);
 
         $cache->save($indexItem);
 
@@ -511,7 +530,7 @@ final class MediaRepositoryTest extends KernelTestCase
         // import, DB restore) without bumping the version counter. version=0 since
         // no version item is set, so this is the key warmup() will read.
         $indexItem = $cache->getItem(MediaRepository::INDEX_CACHE_KEY_PREFIX.'0');
-        $indexItem->set(['1.jpg' => ['id' => 999999, 'fileName' => '1.jpg', 'fileNameHistory' => []]]);
+        $indexItem->set(['current' => ['1.jpg' => 999999], 'history' => []]);
 
         $cache->save($indexItem);
 

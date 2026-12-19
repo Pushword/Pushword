@@ -207,6 +207,7 @@ final class MarkdownParserCacheTest extends KernelTestCase
 
         self::assertSame("<p>A <strong>bold</strong> claim</p>\n", $parser->transform('A **bold** claim'));
         self::assertSame('A <strong>bold</strong> claim', $parser->transformInline('A **bold** claim'));
+        self::assertSame("<p>A <strong>bold</strong> claim</p>\n\n\n<p>Next</p>\n\n\n", $parser->transformBlocks(['A **bold** claim', 'Next']));
     }
 
     public function testDateShortcodeIsCached(): void
@@ -306,6 +307,9 @@ final class MarkdownParserCacheTest extends KernelTestCase
             $pool->save($today);
 
             self::assertSame('CACHED '.$locale, $inline ? $parser->transformInline($markdown) : $parser->transform($markdown));
+            if (! $inline) {
+                self::assertSame("<p>Intro</p>\n\n\n<p>".$expected."</p>\n\n\n", $parser->transformBlocks(['Intro', $markdown]));
+            }
         }
     }
 }
