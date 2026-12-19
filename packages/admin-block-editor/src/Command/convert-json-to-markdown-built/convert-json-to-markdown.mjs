@@ -23,6 +23,7 @@ var w1 = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" f
 var k1 = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" fill=\"none\" viewBox=\"0 0 24 24\"><path stroke=\"currentColor\" stroke-width=\"2\" d=\"M5 10H19\"/><rect width=\"14\" height=\"14\" x=\"5\" y=\"5\" stroke=\"currentColor\" stroke-width=\"2\" rx=\"4\"/></svg>";
 var c1 = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" fill=\"none\" viewBox=\"0 0 24 24\"><path stroke=\"currentColor\" stroke-width=\"2\" d=\"M10 5V18.5\"/><path stroke=\"currentColor\" stroke-width=\"2\" d=\"M14 5V18.5\"/><path stroke=\"currentColor\" stroke-width=\"2\" d=\"M5 10H19\"/><path stroke=\"currentColor\" stroke-width=\"2\" d=\"M5 14H19\"/><rect width=\"14\" height=\"14\" x=\"5\" y=\"5\" stroke=\"currentColor\" stroke-width=\"2\" rx=\"4\"/></svg>";
 var C1 = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" fill=\"none\" viewBox=\"0 0 24 24\"><path stroke=\"currentColor\" stroke-width=\"2\" d=\"M10 5V18.5\"/><path stroke=\"currentColor\" stroke-width=\"2\" d=\"M5 10H19\"/><rect width=\"14\" height=\"14\" x=\"5\" y=\"5\" stroke=\"currentColor\" stroke-width=\"2\" rx=\"4\"/></svg>";
+var u1 = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" fill=\"none\" viewBox=\"0 0 24 24\"><path stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"2\" d=\"M8 9V7.2C8 7.08954 8.08954 7 8.2 7L12 7M16 9V7.2C16 7.08954 15.9105 7 15.8 7L12 7M12 7L12 17M12 17H10M12 17H14\"/></svg>";
 // node_modules/he/src/data.mjs
 var regexAstralSymbols = /[\uD800-\uDBFF][\uDC00-\uDFFF]/g;
 var regexAsciiWhitelist = /[\x01-\x7F]/g;
@@ -8478,8 +8479,101 @@ function placeCaret(field, offset) {
 	selection.addRange(range);
 }
 var List = class List extends G$1 {
+	constructor(options) {
+		super(options);
+		this.options = options;
+		this.handleShiftTab = (event) => {
+			if (event.key !== "Tab" || !event.shiftKey || event.isComposing || this.options.api.readOnly.isEnabled) return;
+			if (!globalThis.window.getSelection()?.isCollapsed) return;
+			const current = this.rootItemAtCaret();
+			if (!current) return;
+			event.preventDefault();
+			event.stopPropagation();
+			this.turnIntoParagraph(current.item, current.offset);
+		};
+	}
 	get tabulator() {
 		return this.list;
+	}
+	render() {
+		queueMicrotask(() => this.options.block.holder?.addEventListener("keydown", this.handleShiftTab, true));
+		return super.render();
+	}
+	renderSettings() {
+		const settings = super.renderSettings();
+		const current = this.rootItemAtCaret(true);
+		if (current) settings.push({
+			label: this.options.api.i18n.t("Turn this item into a paragraph"),
+			icon: u1,
+			closeOnActivate: true,
+			onActivate: () => {
+				this.turnIntoParagraph(current.item, current.offset);
+			}
+		});
+		return settings;
+	}
+	rootItemAtCaret(allowFocusedField = false) {
+		const selection = globalThis.window.getSelection();
+		const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+		const node = range?.startContainer ?? (allowFocusedField ? globalThis.document.activeElement : null);
+		const field = (node instanceof Element ? node : node?.parentElement)?.closest(ITEM_CONTENT);
+		const item = field?.closest(ITEM);
+		if (!field || item?.parentElement !== this.tabulator.listWrapper) return null;
+		if (!range) return {
+			item,
+			offset: field.textContent?.length ?? 0
+		};
+		const before = range.cloneRange();
+		before.selectNodeContents(field);
+		before.setEnd(range.startContainer, range.startOffset);
+		return {
+			item,
+			offset: before.toString().length
+		};
+	}
+	async turnIntoParagraph(item, offset) {
+		const { api, block } = this.options;
+		const itemIndex = Array.from(this.tabulator.listWrapper.querySelectorAll(`:scope > ${ITEM}`)).indexOf(item);
+		const saved = await block.save();
+		if (!saved || !item.isConnected || itemIndex < 0) return;
+		const data = saved.data;
+		const { content, items: children } = data.items[itemIndex];
+		const before = data.items.slice(0, itemIndex);
+		const after = [...children, ...data.items.slice(itemIndex + 1)];
+		const replacement = [];
+		if (before.length) replacement.push({
+			type: block.name,
+			data: {
+				...data,
+				items: before
+			}
+		});
+		const paragraphIndex = replacement.length;
+		replacement.push({
+			type: "paragraph",
+			data: { text: content }
+		});
+		if (after.length) {
+			const meta = data.style === "ordered" ? {
+				...data.meta,
+				start: 1
+			} : data.meta;
+			replacement.push({
+				type: block.name,
+				data: {
+					...data,
+					meta,
+					items: after
+				}
+			});
+		}
+		const index = api.blocks.getBlockIndex(block.id);
+		const inserted = replacement.map(({ type, data }, position) => api.blocks.insert(type, data, void 0, index + position, false, position === 0, position === 0 ? block.id : void 0));
+		const { tunes } = saved;
+		if (tunes && Object.keys(tunes).length) inserted[0] = await api.blocks.update(block.id, void 0, tunes);
+		const paragraph = inserted[paragraphIndex];
+		api.caret.setToBlock(paragraph.id, "start");
+		placeCaret(paragraph.holder.querySelector(".ce-paragraph"), offset);
 	}
 	/**
 	* Insert pasted items at the caret, the way a word processor pastes
