@@ -95,10 +95,17 @@ final readonly class OpenApiBuilder
             }
         }
 
-        $this->addActions($paths);
-        ksort($paths);
         ksort($schemas);
         ksort($securitySchemes);
+        $components = [
+            'securitySchemes' => [
+                'bearerAuth' => ['type' => 'http', 'scheme' => 'bearer', 'bearerFormat' => 'opaque'],
+                ...$securitySchemes,
+            ],
+            'schemas' => $schemas,
+        ];
+        $this->addActions($paths, $components);
+        ksort($paths);
 
         // Vendor extension: the per-host declared page properties, in the
         // `page_properties` config shape, so an agent reading /api/docs knows
@@ -121,19 +128,17 @@ final readonly class OpenApiBuilder
             ],
             'security' => [['bearerAuth' => []]],
             'paths' => $paths,
-            'components' => [
-                'securitySchemes' => [
-                    'bearerAuth' => ['type' => 'http', 'scheme' => 'bearer', 'bearerFormat' => 'opaque'],
-                    ...$securitySchemes,
-                ],
-                'schemas' => $schemas,
-            ],
+            'components' => $components,
         ];
     }
 
-    /** @param array<string, array<string, mixed>> $paths */
-    private function addActions(array &$paths): void
+    /**
+     * @param array<string, array<string, mixed>> $paths
+     * @param array<string, array<string, mixed>> $components
+     */
+    private function addActions(array &$paths, array &$components): void
     {
+        $body = ['schema' => ['type' => 'object', 'additionalProperties' => true]];
         foreach ($this->router->getRouteCollection()->all() as $name => $route) {
             $path = $route->getPath();
             $original = $route->getDefault(AdminRoutes::ORIGINAL);
@@ -154,6 +159,11 @@ final readonly class OpenApiBuilder
             }
 
             foreach ($route->getMethods() ?: ['GET', 'POST'] as $method) {
+                $key = strtolower($method);
+                if (isset($paths[$path][$key])) {
+                    continue;
+                }
+
                 $operation = [
                     'summary' => $summary,
                     'operationId' => $name.'_'.$method,
@@ -178,11 +188,11 @@ final readonly class OpenApiBuilder
                 }
 
                 if (\in_array($method, ['POST', 'PATCH', 'PUT', 'DELETE'], true)) {
-                    $body = ['schema' => ['type' => 'object', 'additionalProperties' => true]];
-                    $operation['requestBody'] = ['content' => ['application/json' => $body, 'multipart/form-data' => $body]];
+                    $components['requestBodies']['Action'] ??= ['content' => ['application/json' => $body, 'multipart/form-data' => $body]];
+                    $operation['requestBody'] = ['$ref' => '#/components/requestBodies/Action'];
                 }
 
-                $paths[$path][strtolower($method)] ??= $operation;
+                $paths[$path][$key] = $operation;
             }
         }
     }

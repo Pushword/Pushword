@@ -15,7 +15,7 @@ validation and token permissions.
 | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | Understand the project                      | `vendor/pushword/docs/AGENTS.md`, and the docs of the installed version in `vendor/pushword/docs/content/`        |
 | Learn the content model                     | `pw:schema:dump`, or `x-pushword-page-properties` in `/api/docs`                                                  |
-| Discover the API                            | `GET /api/docs`: an OpenAPI 3.1 spec generated from the controllers, readable without a token                     |
+| Discover the API                            | [`GET /api/docs?format=agent`](/extension/api#discovery) lists public section names and operation counts            |
 | Read command output without wasting tokens  | One compact JSON line instead of progress bars and colours ([agent output](/agent-output))                        |
 | Change one sentence                         | `PATCH` with anchored find/replace, instead of resending the whole page                                           |
 | Avoid overwriting a human                   | `If-Match` on every write; a stale write gets `409` and the current page                                          |
@@ -46,11 +46,12 @@ a page still changes on both sides, the most recent version wins and the other i
 
 ### The live site, through the API
 
-Without a local install, the agent reads the API spec, fetches a page and sends only
-what changed:
+Without a local install, the agent can look up just the page operations, fetch a page
+and send only what changed.
 
 ```shell
-curl https://example.com/api/docs | jq '.paths | keys'
+curl -sS 'https://example.com/api/docs?format=agent&section=pages'
+curl -sSG https://example.com/api/docs --data-urlencode 'operation=PATCH /api/page/{host}/{slug}'
 
 curl -H "Authorization: Bearer $TOKEN" https://example.com/api/page/example.com/pricing
 # → { "revision": "66a3f1b2…", "frontmatter": { … }, "body": "…" }

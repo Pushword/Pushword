@@ -160,12 +160,28 @@ or draft data when the corresponding action needs it.
 {id=discovery}
 ## Discovery — `GET /api/docs`
 
-Public (no token needed). Returns the OpenAPI 3.1 spec covering every endpoint and schema,
-including those contributed by optional bundles (conversation, snippet…).
+All discovery requests are public. `GET /api/docs` returns the complete OpenAPI 3.1
+document for the installed bundles. For a smaller response, start with the section
+index or go straight to a known operation.
 
 ```bash
-curl https://example.com/api/docs | jq '.paths | keys'
+docs=https://example.com/api/docs
+curl -sS "$docs?format=agent"                 # Operation counts by section
+curl -sS "$docs?format=agent&section=pages"   # Path templates and methods
+curl -sS "$docs?section=pages"                # OpenAPI for the whole section
+curl -sSG "$docs" --data-urlencode 'operation=PATCH /api/page/{host}/{slug}'
 ```
+
+Use the exact section name from the index. Resource sections follow the first
+segment after `/api/`, with `page` and `pages` grouped under `pages`. Admin actions
+use their token section prefixed with `admin.`, such as `admin.pages` or
+`admin.Newsletter`. Actions requiring full access appear under `admin.full`.
+
+For `operation`, send the uppercase method, a space and the path template with
+placeholders intact, or an existing `operationId`. Filtered OpenAPI documents
+include shared path parameters, security schemes and referenced components.
+Page contracts also include the site's declared page properties. Filters combine
+by intersection. An unmatched filter returns HTTP 404 and an invalid format returns 400.
 
 {id=pages}
 ## Pages

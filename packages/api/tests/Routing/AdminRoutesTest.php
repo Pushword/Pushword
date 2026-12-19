@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Pushword\Api\Tests\Routing;
 
 use PHPUnit\Framework\TestCase;
+use Pushword\Admin\Controller\PageCrudController;
 use Pushword\Api\Controller\ApiControllerInterface;
 use Pushword\Api\Controller\DocsApiController;
+use Pushword\Api\Controller\PageApiController;
 use Pushword\Api\PushwordApiBundle;
 use Pushword\Api\Routing\AdminRoutes;
 use Pushword\Api\Security\ApiTokenSections;
@@ -18,7 +20,7 @@ use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\DependencyInjection\ParameterBag\ParameterBag;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Route;
 use Symfony\Component\Routing\RouteCollection;
 use Symfony\Component\Routing\RouterInterface;
@@ -98,8 +100,10 @@ final class AdminRoutesTest extends TestCase
             self::assertNotEmpty($response['description']);
         }
 
+        self::assertSame(['$ref' => '#/components/requestBodies/Action'], $operation['requestBody']);
         $body = ['schema' => ['type' => 'object', 'additionalProperties' => true]];
-        self::assertSame(['content' => ['application/json' => $body, 'multipart/form-data' => $body]], $operation['requestBody']);
+        self::assertIsArray($spec['components']);
+        self::assertSame(['Action' => ['content' => ['application/json' => $body, 'multipart/form-data' => $body]]], $spec['components']['requestBodies']);
     }
 
     public function testInstalledSyncActionsComplementControllerDescriptions(): void
@@ -128,28 +132,37 @@ final class AdminRoutesTest extends TestCase
                 return ['paths' => [
                     '/api/site' => ['post' => ['summary' => 'Add site']],
                     '/api/flat/status' => ['get' => ['summary' => 'Custom status']],
+                    '/api/flat/lock' => ['post' => ['summary' => 'Custom lock']],
                 ]];
             }
         };
         $defaults = $this->describe($routes)['paths'];
         self::assertIsArray($defaults);
+        self::assertArrayHasKey('/api/flat/lock', $defaults);
         self::assertArrayHasKey('/api/flat/status', $defaults);
-        $spec = $this->describe($routes, $controller, $extension);
+        $spec = $this->describe($routes, $extension, $controller);
         self::assertIsArray($spec['info']);
         self::assertSame('Pushword API', $spec['info']['title']);
         self::assertSame('1.0.0', $spec['info']['version']);
         self::assertSame([['bearerAuth' => []]], $spec['security']);
+        self::assertIsArray($spec['components']);
+        self::assertArrayHasKey('requestBodies', $spec['components']);
         self::assertSame([
             'securitySchemes' => [
                 'bearerAuth' => ['type' => 'http', 'scheme' => 'bearer', 'bearerFormat' => 'opaque'],
                 'siteKey' => ['type' => 'apiKey', 'in' => 'header', 'name' => 'X-Key'],
             ],
             'schemas' => ['Site' => ['type' => 'object']],
-        ], $spec['components']);
+        ], array_diff_key($spec['components'], ['requestBodies' => true]));
         $paths = $spec['paths'];
         self::assertIsArray($paths);
-        self::assertSame(['get' => ['summary' => 'Site details'], 'post' => ['summary' => 'Add site']], $paths['/api/site']);
+        self::assertSame(['post' => ['summary' => 'Add site'], 'get' => ['summary' => 'Site details']], $paths['/api/site']);
         self::assertSame(['get' => ['summary' => 'Custom status']], $paths['/api/flat/status']);
+        $custom = new RouteCollection();
+        $custom->add('lock', new Route('/api/flat/lock', methods: ['POST']));
+        $components = $this->describe($custom, $extension)['components'];
+        self::assertIsArray($components);
+        self::assertArrayNotHasKey('requestBodies', $components);
         foreach ($sync as $path) {
             self::assertArrayHasKey($path, $paths);
             self::assertIsArray($paths[$path]);
@@ -199,29 +212,206 @@ final class AdminRoutesTest extends TestCase
         $builder = $this->builder($routes);
         $cache = new ArrayAdapter();
         $docs = new DocsApiController($builder, $cache, false);
-        $response = $docs->index();
+        $response = $docs->index(new Request());
         self::assertSame('application/json', $response->headers->get('Content-Type'));
         self::assertTrue($response->headers->hasCacheControlDirective('public'));
         self::assertSame(60, $response->getMaxAge());
         $first = $response->getContent();
         self::assertIsString($first);
-        self::assertSame(new JsonResponse($builder->build())->getContent(), $first);
+        self::assertSame($builder->build(), json_decode($first, true, flags: \JSON_THROW_ON_ERROR));
+        self::assertStringContainsString('"/api/admin/page"', $first);
         $routes->remove('index');
-        self::assertSame($first, new DocsApiController($builder, $cache, false)->index()->getContent());
-        $live = new DocsApiController($builder, $cache, true)->index()->getContent();
+        self::assertSame($first, new DocsApiController($builder, $cache, false)->index(new Request())->getContent());
+        $live = new DocsApiController($builder, $cache, true)->index(new Request())->getContent();
         self::assertNotSame($first, $live);
-        self::assertSame($first, $docs->index()->getContent());
+        self::assertSame($first, $docs->index(new Request())->getContent());
         $cache->clear();
-        self::assertSame($live, $docs->index()->getContent());
+        self::assertSame($live, $docs->index(new Request())->getContent());
+    }
+
+    public function testDiscoveryUsesTheSameCachedRoutesAsTheFullSpec(): void
+    {
+        $routes = new RouteCollection();
+        $routes->add('index', new Route('/api/admin/page', [AdminRoutes::ORIGINAL => 'admin_page_index', '_controller' => PageCrudController::class.'::index']));
+        $routes->add('home', new Route('/api/admin', [AdminRoutes::ORIGINAL => 'home'], methods: ['GET']));
+        $routes->add('other', new Route('/api/admin/other', [AdminRoutes::ORIGINAL => 'other', '_controller' => 'App\\Controller\\Other::view'], methods: ['GET']));
+        $routes->add('sync', new Route('/api/pages/{id}/draft', methods: ['POST']));
+        $docs = new DocsApiController($this->builder($routes), new ArrayAdapter(), false);
+        $full = $this->requestDocs($docs, []);
+        $routes->remove('index');
+
+        $index = $this->requestDocs($docs, ['format' => 'agent']);
+        self::assertSame(['admin.App.Controller' => 1, 'admin.full' => 1, 'admin.pages' => 2, 'pages' => 1], $index['sections'] ?? null);
+        self::assertIsString($index['usage']);
+        self::assertStringContainsString('section', $index['usage']);
+        self::assertArrayNotHasKey('paths', $index);
+        self::assertArrayNotHasKey('components', $index);
+        $list = $this->requestDocs($docs, ['format' => 'agent', 'section' => 'admin.pages']);
+        self::assertSame(['/api/admin/page' => 'GET POST'], $list['paths']);
+        self::assertIsString($list['usage']);
+        self::assertStringContainsString('operation', $list['usage']);
+        self::assertArrayNotHasKey('components', $list);
+
+        self::assertIsArray($full['paths']);
+        self::assertIsArray($full['paths']['/api/admin/page']);
+        $item = $full['paths']['/api/admin/page'];
+        $section = $this->requestDocs($docs, ['section' => 'admin.pages']);
+        self::assertSame(['/api/admin/page' => $item], $section['paths']);
+        $read = $this->requestDocs($docs, ['operation' => 'index_GET']);
+        self::assertSame(['/api/admin/page' => ['get' => $item['get']]], $read['paths']);
+        self::assertIsArray($read['components']);
+        self::assertArrayNotHasKey('requestBodies', $read['components']);
+        self::assertArrayNotHasKey('schemas', $read['components']);
+        self::assertArrayNotHasKey('x-pushword-page-properties', $read);
+        $write = $this->requestDocs($docs, ['operation' => 'POST /api/admin/page']);
+        self::assertSame(['/api/admin/page' => ['post' => $item['post']]], $write['paths']);
+        self::assertIsArray($full['components']);
+        self::assertIsArray($write['components']);
+        self::assertSame($full['components']['requestBodies'], $write['components']['requestBodies']);
+        self::assertSame($full, $this->requestDocs($docs, ['format' => 'openapi']));
+    }
+
+    public function testPagePatchKeepsOnlyReferencedSchemasAndPathParameters(): void
+    {
+        $controller = new class implements ApiControllerInterface {
+            public static function describe(): array
+            {
+                return PageApiController::describe();
+            }
+        };
+        $docs = new DocsApiController($this->builder(new RouteCollection(), $controller), new ArrayAdapter(), true);
+        $path = '/api/page/{host}/{slug}';
+        $list = $this->requestDocs($docs, ['format' => 'agent', 'section' => 'pages']);
+        self::assertIsArray($list['paths']);
+        self::assertSame('GET PUT PATCH DELETE', $list['paths'][$path]);
+        $spec = $this->requestDocs($docs, ['section' => 'pages', 'operation' => 'PATCH '.$path]);
+        $full = $this->requestDocs($docs, []);
+        self::assertIsArray($full['paths']);
+        self::assertIsArray($full['paths'][$path]);
+        self::assertSame([$path => array_intersect_key($full['paths'][$path], ['parameters' => true, 'patch' => true])], $spec['paths']);
+        self::assertIsArray($full['components']);
+        self::assertIsArray($full['components']['schemas']);
+        self::assertIsArray($spec['components']);
+        self::assertSame(array_intersect_key($full['components']['schemas'], ['PagePatch' => true, 'PageEdit' => true]), $spec['components']['schemas']);
+        self::assertSame($full['security'], $spec['security']);
+        self::assertSame($full['components']['securitySchemes'], $spec['components']['securitySchemes']);
+        self::assertSame(['cms.test' => ['priority' => ['type' => 'int']]], $spec['x-pushword-page-properties']);
+    }
+
+    public function testCustomReadDoesNotHideTheGeneratedWriteInAnotherSection(): void
+    {
+        $routes = new RouteCollection();
+        $routes->add('page', new Route('/api/admin/page', [AdminRoutes::ORIGINAL => 'admin_page_index', '_controller' => PageCrudController::class.'::index']));
+        $controller = new class implements ApiControllerInterface {
+            public static function describe(): array
+            {
+                return ['paths' => ['/api/admin/page' => ['get' => [
+                    'x-pushword-admin-route' => 'custom_list',
+                    'x-pushword-section' => 'App.Controller',
+                    'summary' => 'Custom list',
+                ]]]];
+            }
+        };
+        $docs = new DocsApiController($this->builder($routes, $controller), new ArrayAdapter(), true);
+        $read = $this->requestDocs($docs, ['format' => 'agent', 'section' => 'admin.App.Controller']);
+        $write = $this->requestDocs($docs, ['format' => 'agent', 'section' => 'admin.pages']);
+        self::assertSame(['/api/admin/page' => 'GET'], $read['paths']);
+        self::assertSame(['/api/admin/page' => 'POST'], $write['paths']);
+    }
+
+    public function testSectionKeepsRecursiveSchemasAndOperationSecurityFromAnExtension(): void
+    {
+        $controller = new class implements ApiControllerInterface {
+            public static function describe(): array
+            {
+                $node = ['$ref' => '#/components/schemas/Node'];
+
+                return [
+                    'paths' => [
+                        '/api/tree' => ['get' => [
+                            'x-example' => '#/components/schemas/Other',
+                            'security' => [['treeKey' => []]],
+                            'responses' => ['200' => ['description' => 'Root', 'content' => ['application/json' => ['schema' => $node]]]],
+                        ]],
+                        '/api/trees' => ['get' => ['summary' => 'All trees']],
+                    ],
+                    'components' => [
+                        'schemas' => [
+                            'Other' => ['type' => 'string'],
+                            'Node' => ['type' => 'object', 'properties' => ['parent' => $node]],
+                        ],
+                        'securitySchemes' => [
+                            'treeKey' => ['type' => 'apiKey', 'in' => 'header', 'name' => 'X-Tree'],
+                            'otherKey' => ['type' => 'apiKey', 'in' => 'header', 'name' => 'X-Other'],
+                        ],
+                    ],
+                ];
+            }
+        };
+        $docs = new DocsApiController($this->builder(new RouteCollection(), $controller), new ArrayAdapter(), true);
+        $full = $this->requestDocs($docs, []);
+        self::assertIsArray($full['components']);
+        self::assertIsArray($full['components']['schemas']);
+        self::assertIsArray($full['components']['securitySchemes']);
+        self::assertSame(['Node', 'Other'], array_keys($full['components']['schemas']));
+        self::assertSame(['bearerAuth', 'otherKey', 'treeKey'], array_keys($full['components']['securitySchemes']));
+        $spec = $this->requestDocs($docs, ['section' => 'tree']);
+        self::assertIsArray($spec['paths']);
+        self::assertSame(['/api/tree'], array_keys($spec['paths']));
+        self::assertIsArray($spec['components']);
+        self::assertIsArray($spec['components']['schemas']);
+        self::assertSame(['Node'], array_keys($spec['components']['schemas']));
+        self::assertIsArray($spec['components']['securitySchemes']);
+        self::assertSame(['bearerAuth', 'treeKey'], array_keys($spec['components']['securitySchemes']));
+    }
+
+    public function testDiscoveryErrorsNeverReturnTheFullSpec(): void
+    {
+        $routes = new RouteCollection();
+        $routes->add('index', new Route('/api/admin', [AdminRoutes::ORIGINAL => 'home']));
+        $docs = new DocsApiController($this->builder($routes), new ArrayAdapter(), true);
+        self::assertSame(['error' => 'Invalid format'], $this->requestDocs($docs, ['format' => 'html'], 400));
+        foreach ([['section' => 'missing'], ['operation' => 'GET /api/missing'], ['operation' => ''], ['section' => 'pages', 'operation' => 'index_GET'], ['format' => 'agent', 'section' => 'missing']] as $query) {
+            self::assertSame(['error' => 'No matching operation'], $this->requestDocs($docs, $query, 404));
+        }
+    }
+
+    /**
+     * @param array<string, string> $query
+     *
+     * @return array<mixed>
+     */
+    private function requestDocs(DocsApiController $docs, array $query, int $status = 200): array
+    {
+        $response = $docs->index(new Request($query));
+        self::assertSame($status, $response->getStatusCode());
+        $content = $response->getContent();
+        self::assertIsString($content);
+        $document = json_decode($content, true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsArray($document);
+
+        return $document;
     }
 
     public function testDocumentationEndpointIsPublicAndDescribesItself(): void
     {
-        self::assertSame(['paths' => ['/api/docs' => ['get' => [
-            'summary' => 'Self-describing OpenAPI 3.1 document',
-            'security' => [],
-            'responses' => ['200' => ['description' => 'OpenAPI document', 'content' => ['application/json' => ['schema' => ['type' => 'object']]]]],
-        ]]]], DocsApiController::describe());
+        $paths = DocsApiController::describe()['paths'];
+        self::assertIsArray($paths);
+        self::assertIsArray($paths['/api/docs']);
+        $get = $paths['/api/docs']['get'];
+        self::assertIsArray($get);
+        self::assertSame('Self-describing OpenAPI 3.1 document', $get['summary']);
+        self::assertSame([], $get['security']);
+        self::assertIsArray($get['parameters']);
+        self::assertSame(['format', 'section', 'operation'], array_column($get['parameters'], 'name'));
+        self::assertSame(['query', 'query', 'query'], array_column($get['parameters'], 'in'));
+        self::assertSame([['type' => 'string', 'enum' => ['openapi', 'agent']], ['type' => 'string'], ['type' => 'string']], array_column($get['parameters'], 'schema'));
+        self::assertSame(['pages', 'PATCH /api/page/{host}/{slug}'], array_column($get['parameters'], 'example'));
+        self::assertSame([
+            200 => ['description' => 'OpenAPI document or compact index', 'content' => ['application/json' => ['schema' => ['type' => 'object']]]],
+            400 => ['description' => 'Invalid format'],
+            404 => ['description' => 'No matching operation'],
+        ], $get['responses']);
     }
 
     /** @return array<string, mixed> */
@@ -235,7 +425,9 @@ final class AdminRoutesTest extends TestCase
         $router = self::createStub(RouterInterface::class);
         $router->method('getRouteCollection')->willReturn($routes);
         $templates = new TemplateResolver(new Environment(new ArrayLoader()), self::createStub(CacheInterface::class));
-        $sites = new SiteRegistry([], $templates, new ParameterBag());
+        $sites = new SiteRegistry([
+            'cms.test' => ['locale' => 'en', 'page_properties' => ['priority' => ['type' => 'int']]],
+        ], $templates, new ParameterBag());
 
         return new OpenApiBuilder($controllers, new PagePropertySchemaRegistry($sites, []), $sites, $router, new ApiTokenSections($router));
     }

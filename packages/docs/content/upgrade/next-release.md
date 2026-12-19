@@ -1,5 +1,5 @@
 ---
-title: 'page actions use the Pages token section, RSS feeds follow the site locale'
+title: 'page actions use the Pages token section, RSS feeds follow the site locale, OpenAPI actions share a request body'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -48,3 +48,9 @@ if they previously relied on Redirections for quick edits. Full access is unchan
 The primary feed links to `/feed.xml` and secondary feeds link to `/<locale>/feed.xml`.
 Each lists articles in the requested language even when it shares a homepage with another language.
 **Static sites** should regenerate their feeds with `php bin/console pw:static <host>`.
+
+## OpenAPI action bodies
+
+**Scripts reading raw [API documentation](/extension/api#discovery)** should resolve
+`requestBody.$ref` to `#/components/requestBodies/Action` for admin and sync actions.
+Clients that already resolve OpenAPI references need no changes.

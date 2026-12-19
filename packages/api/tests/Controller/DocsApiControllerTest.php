@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pushword\Api\Tests\Controller;
 
 use PHPUnit\Framework\Attributes\Group;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\RouterInterface;
@@ -12,6 +13,32 @@ use Symfony\Component\Routing\RouterInterface;
 #[Group('integration')]
 final class DocsApiControllerTest extends WebTestCase
 {
+    public function testPublicDiscoverySeparatesPageContractsFromAdminActions(): void
+    {
+        $client = self::createClient();
+        $index = $this->getDocs($client, ['format' => 'agent', 'section' => 'pages']);
+        self::assertIsArray($index['paths']);
+        self::assertSame('GET PUT PATCH DELETE', $index['paths']['/api/page/{host}/{slug}']);
+        self::assertSame('POST', $index['paths']['/api/pages/{id}/draft']);
+        self::assertArrayNotHasKey('/api/admin/page', $index['paths']);
+        self::assertArrayNotHasKey('/api/page-scan', $index['paths']);
+
+        $spec = $this->getDocs($client, ['section' => 'pages']);
+        self::assertSame('3.1.0', $spec['openapi']);
+        self::assertIsArray($spec['paths']);
+        self::assertSame(array_keys($index['paths']), array_keys($spec['paths']));
+        self::assertIsArray($spec['x-pushword-page-properties']);
+        self::assertArrayHasKey('localhost.dev', $spec['x-pushword-page-properties']);
+        self::assertIsArray($spec['components']);
+        self::assertIsArray($spec['components']['securitySchemes']);
+        self::assertSame(['bearerAuth'], array_keys($spec['components']['securitySchemes']));
+
+        $snapshot = $this->getDocs($client, ['operation' => 'GET /api/content/snapshot.tar.gz']);
+        self::assertIsArray($snapshot['components']);
+        self::assertIsArray($snapshot['components']['securitySchemes']);
+        self::assertSame(['bearerAuth', 'snapshotKey'], array_keys($snapshot['components']['securitySchemes']));
+    }
+
     public function testEveryInstalledAdminActionHasTheSameRouteAndAnApiContract(): void
     {
         $client = self::createClient();
@@ -183,5 +210,22 @@ final class DocsApiControllerTest extends WebTestCase
         self::assertSame('int', $priority['type'] ?? null);
         self::assertArrayHasKey('subtitle', $devApp, 'root-declared properties fall through to the app');
         self::assertArrayHasKey('toc', $devApp, 'bundle-declared properties are exposed');
+    }
+
+    /**
+     * @param array<string, string> $query
+     *
+     * @return array<mixed>
+     */
+    private function getDocs(KernelBrowser $client, array $query): array
+    {
+        $client->request('GET', '/api/docs', $query);
+        self::assertResponseIsSuccessful();
+        $content = $client->getResponse()->getContent();
+        self::assertIsString($content);
+        $document = json_decode($content, true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsArray($document);
+
+        return $document;
     }
 }
