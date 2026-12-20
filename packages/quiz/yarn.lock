@@ -483,17 +483,17 @@ tinyglobby@^0.2.17:
     fdir "^6.5.0"
     picomatch "^4.0.4"
 
-tldts-core@^7.6.9:
-  version "7.6.9"
-  resolved "https://registry.yarnpkg.com/tldts-core/-/tldts-core-7.6.9.tgz#67be68333aaf487045f2f8d7a2200fd8b7a7a86e"
-  integrity sha512-Zg/E+Ea4gdr/IyTKRb6oZIR5e5DmtHZxwaYZTd1reO0zF68TgmFBbBlVmmewzmT+qpFZ9U9jKKR/eLlThcBhjQ==
+tldts-core@^7.6.10:
+  version "7.6.10"
+  resolved "https://registry.yarnpkg.com/tldts-core/-/tldts-core-7.6.10.tgz#0d7de37dec73aeac392f24e38c320153fa8dcbda"
+  integrity sha512-vzgx1/xfJPXPeq9CsQn1iWvAAlwRiMuy62EXUNo8Sxgb5T2BHKhSt0uFLmx0OCTIECZS5qwaRz1IdolM4UneRA==
 
 tldts@^7.0.5:
-  version "7.6.9"
-  resolved "https://registry.yarnpkg.com/tldts/-/tldts-7.6.9.tgz#24419d7d737e75abdd011fe2039d621e06682660"
-  integrity sha512-+fZ1JHVP1v8QVngQV2sh6E3gajCG6xB3rw8gteAud/JzE7zQn8THIA44Dtgz5maH7sjXpc6MHa5d7Q3QWBlCiQ==
+  version "7.6.10"
+  resolved "https://registry.yarnpkg.com/tldts/-/tldts-7.6.10.tgz#b0f18d914d9fdf17e3e31962b8cccdaaf6a70bad"
+  integrity sha512-wtF8fVtodOhD/V/JmDIE9HrE1y6tTaLWlCQXHiJ3C7dMEMQqd6QPVMnY4zHlYaLwHZ27vrNSMkb2HAGgPobH7Q==
   dependencies:
-    tldts-core "^7.6.9"
+    tldts-core "^7.6.10"
 
 tough-cookie@^6.1.1:
   version "6.1.1"
