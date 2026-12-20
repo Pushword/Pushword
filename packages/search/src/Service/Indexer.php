@@ -8,6 +8,7 @@ use Psr\Log\LoggerInterface;
 use Pushword\Core\Entity\Page;
 use Pushword\Core\Repository\PageRepository;
 use Pushword\Core\Router\PushwordRouteGenerator;
+use Pushword\Core\Site\RequestContext;
 use Pushword\Core\Site\SiteRegistry;
 use Pushword\Search\Event\SearchDocumentEvent;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
@@ -26,6 +27,7 @@ final readonly class Indexer
         private PageRepository $pageRepository,
         private PushwordRouteGenerator $routeGenerator,
         private SiteRegistry $siteRegistry,
+        private RequestContext $requestContext,
         private EventDispatcherInterface $eventDispatcher,
         private ?LoggerInterface $logger = null,
     ) {
@@ -38,8 +40,6 @@ final readonly class Indexer
      */
     public function reindexHost(string $host): int
     {
-        // Normalise an alias to its main host; buildDocumentsForHost() performs
-        // the actual switchSite() needed for rendering.
         $host = $this->siteRegistry->get($host)->getMainHost();
 
         $documents = $this->buildDocumentsForHost($host);
@@ -56,8 +56,6 @@ final readonly class Indexer
      */
     public function buildDocumentsForHost(string $host): array
     {
-        $this->siteRegistry->switchSite($host);
-
         /** @var list<Page> $pages */
         $pages = $this->pageRepository
             ->getIndexablePagesQuery($host, '')
@@ -86,9 +84,6 @@ final readonly class Indexer
      */
     public function indexPage(Page $page): void
     {
-        // The incremental path runs inside a live request/flush: render through
-        // the page's own host context (Manager + canonical URL both key off
-        // $page->host) without mutating the global current-site state.
         if (! $page->isIndexable()) {
             if (null !== $page->id) {
                 $this->indexManager->getLoupe($page->host)->deleteDocument($page->id);
@@ -128,18 +123,29 @@ final readonly class Indexer
      */
     private function buildDocument(Page $page): array
     {
-        $document = [
-            'id' => $page->id,
-            'host' => $page->host,
-            'locale' => $page->locale,
-            'slug' => $page->getRealSlug(),
-            'url' => $this->routeGenerator->generate($page, true),
-            'title' => '' !== $page->title ? $page->title : $page->h1,
-            'h1' => $page->h1,
-            'tags' => $page->getTagList(),
-            'content' => $this->textExtractor->extract($page),
-        ];
+        // A synchronous reindex can be the first render during an admin save.
+        // The preview then reuses that body, including any Twig error markers.
+        $previousHost = $this->requestContext->getMainHost();
+        $previousPage = $this->requestContext->currentPage;
+        $this->requestContext->switchSite($page);
 
-        return $this->eventDispatcher->dispatch(new SearchDocumentEvent($document, $page))->getDocument();
+        try {
+            $document = [
+                'id' => $page->id,
+                'host' => $page->host,
+                'locale' => $page->locale,
+                'slug' => $page->getRealSlug(),
+                'url' => $this->routeGenerator->generate($page, true),
+                'title' => '' !== $page->title ? $page->title : $page->h1,
+                'h1' => $page->h1,
+                'tags' => $page->getTagList(),
+                'content' => $this->textExtractor->extract($page),
+            ];
+
+            return $this->eventDispatcher->dispatch(new SearchDocumentEvent($document, $page))->getDocument();
+        } finally {
+            $this->requestContext->switchSite($previousHost);
+            $this->requestContext->currentPage = $previousPage;
+        }
     }
 }

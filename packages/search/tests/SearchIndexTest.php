@@ -7,10 +7,14 @@ namespace Pushword\Search\Tests;
 use DateTime;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\Group;
+use Pushword\Core\Content\ContentPipelineFactory;
 use Pushword\Core\Entity\Page;
+use Pushword\Core\Service\EditorNotice\TwigErrorMarker;
+use Pushword\Core\Site\RequestContext;
 use Pushword\Search\Event\SearchDocumentEvent;
 use Pushword\Search\Service\Indexer;
 use Pushword\Search\Service\Searcher;
+use RuntimeException;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 #[Group('integration')]
@@ -78,6 +82,94 @@ final class SearchIndexTest extends KernelTestCase
 
         $afterDelete = $searcher->search(self::HOST, $nonce);
         self::assertNotContains($pageId, array_column($afterDelete['hits'], 'id'));
+    }
+
+    public function testIncrementalIndexingRendersConversationBeforeAdminPreview(): void
+    {
+        self::bootKernel();
+        $container = self::getContainer();
+        $em = $container->get(EntityManagerInterface::class);
+        $context = $container->get(RequestContext::class);
+        $label = 'ask'.bin2hex(random_bytes(4));
+        $page = $this->createPage('contact'.bin2hex(random_bytes(4)));
+        $page->mainContent = "{{ conversationFormBtn('$label') }}";
+
+        $em->persist($page);
+        $em->flush();
+
+        try {
+            self::assertNull($context->currentPage);
+            $hits = $container->get(Searcher::class)->search(self::HOST, $label)['hits'];
+            self::assertContains($page->id, array_column($hits, 'id'));
+
+            // The admin preview reuses the body that synchronous indexing rendered during flush.
+            $context->switchSite($page);
+            $html = $container->get(ContentPipelineFactory::class)->get($page)->getMainContent();
+            self::assertSame([], TwigErrorMarker::extractMessages($html));
+            self::assertStringContainsString($label, $html);
+        } finally {
+            $em->remove($page);
+            $em->flush();
+        }
+    }
+
+    public function testFullIndexUsesTheIndexedPageAndRestoresTheCallingSite(): void
+    {
+        self::bootKernel();
+        $container = self::getContainer();
+        $em = $container->get(EntityManagerInterface::class);
+        $context = $container->get(RequestContext::class);
+        $page = $this->createPage('scope'.bin2hex(random_bytes(4)));
+        $page->mainContent = "{{ apps.mainHost }} {{ conversation('ms-message') }}";
+        $em->persist($page);
+        $em->flush();
+
+        try {
+            // Force a fresh render instead of reusing the body indexed during flush.
+            $container->get(ContentPipelineFactory::class)->reset();
+            $caller = $this->switchToPageOnOtherSite($context);
+
+            $documents = $container->get(Indexer::class)->buildDocumentsForHost(self::HOST);
+            $document = array_find($documents, static fn (array $doc): bool => $doc['id'] === $page->id);
+            self::assertNotNull($document);
+            self::assertSame($page->slug, $document['slug']);
+            self::assertSame('https://'.self::HOST.'/'.$page->slug, $document['url']);
+            self::assertSame($page->h1, $document['h1']);
+            self::assertSame($page->h1, $document['title']);
+            self::assertIsString($document['content']);
+            self::assertStringStartsWith(self::HOST.' ', $document['content']);
+            self::assertStringContainsString('ms-message_'.self::HOST.'/'.$page->slug, $document['content']);
+            self::assertSame($caller, $context->currentPage);
+            self::assertSame($caller->host, $context->getMainHost());
+        } finally {
+            $em->remove($page);
+            $em->flush();
+        }
+    }
+
+    public function testIncrementalIndexRestoresContextWhenDocumentListenerThrows(): void
+    {
+        self::bootKernel();
+        $container = self::getContainer();
+        $context = $container->get(RequestContext::class);
+        $caller = $this->switchToPageOnOtherSite($context);
+        $page = $this->createPage('listener-failure');
+
+        $observedPage = null;
+        $container->get('event_dispatcher')->addListener(
+            SearchDocumentEvent::class,
+            static function () use ($context, &$observedPage): never {
+                $observedPage = $context->currentPage;
+
+                throw new RuntimeException('Document listener failed');
+            },
+        );
+
+        $container->get(Indexer::class)->indexPage($page);
+
+        self::assertSame($page, $observedPage);
+        self::assertSame($caller, $context->currentPage);
+        self::assertSame($caller->host, $context->getMainHost());
     }
 
     public function testNoindexPageIsNotIndexed(): void
@@ -350,6 +442,15 @@ final class SearchIndexTest extends KernelTestCase
             $em->remove($page);
             $em->flush();
         }
+    }
+
+    private function switchToPageOnOtherSite(RequestContext $context): Page
+    {
+        $caller = new Page();
+        $caller->host = 'pushword.piedweb.com';
+        $context->switchSite($caller);
+
+        return $caller;
     }
 
     private function createPage(string $nonce, string $locale = 'en'): Page
