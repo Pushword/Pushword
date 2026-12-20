@@ -16,6 +16,7 @@ Package names omit `pushword/`; `js-helper` is the npm package
 
 | Version | Packages | What changed |
 | --- | --- | --- |
+| [1.0.171](/upgrade/1.0.171) | `core` `page-scanner` `static-generator` | held pages keep published aliases, image alt text and direction follow the page language, scans respect pagination — run `pw:static <host>` |
 | [1.0.169](/upgrade/1.0.169) | `admin` `api` `core` `static-generator` | page actions use the Pages token section, RSS feeds follow the site locale, OpenAPI actions share a request body, media tag suggestions load in Twig |
 | [1.0.168](/upgrade/1.0.168) | `newsletter` | automation emails require a subject in the admin |
 | [1.0.165](/upgrade/1.0.165) | `core` `newsletter` `repurpose` | automation and carousel histories follow page retention, and invalid page numbers render the custom 404 — run `doctrine:schema:update --force` |
