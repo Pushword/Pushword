@@ -629,7 +629,8 @@ final class StaticGeneratorTest extends KernelTestCase
         $em = self::getContainer()->get(EntityManagerInterface::class);
         $shown = $this->makeProbePage('hold-visible');
         $shown->publishedAt = new DateTime('-1 second');
-        $shown->redirectFrom = ['hold-reclaimed' => 301, 'hold-old-path' => 308];
+        // Aliases are sorted by path. The reclaimed one must precede the alias we still publish.
+        $shown->redirectFrom = ['hold-claimed' => 301, 'hold-old-path' => 308];
         $listing = $this->makeProbePage('hold-list');
         $listing->mainContent = '{{ pages_list("slug:hold-visible OR slug:hold-missing", 1) }}';
         $missing = $this->makeProbePage('hold-missing');
@@ -639,7 +640,7 @@ final class StaticGeneratorTest extends KernelTestCase
         $missing->parentPage = $listing;
         $shown->parentPage = $listing;
         $listing->addTranslation($missing);
-        $reclaimed = $this->makeProbePage('hold-reclaimed');
+        $reclaimed = $this->makeProbePage('hold-claimed');
         foreach ([$shown, $listing, $missing] as $page) {
             $page->locale = 'en';
             $em->persist($page);
@@ -667,12 +668,12 @@ final class StaticGeneratorTest extends KernelTestCase
                 $tester = $this->rebootStaticCommandTester();
                 self::assertSame(0, $tester->execute($options + ['--incremental' => $incremental]), $tester->getDisplay());
                 self::assertFileDoesNotExist($dir.'/hold-missing.html');
-                self::assertFileExists($dir.'/hold-reclaimed.html');
+                self::assertFileExists($dir.'/hold-claimed.html');
                 foreach (['.Caddyfile', '.htaccess'] as $file) {
                     $rules = (string) file_get_contents($dir.'/'.$file);
                     self::assertStringContainsString('hold-old-path', $rules);
                     self::assertStringNotContainsString('hold-edited-path', $rules);
-                    self::assertStringNotContainsString('hold-reclaimed', $rules);
+                    self::assertStringNotContainsString('hold-claimed', $rules);
                     self::assertStringNotContainsString('hold-unpublished', $rules);
                 }
 
