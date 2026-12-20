@@ -52,6 +52,8 @@ final class LinkedDocsScanner extends AbstractScanner
     /** @var array<string, true>|null */
     private ?array $nativeAnchors = null;
 
+    private int $lastPager = 1;
+
     private ?RenderedPageFacts $nativeFacts = null;
 
     /** @var string[] */
@@ -441,7 +443,7 @@ final class LinkedDocsScanner extends AbstractScanner
         $target = $this->resolveUri($uri, $host);
         $page = $target['page'];
 
-        if (! $target['exists']) {
+        if (! $target['exists'] && ! $this->isListingPage($uri, $host)) {
             $this->addError(ScanErrorCode::LinkNotFound, '<code>'.$url.'</code> '.$this->trans('page_scanNotFound'));
         } elseif (null !== $target['derivativeError']) {
             $this->addError(ScanErrorCode::ImageDerivativeBroken, '<code>'.$url.'</code> '.$this->trans($target['derivativeError']));
@@ -454,6 +456,25 @@ final class LinkedDocsScanner extends AbstractScanner
         } elseif ($this->isCrawlableLinkToNoindex($url, $page)) {
             $this->addError(ScanErrorCode::LinkNoindex, '<code>'.$url.'</code> '.$this->trans('page_scanNoindexLink'));
         }
+    }
+
+    /** Only the rendered listing proves its own bounds. Never cache that result as a CMS slug. */
+    private function isListingPage(string $uri, string $host): bool
+    {
+        if ($this->lastPager < 2 || $host !== $this->page->host) {
+            return false;
+        }
+
+        $prefix = rtrim('/'.$this->page->getRealSlug(), '/').'/';
+        if (! str_starts_with($uri, $prefix)) {
+            return false;
+        }
+
+        $number = substr($uri, \strlen($prefix));
+
+        return ctype_digit($number) && false !== filter_var($number, \FILTER_VALIDATE_INT, [
+            'options' => ['min_range' => 2, 'max_range' => $this->lastPager],
+        ]);
     }
 
     /**
@@ -584,8 +605,9 @@ final class LinkedDocsScanner extends AbstractScanner
     }
 
     #[Override]
-    public function scan(Page $page, string $pageHtml, ?RenderedPageFacts $facts = null): array
+    public function scan(Page $page, string $pageHtml, ?RenderedPageFacts $facts = null, int $lastPager = 1): array
     {
+        $this->lastPager = $lastPager;
         $this->nativeAnchors = $facts instanceof RenderedPageFacts ? array_fill_keys($facts->anchors, true) : null;
         $this->nativeFacts = $facts;
         $this->domPage = $facts instanceof RenderedPageFacts ? null : new DomCrawler($pageHtml);

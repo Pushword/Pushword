@@ -1,5 +1,6 @@
 ---
-title: ''
+title: 'held pages keep published aliases, image alt text and direction follow the page language, scans respect pagination'
+run: 'pw:static <host>'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -34,3 +35,23 @@ belongs in the feature doc, which you link to instead.
 
 Several changes land here between two tags: append to the file, do not replace it.
 -->
+
+**Concerns:** `pushword/core`, `pushword/page-scanner`, `pushword/static-generator`
+
+## Static publication holds
+
+**Static sites** should run `php bin/console pw:static <host>` to record published aliases.
+Held pages without a published file drop out of lists, feeds, sitemaps and language links.
+For pages already on hold, keep manual redirects until the first export after lifting the
+hold. Earlier [static exports](/extension/static-generator) did not record those aliases.
+
+## Localized output
+
+Empty Markdown image descriptions use the media's alt text in the page language.
+The default HTML templates set the language and right-to-left direction automatically.
+**Custom themes** can remove equivalent overrides after checking the rendered HTML.
+
+## Page scans
+
+The scanner recognizes links within the current listing's page range.
+**Paginated sites** can remove scan exceptions for those links.

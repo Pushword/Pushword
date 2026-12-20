@@ -8,6 +8,7 @@ use DateTime;
 use PHPUnit\Framework\Attributes\Group;
 use Pushword\Core\Entity\Page;
 use Pushword\Core\Service\Markdown\BrokenImageComment;
+use Pushword\Core\Site\RequestContext;
 use Pushword\PageScanner\Scanner\BrokenImageScanner;
 use Pushword\PageScanner\Scanner\PageScannerService;
 use Pushword\PageScanner\Scanner\ScanErrorCode;
@@ -26,6 +27,57 @@ final class PageScannerTest extends KernelTestCase
         $errors = $scanner->scan($this->getPage());
 
         self::assertTrue(\is_array($errors) || $errors); // TODO @phpstan-ignore-line
+    }
+
+    public function testScanUsesOnlyTheCurrentListingsPagination(): void
+    {
+        $scanner = self::getContainer()->get(PageScannerService::class);
+        $scanner->linkedDocsScanner->enableCollectMode();
+        $context = self::getContainer()->get(RequestContext::class);
+        $context->currentSite->setStatic(true);
+        $context->setPager('stale', 8);
+        $context->registerPagination(20);
+        $page = $this->getPage();
+        $page->host = 'localhost.dev';
+        $page->slug = 'scan-list';
+        $page->mainContent = '{% set list = paginate(["A","B","C"], 1) %}{{ pager(list) }}'
+            .'<a href="https://localhost.dev/scan-list/3">Last</a>'
+            .'<a href="/scan-list/4">Too far</a><a href="/scan-list/1">Alias</a>'
+            .'<a href="/scan-list/+2">Signed</a><a href="/scan-list/02">Padded</a>'
+            .'<a href="https://pushword.piedweb.com/scan-list/3">Other host</a>'
+            .'<a href="/elsewhere/2">Other</a>';
+        $errors = $scanner->scan($page);
+        self::assertSame(1, $context->currentPager);
+        self::assertSame('scan-list', $context->currentSlug);
+        self::assertSame(3, $context->lastPager);
+        self::assertIsArray($errors);
+        $messages = implode("\n", array_column($errors, 'message'));
+        self::assertStringNotContainsString('/scan-list/2', $messages);
+        self::assertStringNotContainsString('localhost.dev/scan-list/3', $messages);
+        foreach (['/scan-list/4', '/scan-list/1', '/scan-list/+2', '/scan-list/02', 'pushword.piedweb.com/scan-list/3', '/elsewhere/2'] as $invalid) {
+            self::assertStringContainsString($invalid, $messages);
+        }
+
+        $plain = $this->getPage();
+        $plain->host = $page->host;
+        $plain->slug = 'plain';
+        $plain->mainContent = '<a href="/plain/2">Missing</a>';
+        $errors = $scanner->scan($plain);
+        self::assertNull($context->lastPager);
+        self::assertIsArray($errors);
+        self::assertStringContainsString('/plain/2', implode("\n", array_column($errors, 'message')));
+    }
+
+    public function testTwoPageHomepageAcceptsItsPagerOnlyWhenRendered(): void
+    {
+        $scanner = self::getContainer()->get(PageScannerService::class)->linkedDocsScanner;
+        $homepage = $this->getPage();
+        $homepage->host = 'localhost.dev';
+        $html = '<a href="/2">Next</a>';
+
+        self::assertSame([], $scanner->scan($homepage, $html, lastPager: 2));
+        $errors = $scanner->scan($homepage, $html);
+        self::assertSame([ScanErrorCode::LinkNotFound->value], array_column($errors, 'code'));
     }
 
     public function testBrokenImageIsReported(): void

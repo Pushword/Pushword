@@ -3,7 +3,8 @@
 {# ----------- #}
 
 {% block html_opener %}
-<html lang="{{ page.locale|default(apps.get().locale) }}" {{ mergeAttr({class: 'leading-tight text-gray-900'}, page.htmlOpenerAttr|default({})) }}>
+  {% set locale = page.locale|default(apps.get().locale) %}
+  <html lang="{{ locale }}" {{ mergeAttr({class: 'leading-tight text-gray-900'}, is_rtl(locale) ? {dir: 'rtl'} : {}, page.htmlOpenerAttr|default({})) }}>
 {% endblock %}
 
 {% block title %}{{ pw(page).title|striptags }}{% if apps.getCurrentPager() > 1 %} · {{ 'paginationPage'|trans({'%number%': apps.getCurrentPager()}) }}{% endif %}{% endblock %}
@@ -39,7 +40,7 @@
       <link rel="alternate" hreflang="x-default" href="{{ page(page, true) }}">
     {% endif %} #}
 
-    {% for translation in page.translations %}
+    {% for translation in page.translations|exported_pages %}
       <link rel="alternate" hreflang="{{ translation.locale }}" href="{{ page(translation, true) }}">
       {# {% if  translation.locale == apps.get().defaultLocale %}
         <link rel="alternate" hreflang="x-default" href="{{ page(translation, true) }}">

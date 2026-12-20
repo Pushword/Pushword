@@ -7,6 +7,7 @@ namespace Pushword\Core\Tests\Service;
 use IntlDateFormatter;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use Pushword\Core\Entity\Page;
 use Pushword\Core\Repository\MediaRepository;
 use Pushword\Core\Service\LinkProvider;
 use Pushword\Core\Service\Markdown\MarkdownParser;
@@ -32,11 +33,11 @@ final class MarkdownParserCacheTest extends KernelTestCase
     /**
      * The key of a fragment holding a Markdown image: parser version, media
      * version, then the site's `body_image_sizes` — empty here, as the test app
-     * declares none.
+     * declares none — and the current page locale.
      */
     private function imageKey(string $prefix, string $markdown, int $mediaVersion): string
     {
-        return $prefix.hash('xxh3', MarkdownCacheVersion::get().'m'.$mediaVersion.'s|'.$markdown);
+        return $prefix.hash('xxh3', MarkdownCacheVersion::get().'m'.$mediaVersion.'sl'.self::getContainer()->get(SiteRegistry::class)->getLocale().'|'.$markdown);
     }
 
     private function buildParser(ArrayAdapter $pool, int $mediaVersion = 0): MarkdownParser
@@ -144,6 +145,28 @@ final class MarkdownParserCacheTest extends KernelTestCase
         $pool->save($item);
 
         self::assertSame('POISONED', $this->buildParser($pool, 7)->transform($markdown));
+    }
+
+    public function testEmptyImageAltFollowsPageLocaleAcrossCachedRenders(): void
+    {
+        $parser = $this->buildParser(new ArrayAdapter());
+        $container = self::getContainer();
+        $images = $container->get(MediaExtension::class);
+        $media = $images->transformStringToMedia('2.jpg');
+        $media->setAlt('Default lake');
+        $media->editLocalizedAlt('fr', 'Lac "bleu"');
+        $media->editLocalizedAlt('en', 'Blue lake');
+        $page = new Page();
+        $container->get(RequestContext::class)->currentPage = $page;
+        foreach (['fr' => 'Lac &quot;bleu&quot;', 'en' => 'Blue lake', 'it' => 'Default lake'] as $locale => $alt) {
+            $page->locale = $locale;
+            self::assertStringContainsString('alt="'.$alt.'"', $images->renderImage($media));
+            foreach (['![](2.jpg)', 'An inline ![](2.jpg)', '![](2.jpg) **bold**{.a .b}'] as $markdown) {
+                self::assertStringContainsString('alt="'.$alt.'"', $parser->transform($markdown));
+            }
+
+            self::assertStringContainsString('alt="Override"', $parser->transform('![Override](2.jpg)'));
+        }
     }
 
     public function testImageFragmentIsInvalidatedByMediaVersionBump(): void

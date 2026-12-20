@@ -18,7 +18,7 @@
   ],
   "require": {
     "ext-zlib": "*",
-    "pushword/core": "*",
+    "pushword/core": "^1.0.164",
     "symfony/css-selector": "^7.3 || ^8.0",
     "symfony/dom-crawler": "^7.3 || ^8.0"
   },

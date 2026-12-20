@@ -624,6 +624,80 @@ final class StaticGeneratorTest extends KernelTestCase
         return $page;
     }
 
+    public function testHeldPagesKeepPublishedAliasesAndOnlyExportedTargetsAppearInLists(): void
+    {
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $shown = $this->makeProbePage('hold-visible');
+        $shown->publishedAt = new DateTime('-1 second');
+        $shown->redirectFrom = ['hold-reclaimed' => 301, 'hold-old-path' => 308];
+        $listing = $this->makeProbePage('hold-list');
+        $listing->mainContent = '{{ pages_list("slug:hold-visible OR slug:hold-missing", 1) }}';
+        $missing = $this->makeProbePage('hold-missing');
+        $missing->publishedAt = new DateTime();
+        $missing->setHoldPublication(true);
+        $missing->redirectFrom = ['hold-unpublished' => 301];
+        $missing->parentPage = $listing;
+        $shown->parentPage = $listing;
+        $listing->addTranslation($missing);
+        $reclaimed = $this->makeProbePage('hold-reclaimed');
+        foreach ([$shown, $listing, $missing] as $page) {
+            $page->locale = 'en';
+            $em->persist($page);
+        }
+        $em->flush();
+
+        try {
+            $dir = $this->getStaticDir();
+            $options = ['host' => 'localhost.dev', '--workers' => 1, '--format' => 'text'];
+            $tester = $this->rebootStaticCommandTester();
+            self::assertSame(0, $tester->execute($options), $tester->getDisplay());
+            self::assertFileExists($dir.'/hold-visible.html');
+            self::assertStringContainsString('hold-old-path', (string) file_get_contents($dir.'/.Caddyfile'));
+
+            $em = self::getContainer()->get(EntityManagerInterface::class);
+            $held = $em->find(Page::class, $shown->id);
+            self::assertInstanceOf(Page::class, $held);
+            $held->setHoldPublication(true);
+            $held->redirectFrom = ['hold-edited-path' => 301];
+            $em->persist($reclaimed);
+            $em->flush();
+
+            foreach ([false, true] as $incremental) {
+                $options['--workers'] = 2;
+                $tester = $this->rebootStaticCommandTester();
+                self::assertSame(0, $tester->execute($options + ['--incremental' => $incremental]), $tester->getDisplay());
+                self::assertFileDoesNotExist($dir.'/hold-missing.html');
+                self::assertFileExists($dir.'/hold-reclaimed.html');
+                foreach (['.Caddyfile', '.htaccess'] as $file) {
+                    $rules = (string) file_get_contents($dir.'/'.$file);
+                    self::assertStringContainsString('hold-old-path', $rules);
+                    self::assertStringNotContainsString('hold-edited-path', $rules);
+                    self::assertStringNotContainsString('hold-reclaimed', $rules);
+                    self::assertStringNotContainsString('hold-unpublished', $rules);
+                }
+
+                foreach (['hold-list.html', 'hold-list.xml', 'sitemap.xml', 'feed.xml'] as $file) {
+                    $html = (string) file_get_contents($dir.'/'.$file);
+                    self::assertStringNotContainsString('hold-missing', $html, $file);
+                    self::assertStringContainsString('hold-visible', $html, $file);
+                }
+            }
+        } finally {
+            $em = self::getContainer()->get(EntityManagerInterface::class);
+            foreach ([$missing, $shown, $listing, $reclaimed] as $page) {
+                if (null === $page->id) {
+                    continue;
+                }
+
+                $stored = $em->find(Page::class, $page->id);
+                if ($stored instanceof Page) {
+                    $em->remove($stored);
+                }
+            }
+            $em->flush();
+        }
+    }
+
     public function testHeldPageKeepsPublishedVersionAcrossFullRebuild(): void
     {
         self::bootKernel();
@@ -1536,6 +1610,34 @@ final class StaticGeneratorTest extends KernelTestCase
             $entityManager->clear();
             new Filesystem()->remove([$emptyHostDir, $nextHostDir]);
         }
+    }
+
+    public function testWorkerFiltersTranslationsOnlyDuringItsExport(): void
+    {
+        $kernel = self::bootKernel();
+        $this->overrideStaticDir();
+        $dir = $this->getStaticDir();
+        $french = self::getContainer()->get(PageRepository::class)->getPage('fr/homepage', 'localhost.dev');
+        self::assertInstanceOf(Page::class, $french);
+
+        $tester = new CommandTester(new Application($kernel)->find('pw:static-worker'));
+        $status = $tester->execute([
+            'host' => 'localhost.dev',
+            '--slugs' => 'homepage,pushword',
+            '--missing-page-ids' => (string) $french->id,
+            '--state-file' => $dir.'/state.json',
+            '--redirections-file' => $dir.'/redirects.json',
+        ]);
+        self::assertSame(0, $status, $tester->getDisplay());
+        $html = (string) file_get_contents($dir.'/index.html');
+        self::assertStringNotContainsString('hreflang="fr"', $html);
+        self::assertStringContainsString('hreflang="fr-CA"', $html);
+        $redirects = json_decode((string) file_get_contents($dir.'/redirects.json'), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsArray($redirects);
+        self::assertContains(['/pushword', 'https://pushword.piedweb.com', 301], $redirects);
+
+        $renderManager = PageGenerator::getKernel()->getContainer()->get('doctrine.orm.entity_manager');
+        self::assertContains('fr/homepage', $renderManager->getRepository(Page::class)->findPublishedSlugs('localhost.dev'));
     }
 
     public function testWorkerRejectsMissingPublishedSlugs(): void

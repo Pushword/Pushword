@@ -61,6 +61,9 @@ final class StaticAppGenerator implements PageCacheGeneratorInterface
     /** @var list<array{page: string, publishedAt: string}> */
     private array $scheduledPages = [];
 
+    /** @var list<int> */
+    private array $missingStaticPages = [];
+
     private ?LockFactory $lockFactory = null;
 
     public function __construct(
@@ -248,6 +251,16 @@ final class StaticAppGenerator implements PageCacheGeneratorInterface
         );
 
         $pages = $this->pageRepository->findPublishedStaticMetadata($host);
+        // Only a previously exported file makes a held page a valid link target.
+        $missing = [];
+        foreach ($pages as $index => $page) {
+            if (null !== $page['holdPublicationAt'] && ! is_file(PathGuard::joinUnder($originalStaticDir, $this->staticRelativePathForSlug($page['slug'])))) {
+                $missing[] = $page['id'];
+                unset($pages[$index]);
+            }
+        }
+
+        $pages = array_values($pages);
         $missingHomePage = false;
         if (! $hasExistingHomePage) {
             foreach ($pages as $page) {
@@ -261,7 +274,7 @@ final class StaticAppGenerator implements PageCacheGeneratorInterface
 
         // Changes to the published tree or its dependencies may leave old
         // aliases, feeds and pagers behind in a copy of the previous export.
-        $planSignature = hash('sha256', serialize(array_map(
+        $planSignature = hash('sha256', 'published-aliases:'.serialize(array_map(
             static fn (array $page): array => [$page['slug'], null !== $page['holdPublicationAt'], $page['redirectContent'], $page['redirectFrom']],
             $pages,
         )));
@@ -283,9 +296,11 @@ final class StaticAppGenerator implements PageCacheGeneratorInterface
         $app->setCustomProperty('static_dir', $tempDir);
 
         try {
+            $this->setMissingStaticPages($missing);
             $this->runGenerators($app, $originalStaticDir, $incremental, $pages);
         } finally {
             $app->setCustomProperty('static_dir', $originalStaticDir);
+            $this->setMissingStaticPages([]);
         }
 
         if (! $this->abortGeneration) {
@@ -316,6 +331,14 @@ final class StaticAppGenerator implements PageCacheGeneratorInterface
         );
 
         $this->abortGeneration = false;
+    }
+
+    /** @param list<int> $ids */
+    public function setMissingStaticPages(array $ids): void
+    {
+        $this->missingStaticPages = $ids;
+        $renderManager = PageGenerator::getKernel()->getContainer()->get('doctrine.orm.entity_manager');
+        $renderManager->getRepository(Page::class)->setMissingStaticPages($ids);
     }
 
     private function seedIncrementalOutput(string $original, string $staging, Filesystem $filesystem): void
@@ -575,22 +598,27 @@ final class StaticAppGenerator implements PageCacheGeneratorInterface
             $generator->generateSelectedSlugs($render);
         }
 
+        $publishedSlugs = array_fill_keys(array_column($pages, 'slug'), true);
         // Keep the precedence and bytes of the original full-corpus worker merge.
         // Render workers can now use a smaller, different partition.
         for ($worker = 0; $worker < $fullWorkers; ++$worker) {
             for ($index = $worker; isset($pages[$index]); $index += $fullWorkers) {
                 $page = $pages[$index];
-                if (null !== $page['holdPublicationAt']) {
+                $slug = $page['slug'];
+                if (isset($redirects[$slug])) {
+                    $this->redirectionManager->addDeclaration('homepage' === $slug ? '' : $slug, $redirects[$slug], []);
+
                     continue;
                 }
 
-                $slug = $page['slug'];
-                $redirect = $redirects[$slug] ?? null;
-                $this->redirectionManager->addDeclaration('homepage' === $slug ? '' : $slug, $redirect, $page['redirectFrom']);
-                if (! $redirect instanceof PageRedirection) {
-                    foreach ($this->stateManager->getPageRedirects($host, $slug) as [$from, $to, $code]) {
-                        $this->redirectionManager->add($from, $to, $code);
+                foreach ($this->stateManager->getPageRedirects($host, $slug) as [$from, $to, $code]) {
+                    // A new page can reclaim an alias while its former owner is on hold.
+                    $source = ltrim($from, '/');
+                    if ($source !== $slug && isset($publishedSlugs[$source])) {
+                        continue;
                     }
+
+                    $this->redirectionManager->add($from, $to, $code);
                 }
             }
         }
@@ -696,6 +724,10 @@ final class StaticAppGenerator implements PageCacheGeneratorInterface
 
             if ($incremental) {
                 $cmd[] = '--incremental';
+            }
+
+            if ([] !== $this->missingStaticPages) {
+                $cmd[] = '--missing-page-ids='.implode(',', $this->missingStaticPages);
             }
 
             if ($planned) {

@@ -163,8 +163,9 @@ here, but it skews the other two metrics:
 | `inboundCount` | a **lower bound** — links from pager 2+ are not seen |
 | `depth` | an **upper bound** — a page listed only on pager 3 reads as unreachable |
 
-Enumerating pager pages would mean nodes that are URLs rather than pages
-(`/blog?page=3` is not an entity), so it is deliberately left out for now.
+The scanner starts each listing on page 1. On a three-page listing at `/blog`,
+it accepts `/blog/2` and `/blog/3` as pagination links. It still checks
+`/blog/4` and `/other/2` as ordinary links. Pager URLs add no nodes to the graph.
 
 ## What it checks
 

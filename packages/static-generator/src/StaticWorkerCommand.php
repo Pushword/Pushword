@@ -41,8 +41,10 @@ final readonly class StaticWorkerCommand
         string $previousStaticDir = '',
         #[Option(description: 'Render epoch sampled by the parent', name: 'render-epoch')]
         ?string $renderEpoch = null,
-        #[Option(description: 'The parent collects page redirect declarations', name: 'planned')]
+        #[Option(description: 'Return redirects grouped by rendered page', name: 'planned')]
         bool $planned = false,
+        #[Option(description: 'Held pages without a published file', name: 'missing-page-ids')]
+        string $missingPageIds = '',
     ): int {
         if (in_array('', [$slugs, $stateFile, $redirectionsFile], true)) {
             $output->writeln('<error>Missing required options: --slugs, --state-file, --redirections-file</error>');
@@ -64,7 +66,14 @@ final readonly class StaticWorkerCommand
         }
 
         $pagesGenerator->setPreviousStaticDir('' !== $previousStaticDir ? $previousStaticDir : null);
-        $pagesGenerator->generateSlugs($slugList, $stateFile, $redirectionsFile, $host, $renderEpoch, $planned);
+        $ids = '' === $missingPageIds ? [] : array_map(intval(...), explode(',', $missingPageIds));
+        $this->staticAppGenerator->setMissingStaticPages($ids);
+
+        try {
+            $pagesGenerator->generateSlugs($slugList, $stateFile, $redirectionsFile, $host, $renderEpoch, $planned);
+        } finally {
+            $this->staticAppGenerator->setMissingStaticPages([]);
+        }
 
         // The parent sees only this process's exit code and stderr: an error kept
         // in this process's generator would let the build report success.

@@ -100,10 +100,11 @@ final class PageScannerService
         $this->errors = [];
         $this->pageIgnorePatterns = ErrorIgnoreRules::forPage($page);
 
+        $this->requestContext->setPager($page->getRealSlug(), 1);
         $pageHtml = $page->hasRedirection() ? '' : $this->getHtml($page);
         $facts = $this->renderedPageFactsExtractor->extract($pageHtml);
 
-        $this->addErrors($page, $this->linkedDocsScanner->scan($page, $pageHtml, $facts));
+        $this->addErrors($page, $this->linkedDocsScanner->scan($page, $pageHtml, $facts, $this->requestContext->lastPager ?? 1));
         $this->addErrors($page, $this->parentPageScanner->scan($page, $pageHtml));
         $this->addErrors($page, $this->todoScanner->scan($page, $pageHtml));
         $this->addErrors($page, $this->brokenImageScanner->scan($page, $pageHtml));

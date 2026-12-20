@@ -25,6 +25,12 @@ _Twig syntax inside inline code, a code block or a `<pre>` element is not execut
 
 A page's `main_content_filters` front matter **replaces** the filter chain rather than extending it: `main_content_filters: twig` runs Twig alone, with no Markdown and no link filters. A site can forbid the override with `entity_can_override_filters: false`.
 
+### Image descriptions
+
+`![A blue lake](lake.jpg)` sets the image's alt text directly. With `![](lake.jpg)`,
+Pushword looks up the media's alt text in the page language and falls back to the
+default description if that translation is missing.
+
 ### Twig filters
 
 Two filters expose the parser in templates:

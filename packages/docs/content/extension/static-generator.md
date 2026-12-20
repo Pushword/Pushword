@@ -126,6 +126,11 @@ Zstandard sidecars for identical content. Pages on a publication hold keep their
 published content and can use the other encodings until release. In HTML cache
 mode, the setting applies whenever a page's files are written.
 
+A publication hold keeps the last exported file and its published redirect aliases.
+If another page takes over an alias, its own URL takes precedence. A held page
+without a previous file stays out of page lists, feeds, sitemaps and language
+links until you release the hold and export it.
+
 HTML minification is cached by the rendered HTML and minifier identity, including
 the native binary's contents when enabled. Content, template or minifier changes
 invalidate the result. Minified documents share the persistent

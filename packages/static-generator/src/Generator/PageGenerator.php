@@ -58,11 +58,6 @@ class PageGenerator extends AbstractGenerator
 
     public function generatePage(Page $page): void
     {
-        $this->generatePageOutput($page, collectDeclarations: true);
-    }
-
-    protected function generatePageOutput(Page $page, bool $collectDeclarations): void
-    {
         // A held page keeps its previously generated static file untouched so the
         // pending edit stays out of production until publication is released.
         if ($page->holdPublicationAt instanceof DateTimeInterface) {
@@ -70,14 +65,12 @@ class PageGenerator extends AbstractGenerator
         }
 
         if ($page->hasRedirection()) {
-            if ($collectDeclarations) {
-                $this->redirectionManager->addPage($page);
-            }
+            $this->redirectionManager->addPage($page);
 
             return;
         }
 
-        if ($collectDeclarations && [] !== $page->redirectFrom) {
+        if ([] !== $page->redirectFrom) {
             $this->redirectionManager->addRedirectFrom($page);
         }
 

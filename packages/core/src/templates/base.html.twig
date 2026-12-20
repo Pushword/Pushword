@@ -1,5 +1,8 @@
 <!DOCTYPE html>
-{% block html_opener %}<html>{% endblock %}
+{% block html_opener %}
+  {% set locale = apps.getLocale() %}
+  <html lang="{{ locale }}"{% if is_rtl(locale) %} dir="rtl"{% endif %}>
+{% endblock %}
 
 {% block head %}
   <head>

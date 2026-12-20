@@ -12,6 +12,7 @@ use Pushword\Core\Service\LinkCollectorService;
 use Pushword\Core\Site\SiteRegistry;
 use Pushword\Core\Utils\FilesizeFormatter;
 use Pushword\Core\Utils\HtmlBeautifer;
+use ResourceBundle;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use Twig\Attribute\AsTwigFilter;
@@ -27,6 +28,14 @@ final class AppExtension
         private Date $dateFilter,
         private TranslatorInterface $translator,
     ) {
+    }
+
+    #[AsTwigFunction('is_rtl')]
+    public function isRtl(string $locale): bool
+    {
+        $layout = ResourceBundle::create($locale, null)?->get('layout');
+
+        return $layout instanceof ResourceBundle && 'right-to-left' === $layout->get('characters');
     }
 
     #[AsTwigFilter('date_shortcode')]

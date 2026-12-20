@@ -67,7 +67,7 @@ class MediaExtension
         ?string $sizes = null,
     ): string {
         $mediaObj = $this->transformStringToMedia($media, $alt ?? '');
-        $resolvedAlt = $alt ?? $mediaObj->getAltLocalized('');
+        $resolvedAlt = null === $alt || '' === $alt ? $mediaObj->getAltLocalized($this->apps->getLocale()) : $alt;
 
         $html = $this->twig->render(
             $this->apps->get()->getView('/component/image.html.twig'),

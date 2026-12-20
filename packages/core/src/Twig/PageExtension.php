@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pushword\Core\Twig;
 
 use DateTime;
+use Doctrine\Common\Collections\Collection;
 use InvalidArgumentException;
 use LogicException;
 use Pagerfanta\Adapter\ArrayAdapter;
@@ -33,6 +34,7 @@ use Pushword\Core\Site\SiteRegistry;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Twig\Attribute\AsTwigFilter;
 use Twig\Attribute\AsTwigFunction;
 use Twig\Environment as Twig;
 
@@ -609,6 +611,17 @@ final class PageExtension
         // Inline Twig turns rendering exceptions into editor notices. The controller
         // checks the requested number after all lists have supplied their bounds.
         return $pager->setCurrentPage(min($this->apps->getCurrentPager(), $lastPage));
+    }
+
+    /**
+     * @param Collection<int, Page> $pages
+     *
+     * @return Collection<int, Page>
+     */
+    #[AsTwigFilter('exported_pages')]
+    public function exportedPages(Collection $pages): Collection
+    {
+        return $this->pageRepo->exportedPages($pages);
     }
 
     #[AsTwigFunction('isInstanceOfPage')]

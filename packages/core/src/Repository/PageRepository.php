@@ -8,6 +8,7 @@ use DateTime;
 use DateTimeInterface;
 use Doctrine\Bundle\DoctrineBundle\Attribute\AsDoctrineListener;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\Common\Collections\Collection;
 use Doctrine\Common\Collections\Selectable;
 use Doctrine\ORM\Events;
 use Doctrine\ORM\QueryBuilder;
@@ -38,7 +39,7 @@ use RuntimeException;
  * @method Page[] findAll()
  *
  * @phpstan-type CorpusState array{pages: int, lastEditAt: int|null}
- * @phpstan-type StaticPageMetadata array{slug: string, updatedAt: DateTimeInterface, holdPublicationAt: ?DateTimeInterface, redirectFrom: array<string, int>, redirectContent: string}
+ * @phpstan-type StaticPageMetadata array{id: int, slug: string, updatedAt: DateTimeInterface, holdPublicationAt: ?DateTimeInterface, redirectFrom: array<string, int>, redirectContent: string}
  */
 #[AsDoctrineListener(event: Events::onClear)]
 class PageRepository extends ServiceEntityRepository implements ObjectRepository, Selectable
@@ -95,6 +96,9 @@ class PageRepository extends ServiceEntityRepository implements ObjectRepository
 
     /** @var array<string, true> */
     private array $warmedLightHosts = [];
+
+    /** @var array<int, true> Held pages without a published file, scoped to one static render batch. */
+    private array $missingStaticPages = [];
 
     /** The dedicated static render kernel reads an immutable corpus during one build. */
     private bool $lightCachePinned = false;
@@ -502,9 +506,41 @@ class PageRepository extends ServiceEntityRepository implements ObjectRepository
             ->setParameter('cheatsheet', PageCheatSheetCrudController::CHEATSHEET_SLUG);
     }
 
+    /** @param list<int> $ids */
+    public function setMissingStaticPages(array $ids): void
+    {
+        $this->missingStaticPages = array_fill_keys($ids, true);
+    }
+
+    /**
+     * Relations loaded by Doctrine bypass buildPublishedPageQuery().
+     *
+     * @param Collection<int, Page> $pages
+     *
+     * @return Collection<int, Page>
+     */
+    public function exportedPages(Collection $pages): Collection
+    {
+        if ([] === $this->missingStaticPages) {
+            return $pages;
+        }
+
+        return $pages->filter(function (Page $page): bool {
+            $id = $page->id;
+
+            return null === $id || ! isset($this->missingStaticPages[$id]);
+        });
+    }
+
     private function buildPublishedPageQuery(string $alias = 'p'): QueryBuilder
     {
-        return $this->buildPageQuery($alias)
+        $query = $this->buildPageQuery($alias);
+        if ([] !== $this->missingStaticPages) {
+            $query->andWhere($alias.'.id NOT IN (:missingStaticPages)')
+                ->setParameter('missingStaticPages', array_keys($this->missingStaticPages));
+        }
+
+        return $query
             ->andWhere($alias.'.publishedAt IS NOT NULL')
             ->andWhere($alias.'.publishedAt <=  :now')
             ->setParameter('now', new DateTime(), 'datetime');
@@ -682,7 +718,7 @@ class PageRepository extends ServiceEntityRepository implements ObjectRepository
         /** @var list<StaticPageMetadata> $pages */
         $pages = $this->buildPublishedPageQuery('p')
             ->resetDQLPart('join')
-            ->select('p.slug AS slug', 'p.updatedAt AS updatedAt', 'p.holdPublicationAt AS holdPublicationAt', 'p.redirectFrom AS redirectFrom')
+            ->select('p.id AS id', 'p.slug AS slug', 'p.updatedAt AS updatedAt', 'p.holdPublicationAt AS holdPublicationAt', 'p.redirectFrom AS redirectFrom')
             ->addSelect("CASE WHEN p.mainContent LIKE 'Location:%' THEN p.mainContent ELSE '' END AS redirectContent")
             ->andWhere('p.host = :host')
             ->setParameter('host', $host)

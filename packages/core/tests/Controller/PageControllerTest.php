@@ -43,6 +43,28 @@ final class PageControllerTest extends KernelTestCase
         self::assertStringContainsString('admin/fragment/page-buttons', $content);
     }
 
+    public function testPageAndBaseHtmlFollowTextDirection(): void
+    {
+        $twig = self::getContainer()->get(Environment::class);
+        $context = self::getContainer()->get(RequestContext::class);
+        $page = $this->createFeedPage('direction', 'Direction');
+        $page->locale = 'ar-AE';
+        $html = $twig->load('@Pushword/page/page_default.html.twig')->renderBlock('html_opener', ['page' => $page]);
+        self::assertStringContainsString('lang="ar-AE"', $html);
+        self::assertStringContainsString('dir="rtl"', $html);
+        $page->setCustomProperty('htmlOpenerAttr', ['dir' => 'ltr']);
+        $html = $twig->load('@Pushword/page/page_default.html.twig')->renderBlock('html_opener', ['page' => $page]);
+        self::assertStringContainsString('dir="ltr"', $html);
+        self::assertStringNotContainsString('rtl', $html);
+
+        $base = $twig->load('@Pushword/base.html.twig');
+        $context->currentPage = null;
+        $context->currentSite->setCustomProperty('locale', 'ar');
+        self::assertStringContainsString('lang="ar" dir="rtl"', $base->renderBlock('html_opener'));
+        $context->currentSite->setCustomProperty('locale', 'en');
+        self::assertSame('<html lang="en">', trim($base->renderBlock('html_opener')));
+    }
+
     public function testShowAnotherPage(): void
     {
         $slug = 'kitchen-sink';

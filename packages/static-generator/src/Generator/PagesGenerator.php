@@ -309,7 +309,8 @@ class PagesGenerator extends PageGenerator implements IncrementalGeneratorInterf
         }
 
         $offset = $this->redirectionManager->count();
-        $this->generatePageOutput($page, collectDeclarations: false);
+        // Save aliases with the rendered redirects so a hold can replay the last published set.
+        $this->generatePage($page);
 
         return $this->redirectionManager->drainSince($offset);
     }

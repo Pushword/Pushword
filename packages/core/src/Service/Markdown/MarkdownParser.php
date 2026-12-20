@@ -39,7 +39,7 @@ class MarkdownParser implements ResetInterface
      * Bump when the renderer configuration changes in a way that
      * alters output, to invalidate previously cached fragments.
      */
-    private const int CACHE_VERSION = 49;
+    private const int CACHE_VERSION = 50;
 
     private const int NATIVE_CACHE_VERSION = 4;
 
@@ -413,7 +413,7 @@ class MarkdownParser implements ResetInterface
      * emitted verbatim by the Markdown renderer, so it is media-independent here too.
      *
      * A fragment also carries whichever per-site render setting its own syntax can
-     * reach: `body_image_sizes` for an image, `fenced_code_pre_class` for a fenced
+     * reach: image sizes and the page locale for an image, `fenced_code_pre_class` for a fenced
      * block, or the site locale for a date or duration. This pool is content-keyed
      * and shared by every host, so without these settings
      * two apps rendering the same markdown collide on one entry, and editing a
@@ -427,7 +427,7 @@ class MarkdownParser implements ResetInterface
         $version = (string) self::CACHE_VERSION;
 
         if (str_contains($text, '![')) {
-            $version = $this->cacheVersion().'s'.$this->apps->get()->getStr(SiteConfig::BODY_IMAGE_SIZES);
+            $version = $this->cacheVersion().'s'.$this->apps->get()->getStr(SiteConfig::BODY_IMAGE_SIZES).'l'.$this->apps->getLocale();
         }
 
         if (str_contains($text, '```') || str_contains($text, '~~~')) {

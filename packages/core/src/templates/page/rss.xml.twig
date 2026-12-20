@@ -11,7 +11,7 @@
             type="application/rss+xml"
         />
         {% endblock %}
-        {% set pages = pages is defined ? pages : (page.childrenPages|reverse)|slice(0, 5) %}
+        {% set pages = pages is defined ? pages : page.childrenPages|exported_pages|reverse|slice(0, 5) %}
         {% for page in pages %}
         {% block item %}
             {% if not page.hasNoindex and page.isPublished %}
