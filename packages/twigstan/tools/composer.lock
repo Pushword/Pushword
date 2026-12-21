@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "a525b20f44e09d8835de26145a45806a",
+    "content-hash": "f0d4dbb79eef3874f53fad986c73f3af",
     "packages": [],
     "packages-dev": [
         {
@@ -1815,16 +1815,16 @@
         },
         {
             "name": "twig/twig",
-            "version": "v3.31.1",
+            "version": "v3.32.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/twigphp/Twig.git",
-                "reference": "6f6ec372231b53d1d564567a78beb8844cafa132"
+                "reference": "8e37d923b298a6a82023b741ec49db46bf443689"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/twigphp/Twig/zipball/6f6ec372231b53d1d564567a78beb8844cafa132",
-                "reference": "6f6ec372231b53d1d564567a78beb8844cafa132",
+                "url": "https://api.github.com/repos/twigphp/Twig/zipball/8e37d923b298a6a82023b741ec49db46bf443689",
+                "reference": "8e37d923b298a6a82023b741ec49db46bf443689",
                 "shasum": ""
             },
             "require": {
@@ -1879,7 +1879,7 @@
             ],
             "support": {
                 "issues": "https://github.com/twigphp/Twig/issues",
-                "source": "https://github.com/twigphp/Twig/tree/v3.31.1"
+                "source": "https://github.com/twigphp/Twig/tree/v3.32.1"
             },
             "funding": [
                 {
@@ -1891,20 +1891,20 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-24T12:48:40+00:00"
+            "time": "2026-12-21T07:59:46+00:00"
         },
         {
             "name": "twigstan/twigstan",
-            "version": "0.2.8",
+            "version": "0.2.9",
             "source": {
                 "type": "git",
                 "url": "https://github.com/twigstan/twigstan.git",
-                "reference": "d17fcc6fdbe7c006f90f33f1e5d73ee27ce684b4"
+                "reference": "ff68d81e1d9b4331bb40d74fecd2c3b00796123d"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/twigstan/twigstan/zipball/d17fcc6fdbe7c006f90f33f1e5d73ee27ce684b4",
-                "reference": "d17fcc6fdbe7c006f90f33f1e5d73ee27ce684b4",
+                "url": "https://api.github.com/repos/twigstan/twigstan/zipball/ff68d81e1d9b4331bb40d74fecd2c3b00796123d",
+                "reference": "ff68d81e1d9b4331bb40d74fecd2c3b00796123d",
                 "shasum": ""
             },
             "require": {
@@ -1915,7 +1915,7 @@
                 "nikic/php-parser": "^5.1.0",
                 "php": "^8.3",
                 "phpstan/phpdoc-parser": "^2.0",
-                "phpstan/phpstan": "^2.3.5",
+                "phpstan/phpstan": "^2.4",
                 "symfony/console": "^6.4 || ^7.1 || ^8.0",
                 "symfony/filesystem": "^7.1 || ^8.0",
                 "symfony/finder": "^6.4 || ^7.1 || ^8.0",
@@ -1972,7 +1972,7 @@
             ],
             "support": {
                 "issues": "https://github.com/twigstan/twigstan/issues",
-                "source": "https://github.com/twigstan/twigstan/tree/0.2.8"
+                "source": "https://github.com/twigstan/twigstan/tree/0.2.9"
             },
             "funding": [
                 {
@@ -1980,7 +1980,7 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-11-15T15:08:17+00:00"
+            "time": "2026-12-21T14:53:38+00:00"
         }
     ],
     "aliases": [],
