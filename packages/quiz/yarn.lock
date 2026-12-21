@@ -359,14 +359,14 @@ lightningcss@^1.33.0:
     lightningcss-win32-x64-msvc "1.33.0"
 
 lru-cache@^11.6.0:
-  version "11.6.3"
-  resolved "https://registry.yarnpkg.com/lru-cache/-/lru-cache-11.6.3.tgz#1822b4e6c0bd357b120d3a0f5921aad66a1723b6"
-  integrity sha512-bRx0MIfLd1NVOLmgnbTRw81pAj6UkXquFg2M3n6e2f8Bsw2C3Woh0gNMIgYdeZ8pbiPCEGAMBC1iy1FOjVLosg==
+  version "11.6.4"
+  resolved "https://registry.yarnpkg.com/lru-cache/-/lru-cache-11.6.4.tgz#4eb2d69645b6e8e6402d6976d0f6df45a15ced3f"
+  integrity sha512-DGhmmNO2DWLt3F78HM4TyqPfT3sFdQMOwqKvDRqdLfBPBnPeyGrXi+haxlZqTEKiyHO0RPNnlJVs5DrqvTAg+w==
 
 magic-string@^1.4.5:
-  version "1.5.1"
-  resolved "https://registry.yarnpkg.com/magic-string/-/magic-string-1.5.1.tgz#f58c9fa55286a043b203e24e77316e347440ccb8"
-  integrity sha512-moag5MKy0yEu7j9XCuhob2sKCCnflNEAS3hIDi1Pra8zmU+V+A2rLXYzIvibdYWyAXW6ZPhYBMcgGsweR+uEWA==
+  version "1.5.2"
+  resolved "https://registry.yarnpkg.com/magic-string/-/magic-string-1.5.2.tgz#957dac57ac372cd08a84ce998e0f08d16508817d"
+  integrity sha512-2qRBu+k3e4ZLm5+37y3SCuyZTKnb0wu+yl31AHzCOS18Ys4KU4KRhcVb07LEGwiU7biGuHR1Bc6bWlovOUByaA==
   dependencies:
     "@jridgewell/sourcemap-codec" "^1.6.0"
 

@@ -4583,16 +4583,16 @@
         },
         {
             "name": "pushword/dev-app",
-            "version": "1.0.170",
+            "version": "1.0.171",
             "source": {
                 "type": "git",
                 "url": "https://github.com/Pushword/dev-app.git",
-                "reference": "ff7c9e3ace61ca3c187603a59feab1ce9cbbd123"
+                "reference": "fad4fe6bd1b643d23e49062805bfcf9889863e92"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/Pushword/dev-app/zipball/ff7c9e3ace61ca3c187603a59feab1ce9cbbd123",
-                "reference": "ff7c9e3ace61ca3c187603a59feab1ce9cbbd123",
+                "url": "https://api.github.com/repos/Pushword/dev-app/zipball/fad4fe6bd1b643d23e49062805bfcf9889863e92",
+                "reference": "fad4fe6bd1b643d23e49062805bfcf9889863e92",
                 "shasum": ""
             },
             "require": {
@@ -4633,7 +4633,7 @@
                     "type": "liberapay"
                 }
             ],
-            "time": "2026-12-19T19:03:01+00:00"
+            "time": "2026-12-20T20:08:38+00:00"
         },
         {
             "name": "sensiolabs/ansi-to-html",
@@ -17739,16 +17739,16 @@
         },
         {
             "name": "staabm/side-effects-detector",
-            "version": "1.0.5",
+            "version": "1.0.6",
             "source": {
                 "type": "git",
                 "url": "https://github.com/staabm/side-effects-detector.git",
-                "reference": "d8334211a140ce329c13726d4a715adbddd0a163"
+                "reference": "8436dff88fffa0ad10c9cb00adc79d2ce258032f"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/staabm/side-effects-detector/zipball/d8334211a140ce329c13726d4a715adbddd0a163",
-                "reference": "d8334211a140ce329c13726d4a715adbddd0a163",
+                "url": "https://api.github.com/repos/staabm/side-effects-detector/zipball/8436dff88fffa0ad10c9cb00adc79d2ce258032f",
+                "reference": "8436dff88fffa0ad10c9cb00adc79d2ce258032f",
                 "shasum": ""
             },
             "require": {
@@ -17757,11 +17757,10 @@
             },
             "require-dev": {
                 "phpstan/extension-installer": "^1.4.3",
-                "phpstan/phpstan": "^1.12.6",
+                "phpstan/phpstan": "^2",
                 "phpunit/phpunit": "^9.6.21",
-                "symfony/var-dumper": "^5.4.43",
-                "tomasvotruba/type-coverage": "1.0.0",
-                "tomasvotruba/unused-public": "1.0.0"
+                "symfony/var-dumper": "^5.4.43|| ^6.0 || ^7.0 || ^8.0",
+                "tomasvotruba/unused-public": "^2"
             },
             "type": "library",
             "autoload": {
@@ -17779,7 +17778,7 @@
             ],
             "support": {
                 "issues": "https://github.com/staabm/side-effects-detector/issues",
-                "source": "https://github.com/staabm/side-effects-detector/tree/1.0.5"
+                "source": "https://github.com/staabm/side-effects-detector/tree/1.0.6"
             },
             "funding": [
                 {
@@ -17787,7 +17786,7 @@
                     "type": "github"
                 }
             ],
-            "time": "2024-10-20T05:08:20+00:00"
+            "time": "2026-12-21T06:49:43+00:00"
         },
         {
             "name": "symfony/browser-kit",

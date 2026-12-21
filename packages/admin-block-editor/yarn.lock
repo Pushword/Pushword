@@ -170,11 +170,11 @@
     "@editorjs/helpers" "^0.0.4"
 
 "@editorjs/dom@^1.1.0":
-  version "1.2.0"
-  resolved "https://registry.yarnpkg.com/@editorjs/dom/-/dom-1.2.0.tgz#9e0dba73d31e4d2cb68da86a2166097d57c4b773"
-  integrity sha512-0b7kyM6bKBNqr90JruQCghwoR7zFfXJp1Ysuj2CG8Df1lGBq2/aKGzPnJteXgFHmViykdebAVTICvQsUk9ocHQ==
+  version "1.2.1"
+  resolved "https://registry.yarnpkg.com/@editorjs/dom/-/dom-1.2.1.tgz#840e464c9528a13b24e37be6788b13e9550c5a17"
+  integrity sha512-2bL+FFdowHfiqeprF99LvBJ5uPjRgimVGqXlUZfjdNdLBgSaO40zmUmHXis4EynnELPSBr+QgDFfSr6pwZi3rg==
   dependencies:
-    "@editorjs/helpers" "^1.2.2"
+    "@editorjs/helpers" "^1.2.3"
 
 "@editorjs/editorjs@2.31.7":
   version "2.31.7"
@@ -190,7 +190,7 @@
   resolved "https://registry.yarnpkg.com/@editorjs/helpers/-/helpers-0.0.4.tgz#9351373f609e9f8333e0421f7b396c7c7fd41bfa"
   integrity sha512-ieg3dzo2m1/ELze/RMNADiAiC5amXxIlVXoJ5vvXITOu/p/dPsrF+Oi3h5gBYvtGk9vg5LJUSG5YWU0tBUO1tw==
 
-"@editorjs/helpers@^1.2.2":
+"@editorjs/helpers@^1.2.3":
   version "1.2.3"
   resolved "https://registry.yarnpkg.com/@editorjs/helpers/-/helpers-1.2.3.tgz#a301aa8fd5059df8a9a527f808e85da2fb4e4142"
   integrity sha512-8NnWyZhVqfkaDSRTOpayd8oaGkppw00XvOvUIxPB6SZFd9LKgQo31o9v6eDK4XFsbTed8LQt2xmvZFFK9wNTSg==
@@ -2096,14 +2096,14 @@ lodash-es@^4.17.21:
   integrity sha512-J8xewKD/Gk22OZbhpOVSwcs60zhd95ESDwezOFuA3/099925PdHJ7OFHNTGtajL3AlZkykD32HykiMo+BIBI8A==
 
 lru-cache@^11.6.0:
-  version "11.6.3"
-  resolved "https://registry.yarnpkg.com/lru-cache/-/lru-cache-11.6.3.tgz#1822b4e6c0bd357b120d3a0f5921aad66a1723b6"
-  integrity sha512-bRx0MIfLd1NVOLmgnbTRw81pAj6UkXquFg2M3n6e2f8Bsw2C3Woh0gNMIgYdeZ8pbiPCEGAMBC1iy1FOjVLosg==
+  version "11.6.4"
+  resolved "https://registry.yarnpkg.com/lru-cache/-/lru-cache-11.6.4.tgz#4eb2d69645b6e8e6402d6976d0f6df45a15ced3f"
+  integrity sha512-DGhmmNO2DWLt3F78HM4TyqPfT3sFdQMOwqKvDRqdLfBPBnPeyGrXi+haxlZqTEKiyHO0RPNnlJVs5DrqvTAg+w==
 
 magic-string@^1.1.0, magic-string@^1.4.5:
-  version "1.5.1"
-  resolved "https://registry.yarnpkg.com/magic-string/-/magic-string-1.5.1.tgz#f58c9fa55286a043b203e24e77316e347440ccb8"
-  integrity sha512-moag5MKy0yEu7j9XCuhob2sKCCnflNEAS3hIDi1Pra8zmU+V+A2rLXYzIvibdYWyAXW6ZPhYBMcgGsweR+uEWA==
+  version "1.5.2"
+  resolved "https://registry.yarnpkg.com/magic-string/-/magic-string-1.5.2.tgz#957dac57ac372cd08a84ce998e0f08d16508817d"
+  integrity sha512-2qRBu+k3e4ZLm5+37y3SCuyZTKnb0wu+yl31AHzCOS18Ys4KU4KRhcVb07LEGwiU7biGuHR1Bc6bWlovOUByaA==
   dependencies:
     "@jridgewell/sourcemap-codec" "^1.6.0"
 
