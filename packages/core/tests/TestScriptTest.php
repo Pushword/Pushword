@@ -43,12 +43,20 @@ final class TestScriptTest extends TestCase
                 if [ -n "${STUB_PHP_ARGUMENTS:-}" ]; then
                     printf '%s\n' "$@" >> "$STUB_PHP_ARGUMENTS"
                 fi
+                batch=parallel
                 for argument in "$@"; do
                     case "$argument" in
-                        vendor/bin/phpunit|vendor/bin/paratest) exit "$STUB_PHPUNIT_EXIT" ;;
+                        --log-junit=*) report=${argument#*=} ;;
+                        --group=*) batch=${argument#*=} ;;
+                        vendor/bin/phpunit|vendor/bin/paratest) runner=1 ;;
                     esac
                 done
-                exit 0
+                [ -n "$runner" ] || exit 0
+                if [ "$batch" = "$STUB_MATCH" ]; then
+                    echo '<testsuite><testcase name="example"/></testsuite>' > "$report"
+                fi
+                [ "$batch" = parallel ] || exit 0
+                exit "$STUB_PHPUNIT_EXIT"
                 SH,
             'bin/composer' => <<<'SH'
                 #!/bin/sh
@@ -109,23 +117,87 @@ final class TestScriptTest extends TestCase
         self::assertStringContainsString('Waiting for monorepo validation', $process->getOutput());
     }
 
-    public function testJUnitUsesTheConfiguredTemporaryDirectory(): void
+    #[DataProvider('filteredBatches')]
+    public function testParallelFilterReachesEveryBatchWithoutInstallingJavaScriptPackages(string $match, int $parallelExit, int $expected): void
+    {
+        new Filesystem()->remove([$this->testRoot.'/node_modules', $this->testRoot.'/packages/admin/node_modules']);
+        $filter = 'Newsletter|AdminBlockEditor|with data set';
+        $arguments = $this->runFilter(['--filter', $filter], [
+            'TEST_PROCESSES' => '4',
+            'PUSHWORD_TEST_DATABASE_BASE_URL' => 'mysql://localhost/stub',
+            'STUB_MATCH' => $match,
+            'STUB_PHPUNIT_EXIT' => (string) $parallelExit,
+        ], $expected);
+
+        self::assertSame(3, substr_count($arguments, "--filter\n".$filter."\n"));
+        self::assertSame(3, substr_count($arguments, "--do-not-fail-on-empty-test-suite\n"));
+        self::assertSame(3, substr_count($arguments, "--exclude-group=benchmark\n"));
+        self::assertSame(3, substr_count($arguments, "--exclude-group=sqlite\n"));
+        self::assertStringContainsString("--processes=4\n", $arguments);
+        self::assertStringContainsString("--exclude-group=serial\n--exclude-group=worker\n", $arguments);
+        self::assertStringContainsString("--processes=1\n--group=serial\n", $arguments);
+        self::assertStringContainsString("--processes=1\n--group=worker\n", $arguments);
+    }
+
+    /** @return iterable<string, array{string, int, int}> */
+    public static function filteredBatches(): iterable
+    {
+        yield 'parallel failure survives empty groups' => ['parallel', 7, 7];
+        yield 'only serial matches' => ['serial', 0, 0];
+        yield 'only worker matches' => ['worker', 0, 0];
+        yield 'no match anywhere' => ['none', 0, 1];
+    }
+
+    /** @param list<string> $arguments */
+    #[DataProvider('sequentialFilters')]
+    public function testSequentialFiltersUsePhpunitAndTheConfiguredTemporaryDirectory(array $arguments, string|false $processes): void
+    {
+        $recorded = $this->runFilter($arguments, ['TEST_PROCESSES' => $processes], 0);
+        self::assertStringContainsString('vendor/bin/phpunit', $recorded);
+        self::assertStringContainsString("--filter\nExampleTest\n", $recorded);
+        if ('--benchmark' === $arguments[0]) {
+            self::assertStringContainsString("--group\nbenchmark\n", $recorded);
+        }
+
+        self::assertStringContainsString(
+            '--log-junit='.$this->testRoot.'/tmp/pushword-test-'.basename($this->testRoot).'.xml',
+            $recorded,
+        );
+    }
+
+    /** @return iterable<string, array{list<string>, string|false}> */
+    public static function sequentialFilters(): iterable
+    {
+        yield 'default' => [['--filter', 'ExampleTest'], false];
+        yield 'one process' => [['ExampleTest'], '1'];
+        yield 'explicit override' => [['--filter', 'ExampleTest', '--no-parallel'], '4'];
+        yield 'benchmark' => [['--benchmark', 'ExampleTest'], '4'];
+    }
+
+    /**
+     * @param list<string>                $arguments
+     * @param array<string, string|false> $env
+     */
+    private function runFilter(array $arguments, array $env, int $expected): string
     {
         $argumentsFile = $this->testRoot.'/arguments';
-        $process = new Process(['bash', '-e', $this->testRoot.'/.scripts/test', '--filter', 'ExampleTest'], $this->testRoot, [
+        $calls = $this->testRoot.'/javascript-calls';
+        $process = new Process(['bash', '-e', $this->testRoot.'/.scripts/test', ...$arguments], $this->testRoot, $env + [
             'PATH' => $this->testRoot.'/bin:'.getenv('PATH'),
             'TMPDIR' => $this->testRoot.'/tmp',
             'TEST_RUN_ID' => basename($this->testRoot),
             'STUB_PHPUNIT_EXIT' => '0',
             'STUB_PHP_ARGUMENTS' => $argumentsFile,
+            'STUB_JS_CALLS' => $calls,
         ]);
         $process->run();
 
-        self::assertSame(0, $process->getExitCode(), $process->getOutput().$process->getErrorOutput());
-        self::assertStringContainsString(
-            '--log-junit='.$this->testRoot.'/tmp/pushword-test-'.basename($this->testRoot).'.xml',
-            (string) file_get_contents($argumentsFile),
-        );
+        self::assertSame($expected, $process->getExitCode(), $process->getOutput().$process->getErrorOutput());
+        self::assertFileDoesNotExist($calls);
+        self::assertStringNotContainsString('Starting test-installer', $process->getOutput());
+        self::assertStringNotContainsString('Starting monorepo validation', $process->getOutput());
+
+        return (string) file_get_contents($argumentsFile);
     }
 
     #[DataProvider('javascriptExitCodes')]

@@ -13,12 +13,6 @@ export LOCK_DSN="flock+remove://${TEST_BASE_DIR}/${TEST_RUN_ID}/locks"
 
 JUNIT_XML="$(php -r 'echo sys_get_temp_dir();')/pushword-test-${TEST_RUN_ID}.xml"
 
-# paratest distributes by class, so the worker count decides which classes share a
-# process — and that is what most of the known flakes actually depend on. CI runners
-# give `auto` 4; a desktop gives it 24, which is why a shard-dependent failure there
-# reproduces nowhere here. `TEST_PROCESSES=4 composer test` reproduces CI's layout.
-TEST_PROCESSES="${TEST_PROCESSES:-auto}"
-
 # Database-specific behavior is selected by group instead of reported as skipped.
 # SQLite remains the default; server-database jobs exclude the SQLite-only group.
 DATABASE_GROUP_ARG=""
@@ -113,7 +107,7 @@ function cleanup {
     # before this glob.
     rm -rf /tmp/panther-chrome-${TEST_RUN_ID}*
     rm -rf ".phpunit.cache-${TEST_RUN_ID}"
-    rm -f "$JUNIT_XML"
+    rm -f "$JUNIT_XML" "$JUNIT_XML.serial" "$JUNIT_XML.worker"
 }
 
 function cleanupAndComposerUpdate {
@@ -176,15 +170,6 @@ function wait_for_background_tasks {
 
 trap cleanup EXIT
 
-# Each JS test package uses its own dependencies and runs from its own directory.
-JS_TEST_PACKAGES="js-helper admin admin-block-editor admin-monaco-editor quiz newsletter"
-
-# Install nodejs dependencies (root + each JS test package)
-[ -d "node_modules" ] || yarn
-for js_package in $JS_TEST_PACKAGES; do
-    [ -d "packages/$js_package/node_modules" ] || (cd "packages/$js_package" && yarn)
-done
-
 # Ensure chromedriver is installed and matches the installed Chrome.
 # Only invokes bdi when the driver is missing or its major drifts from Chrome's,
 # so a correct driver costs just two fast --version probes.
@@ -200,19 +185,33 @@ if command -v google-chrome >/dev/null; then
     fi
 fi
 
-FILTER_ARG=""
 NO_PARALLEL=0
-BENCHMARK=0
 for arg in "$@"; do
-    if [ "$arg" = "--no-parallel" ]; then
-        NO_PARALLEL=1
-    elif [ "$arg" = "--benchmark" ]; then
-        BENCHMARK=1
-    fi
+    case "$arg" in
+        --no-parallel|--benchmark) NO_PARALLEL=1 ;;
+    esac
 done
 
+FILTER_ARGS=()
+if [ "$1" = "--benchmark" ]; then
+    FILTER_ARGS=(--group benchmark)
+    if [ -n "$2" ]; then
+        FILTER_ARGS+=(--filter "$2")
+    fi
+elif [ "$1" = "--filter" ] && [ -n "$2" ]; then
+    FILTER_ARGS=(--filter "$2")
+elif [ "$1" != "full" ] && [ "$1" != "--no-parallel" ] && [ -n "$1" ]; then
+    FILTER_ARGS=(--filter "$1")
+fi
+
 # Run JS tests (skip when a --filter targets PHPUnit only)
-if [ -z "$1" ] || [ "$1" = "full" ] || [ "$1" = "--no-parallel" ]; then
+if [ ${#FILTER_ARGS[@]} -eq 0 ]; then
+    JS_TEST_PACKAGES="js-helper admin admin-block-editor admin-monaco-editor quiz newsletter"
+    [ -d "node_modules" ] || yarn
+    for js_package in $JS_TEST_PACKAGES; do
+        [ -d "packages/$js_package/node_modules" ] || (cd "packages/$js_package" && yarn)
+    done
+
     step "Running JS tests (yarn test)"
     JS_TEST_START=$(date +%s)
     JS_TEST_EXIT=0
@@ -230,16 +229,17 @@ if [ -z "$1" ] || [ "$1" = "full" ] || [ "$1" = "--no-parallel" ]; then
     fi
 fi
 
-if [ "$1" = "--benchmark" ]; then
-    FILTER_ARG="--group benchmark"
-    if [ -n "$2" ]; then
-        FILTER_ARG="$FILTER_ARG --filter $2"
-    fi
-elif [ "$1" = "--filter" ] && [ -n "$2" ]; then
-    FILTER_ARG="--filter $2"
-elif [ "$1" != "full" ] && [ "$1" != "--no-parallel" ] && [ -n "$1" ]; then
-    FILTER_ARG="--filter $1"
-fi
+function run_phpunit_batch {
+    local name="$1" report="$2" start
+    shift 2
+    step "Running PHPUnit ($name)"
+    start=$(date +%s)
+    XDEBUG_MODE=off php -dxdebug.mode=off vendor/bin/paratest \
+        --no-progress --colors=always --cache-directory=".phpunit.cache-${TEST_RUN_ID}" --log-junit="$report" \
+        --passthru-php="$PASSTHRU_PHP" --exclude-group=benchmark $DATABASE_GROUP_ARG \
+        "${FILTER_ARGS[@]}" "$@" || PHPUNIT_EXIT=$?
+    record_step "PHPUnit ($name)" $(( $(date +%s) - start ))
+}
 
 if [ "$1" = "full" ]; then
     trap cleanupAndComposerUpdate EXIT
@@ -252,7 +252,7 @@ if [ "$1" = "full" ]; then
     step "Running PHPUnit (prefer-lowest)"
     PHPUNIT_EXIT=0
     PHPUNIT_START=$(date +%s)
-    XDEBUG_MODE=off php -dxdebug.mode=off -dmemory_limit=${PW_MEMORY_LIMIT} vendor/bin/phpunit --no-progress --colors=always --stop-on-failure --debug --no-cache-result --log-junit="$JUNIT_XML" $DATABASE_GROUP_ARG $FILTER_ARG || PHPUNIT_EXIT=$?
+    XDEBUG_MODE=off php -dxdebug.mode=off -dmemory_limit=${PW_MEMORY_LIMIT} vendor/bin/phpunit --no-progress --colors=always --stop-on-failure --debug --no-cache-result --log-junit="$JUNIT_XML" $DATABASE_GROUP_ARG || PHPUNIT_EXIT=$?
     record_step "PHPUnit (prefer-lowest)" $(( $(date +%s) - PHPUNIT_START ))
 
     wait_for_background_tasks || PHPUNIT_EXIT=$?
@@ -260,8 +260,11 @@ if [ "$1" = "full" ]; then
     print_summary
     exit $PHPUNIT_EXIT
 else
-    if [ -z "$FILTER_ARG" ]; then
+    if [ ${#FILTER_ARGS[@]} -eq 0 ]; then
         start_background_tasks
+    elif [ "${TEST_PROCESSES:-1}" = 1 ]; then
+        # Keep small filters and order-dependent reproductions in one process by default.
+        NO_PARALLEL=1
     fi
 
     # Pre-warm Symfony container cache so workers don't each compile it
@@ -274,33 +277,34 @@ else
     record_step "Container warmup" $(( $(date +%s) - WARMUP_START ))
 
     PHPUNIT_EXIT=0
-    if [ -z "$FILTER_ARG" ] && [ $NO_PARALLEL -eq 0 ] && [ $BENCHMARK -eq 0 ]; then
-        step "Running PHPUnit (parallel)"
-        PHPUNIT_START=$(date +%s)
-        XDEBUG_MODE=off php -dxdebug.mode=off vendor/bin/paratest --processes="$TEST_PROCESSES" --no-progress --colors=always --cache-directory=.phpunit.cache-${TEST_RUN_ID} --log-junit="$JUNIT_XML" --passthru-php="$PASSTHRU_PHP" --exclude-group=benchmark --exclude-group=serial --exclude-group=worker $DATABASE_GROUP_ARG || PHPUNIT_EXIT=$?
-        record_step "PHPUnit (parallel)" $(( $(date +%s) - PHPUNIT_START ))
+    if [ $NO_PARALLEL -eq 0 ]; then
+        if [ ${#FILTER_ARGS[@]} -gt 0 ]; then
+            # A filter may match only one batch. Use the native runner to avoid
+            # Pao's per-batch failure reports and check the combined selection below.
+            export PAO_DISABLE=1
+            FILTER_ARGS+=(--do-not-fail-on-empty-test-suite)
+        fi
 
-        # Serial group: tests needing exclusive access to the shared public/media
-        # variant dir; run sequentially so no parallel worker mutates it underneath.
-        step "Running PHPUnit (serial group)"
-        SERIAL_START=$(date +%s)
-        XDEBUG_MODE=off php -dxdebug.mode=off vendor/bin/paratest --processes=1 --no-progress --colors=always --cache-directory=.phpunit.cache-${TEST_RUN_ID} --passthru-php="$PASSTHRU_PHP" --exclude-group=benchmark --group=serial $DATABASE_GROUP_ARG || PHPUNIT_EXIT=$?
-        record_step "PHPUnit (serial)" $(( $(date +%s) - SERIAL_START ))
+        # ParaTest distributes classes across workers. TEST_PROCESSES=4 matches CI.
+        run_phpunit_batch parallel "$JUNIT_XML" --processes="${TEST_PROCESSES:-auto}" --exclude-group=serial --exclude-group=worker
 
-        # Worker group: shares a cache.app version counter that parallel workers
-        # would race; run alone (mirrors the dedicated CI step).
-        step "Running PHPUnit (worker group)"
-        WORKER_START=$(date +%s)
-        XDEBUG_MODE=off php -dxdebug.mode=off vendor/bin/paratest --processes=1 --no-progress --colors=always --cache-directory=.phpunit.cache-${TEST_RUN_ID} --passthru-php="$PASSTHRU_PHP" --exclude-group=benchmark --group=worker $DATABASE_GROUP_ARG || PHPUNIT_EXIT=$?
-        record_step "PHPUnit (worker)" $(( $(date +%s) - WORKER_START ))
+        # Keep tests using shared media and the cache.app version counter isolated.
+        run_phpunit_batch serial "$JUNIT_XML.serial" --processes=1 --group=serial
+        run_phpunit_batch worker "$JUNIT_XML.worker" --processes=1 --group=worker
+
+        if [ ${#FILTER_ARGS[@]} -gt 0 ] && [ "$PHPUNIT_EXIT" -eq 0 ] \
+            && ! grep -qs '<testcase ' "$JUNIT_XML" "$JUNIT_XML.serial" "$JUNIT_XML.worker"; then
+            echo "No tests matched the filter." >&2
+            PHPUNIT_EXIT=1
+        fi
     else
         step "Running PHPUnit"
         PHPUNIT_START=$(date +%s)
-        XDEBUG_MODE=off php -dxdebug.mode=off -dmemory_limit=${PW_MEMORY_LIMIT} vendor/bin/phpunit --no-progress --colors=always --stop-on-failure --cache-directory=.phpunit.cache-${TEST_RUN_ID} --log-junit="$JUNIT_XML" $DATABASE_GROUP_ARG $FILTER_ARG || PHPUNIT_EXIT=$?
+        XDEBUG_MODE=off php -dxdebug.mode=off -dmemory_limit=${PW_MEMORY_LIMIT} vendor/bin/phpunit --no-progress --colors=always --stop-on-failure --cache-directory=.phpunit.cache-${TEST_RUN_ID} --log-junit="$JUNIT_XML" $DATABASE_GROUP_ARG "${FILTER_ARGS[@]}" || PHPUNIT_EXIT=$?
         record_step "PHPUnit" $(( $(date +%s) - PHPUNIT_START ))
     fi
 
-    if [ -z "$FILTER_ARG" ]; then
+    if [ ${#FILTER_ARGS[@]} -eq 0 ]; then
         wait_for_background_tasks || PHPUNIT_EXIT=$?
     fi
 
