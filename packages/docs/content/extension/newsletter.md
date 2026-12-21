@@ -1891,11 +1891,43 @@ reputation.
 
 ## Bounces
 
-A mail refused at send time is recorded immediately. A later bounce — the relay
-accepted the message, the remote server refused it afterwards — comes back as a
-mail to the **envelope sender**, which differs from the `From:` readers see.
-Unread, the dead address stays subscribed and every campaign retries it, spending
-sending reputation.
+### Direct SMTP refusals
+
+The campaign records a direct transport refusal as a failed attempt. A temporary
+SMTP reply alone leaves the contact subscribed. For `450 4.1.2` with
+`Domain not found`, schedule a separate DNS check so that a slow resolver
+cannot delay delivery. The same command covers earlier campaign failures.
+
+```shell
+php bin/console pw:newsletter:recheck-domains --dry-run
+php bin/console pw:newsletter:recheck-domains
+```
+
+```cron
+15 3 * * * cd /path/to/app && php bin/console pw:newsletter:recheck-domains
+```
+
+Both modes query Google and Cloudflare over HTTPS with the domain alone.
+The preview reports contact counts without writing to the database.
+Neither mode reads a mailbox or sends mail.
+
+The last attempt must be at least 24 hours old. Its signed message ID must
+still match the subscribed address and no later consent event may supersede
+it. Both resolvers must agree that the domain does not exist or cannot receive
+mail. Without MX, either an A or an AAAA record can provide a destination
+([SMTP routing](https://www.rfc-editor.org/rfc/rfc5321#section-5.1)).
+A single [null MX](https://www.rfc-editor.org/rfc/rfc7505#section-3) explicitly
+refuses mail. Timeouts and conflicting replies leave the check open for the
+next run. A recovered domain closes the check.
+
+A confirmed failure marks the affected subscription as bounced with source
+`smtp-domain`. The contact, original campaign failure and diagnostic remain
+available. Other contacts on the same domain are unaffected.
+
+### Reports received after acceptance
+
+If the relay accepts the message and delivery fails later, the report goes
+to the **envelope sender**, which differs from the `From:` readers see.
 
 Point the envelope at a mailbox nobody reads by hand, and read it from cron:
 
@@ -2165,9 +2197,9 @@ call to action, what the site sells.
   own dated consent. Every campaign records deliveries, failures, unsubscribes
   and bounces regardless; `utm_*` parameters stay the no-consent path, read in
   aggregate by your site's analytics.
-- **No provider webhook ingestion.** A bounce is recorded when the transport
-  refuses the mail at send time, when `pw:newsletter:bounces` reads it (see
-  [Bounces](#bounces)), or when something posts it to
+- **No provider webhook ingestion.** Pushword records bounces through
+  `pw:newsletter:recheck-domains`, `pw:newsletter:bounces` (see
+  [Bounces](#bounces)), or a POST to
   `/api/newsletter/contact/{id}/bounce`. A provider's feedback channel (SES→SNS,
   a Mailgun or Postmark webhook) needs an adapter that does not exist yet.
   Complaints (FBL) are not ingested.

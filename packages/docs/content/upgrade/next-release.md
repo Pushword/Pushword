@@ -1,5 +1,6 @@
 ---
-title: ''
+title: 'newsletter campaigns can recheck missing mail domains after a delay'
+run: 'doctrine:schema:update --force'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -34,3 +35,12 @@ belongs in the feature doc, which you link to instead.
 
 Several changes land here between two tags: append to the file, do not replace it.
 -->
+
+**Concerns:** `pushword/newsletter`
+
+## Newsletter domain checks
+
+Run `php bin/console doctrine:schema:update --force` to store completed domain checks.
+To enable [delayed checks](/extension/newsletter#direct-smtp-refusals), preview existing
+failures with `php bin/console pw:newsletter:recheck-domains --dry-run` and schedule
+the command daily without `--dry-run`. Both modes query Google and Cloudflare DNS.

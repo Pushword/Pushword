@@ -27,6 +27,9 @@ class DeliveryMessage implements IdInterface
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     public private(set) ?DateTimeImmutable $acceptedAt = null;
 
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    public ?DateTimeImmutable $domainCheckedAt = null;
+
     #[ORM\Column(type: Types::STRING, length: 255, nullable: true)]
     public private(set) ?string $transportError = null;
 
