@@ -19,6 +19,27 @@ async function selectBlocks(page: Page, restored: boolean): Promise<void> {
   }
 }
 
+test('dropping the editor’s own multi-block HTML cannot duplicate a section', async ({ editorPage: page }) => {
+  await render(page, [
+    { type: 'paragraph', data: { text: 'Intro' } },
+    { type: 'header', data: { text: 'Dates', level: 2 } },
+    { type: 'paragraph', data: { text: 'April' } },
+  ])
+  const field = page.locator('.ce-paragraph').first()
+  await field.click()
+  const dropped = await field.evaluate(target => {
+    const transfer = new DataTransfer()
+    const blocks = Array.from(document.querySelectorAll('.ce-block')).slice(1)
+    transfer.setData('text/html', blocks.map(block => block.outerHTML).join(''))
+    transfer.setData('text/plain', 'Dates\nApril')
+    return target.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }))
+  })
+  expect(dropped).toBe(false)
+  await expect(page.locator('.ce-block')).toHaveCount(3)
+  await expect(page.locator('.ce-header-container')).toHaveText('Dates')
+  await expect(page.locator('.ce-paragraph')).toHaveText(['Intro', 'April'])
+})
+
 for (const restored of [false, true]) {
   const selection = restored ? 'restored' : 'native'
   test(`${selection} block selection: native Unicode input replaces blocks and stays undoable`, async ({ editorPage: page }) => {

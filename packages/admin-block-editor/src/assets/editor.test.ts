@@ -63,11 +63,16 @@ vi.mock('./outline/OutlinePanel', () => ({
   },
 }))
 vi.mock('./tools/Hyperlink/PasteLink', () => ({ default: class {} }))
-vi.mock('./tools/utils/ClipboardManager', () => ({ default: class {}, setupBlockCut: vi.fn() }))
+vi.mock('./tools/utils/ClipboardManager', () => ({ default: vi.fn(class {}), setupBlockCut: vi.fn() }))
+vi.mock('./tools/utils/TextSelection', { spy: true })
+vi.mock('./tools/utils/PlainTextPaste', { spy: true })
 vi.mock('./tools/utils/BlockInsertion', () => ({ setupBlockInsertion: vi.fn() }))
 vi.mock('./EditorModeManager', () => ({ EditorModeManager: class {} }))
 
 const { editorJs } = await import('./editor')
+const { default: ClipboardManager, setupBlockCut } = await import('./tools/utils/ClipboardManager')
+const { setupTextSelection } = await import('./tools/utils/TextSelection')
+const { setupPlainTextPaste } = await import('./tools/utils/PlainTextPaste')
 const { editorJsHelper } = await import('./editorJsHelper')
 const { EditorModeManager } = await import('./EditorModeManager')
 const { EditorLoading } = await import('./EditorLoading')
@@ -131,6 +136,15 @@ it('loads each editor from its own field when a form has multiple editors', () =
   const editors = new editorJs().getEditors()
   expect(Object.keys(editors)).toEqual(['ed', 'second'])
   expect(configs.map(config => config.data.blocks[0].data.text)).toEqual(['First', 'Second'])
+  for (const config of configs) {
+    config.onReady()
+    const editor = editors[config.holder]
+    const holder = document.getElementById(config.holder)
+    expect(ClipboardManager).toHaveBeenLastCalledWith({ editor, holder })
+    for (const setup of [setupTextSelection, setupPlainTextPaste, setupBlockCut]) {
+      expect(setup).toHaveBeenLastCalledWith(editor, holder, expect.any(AbortSignal))
+    }
+  }
 })
 
 it('keeps the admin navigation for editors outside the page form', () => {

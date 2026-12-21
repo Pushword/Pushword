@@ -219,13 +219,14 @@ export class editorJs {
     }
 
     let contentReady = Promise.resolve()
-    const loading = new EditorLoading(document.getElementById(config.holder!)!)
+    const holder = document.getElementById(config.holder!)!
+    const loading = new EditorLoading(holder)
     const editor = new EditorJS(
       Object.assign(config, {
         onReady: () => {
           setupBlockInsertion(
             editor,
-            document.getElementById(config.holder!)!,
+            holder,
             config.i18n?.messages?.ui?.toolbar?.toolbox?.['Add paragraph'] ?? 'Add paragraph',
             editorListeners.signal,
           )
@@ -253,21 +254,21 @@ export class editorJs {
             editorListeners.abort()
             destroy()
           }
-          setupTextSelection(editor, document.getElementById(config.holder!)!, editorListeners.signal)
-          setupPlainTextPaste(editor, document.getElementById(config.holder!)!, editorListeners.signal)
+          setupTextSelection(editor, holder, editorListeners.signal)
+          setupPlainTextPaste(editor, holder, editorListeners.signal)
           const link = Object.entries(config.tools ?? {}).find(([, tool]) => tool.class === Hyperlink)
           if (link) {
             setupLinkContext(
               editor,
-              document.getElementById(config.holder!)!,
+              holder,
               link[1].config,
               { ...config.i18n?.messages?.tools?.[link[0]], Link: config.i18n?.messages?.toolNames?.Link ?? 'Link' },
               editorListeners.signal,
             )
           }
           new PasteLink({ editor })
-          new ClipboardManager({ editor })
-          setupBlockCut(editor, document.getElementById(config.holder!)!, editorListeners.signal)
+          new ClipboardManager({ editor, holder })
+          setupBlockCut(editor, holder, editorListeners.signal)
 
           // Markdown content must be parsed after editor is ready (needs tool instances)
           if (markdownContent) {
@@ -290,7 +291,6 @@ export class editorJs {
     })
 
     this.editors[config.holder!] = editor
-    const holder = document.getElementById(config.holder!)
     if (holder) setupBlockSelection(editor, holder, editorListeners.signal)
     if (holder) setupBlankBlockDeletion(editor, holder, editorListeners.signal)
     if (holder && diagnosticConfig) diagnostics = new EditorDiagnostics(holder, editor, {

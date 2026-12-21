@@ -187,6 +187,15 @@ describe('Header levels', () => {
     ])
   })
 
+  it('names the options without adding their labels to copied heading text', () => {
+    const { container } = render({ text: 'A <b>bold</b> title', level: 3 }, { levels: [2, 3, 4] })
+    const options = [...container.querySelectorAll('option')]
+
+    expect(container.textContent).toBe('A bold title')
+    expect(options.map(option => option.label)).toEqual(['H2', 'H3', 'H4'])
+    expect(options.map(option => option.getAttribute('aria-label'))).toEqual(['H2', 'H3', 'H4'])
+  })
+
   it('keeps offering a level the config does not list, so the heading keeps it', () => {
     const { header, container, options } = render(
       { text: 'Title', level: 5 },

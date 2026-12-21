@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest'
 import { createRequire } from 'module'
+import type EditorJS from '@editorjs/editorjs'
 import ClipboardManager from './ClipboardManager'
 import { MarkdownUtils } from './MarkdownUtils'
 import { BlockSources } from '../../BlockSources'
@@ -29,10 +30,9 @@ import Header from '../Header/Header'
 // which is what a white-box test of internals needs.
 type AnyCm = Record<string, any>
 
-function newManager(): AnyCm {
-  // The constructor only needs an object to hang listeners off; the editor API
-  // is lazily accessed and stubbed per-test where a method actually uses it.
-  return new ClipboardManager({ editor: {} as any }) as unknown as AnyCm
+function newManager(editor: object = {}, holder: HTMLElement = document.body): AnyCm {
+  // Each test stubs only the editor methods its handler uses.
+  return new ClipboardManager({ editor: editor as EditorJS, holder }) as unknown as AnyCm
 }
 
 /** Build a detached Editor.js-style table block. */
@@ -226,6 +226,11 @@ describe('ClipboardManager – copying whole blocks', () => {
   })
 
   let write: ReturnType<typeof vi.fn>
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    Reflect.deleteProperty(navigator, 'clipboard')
+  })
+
   beforeEach(() => {
     document.body.innerHTML = ''
     window.getSelection()?.removeAllRanges()
@@ -278,6 +283,7 @@ describe('ClipboardManager – copying whole blocks', () => {
       tools: {
         getBlockTools: () => [
           { name: 'paragraph', constructable: Paragraph },
+          { name: 'header', constructable: Header },
           { name: 'list', constructable: List },
           { name: 'table', constructable: Table },
           { name: 'image', constructable: Image },
@@ -297,7 +303,7 @@ describe('ClipboardManager – copying whole blocks', () => {
       )
     }
     document.body.appendChild(holder)
-    const cm = new ClipboardManager({ editor } as any) as unknown as AnyCm
+    const cm = newManager(editor, holder)
 
     return { cm, editor, holder }
   }
@@ -322,6 +328,21 @@ describe('ClipboardManager – copying whole blocks', () => {
     return copied()
   }
 
+  it.each(['shortcut', 'copy'])('preserves heading levels on a block %s in a custom holder', async type => {
+    const { cm, holder } = copyingManager([
+      paragraph('a', 'Intro'),
+      { id: 'b', type: 'header', data: { level: 3, text: 'Title' }, dom: '<h3>Title</h3>' },
+    ])
+    holder.id = 'editor'
+    holder.querySelectorAll('.ce-block').forEach(block => block.classList.add('ce-block--selected'))
+    const event = ctrlC(document.body)
+    if (type === 'shortcut') cm.handleCopyShortcut(event)
+    else cm.handleCopy(event)
+
+    expect(event.preventDefault).toHaveBeenCalled()
+    expect(await copied()).toBe('Intro\n\n### Title')
+  })
+
   it("leaves the copy to Editor.js where the Clipboard API can't take it", () => {
     vi.stubGlobal('ClipboardItem', undefined)
     const { cm, holder } = copyingManager([paragraph('p', 'Hello')])
@@ -332,6 +353,62 @@ describe('ClipboardManager – copying whole blocks', () => {
 
     expect(event.preventDefault).not.toHaveBeenCalled()
     expect(write).not.toHaveBeenCalled()
+  })
+
+  it('does not claim a copy in a different editor or outside the editor', () => {
+    const { cm, holder } = copyingManager([paragraph('a', 'Intro')])
+    holder.querySelector('.ce-block')!.classList.add('ce-block--selected')
+    const other = document.createElement('textarea')
+    document.body.append(other)
+    const event = ctrlC(other)
+    cm.handleCopyShortcut(event)
+    cm.handleCopy(event)
+    expect(event.preventDefault).not.toHaveBeenCalled()
+    expect(write).not.toHaveBeenCalled()
+  })
+
+  it('leaves inline copy to a custom holder', () => {
+    const { cm, holder } = copyingManager([paragraph('a', 'Title')])
+    holder.id = 'editor'
+    const field = holder.querySelector('.ce-paragraph')!
+    window.getSelection()!.selectAllChildren(field)
+    const event = { ...ctrlC(field), clipboardData: { setData: vi.fn() } }
+    cm.handleCopy(event)
+    expect(event.preventDefault).not.toHaveBeenCalled()
+  })
+
+  it('leaves copy alone when the browser has no selection range', () => {
+    const { cm, holder } = copyingManager([paragraph('a', 'Intro')])
+    const event = ctrlC(holder)
+    cm.handleCopy(event)
+    expect(event.preventDefault).not.toHaveBeenCalled()
+    expect(write).not.toHaveBeenCalled()
+  })
+
+  it('copies selected text outside blocks as inline text', () => {
+    const { cm, holder } = copyingManager([paragraph('a', 'Intro')])
+    const caption = document.createElement('p')
+    caption.textContent = 'Caption'
+    holder.append(caption)
+    window.getSelection()!.selectAllChildren(caption)
+    const event = { ...ctrlC(caption), clipboardData: { setData: vi.fn() } }
+    cm.handleCopy(event)
+    expect(event.clipboardData.setData).toHaveBeenCalledWith('text/plain', 'Caption')
+    expect(write).not.toHaveBeenCalled()
+  })
+
+  it('ignores a collapsed caret or a selection outside the holder when copy targets the body', () => {
+    const { cm, holder } = copyingManager([paragraph('a', 'Intro')])
+    const outside = document.createElement('p')
+    outside.textContent = 'Other text'
+    document.body.append(outside)
+    const event = { ...ctrlC(document.body), clipboardData: { setData: vi.fn() } }
+    window.getSelection()!.collapse(holder.querySelector('.ce-paragraph')!.firstChild, 0)
+    cm.handleCopy(event)
+    window.getSelection()!.selectAllChildren(outside)
+    cm.handleCopy(event)
+    expect(event.preventDefault).not.toHaveBeenCalled()
+    expect(event.clipboardData.setData).not.toHaveBeenCalled()
   })
 
   it('reports a refused clipboard write instead of leaving it unhandled', async () => {
@@ -949,7 +1026,7 @@ describe('ClipboardManager – pasting markdown as blocks', () => {
       },
     }
 
-    return { cm: new ClipboardManager({ editor } as any) as unknown as AnyCm, inserted }
+    return { cm: newManager(editor), inserted }
   }
 
   it('imports a pasted group as its two markers', () => {
@@ -982,7 +1059,7 @@ describe('ClipboardManager – pasting markdown as blocks', () => {
         update: (_id: string, data: any) => updates.push(data),
       },
     }
-    const cm = new ClipboardManager({ editor } as any) as unknown as AnyCm
+    const cm = newManager(editor)
 
     cm.insertMarkdownAsBlocks('| Operator | Meaning |\n| --- | --- |\n| a \\| b | or |')
 
@@ -1021,7 +1098,7 @@ describe('ClipboardManager – pasting into a list item', () => {
   let call: ReturnType<typeof vi.fn>
   beforeEach(() => {
     call = vi.fn()
-    cm = new ClipboardManager({ editor: {
+    cm = newManager({
       blocks: { getById: (id: string) => (id === 'list-block' ? { name: 'list', call } : null) },
       sanitizer: { clean: (html: string) => html.replace(/<\/?u>/g, '') },
       tools: { getBlockTools: () => [
@@ -1030,7 +1107,7 @@ describe('ClipboardManager – pasting into a list item', () => {
         { name: 'paragraph', constructable: Paragraph },
         { name: 'image', constructable: Image },
       ] },
-    } } as any) as unknown as AnyCm
+    })
     document.body.innerHTML = '<div class="ce-block" data-id="list-block"><div class="ce-block__content"><div class="cdx-list">' +
       '<div class="cdx-list__item"><div class="cdx-list__item-content" contenteditable="true"></div></div></div></div></div>'
     const range = document.createRange()

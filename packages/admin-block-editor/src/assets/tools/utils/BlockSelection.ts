@@ -24,6 +24,23 @@ export function setupBlockSelection(editor: EditorJS, holder: HTMLElement, signa
     !(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) &&
     window.getSelection()?.isCollapsed === false
 
+  // Editor.js treats a native drag across editing hosts as external HTML. It can
+  // delete just the first field and insert copies of every block up to the end.
+  document.addEventListener('drop', event => {
+    if (!(event.target instanceof Node) || !holder.contains(event.target)) return
+    const transfer = event.dataTransfer
+    if (!transfer || transfer.files.length) return
+    const template = document.createElement('template')
+    template.innerHTML = transfer.getData('text/html')
+    const blocks = Array.from(template.content.querySelectorAll<HTMLElement>('.ce-block[data-id]'))
+    if (blocks.length < 2) return
+    const current = new Set(Array.from(holder.querySelectorAll<HTMLElement>('.ce-block'), block => block.dataset.id))
+    if (!blocks.every(block => current.has(block.dataset.id))) return
+    transfer.dropEffect = 'none'
+    event.preventDefault()
+    event.stopImmediatePropagation()
+  }, options)
+
   holder.addEventListener('keydown', event => {
     if (!selected(event.target)) return
     // Let the browser compose, without Editor.js clearing the block highlight.

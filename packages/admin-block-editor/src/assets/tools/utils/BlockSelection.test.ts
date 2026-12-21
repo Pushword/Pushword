@@ -51,6 +51,34 @@ function useClipboard(write: (items: any[]) => Promise<void>): void {
   editor.tools = { getBlockTools: () => [{ name: 'paragraph', constructable: { exportToMarkdown: (data: { text: string }) => data.text } }] }
 }
 
+function drop(html: string, target: HTMLElement = field, files: File[] = []) {
+  const downstream = vi.fn()
+  target.addEventListener('drop', downstream, { capture: true, signal: listeners.signal })
+  const event = new Event('drop', { bubbles: true, cancelable: true })
+  const dataTransfer = { getData: (type: string) => type === 'text/html' ? html : '', dropEffect: 'move', files }
+  Object.defineProperty(event, 'dataTransfer', { value: dataTransfer })
+  target.dispatchEvent(event)
+  return { event, dataTransfer, downstream }
+}
+
+it('stops a native HTML drop from reimporting several blocks of the same editor', () => {
+  const { event, dataTransfer, downstream } = drop(holder.innerHTML)
+  expect(event.defaultPrevented).toBe(true)
+  expect(dataTransfer.dropEffect).toBe('none')
+  expect(downstream).not.toHaveBeenCalled()
+})
+
+it('leaves other drops to the editor or browser', () => {
+  for (const html of ['', '<h2>Outside</h2>', holder.firstElementChild!.outerHTML,
+    holder.innerHTML.replace('data-id="1"', 'data-id="external"')]) {
+    expect(drop(html).event.defaultPrevented).toBe(false)
+  }
+  expect(drop(holder.innerHTML, document.body).event.defaultPrevented).toBe(false)
+  expect(drop(holder.innerHTML, field, [new File([], 'photo.jpg')]).event.defaultPrevented).toBe(false)
+  listeners.abort()
+  expect(drop(holder.innerHTML).event.defaultPrevented).toBe(false)
+})
+
 it.each(['insertText', 'insertReplacementText'])('replaces selected blocks on native %s without a keydown', inputType => {
   const event = new InputEvent('beforeinput', { inputType, data: 'ê<&', bubbles: true, cancelable: true })
   field.dispatchEvent(event)

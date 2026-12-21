@@ -149,7 +149,6 @@ export default class Header {
     levelLabel.classList.add('ce-header-level-label')
     levelLabel.dataset.level = `H${this.currentLevel}`
 
-    // Create select dropdown for level selection (hidden, no text content)
     const levelSelect = document.createElement('select')
     levelSelect.classList.add('ce-header-level-select')
     levelSelect.contentEditable = 'false'
@@ -163,7 +162,9 @@ export default class Header {
     levels.forEach((level) => {
       const option = document.createElement('option')
       option.value = level.toString()
-      option.textContent = `H${level}`
+      // Copy and drag strip the select markup but retain any text nodes inside it.
+      option.label = `H${level}`
+      option.setAttribute('aria-label', option.label)
       levelSelect.appendChild(option)
     })
     levelSelect.value = this.currentLevel.toString()

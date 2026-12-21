@@ -7,6 +7,7 @@ import { GroupNesting } from '../Group/GroupNesting'
 import { reportEditorError } from '../../EditorDiagnostics'
 import type { PastedItem } from '../List/List'
 import { replaceSelectedBlocks } from './BlockSelection'
+import { selectedBlocks as blocksInRange } from './TextSelectionState'
 import { selectedLink } from '../Hyperlink/selectedLink'
 
 /** A Word list paragraph: `mso-list:l0 level2 lfo1` in its style. */
@@ -143,10 +144,12 @@ export function setupBlockCut(editor: EditorJS, holder: HTMLElement, signal: Abo
  */
 export default class ClipboardManager {
     private editor: EditorJS
+    private readonly holder: HTMLElement
     private _editorjsTools: BlockToolAdapterWithConstructable[] | null = null
 
-    constructor({ editor }: { editor: EditorJS }) {
+    constructor({ editor, holder }: { editor: EditorJS; holder: HTMLElement }) {
         this.editor = editor
+        this.holder = holder
         this.initialize()
     }
 
@@ -169,20 +172,15 @@ export default class ClipboardManager {
     }
 
     /**
-     * Where this manager leaves a copy of selected blocks to Editor.js (no
-     * Clipboard API, a holder not named `editorjs_…`), Editor.js writes each
-     * block's text content as plain text: list items run together and a
-     * heading starts with its level picker ("H2H3H4"). Its HTML and its own
-     * block data are fine for pasting back, so only the plain text is redone,
-     * one line per field. It is read before the event reaches Editor.js — a
-     * cut removes the blocks while the event is still being dispatched — and
-     * written after Editor.js wrote its own.
+     * Without the Clipboard API, Editor.js writes each block's text content
+     * as plain text, running list items together. Keep one line per field.
+     * Read before Editor.js cuts the blocks, write after it fills the clipboard.
      */
     private initializeBlockCopyText(): void {
         let text: string | null = null
         for (const type of ['copy', 'cut']) {
             window.addEventListener(type, () => {
-                const blocks = document.querySelectorAll('.ce-block--selected')
+                const blocks = this.holder.querySelectorAll('.ce-block--selected')
                 text = blocks.length > 0 ? Array.from(blocks, blockPlainText).filter(Boolean).join('\n\n') : null
             }, true)
             window.addEventListener(type, (event) => {
@@ -232,10 +230,8 @@ export default class ClipboardManager {
         const target = event.target as Element
         if (target?.closest('.monaco-editor') || target?.closest('[data-editor]')) return
 
-        const editorHolder = target?.closest('[id^="editorjs_"]') || document.querySelector('[id^="editorjs_"]')
-        if (!editorHolder) return
-
-        const selectedBlocks = editorHolder.querySelectorAll('.ce-block--selected')
+        if (target !== document.body && !this.holder.contains(target)) return
+        const selectedBlocks = this.holder.querySelectorAll('.ce-block--selected')
         if (selectedBlocks.length === 0) return
 
         // Owning the shortcut (preventDefault) stops the browser firing the
@@ -258,34 +254,8 @@ export default class ClipboardManager {
     private handleCopy(event: ClipboardEvent): void {
         const target = event.target as Element
 
-        // Try to find editor holder - check multiple selectors
-        let editorHolder = target?.closest('[id^="editorjs_"]')
-
-        if (!editorHolder) {
-            const selection = window.getSelection()
-            const anchorNode = selection?.anchorNode
-            const anchorElement = anchorNode?.nodeType === Node.TEXT_NODE
-                ? anchorNode.parentElement
-                : anchorNode as Element
-            editorHolder = anchorElement?.closest('[id^="editorjs_"]') || null
-        }
-
-        // Also try finding by .codex-editor class
-        if (!editorHolder) {
-            const codexEditor = target?.closest('.codex-editor')
-            if (codexEditor) {
-                editorHolder = codexEditor.closest('[id^="editorjs_"]') || codexEditor.parentElement?.closest('[id^="editorjs_"]') || null
-            }
-        }
-
-        // Try document.querySelector as last resort (for block selection where target is BODY)
-        if (!editorHolder) {
-            editorHolder = document.querySelector('[id^="editorjs_"]')
-        }
-
-        if (!editorHolder) {
-            return
-        }
+        // A block selection can leave focus on the document body.
+        if (target !== document.body && !this.holder.contains(target)) return
 
         // Skip if inside Monaco editor or Raw block
         if (target?.closest('.monaco-editor') || target?.closest('[data-editor]')) {
@@ -293,36 +263,32 @@ export default class ClipboardManager {
         }
 
         // Check for EditorJS block selection first (multi-block selection)
-        const selectedBlocks = editorHolder.querySelectorAll('.ce-block--selected')
+        const selectedBlocks = this.holder.querySelectorAll('.ce-block--selected')
         if (selectedBlocks.length > 0) {
             void copyBlocks(this.editor, event, selectedBlocks)
             return
         }
 
-        // Fall back to text selection
+        // Embedded editors can supply their own inline copy handler.
+        if (!this.holder.id.startsWith('editorjs_')) return
         const selection = window.getSelection()
-        if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
-            return
-        }
+        if (!selection || selection.isCollapsed) return
+        const range = selection.getRangeAt(0)
+        if (!this.holder.contains(range.commonAncestorContainer)) return
 
         // A selection spanning several blocks copies them whole, and so does one
         // running across the fields of a block (list items, table cells). A
         // selection within one field is inline text — a word out of a sentence,
         // a value out of a cell: fall through to the inline handling below.
-        const blocksInSelection = this.getBlocksInSelection(selection, editorHolder)
-        if (blocksInSelection.length > 0 && !this.isSelectionWithinOneField(selection)) {
-            void copyBlocks(this.editor, event, blocksInSelection)
-            return
+        if (!this.isSelectionWithinOneField(selection)) {
+            const blocks = blocksInRange(this.holder, range)
+            if (blocks.length > 0) {
+                void copyBlocks(this.editor, event, blocks)
+                return
+            }
         }
 
         // Fallback: inline selection - use simple markdown conversion
-        let range: Range
-        try {
-            range = selection.getRangeAt(0)
-        } catch {
-            return
-        }
-
         const container = document.createElement('div')
         container.appendChild(range.cloneContents())
 
@@ -367,30 +333,6 @@ export default class ClipboardManager {
             ? commonAncestor.parentElement
             : (commonAncestor as Element)
         return !!element?.closest('[contenteditable="true"]')
-    }
-
-    /**
-     * Get all blocks that are partially or fully within the current selection
-     */
-    private getBlocksInSelection(selection: Selection, editorHolder: Element): Element[] {
-        if (selection.rangeCount === 0) return []
-
-        try {
-            const range = selection.getRangeAt(0)
-            const allBlocks = Array.from(editorHolder.querySelectorAll('.ce-block'))
-            const blocksInSelection: Element[] = []
-
-            for (const block of allBlocks) {
-                // Check if the block intersects with the selection range
-                if (range.intersectsNode(block)) {
-                    blocksInSelection.push(block)
-                }
-            }
-
-            return blocksInSelection
-        } catch {
-            return []
-        }
     }
 
     /**

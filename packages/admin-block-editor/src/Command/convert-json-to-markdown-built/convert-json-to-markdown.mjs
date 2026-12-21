@@ -5639,7 +5639,8 @@ var Header = class {
 		(this.levels.includes(this.currentLevel) ? this.levels : [...this.levels, this.currentLevel].sort((a, b) => a - b)).forEach((level) => {
 			const option = globalThis.document.createElement("option");
 			option.value = level.toString();
-			option.textContent = `H${level}`;
+			option.label = `H${level}`;
+			option.setAttribute("aria-label", option.label);
 			levelSelect.appendChild(option);
 		});
 		levelSelect.value = this.currentLevel.toString();
