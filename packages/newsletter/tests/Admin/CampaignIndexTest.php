@@ -87,8 +87,9 @@ final class CampaignIndexTest extends AbstractNewsletterTestCase
         self::assertSame(['Source', 'Status', 'Scheduled for', 'Sent at', 'Delivery progress', 'Actions'], $remote->filter('td')->extract(['data-label']));
         self::assertSame('Not provided', $remote->filter('[data-label="Delivery progress"]')->text());
         self::assertCount(0, $remote->filter('script'));
-        self::assertStringContainsString('Last synchronized yesterday.', $crawler->filter('[role="status"]')->text());
-        self::assertCount(0, $crawler->filter('[role="status"] script'));
+        $notice = $crawler->filter('[role="status"][data-notice-level]');
+        self::assertStringContainsString('Last synchronized yesterday.', $notice->text());
+        self::assertCount(0, $notice->filter('script'));
         self::assertSame('scheduled', $this->entityManager->find(Campaign::class, $native->id)?->getStatusLabel());
         self::assertStringNotContainsString('Not provided', $local->filter('td')->eq(2)->text());
         self::assertSame('/admin/newsletter/campaigns', $crawler->filter('.pw-newsletter-nav [aria-current="page"]')->attr('href'));
@@ -306,7 +307,7 @@ final class CampaignIndexTest extends AbstractNewsletterTestCase
         $crawler = $this->client->request(Request::METHOD_GET, '/admin/newsletter/campaigns?source=external');
         self::assertResponseIsSuccessful();
         self::assertCount(0, $crawler->filter('[data-campaign-key]'));
-        self::assertStringContainsString('Campaigns are unavailable.', $crawler->filter('[role="status"]')->text());
+        self::assertStringContainsString('Campaigns are unavailable.', $crawler->filter('[role="status"][data-notice-level]')->text());
         self::assertSame('external', $crawler->filter('[name="source"] option[selected]')->attr('value'));
         self::assertSame('https://example.tld/campaign/new', $crawler->selectLink('Create at source')->attr('href'));
     }
@@ -379,7 +380,7 @@ final class CampaignIndexTest extends AbstractNewsletterTestCase
         self::assertCount(1, $crawler->selectLink('Create in Pushword'));
         self::assertCount(1, $crawler->selectLink('Create in partner'));
         self::assertSame('https://example.tld/new', $creations->selectLink('Create in partner')->attr('href'));
-        self::assertStringContainsString('campaigns are unavailable', $crawler->filter('[role="status"]')->text());
+        self::assertStringContainsString('campaigns are unavailable', $crawler->filter('[role="status"][data-notice-level]')->text());
         self::assertCount(0, $crawler->filter('.pw-catalogue-filters, [data-campaign-results]'));
     }
 
@@ -510,7 +511,7 @@ final class CampaignIndexTest extends AbstractNewsletterTestCase
             self::assertResponseIsSuccessful();
             self::assertSame($keys, $crawler->filter('[data-campaign-key]')->extract(['data-campaign-key']));
             self::assertSame($host, $crawler->filter('#campaign-host option[selected]')->attr('value'));
-            self::assertStringContainsString('Cached yesterday', $crawler->filter('[role="status"]')->text());
+            self::assertStringContainsString('Cached yesterday', $crawler->filter('[role="status"][data-notice-level]')->text());
             if (\in_array($externalKey, $keys, true)) {
                 self::assertSame('Site: localhost.dev, other.example', $crawler->filter('[data-campaign-key="'.$externalKey.'"] [data-campaign-hosts]')->text());
                 self::assertSame('/whole-campaign-report', $crawler->selectLink('Source report')->attr('href'));
