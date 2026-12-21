@@ -24,6 +24,20 @@ function renderCard(page: string): { tool: CardList; input: HTMLInputElement; er
 }
 
 describe('CardList slug feedback', () => {
+  it.each(['known', 'missing'])('leaves the DOM unchanged when validating the same slug again (%s)', (page) => {
+    const { tool, input, error } = renderCard(page)
+    expect(tool.validate()).toBe(true)
+
+    const observer = new MutationObserver(() => {})
+    observer.observe(input, { attributes: true })
+    observer.observe(error, { attributes: true })
+    expect(tool.validate()).toBe(true)
+    const mutations = observer.takeRecords().map(({ attributeName }) => attributeName)
+    observer.disconnect()
+
+    expect(mutations).toEqual([])
+  })
+
   it('clears the accessible error as soon as the user starts correcting a slug', () => {
     const { tool, input, error } = renderCard('missing')
     tool.validate()

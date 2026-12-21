@@ -682,10 +682,11 @@ export default class CardList extends BaseTool {
     message: HTMLElement,
     isValid: boolean,
   ): void {
+    // Saving validates every card. Rewriting an unchanged attribute makes Editor.js save again.
     input.classList.toggle('cardlist-slug-invalid', !isValid)
     if (isValid) input.removeAttribute('aria-invalid')
-    else input.setAttribute('aria-invalid', 'true')
-    message.hidden = isValid
+    else if (input.getAttribute('aria-invalid') !== 'true') input.setAttribute('aria-invalid', 'true')
+    if (message.hidden !== isValid) message.hidden = isValid
   }
 
   public static exportToMarkdown(data: CardListData, tunes?: BlockTuneData): string {

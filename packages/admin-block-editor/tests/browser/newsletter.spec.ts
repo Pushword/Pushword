@@ -115,6 +115,33 @@ for (const kind of ['campaign', 'automation'] as const) {
   })
 }
 
+test('automation live preview settles after adding a card list', async ({ page }) => {
+  await page.goto('/admin/newsletter/automation/new')
+  await page.locator('#Automation_audience').selectOption({ label: 'Localhost news (localhost.dev)' })
+  await expect(page.locator('textarea[data-pw-criteria]:not(.pw-criteria-hidden)')).toHaveCount(0)
+  await page.locator('.field-collection-add-button').first().click()
+  await page.locator('.ce-paragraph').click()
+  await page.locator('.ce-toolbar__plus').click()
+  await page.locator('.ce-popover-item[data-item-name="card_list"]').click()
+  await page.locator('.cardlist-add-btn').click()
+  const slug = page.locator('.cardlist-slug-input')
+  await slug.fill('missing-card-page')
+  await page.locator('[id$="_subject"]').focus()
+
+  await expect(slug).toHaveAttribute('aria-invalid', 'true')
+  await expect(page.locator('textarea[id$="_bodyMarkdown"]')).toHaveValue(/missing-card-page/)
+  const preview = page.locator('[data-preview-kind="automation"]')
+  await expect(preview.locator('[data-preview-status]')).toHaveAttribute('data-state', 'ready')
+  const previewUrl = new URL((await preview.getAttribute('data-preview-url'))!, page.url()).href
+  let refreshes = 0
+  const repeatedRefresh = page.waitForRequest(
+    request => request.method() === 'POST' && request.url() === previewUrl && ++refreshes > 1,
+    { timeout: 1_800 },
+  )
+  // The validation warning can trigger one final save. A loop sends more.
+  await expect(repeatedRefresh).rejects.toThrow('Timeout')
+})
+
 test('automation steps keep campaign tools and independent editors when added, saved and reopened', async ({ page }, testInfo) => {
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
