@@ -8,6 +8,7 @@ use LogicException;
 use Override;
 use Pushword\Core\Cache\CompressedCacheMarshaller;
 use Pushword\Core\Entity\User;
+use Pushword\Core\Repository\DQL\BinaryTextFunction;
 use Pushword\Core\Repository\DQL\JsonArrayHasFunction;
 use Pushword\Core\Repository\DQL\JsonExtractFunction;
 use Pushword\Core\Repository\DQL\JsonNumberFunction;
@@ -168,6 +169,7 @@ final class PushwordCoreExtension extends ConfigurableExtension implements Prepe
             'orm' => [
                 'dql' => [
                     'string_functions' => [
+                        'BINARY_TEXT' => BinaryTextFunction::class,
                         'JSON_EXTRACT' => JsonExtractFunction::class,
                         'JSON_SCALAR' => JsonScalarFunction::class,
                         'JSON_TEXT' => JsonTextFunction::class,
