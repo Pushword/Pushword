@@ -171,8 +171,9 @@ final class PageImporter extends AbstractImporter
         return $slug;
     }
 
+    /** @param bool $force let the file win even when the page was edited after it */
     #[Override]
-    public function import(string $filePath, DateTimeInterface $lastEditDateTime): bool
+    public function import(string $filePath, DateTimeInterface $lastEditDateTime, bool $force = false): bool
     {
         $document = $this->getDocumentFromFile($filePath);
         if (! $document instanceof Document) {
@@ -188,7 +189,7 @@ final class PageImporter extends AbstractImporter
         $data = \is_array($data) ? $data : throw new Exception(\sprintf('Failed to parse front matter in "%s": expected array, got %s', $filePath, get_debug_type($data)));
         /** @var array<string, mixed> $data */
         $previousImportedCount = $this->importedCount;
-        $this->pageList[$slug] = $this->editPage($slug, $data, $document->body(), $lastEditDateTime, $relativeFilePath);
+        $this->pageList[$slug] = $this->editPage($slug, $data, $document->body(), $lastEditDateTime, $relativeFilePath, $force);
 
         // Return true if this file was actually imported (not skipped)
         return $this->importedCount > $previousImportedCount;
@@ -256,12 +257,13 @@ final class PageImporter extends AbstractImporter
         string $content,
         DateTime|DateTimeImmutable|DateTimeInterface $lastEditDateTime,
         string $relativeFilePath,
+        bool $force,
     ): Page {
         unset($data['id']);
 
         $page = $this->getPageFromSlug($slug);
 
-        if (! $this->newPage && $page->updatedAt > $lastEditDateTime) {
+        if (! $force && ! $this->newPage && $page->updatedAt > $lastEditDateTime) {
             ++$this->skippedCount;
 
             return $page; // no update needed

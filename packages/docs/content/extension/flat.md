@@ -168,7 +168,7 @@ Differences from a full sync:
 - Only the listed slugs are imported or exported — all other pages are untouched
 - `deleteMissingPages` is **skipped**: pages absent from the filter are never deleted, even if their `.md` file is missing
 - Redirections (`redirection.csv`) are **not re-imported**
-- `--force` re-imports only the targeted pages regardless of timestamps; it does not reset the host
+- `--force` re-imports only the targeted pages regardless of timestamps
 
 ### Deferred Export & Git Auto-Commit
 
@@ -289,7 +289,7 @@ entity, the sync **imports**; otherwise it **exports**.
 
 - `index.csv` is **read-only** — `.md` files are the source of truth
 - Backup files (`*.md~`) are ignored
-- With `--force` (without `--page`), ALL host pages are **deleted before importing**
+- With `--force`, every `.md` file wins over the database, even when the page was edited later in the admin. Pages are updated in place: they keep their id, hence their [version history](/extension/version) and their static build state
 - A page file is a complete document: removing a canonical frontmatter property resets it to its default, and removing a custom property deletes it. `publishedAt` and [`translations`](#translations-hreflang-sync) keep their explicit reset syntax.
 - `publishedAt: draft` maps to `null` (unpublished)
 

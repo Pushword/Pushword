@@ -100,10 +100,6 @@ final class PageSync
         $this->deletedCount = 0;
         $app = $this->resolveApp($host);
 
-        if ($force && [] === $pageSlugs) {
-            $this->resetHostPages($app->getMainHost());
-        }
-
         $contentDir = $this->contentDirFinder->get($app->getMainHost());
 
         // 1. Import redirections from redirection.csv (skip for targeted page sync)
@@ -132,7 +128,7 @@ final class PageSync
             $lastEditDateTime = new DateTime()->setTimestamp((int) filemtime($path));
 
             try {
-                $imported = $this->pageImporter->import($path, $lastEditDateTime);
+                $imported = $this->pageImporter->import($path, $lastEditDateTime, $force);
             } catch (ParseException $e) {
                 $relativePath = str_replace($contentDir.'/', '', $path);
                 $this->output?->writeln(\sprintf(
@@ -473,30 +469,6 @@ final class PageSync
         }
 
         return filemtime($filePath) > $lastSyncTime;
-    }
-
-    /**
-     * Delete all pages for the host (used for force import reset).
-     */
-    private function resetHostPages(string $host): void
-    {
-        $pages = $this->pageRepository->findByHost($host);
-        $count = \count($pages);
-
-        if (0 === $count) {
-            return;
-        }
-
-        $this->output?->writeln(\sprintf('<comment>Resetting %d pages for host %s...</comment>', $count, $host));
-
-        $this->breakSelfReferentialLinks($pages);
-
-        foreach ($pages as $page) {
-            $this->entityManager->remove($page);
-            ++$this->deletedCount;
-        }
-
-        $this->entityManager->flush();
     }
 
     /**

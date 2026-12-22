@@ -2592,9 +2592,10 @@ MD);
     }
 
     /**
-     * Test: Force import resets (deletes) all host pages before importing.
+     * A forced import mirrors the files without recreating the pages they describe:
+     * their ids carry the version history, the reviews and the static build state.
      */
-    public function testForceImportResetsHostPagesBeforeImport(): void
+    public function testForceImportDeletesMissingPagesAndKeepsTheIdsOfTheOthers(): void
     {
         /** @var FlatFileContentDirFinder $contentDirFinder */
         $contentDirFinder = self::getContainer()->get(FlatFileContentDirFinder::class);
@@ -2608,7 +2609,21 @@ MD);
         $existingPage->locale = 'en';
 
         $this->em->persist($existingPage);
+
+        // Edited in the admin after its file was written: only a forced import takes the file
+        $editedPage = new Page();
+        $editedPage->slug = 'force-reset-test-edited';
+        $editedPage->h1 = 'Edited in the admin';
+        $editedPage->host = 'localhost.dev';
+        $editedPage->locale = 'en';
+        $this->em->persist($editedPage);
         $this->em->flush();
+
+        $editedPageId = $editedPage->id;
+        $editedPagePath = $contentDir.'/force-reset-test-edited.md';
+        file_put_contents($editedPagePath, "---\nh1: From the file\nlocale: en\n---\n\nFile content.");
+        touch($editedPagePath, time() - 3600);
+        $this->trackFile($editedPagePath);
 
         // Verify it exists
         $this->em->clear();
@@ -2632,8 +2647,13 @@ YAML;
         // Run import with force=true
         $this->pageSync->import('localhost.dev', force: true);
 
-        // Assert: existing page was deleted (reset), new page was imported
+        // Assert: the page without a file was deleted, new page was imported
         $this->em->clear();
+
+        $editedPageAfter = $this->pageRepo->findOneBy(['slug' => 'force-reset-test-edited', 'host' => 'localhost.dev']);
+        self::assertNotNull($editedPageAfter);
+        self::assertSame($editedPageId, $editedPageAfter->id);
+        self::assertSame('From the file', $editedPageAfter->h1);
 
         $existingPageAfter = $this->pageRepo->findOneBy(['slug' => 'force-reset-test-existing', 'host' => 'localhost.dev']);
         self::assertNull($existingPageAfter, 'Existing page should be deleted on force import');
@@ -2642,6 +2662,7 @@ YAML;
         self::assertNotNull($newPage, 'New page should be imported after force reset');
 
         // Cleanup
+        $this->em->remove($editedPageAfter);
         $this->em->remove($newPage);
         $this->em->flush();
         $this->trackFile($newPagePath);
@@ -3248,6 +3269,75 @@ MD;
 
         $this->em->flush();
         $this->trackFile($pathA);
+    }
+
+    /** `--page --force`: the named file wins over a newer edit, the other pages stay as they are. */
+    public function testForcedTargetedImportOverwritesOnlyTheNamedPage(): void
+    {
+        $contentDir = self::getContainer()->get(FlatFileContentDirFinder::class)->get('localhost.dev');
+        $pages = [];
+        foreach (['force-target-a', 'force-target-b'] as $slug) {
+            $pages[$slug] = $page = new Page();
+            $page->slug = $slug;
+            $page->h1 = 'Edited in the admin';
+            $page->host = 'localhost.dev';
+            $page->locale = 'en';
+            $this->em->persist($page);
+
+            $path = $contentDir.'/'.$slug.'.md';
+            file_put_contents($path, "---\nh1: From the file\nlocale: en\n---\n\nFile content.");
+            touch($path, time() - 3600);
+            $this->trackFile($path);
+        }
+
+        $this->em->flush();
+        $ids = array_map(static fn (Page $page): ?int => $page->id, $pages);
+        $this->em->clear();
+
+        $this->pageSync->import('localhost.dev', true, ['force-target-a']);
+        $this->em->clear();
+
+        foreach (['force-target-a' => 'From the file', 'force-target-b' => 'Edited in the admin'] as $slug => $h1) {
+            $page = $this->pageRepo->findOneBy(['slug' => $slug, 'host' => 'localhost.dev']);
+            self::assertNotNull($page);
+            self::assertSame($ids[$slug], $page->id);
+            self::assertSame($h1, $page->h1);
+            $this->em->remove($page);
+        }
+
+        $this->em->flush();
+    }
+
+    /** A typo in a file must not cost its page, even on a forced import. */
+    public function testForcedImportLeavesThePageOfAnUnreadableFileUntouched(): void
+    {
+        $contentDir = self::getContainer()->get(FlatFileContentDirFinder::class)->get('localhost.dev');
+
+        $page = new Page();
+        $page->slug = 'force-yaml-error';
+        $page->h1 = 'Kept';
+        $page->host = 'localhost.dev';
+        $page->locale = 'en';
+        $this->em->persist($page);
+        $this->em->flush();
+
+        $pageId = $page->id;
+        $this->pageSync->export('localhost.dev', true, $contentDir);
+        $path = $contentDir.'/force-yaml-error.md';
+        file_put_contents($path, "---\nh1: [unclosed\n---\n\nBroken.");
+        $this->trackFile($path);
+        $this->em->clear();
+
+        $this->pageSync->import('localhost.dev', force: true);
+        $this->em->clear();
+
+        $kept = $this->pageRepo->findOneBy(['slug' => 'force-yaml-error', 'host' => 'localhost.dev']);
+        self::assertNotNull($kept);
+        self::assertSame($pageId, $kept->id);
+        self::assertSame('Kept', $kept->h1);
+
+        $this->em->remove($kept);
+        $this->em->flush();
     }
 
     /**

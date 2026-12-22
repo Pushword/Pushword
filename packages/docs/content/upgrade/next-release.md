@@ -1,5 +1,5 @@
 ---
-title: 'only *.twig files are compiled at warmup'
+title: 'a forced flat import keeps page ids; only *.twig files are compiled at warmup'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -35,7 +35,13 @@ belongs in the feature doc, which you link to instead.
 Several changes land here between two tags: append to the file, do not replace it.
 -->
 
-**Concerns:** `pushword/core`, `pushword/search`
+**Concerns:** `pushword/core`, `pushword/flat`, `pushword/search`
+
+## A forced flat import updates pages in place
+
+`pw:flat:sync --mode=import --force` no longer deletes and recreates every page: ids and
+version history survive. Pages without a file are still deleted. **Scripts that relied on
+new ids or on a full reset:** delete the pages first.
 
 ## Only `*.twig` files are compiled at cache warmup
 
