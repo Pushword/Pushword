@@ -44,7 +44,7 @@ final readonly class StaticSearchSubscriber implements EventSubscriberInterface
         }
 
         $host = $event->app->getMainHost();
-        $documents = $this->indexer->buildDocumentsForHost($host);
+        $documents = $this->indexer->buildDocumentsForHost($host, reuseUnchanged: $event->incremental);
         $this->indexManager->replaceAll($host, $documents);
 
         if (\in_array($this->staticMode, ['endpoint', 'both'], true)) {

@@ -35,10 +35,16 @@ belongs in the feature doc, which you link to instead.
 Several changes land here between two tags: append to the file, do not replace it.
 -->
 
-**Concerns:** `pushword/core`
+**Concerns:** `pushword/core`, `pushword/search`
 
 ## Only `*.twig` files are compiled at cache warmup
 
 The files of `public/` were compiled too. They still are on first use when a template
 includes them. **Sites with templates that do not end in `.twig`:** nothing breaks, but
 `lint:twig` and the warmup skip them.
+
+## An incremental static build reuses the search text of unchanged pages
+
+Same rule as the pages themselves. **Sites whose `SearchDocumentEvent` listener or Twig
+content reads data outside Pushword:** run `pw:static` without `--incremental` after
+changing it, as before.

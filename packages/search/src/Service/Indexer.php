@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Pushword\Search\Service;
 
+use Closure;
 use Psr\Log\LoggerInterface;
+use Pushword\Core\Cache\RenderEpoch;
 use Pushword\Core\Entity\Page;
 use Pushword\Core\Repository\PageRepository;
 use Pushword\Core\Router\PushwordRouteGenerator;
@@ -29,6 +31,8 @@ final readonly class Indexer
         private SiteRegistry $siteRegistry,
         private RequestContext $requestContext,
         private EventDispatcherInterface $eventDispatcher,
+        private RenderEpoch $renderEpoch,
+        private ExtractedTextCache $textCache,
         private ?LoggerInterface $logger = null,
     ) {
     }
@@ -52,10 +56,19 @@ final readonly class Indexer
      * The documents indexed for a host — also the source of the static
      * `search.json` fallback.
      *
+     * @param bool $reuseUnchanged take the text of a page nothing has touched since the
+     *                             last build from the cache instead of rendering it again
+     *
      * @return list<array<string, mixed>>
      */
-    public function buildDocumentsForHost(string $host): array
+    public function buildDocumentsForHost(string $host, bool $reuseUnchanged = false): array
     {
+        // Sampled before any render, like the static build: a bump landing meanwhile
+        // must leave these texts looking stale. The page count covers a scheduled page
+        // going live, which changes the listings of others without any write.
+        $corpus = $this->renderEpoch->get($host).'|'.$this->pageRepository->getPublishedCorpusState($host)['pages'];
+        $extract = fn (Page $page): string => $this->textCache->get($page, $corpus, $this->textExtractor->extract(...), $reuseUnchanged);
+
         /** @var list<Page> $pages */
         $pages = $this->pageRepository
             ->getIndexablePagesQuery($host, '')
@@ -67,7 +80,7 @@ final readonly class Indexer
             // A single page whose body can't render must not abort the whole
             // host rebuild — skip it (logged) and index the rest.
             try {
-                $documents[] = $this->buildDocument($page);
+                $documents[] = $this->buildDocument($page, $extract);
             } catch (Throwable $throwable) {
                 $this->logger?->warning('Search: skipped indexing page {id} during host reindex — {error}', [
                     'id' => $page->id,
@@ -119,9 +132,11 @@ final readonly class Indexer
     }
 
     /**
+     * @param (Closure(Page): string)|null $extract
+     *
      * @return array<string, mixed>
      */
-    private function buildDocument(Page $page): array
+    private function buildDocument(Page $page, ?Closure $extract = null): array
     {
         // A synchronous reindex can be the first render during an admin save.
         // The preview then reuses that body, including any Twig error markers.
@@ -139,7 +154,7 @@ final readonly class Indexer
                 'title' => '' !== $page->title ? $page->title : $page->h1,
                 'h1' => $page->h1,
                 'tags' => $page->getTagList(),
-                'content' => $this->textExtractor->extract($page),
+                'content' => $extract instanceof Closure ? $extract($page) : $this->textExtractor->extract($page),
             ];
 
             return $this->eventDispatcher->dispatch(new SearchDocumentEvent($document, $page))->getDocument();

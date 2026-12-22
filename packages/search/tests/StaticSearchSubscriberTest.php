@@ -7,8 +7,13 @@ namespace Pushword\Search\Tests;
 use Loupe\Loupe\Internal\Index\IndexInfo;
 use PDO;
 use PHPUnit\Framework\Attributes\Group;
+use Pushword\Core\Cache\RenderEpoch;
+use Pushword\Core\Entity\Page;
+use Pushword\Core\Repository\PageRepository;
 use Pushword\Core\Site\SiteRegistry;
 use Pushword\Search\Event\SearchDocumentEvent;
+use Pushword\Search\Service\ExtractedTextCache;
+use Pushword\Search\Service\Indexer;
 use Pushword\StaticGenerator\Event\StaticPostGenerateEvent;
 
 use function Safe\json_decode;
@@ -96,6 +101,43 @@ final class StaticSearchSubscriberTest extends KernelTestCase
         }
     }
 
+    /** Rendering every body again made indexing most of an incremental build. */
+    public function testOnlyAnIncrementalBuildReusesTheTextsOfUnchangedPages(): void
+    {
+        self::bootKernel();
+        $container = self::getContainer();
+        $host = $container->get(SiteRegistry::class)->get('localhost.dev')->getMainHost();
+        $pages = $container->get(PageRepository::class)->getIndexablePagesQuery($host, '')->getQuery()->getResult();
+        self::assertIsArray($pages);
+        self::assertNotEmpty($pages);
+        $page = $pages[0];
+        self::assertInstanceOf(Page::class, $page);
+
+        $indexer = $container->get(Indexer::class);
+        $text = $this->contentOf($indexer->buildDocumentsForHost($host));
+
+        // Same page, epoch and corpus: a marker planted in the cache shows what is reused.
+        $corpus = $container->get(RenderEpoch::class)->get($host).'|'.$container->get(PageRepository::class)->getPublishedCorpusState($host)['pages'];
+        $container->get(ExtractedTextCache::class)->get($page, $corpus, static fn (): string => 'marker', false);
+
+        $dir = $this->generateStatic(incremental: true);
+        self::assertSame('marker', $this->contentOf($this->readSearchJson($dir)));
+        new Filesystem()->remove($dir);
+
+        $dir = $this->generateStatic();
+        self::assertSame(mb_substr($text, 0, self::JSON_CONTENT_LENGTH), $this->contentOf($this->readSearchJson($dir)));
+        new Filesystem()->remove($dir);
+    }
+
+    /** @param array<mixed> $documents in page order */
+    private function contentOf(array $documents): string
+    {
+        self::assertIsArray($documents[0]);
+        self::assertIsString($documents[0]['content']);
+
+        return $documents[0]['content'];
+    }
+
     /**
      * A generation that reported errors would ship a search index built from a
      * broken render, so nothing is written at all.
@@ -118,7 +160,7 @@ final class StaticSearchSubscriberTest extends KernelTestCase
      *
      * @return string the static directory the subscriber wrote into
      */
-    private function generateStatic(?callable $documentListener = null, array $errors = []): string
+    private function generateStatic(?callable $documentListener = null, array $errors = [], bool $incremental = false): string
     {
         self::bootKernel();
         $container = self::getContainer();
@@ -132,7 +174,7 @@ final class StaticSearchSubscriberTest extends KernelTestCase
         $dir = sys_get_temp_dir().'/pw-search-static-'.uniqid();
         new Filesystem()->mkdir($dir);
 
-        $dispatcher->dispatch(new StaticPostGenerateEvent($app, $dir, false, $errors));
+        $dispatcher->dispatch(new StaticPostGenerateEvent($app, $dir, $incremental, $errors));
 
         return $dir;
     }
