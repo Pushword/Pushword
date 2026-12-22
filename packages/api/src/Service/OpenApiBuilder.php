@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Pushword\Api\Service;
 
+use EasyCorp\Bundle\EasyAdminBundle\Contracts\Controller\CrudControllerInterface;
 use Pushword\Api\Controller\ApiControllerInterface;
-use Pushword\Api\EventListener\AdminListListener;
 use Pushword\Api\Routing\AdminRoutes;
 use Pushword\Api\Security\ApiTokenSections;
 use Pushword\Core\PropertySchema\PagePropertySchemaRegistry;
@@ -172,7 +172,7 @@ final readonly class OpenApiBuilder
                     $operation['tags'] = ['Admin'];
                     $operation['x-pushword-admin-route'] = $original;
                     $operation['x-pushword-section'] = $this->sections->forRoute($original, $route->getDefault('_controller'));
-                    if ('GET' === $method && \in_array($original, AdminListListener::ROUTES, true)) {
+                    if ('GET' === $method && self::isCrudIndex($route->getDefault('_controller'))) {
                         $operation['parameters'][] = [
                             'name' => 'apiView', 'in' => 'query', 'schema' => ['type' => 'string', 'enum' => ['items']],
                             'description' => 'Return items, page, per_page and total without rendering forms or issuing action tokens.',
@@ -188,6 +188,12 @@ final readonly class OpenApiBuilder
                 $paths[$path][$key] = $operation;
             }
         }
+    }
+
+    private static function isCrudIndex(mixed $controller): bool
+    {
+        return \is_string($controller) && str_ends_with($controller, '::index')
+            && is_a(substr($controller, 0, -\strlen('::index')), CrudControllerInterface::class, true);
     }
 
     /**

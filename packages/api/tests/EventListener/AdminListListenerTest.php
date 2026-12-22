@@ -4,16 +4,25 @@ declare(strict_types=1);
 
 namespace Pushword\Api\Tests\EventListener;
 
+use DateTimeImmutable;
+use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\ORM\Mapping\ClassMetadata;
 use EasyCorp\Bundle\EasyAdminBundle\Collection\EntityCollection;
+use EasyCorp\Bundle\EasyAdminBundle\Collection\FieldCollection;
 use EasyCorp\Bundle\EasyAdminBundle\Config\KeyValueStore;
 use EasyCorp\Bundle\EasyAdminBundle\Contracts\Orm\EntityPaginatorInterface;
 use EasyCorp\Bundle\EasyAdminBundle\Dto\EntityDto;
+use EasyCorp\Bundle\EasyAdminBundle\Field\TextField;
 use PHPUnit\Framework\TestCase;
 use Pushword\Api\EventListener\AdminListListener;
 use Pushword\Api\Routing\AdminRoutes;
 use Pushword\Core\Entity\Media;
 use Pushword\Core\Entity\Page;
+use Pushword\Core\Entity\User;
+use ReflectionProperty;
+use RoundingMode;
+use stdClass;
+use Stringable;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\ViewEvent;
@@ -58,8 +67,6 @@ final class AdminListListenerTest extends TestCase
         $request = Request::create('/admin/page?apiView=items', server: ['HTTP_ACCEPT' => 'application/json']);
         $view = $this->listView(new EntityCollection());
         self::assertNull($this->respond($request, $view));
-        $request->attributes->set(AdminRoutes::ORIGINAL, 'admin_user_index');
-        self::assertNull($this->respond($request, $view));
         $request->attributes->set(AdminRoutes::ORIGINAL, 'admin_page_index');
         self::assertNull($this->respond($request, []));
         self::assertNull($this->respond($request, KeyValueStore::new(['entities' => new EntityCollection(), 'calendarView' => true])));
@@ -71,6 +78,63 @@ final class AdminListListenerTest extends TestCase
         $request = Request::create('/admin/page', server: ['HTTP_ACCEPT' => 'application/json']);
         $request->attributes->set(AdminRoutes::ORIGINAL, 'admin_page_index');
         self::assertNull($this->respond($request, $view));
+    }
+
+    public function testOtherIndexesReturnTheirDisplayedValues(): void
+    {
+        $user = new User();
+        new ReflectionProperty(User::class, 'id')->setValue($user, 9);
+        $metadata = new ClassMetadata(User::class);
+        $metadata->setIdentifier(['id']);
+        $entity = new EntityDto(User::class, $metadata, entityInstance: $user);
+        $date = TextField::new('createdAt');
+        $date->getAsDto()->setValue(new DateTimeImmutable('2026-01-02T03:04:05+00:00'));
+        $email = TextField::new('email');
+        $email->getAsDto()->setValue('editor@example.test');
+        $related = TextField::new('pages');
+        $related->getAsDto()->setValue(new ArrayCollection([1, 2]));
+        $entity->setFields(new FieldCollection([$date, $email, $related]));
+
+        $request = Request::create('/admin/user?apiView=items', server: ['HTTP_ACCEPT' => 'application/json']);
+        $request->attributes->set(AdminRoutes::ORIGINAL, 'admin_user_index');
+        $result = $this->respond($request, $this->listView(new EntityCollection(['user' => $entity])));
+
+        self::assertNotNull($result);
+        $data = json_decode((string) $result->getContent(), true);
+        self::assertIsArray($data);
+        self::assertSame([[
+            'id' => 9, 'createdAt' => '2026-01-02T03:04:05+00:00', 'email' => 'editor@example.test', 'pages' => 2,
+        ]], $data['items']);
+    }
+
+    public function testValuesWithoutATextFormAreNotExposed(): void
+    {
+        $metadata = new ClassMetadata(User::class);
+        $metadata->setIdentifier(['id']);
+        $entity = new EntityDto(User::class, $metadata, entityInstance: new User());
+        $values = ['state' => RoundingMode::HalfEven, 'level' => Level::High, 'object' => new stdClass(), 'roles' => ['a'], 'name' => new class implements Stringable {
+            public function __toString(): string
+            {
+                return 'Label';
+            }
+        }];
+        $fields = [];
+        foreach ($values as $property => $value) {
+            $field = TextField::new($property);
+            $field->getAsDto()->setValue($value);
+            $fields[] = $field;
+        }
+
+        $entity->setFields(new FieldCollection($fields));
+
+        $request = Request::create('/admin/user?apiView=items', server: ['HTTP_ACCEPT' => 'application/json']);
+        $request->attributes->set(AdminRoutes::ORIGINAL, 'admin_user_index');
+        $result = $this->respond($request, $this->listView(new EntityCollection(['user' => $entity])));
+
+        self::assertNotNull($result);
+        $data = json_decode((string) $result->getContent(), true);
+        self::assertIsArray($data);
+        self::assertSame([['id' => null, 'state' => null, 'level' => 'high', 'object' => null, 'roles' => ['a'], 'name' => 'Label']], $data['items']);
     }
 
     private function listView(EntityCollection $entities): KeyValueStore
@@ -90,4 +154,9 @@ final class AdminListListenerTest extends TestCase
 
         return $event->getResponse();
     }
+}
+
+enum Level: string
+{
+    case High = 'high';
 }

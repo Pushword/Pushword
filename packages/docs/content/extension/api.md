@@ -86,6 +86,9 @@ or `GET /api/admin/media?apiView=items`. Add the usual `query`, `filters` and `p
 parameters. The JSON object contains `route`, `items`, `page`, `per_page` and `total`.
 Each page has `id`, `host`, `slug` and `h1`. Each media item has `id` and `filename`.
 This skips HTML rendering and omits the action forms and their CSRF tokens.
+Every other admin list accepts `apiView=items` too and returns `id` plus the values of the
+columns this account can see. A related collection is given as its number of items.
+
 Omit `apiView` when you need the full view. Calendar views and explicit
 `Accept: text/html` requests keep their original format.
 

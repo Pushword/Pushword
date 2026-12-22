@@ -11,6 +11,7 @@ use InvalidArgumentException;
 use Pushword\Core\Entity\Page;
 use Pushword\Core\Entity\SharedTrait\CustomPropertiesInterface;
 use Pushword\Core\Entity\SharedTrait\IdInterface;
+use Pushword\Core\Security\ApiTokenCredentials;
 use Pushword\Version\Entity\VersionLog;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
@@ -77,6 +78,7 @@ class VersionController extends AbstractController
     {
         $this->assertCsrfToken($request, 'version_reset_'.$type.'_'.$id);
         $this->versionner->reset($type, $id);
+        $this->logActivity($request, $type, $id, null, VersionLog::ACTION_RESET);
 
         $this->getFlashBagFromRequest($request)->add('success', $this->translator->trans('versionResetHistory'));
 
@@ -234,13 +236,18 @@ class VersionController extends AbstractController
         $this->assertCsrfToken($request, 'version_load_'.$type.'_'.$id);
         $this->versionner->loadVersion($type, $id, $version);
 
-        // Restores don't write a new snapshot, so record the action explicitly
-        // with the acting user (find() now reflects the restored content/host).
-        $entity = $this->versionner->find($type, $id);
-        \assert($entity instanceof IdInterface);
-        $this->versionner->logActivity($type, $entity, $version, VersionLog::ACTION_RESTORED, $this->getUser()?->getUserIdentifier());
+        // Restores don't write a new snapshot, so record the action explicitly.
+        $this->logActivity($request, $type, $id, $version, VersionLog::ACTION_RESTORED);
 
         return $this->redirectToEdit($type, (int) $id);
+    }
+
+    /** Looks the entity up after the write, so the entry reflects its current content and host. */
+    private function logActivity(Request $request, string $type, int|string $id, ?string $version, string $action): void
+    {
+        $entity = $this->versionner->find($type, $id);
+        \assert($entity instanceof IdInterface);
+        $this->versionner->logActivity($type, $entity, $version, $action, $this->getUser()?->getUserIdentifier(), ApiTokenCredentials::fromRequest($request));
     }
 
     private function newEntity(string $type): object

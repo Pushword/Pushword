@@ -11,6 +11,7 @@ use League\FlysystemBundle\DependencyInjection\Configuration;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 use Pushword\Core\Service\MediaStorageAdapter;
+use Pushword\Version\MediaArchive\ArchivingStorage;
 use ReflectionProperty;
 use Symfony\Component\Config\Definition\Processor;
 use Symfony\Component\DependencyInjection\ContainerInterface;
@@ -103,8 +104,11 @@ final class FlysystemConfigOverrideTest extends TestCase
         $storageAdapter = $testContainer->get(MediaStorageAdapter::class); // @phpstan-ignore symfonyContainer.privateService
 
         $storageRefl = new ReflectionProperty($storageAdapter, 'storage');
-        /** @var Filesystem $storage */
         $storage = $storageRefl->getValue($storageAdapter);
+        // pushword/version keeps the files this storage replaces.
+        self::assertInstanceOf(ArchivingStorage::class, $storage);
+        /** @var Filesystem $storage */
+        $storage = new ReflectionProperty($storage, 'inner')->getValue($storage);
 
         $adapterRefl = new ReflectionProperty($storage, 'adapter');
         $adapter = $adapterRefl->getValue($storage);

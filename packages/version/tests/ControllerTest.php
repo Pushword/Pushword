@@ -11,6 +11,7 @@ use Pushword\Core\Entity\Page;
 use Pushword\Core\Entity\User;
 use Pushword\Core\Service\RevisionCalculator;
 use Pushword\Snippet\Entity\Snippet;
+use Pushword\Version\Entity\VersionLog;
 use Pushword\Version\Versionner;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\Request;
@@ -88,6 +89,8 @@ final class ControllerTest extends AbstractAdminTestClass
         self::assertContains($client->getResponse()->getStatusCode(), [Response::HTTP_NOT_FOUND, Response::HTTP_METHOD_NOT_ALLOWED]);
         $client->request(Request::METHOD_POST, $resetUrl, ['_token' => $resetToken]);
         self::assertSame(302, $client->getResponse()->getStatusCode(), (string) $client->getResponse()->getContent());
+        $action = $em->getConnection()->fetchOne('SELECT action FROM version_log WHERE type = ? AND entity_id = ? ORDER BY id DESC', ['page', $pageId]);
+        self::assertSame(VersionLog::ACTION_RESET, $action, 'erasing the history leaves a trace');
     }
 
     public function testPageHistoryComparesWithPreviousRevisionWhileReviewUsesLastLiveVersion(): void

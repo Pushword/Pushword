@@ -24,5 +24,10 @@ final class VersionLogMenuSubscriber implements EventSubscriberInterface
             MenuItem::linkTo(VersionLogCrudController::class, 'versionActivityLog', 'fa fa-clock-rotate-left'),
             300,
         );
+        $event->addMenuItem(
+            MenuItem::linkTo(ChangeLogCrudController::class, 'versionChangeLog', 'fa fa-list-check')
+                ->setPermission('ROLE_SUPER_ADMIN'),
+            299,
+        );
     }
 }

@@ -1,6 +1,6 @@
 ---
-title: 'static sites send the HTML Cache-Control header again; default pages gain a main landmark'
-run: 'pw:static'
+title: 'static sites send the HTML Cache-Control header again; default pages gain a main landmark; team changes are journaled in a new table'
+run: ['doctrine:schema:update --force', 'pw:static']
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -36,7 +36,7 @@ belongs in the feature doc, which you link to instead.
 Several changes land here between two tags: append to the file, do not replace it.
 -->
 
-**Concerns:** `pushword/core`, `pushword/static-generator`
+**Concerns:** `pushword/api`, `pushword/core`, `pushword/static-generator`, `pushword/version`
 
 ## Static HTML is cached by browsers again
 
@@ -52,3 +52,10 @@ Run `pw:static`, then reload Caddy if you use it.
 `page_default.html.twig` wraps the `content` block in `<main>`, unless that block already
 contains one. **Themes that style the direct children of the page's flex column, or that
 add `<main>` around a call to the parent `body` block:** check the layout.
+
+## Team changes are journaled and can be restored
+
+`pushword/version` records what the team changes in every entity and keeps replaced or
+deleted media files for 30 days. **Sites using `pushword/version`:** update the schema
+(new `change_log` table), schedule `pw:version:prune` daily, and set entities that hold
+personal data to [`private`](/extension/version#change-journal).

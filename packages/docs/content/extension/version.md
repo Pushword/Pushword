@@ -69,6 +69,58 @@ php bin/console pw:version:log:clear           # wipe the whole log
 php bin/console pw:version:log:clear --days=90 # only entries older than 90 days
 ```
 
+### Change journal
+
+Everything else the team changes in the admin, an editor or the API goes to the
+`change_log` table: accounts, media, settings, messages, and your own entities without
+any configuration. Each entry names its author (and the API token used) and holds the
+values before and after an update, or the whole row on deletion.
+
+Super admins read it in **Change journal** and restore an entry from its detail page. A
+restoration is refused when the item changed since, so nothing newer is overwritten. A
+deleted row, including a page, comes back under its original identifier. Creations are
+recorded without their values, and passwords and tokens are never stored: an entry that
+contains one cannot be reverted, except for a deleted row where the column may be empty.
+
+Commands, visitors and customers write nothing. Page and snippet edits stay in their own
+history; only their deletion is journaled here.
+
+```yaml
+# config/packages/pushword_version.yaml
+pushword_version:
+  changes: true        # false turns the journal off
+  retention_days: 365
+  tracking:
+    App\Entity\Customer: private
+```
+
+| `tracking` | Keeps |
+| --- | --- |
+| `full` | Values before and after, whole row on deletion (default) |
+| `names` | Names of the changed fields, whole row on deletion |
+| `deletions` | Whole row on deletion only |
+| `private` | Author and names of the changed fields, never a value: for personal data |
+| `off` | Nothing |
+
+The setting applies to subclasses too. Decorate
+`Pushword\Version\Change\ChangePolicyInterface` when your editors sign in outside the
+Pushword firewall. For a write Doctrine does not see (DBAL, a file), call
+`ChangeJournal::record($type, $id, $before, $after)` once it has succeeded.
+
+### Replaced and deleted media
+
+The previous file of a media replaced, rotated or deleted is moved to
+`pushword_version.media_archive_dir` (default `var/log/version/media`), and restoring the
+journal entry puts it back. Keep this directory outside the public one, on the same
+filesystem as the media. Files stay 30 days (`media_retention_days`, `0` keeps none).
+Remote storages are not archived.
+
+Schedule the retention daily:
+
+```shell
+php bin/console pw:version:prune
+```
+
 ### With [Flat](/extension/flat)
 
 Versioning works alongside flat files; restoring a version needs the admin. Without it,

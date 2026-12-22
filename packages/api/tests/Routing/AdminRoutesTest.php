@@ -245,19 +245,22 @@ final class AdminRoutesTest extends TestCase
     {
         $routes = new RouteCollection();
         foreach (['page', 'media', 'user'] as $name) {
-            $routes->add($name, new Route('/api/admin/'.$name, [AdminRoutes::ORIGINAL => 'admin_'.$name.'_index'], methods: ['GET', 'POST']));
+            $controller = 'Pushword\\Admin\\Controller\\'.ucfirst($name).'CrudController::index';
+            $routes->add($name, new Route('/api/admin/'.$name, [AdminRoutes::ORIGINAL => 'admin_'.$name.'_index', '_controller' => $controller], methods: ['GET', 'POST']));
         }
+
+        $routes->add('tool', new Route('/api/admin/tool', [AdminRoutes::ORIGINAL => 'admin_tool_index'], methods: ['GET', 'POST']));
 
         $paths = $this->describe($routes)['paths'];
         self::assertIsArray($paths);
-        self::assertSame(['/api/admin/media', '/api/admin/page', '/api/admin/user'], array_keys($paths));
+        self::assertSame(['/api/admin/media', '/api/admin/page', '/api/admin/tool', '/api/admin/user'], array_keys($paths));
         foreach ($paths as $path => $operations) {
             self::assertIsArray($operations);
             self::assertIsArray($operations['post']);
             self::assertSame([], $operations['post']['parameters']);
             self::assertIsArray($operations['get']);
             $parameters = $operations['get']['parameters'];
-            if ('/api/admin/user' === $path) {
+            if ('/api/admin/tool' === $path) {
                 self::assertSame([], $parameters);
 
                 continue;

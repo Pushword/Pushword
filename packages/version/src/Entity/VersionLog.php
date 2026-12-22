@@ -31,6 +31,9 @@ class VersionLog
 
     public const string ACTION_RESTORED = 'restored';
 
+    /** The snapshots were erased; the journal is all that remains of them. */
+    public const string ACTION_RESET = 'reset';
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column(type: Types::INTEGER)]
