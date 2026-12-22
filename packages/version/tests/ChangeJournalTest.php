@@ -6,6 +6,7 @@ namespace Pushword\Version\Tests;
 
 use App\Entity\User;
 use DateTimeImmutable;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Event\PostFlushEventArgs;
 use Doctrine\ORM\Events;
@@ -243,7 +244,7 @@ final class ChangeJournalTest extends AbstractAdminTestClass
         $this->em->getConnection()->insert('change_log', [
             'type' => 'site_settings', 'subject_id' => 'home', 'action' => 'updated', 'actor' => 'boss@example.test',
             'created_at' => '2026-01-01 00:00:00', 'payload' => ChangeLog::encode(['text' => ["a\n  b", null]]),
-        ]);
+        ], ['payload' => ParameterType::LARGE_OBJECT]);
         $id = $this->last()->id;
 
         $client->request(Request::METHOD_GET, '/admin/change-log');
@@ -389,7 +390,7 @@ final class ChangeJournalTest extends AbstractAdminTestClass
         $this->em->getConnection()->insert('change_log', [
             'type' => User::class, 'subject_id' => (string) $user->id, 'action' => 'updated', 'actor' => 'boss@example.test',
             'created_at' => '2026-01-01 00:00:00', 'payload' => ChangeLog::encode(['username' => ['Before', 'After']]),
-        ]);
+        ], ['payload' => ParameterType::LARGE_OBJECT]);
         $id = $this->last()->id;
 
         $client->request(Request::METHOD_GET, '/admin/change-log/'.$id.'/data');
