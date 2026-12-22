@@ -27,6 +27,7 @@
     "pushword/admin": "<1.0.135"
   },
   "suggest": {
+    "ext-imagick": "Required for carousel rendering on PHP 8.6 ZTS (FrankenPHP).",
     "pushword/admin": "Manage pages, media and users from an EasyAdmin-based back-office.",
     "pushword/admin-block-editor": "Rich block editor (EditorJS) for the admin.",
     "pushword/advanced-main-image": "Choose the main image format per page, from hidden to full hero.",

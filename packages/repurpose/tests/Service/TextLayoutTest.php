@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Pushword\Repurpose\Tests\Service;
 
+use Imagick;
+use ImagickDraw;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 use Pushword\Repurpose\Service\TextLayout;
@@ -40,7 +42,8 @@ final class TextLayoutTest extends TestCase
 
         $measured = $this->layout->measureWidth($text, self::FONT, 64);
 
-        self::assertEqualsWithDelta($naiveWidth * TextLayout::PT_PER_PX, $measured, 2.0);
+        $delta = (bool) \PHP_ZTS && \PHP_VERSION_ID >= 80600 ? 8.0 : 2.0;
+        self::assertEqualsWithDelta($naiveWidth * TextLayout::PT_PER_PX, $measured, $delta);
     }
 
     public function testMeasureIsLinearInSize(): void
@@ -49,6 +52,32 @@ final class TextLayoutTest extends TestCase
         $b = $this->layout->measureWidth('Hello world', self::FONT, 80);
 
         self::assertEqualsWithDelta($a * 2, $b, 2.0);
+    }
+
+    public function testMeasureUsesTheRuntimeFontMetrics(): void
+    {
+        $text = 'Repurpose your article';
+
+        if ((bool) \PHP_ZTS && \PHP_VERSION_ID >= 80600) {
+            $draw = new ImagickDraw();
+            $draw->setFont(self::FONT);
+            $draw->setFontSize(64);
+            $metrics = (new Imagick())->queryFontMetrics($draw, $text);
+            $expected = $metrics['textWidth'];
+        } else {
+            $box = imagettfbbox(64 * TextLayout::PT_PER_PX, 0, self::FONT, $text);
+            self::assertNotFalse($box);
+            self::assertIsInt($box[2]);
+            self::assertIsInt($box[0]);
+            $expected = (float) abs($box[2] - $box[0]);
+        }
+
+        self::assertSame($expected, $this->layout->measureWidth($text, self::FONT, 64));
+    }
+
+    public function testMeasureOfEmptyTextIsZero(): void
+    {
+        self::assertSame(0.0, $this->layout->measureWidth('', self::FONT, 64));
     }
 
     public function testWrapBreaksIntoExpectedLines(): void

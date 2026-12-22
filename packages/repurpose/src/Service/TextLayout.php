@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Pushword\Repurpose\Service;
 
+use Imagick;
+use ImagickDraw;
 use Pushword\Repurpose\Model\LaidOutText;
 use Pushword\Repurpose\Model\TextLine;
+use RuntimeException;
 
 /**
  * Lays out a text block into a fixed frame, entirely in PHP, so overflow becomes
@@ -14,18 +17,16 @@ use Pushword\Repurpose\Model\TextLine;
  * Two things the naïve version gets wrong, both handled here:
  *
  * - **Units.** GD's `imagettfbbox` sizes in *points*; SVG/CSS `font-size` is in
- *   *pixels* (72/96). Measuring at the raw px size overstates every width by ~33%,
- *   so we always measure at `cssPx × {@see self::PT_PER_PX}`. The returned width is
- *   then in the same pixel space as the SVG frame.
+ *   *pixels* (72/96). GD measurements apply `cssPx × {@see self::PT_PER_PX}`;
+ *   ImageMagick measures at the CSS pixel size directly. Both return widths in
+ *   the SVG frame's pixel space.
  * - **Binding.** Each line records the pixel width measured for it. The renderer
  *   emits that as `textLength` with `lengthAdjust="spacingAndGlyphs"`, so the
  *   browser renders the line at exactly this width — layout is contractual, not
  *   "hopefully close".
  *
- * The wrap is a plain greedy word wrap measured with the same primitive Imagine's
- * `wrapText()` uses; we compute it directly (rather than reusing `wrapText()`)
- * because we need each final line's pixel width for `textLength`, which `wrapText()`
- * does not return.
+ * The wrap is a plain greedy word wrap. We compute it directly because we need
+ * each final line's pixel width for `textLength`.
  */
 final class TextLayout
 {
@@ -131,13 +132,26 @@ final class TextLayout
     }
 
     /**
-     * Width in CSS pixels of a string at a given CSS font size, measured through
-     * FreeType with the point→pixel correction applied.
+     * Width in CSS pixels of a string at a given CSS font size.
      */
     public function measureWidth(string $text, string $fontFile, float $cssPx): float
     {
         if ('' === $text) {
             return 0.0;
+        }
+
+        // Concurrent GD/FreeType calls corrupt the Zend heap in PHP 8.6 ZTS.
+        if ((bool) \PHP_ZTS && \PHP_VERSION_ID >= 80600) {
+            if (! class_exists(Imagick::class)) {
+                throw new RuntimeException('Repurpose requires Imagick on PHP 8.6 ZTS.');
+            }
+
+            $draw = new ImagickDraw();
+            $draw->setFont($fontFile);
+            $draw->setFontSize($cssPx);
+            $metrics = (new Imagick())->queryFontMetrics($draw, $text);
+
+            return $metrics['textWidth'];
         }
 
         $box = imagettfbbox($cssPx * self::PT_PER_PX, 0, $fontFile, $text);
