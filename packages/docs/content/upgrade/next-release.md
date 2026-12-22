@@ -1,5 +1,5 @@
 ---
-title: 'carousel text measurement uses Imagick on PHP 8.6 ZTS'
+title: ''
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -34,9 +34,3 @@ belongs in the feature doc, which you link to instead.
 
 Several changes land here between two tags: append to the file, do not replace it.
 -->
-
-**Concerns:** `pushword/repurpose`
-
-## Carousel rendering on PHP 8.6 ZTS
-
-Sites running PHP 8.6 ZTS need the Imagick extension to render carousels. Install or enable `ext-imagick` before upgrading. Other PHP runtimes need no change.
