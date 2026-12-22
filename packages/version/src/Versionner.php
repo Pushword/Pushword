@@ -246,8 +246,10 @@ class Versionner
      * Cap history growth with a tiered policy (timestamps come from the
      * filename, no extra metadata): keep every version younger than 30 days,
      * then one per day up to 90 days, then one per week beyond.
+     *
+     * @return int the number of versions removed
      */
-    private function pruneOldVersions(string $type, int|string $id): void
+    public function pruneOldVersions(string $type, int|string $id): int
     {
         $now = time();
         $keep = []; // bucket => newest filename kept in that bucket
@@ -282,9 +284,11 @@ class Versionner
         foreach ($toDelete as $version) {
             $this->fileSystem->remove($this->getVersionFile($type, $id, $version));
         }
+
+        return \count($toDelete);
     }
 
-    private function timestampOf(string $version): ?int
+    public function timestampOf(string $version): ?int
     {
         $hex = substr($version, 0, 8);
 
@@ -390,6 +394,46 @@ class Versionner
     public function flush(): void
     {
         $this->entityManager->flush();
+    }
+
+    /**
+     * The entity ids holding at least a directory of versions, deleted entities included.
+     *
+     * @return list<int>
+     */
+    public function getVersionedIds(string $type): array
+    {
+        $dir = \dirname($this->getVersionDir($type, 0));
+        if (! is_dir($dir)) {
+            return [];
+        }
+
+        // Digits only: the page root also holds the other types' directories.
+        return array_map(intval(...), array_values(array_filter(scandir($dir) ?: [], ctype_digit(...))));
+    }
+
+    /**
+     * Rewrite as gzip the snapshots stored as plain JSON by older releases.
+     *
+     * @return int the number of snapshots rewritten
+     */
+    public function compressLegacyVersions(string $type, int|string $id): int
+    {
+        $compressed = 0;
+        foreach ($this->getVersions($type, $id) as $version) {
+            $file = $this->getVersionFile($type, $id, $version);
+            if (str_starts_with((string) file_get_contents($file, length: 2), "\x1f\x8b")) {
+                continue;
+            }
+
+            $gzip = gzencode($this->fileSystem->readFile($file), 1);
+            if (false !== $gzip) {
+                $this->fileSystem->dumpFile($file, $gzip);
+                ++$compressed;
+            }
+        }
+
+        return $compressed;
     }
 
     /**

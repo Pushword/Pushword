@@ -62,7 +62,8 @@ editor. Use a configured mail transport to send review links automatically.
 Every create, update and restore is also recorded, with its author, in the
 `version_log` table, shown newest first in the read-only **Activity log** admin page
 (filters: type, editor, action, host). The author is empty for `pw:flat:sync` and other
-CLI writes. The log is never pruned automatically:
+CLI writes. [`pw:version:prune`](#retention) drops the entries of deleted pages; the others
+stay until you clear them:
 
 ```shell
 php bin/console pw:version:log:clear           # wipe the whole log
@@ -115,11 +116,22 @@ journal entry puts it back. Keep this directory outside the public one, on the s
 filesystem as the media. Files stay 30 days (`media_retention_days`, `0` keeps none).
 Remote storages are not archived.
 
+### Retention
+
 Schedule the retention daily:
 
 ```shell
 php bin/console pw:version:prune
 ```
+
+Besides the journal entries and archived media past their retention, it:
+
+- deletes the versions and activity log entries of pages and snippets that no longer exist,
+  30 days after their last version. While the change journal can still restore the item,
+  its history stays;
+- applies the version retention to pages nobody saves any more, and compresses the
+  snapshots written uncompressed by older releases;
+- compacts a SQLite database once a quarter of its file is empty.
 
 ### With [Flat](/extension/flat)
 

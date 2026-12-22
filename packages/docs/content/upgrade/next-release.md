@@ -1,5 +1,5 @@
 ---
-title: 'a forced flat import keeps page ids; only *.twig files are compiled at warmup'
+title: 'pw:version:prune also removes the history of deleted pages; a forced flat import keeps page ids; only *.twig files are compiled at warmup'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -35,7 +35,14 @@ belongs in the feature doc, which you link to instead.
 Several changes land here between two tags: append to the file, do not replace it.
 -->
 
-**Concerns:** `pushword/core`, `pushword/flat`, `pushword/search`
+**Concerns:** `pushword/core`, `pushword/flat`, `pushword/search`, `pushword/version`
+
+## `pw:version:prune` also removes the history of deleted pages
+
+Versions and activity log entries of pages and snippets deleted for more than 30 days go,
+unless the change journal can still restore them. **Sites using `pushword/version`:** back
+up `var/log/version` first if you want to keep them, then run `pw:version:prune`. The first
+run can free several gigabytes and compacts a SQLite database, which locks it for a moment.
 
 ## A forced flat import updates pages in place
 
