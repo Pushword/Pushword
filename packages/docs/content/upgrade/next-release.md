@@ -1,5 +1,6 @@
 ---
-title: ''
+title: 'static sites send the HTML Cache-Control header again; default pages gain a main landmark'
+run: 'pw:static'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -34,3 +35,20 @@ belongs in the feature doc, which you link to instead.
 
 Several changes land here between two tags: append to the file, do not replace it.
 -->
+
+**Concerns:** `pushword/core`, `pushword/static-generator`
+
+## Static HTML is cached by browsers again
+
+The generated `.htaccess` and `.Caddyfile` send the HTML `Cache-Control` header, which
+was missing whenever `static_html_stale_while_revalidate` was above `0` (the default).
+Visitors can now keep a page for 3 hours, plus 1 hour while it revalidates.
+**Sites whose prices or dates change often:** lower
+[`static_html_max_age`](/extension/static-generator#static_html_max_age) first.
+Run `pw:static`, then reload Caddy if you use it.
+
+## Default pages have a `<main>`
+
+`page_default.html.twig` wraps the `content` block in `<main>`, unless that block already
+contains one. **Themes that style the direct children of the page's flex column, or that
+add `<main>` around a call to the parent `body` block:** check the layout.

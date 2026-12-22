@@ -78,9 +78,13 @@
     {{ include(view('/page/_navbar.html.twig')) }}
   {% endblock %}
 
+  {# A theme's content block may already bring its own <main>: a page allows only one. #}
+  {% set renderedContent %}
   {% block content %}
     {{ apps.stash('content', include(view('/page/_content.html.twig')))|raw }}
   {% endblock %}
+  {% endset %}
+  {{ ('<main' in renderedContent ? renderedContent : '<main>' ~ renderedContent ~ '</main>')|raw }}
 
   {% block breadcrumb %}
     {{ apps.stash('breadcrumb', include(view('/page/_breadcrumb.html.twig')))|raw }}

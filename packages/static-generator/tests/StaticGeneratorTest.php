@@ -14,6 +14,7 @@ use League\Flysystem\InMemory\InMemoryFilesystemAdapter;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Log\LoggerInterface;
 use Pushword\Core\Cache\RenderEpoch;
 use Pushword\Core\Entity\Page;
@@ -1090,6 +1091,29 @@ final class StaticGeneratorTest extends KernelTestCase
         // The error page answers 404 at its own URL. `error` runs after `rewrite`, so
         // the matcher names the rewritten .html paths.
         self::assertStringContainsString("@not_found_page path /404.html /fr/404.html\n\terror @not_found_page 404", $caddyfile);
+    }
+
+    /**
+     * Twig drops the newline after a closing tag, which once glued both directives to
+     * the comment above them: the text was in the file, the header never served.
+     */
+    #[TestWith([3600, 'max-age=10800, public, stale-while-revalidate=3600'])]
+    #[TestWith([0, 'max-age=10800, public'])]
+    public function testGeneratedServerConfigsSendTheHtmlCacheControl(int $staleWhileRevalidate, string $expected): void
+    {
+        self::bootKernel();
+        $this->overrideStaticDir();
+        self::getContainer()->get(SiteRegistry::class)->switchSite('localhost.dev')->get()
+            ->setCustomProperty('static_html_stale_while_revalidate', $staleWhileRevalidate);
+
+        $this->getGenerator(CaddyfileGenerator::class)->generate('localhost.dev');
+        $this->getGenerator(HtaccessGenerator::class)->generate('localhost.dev');
+
+        $caddyfile = explode("\n", (string) file_get_contents($this->getStaticDir().'/.Caddyfile'));
+        self::assertContains("\theader ?Cache-Control \"".$expected.'"', $caddyfile);
+
+        $htaccess = explode("\n", (string) file_get_contents($this->getStaticDir().'/.htaccess'));
+        self::assertContains('    Header set Cache-Control "'.$expected.'"', $htaccess);
     }
 
     /**

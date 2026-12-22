@@ -43,6 +43,33 @@ final class PageControllerTest extends KernelTestCase
         self::assertStringContainsString('admin/fragment/page-buttons', $content);
     }
 
+    public function testDefaultPageWrapsItsContentInOneMainLandmark(): void
+    {
+        $response = $this->getPageController()->show(Request::create('homepage'), 'homepage');
+        $crawler = new Crawler((string) $response->getContent());
+
+        self::assertCount(1, $crawler->filter('main'));
+        self::assertCount(1, $crawler->filter('main h1'));
+        self::assertCount(0, $crawler->filter('main nav, main footer'));
+    }
+
+    public function testThemeContentBringingItsOwnMainIsNotWrappedAgain(): void
+    {
+        self::bootKernel();
+        $twig = self::getContainer()->get(Environment::class);
+        $context = self::getContainer()->get(RequestContext::class);
+        $page = $this->createFeedPage('own-main', 'Own main');
+        $context->currentPage = $page;
+
+        $html = $twig->createTemplate(
+            "{% extends '@Pushword/page/page_default.html.twig' %}{% block content %}<main id=\"theme\">Theme</main>{% endblock %}",
+        )->render(['page' => $page, ...$context->currentSite->getParamsForRendering(), 'isStatic' => true]);
+
+        $main = new Crawler($html)->filter('main');
+        self::assertCount(1, $main);
+        self::assertSame('theme', $main->attr('id'));
+    }
+
     public function testPageAndBaseHtmlFollowTextDirection(): void
     {
         $twig = self::getContainer()->get(Environment::class);
@@ -825,7 +852,7 @@ final class PageControllerTest extends KernelTestCase
 
         self::assertCount(1, $page->filter('button#navbar-toggler[type="button"][aria-label][aria-controls="navbar-links"][hidden]'));
         self::assertCount(1, $page->filter('#navbar-toggler ~ nav#navbar-links'));
-        self::assertCount(1, $page->filter('#navbar ~ [data-variant-zone]'));
+        self::assertCount(1, $page->filter('#navbar ~ main [data-variant-zone]'));
     }
 
     public function testMainImagePriorityDependsOnItsVisibility(): void
