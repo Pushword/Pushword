@@ -13,7 +13,8 @@ return static function (ContainerConfigurator $containerConfigurator): void {
     $services->defaults()
         ->autowire()
         ->autoconfigure()
-        ->bind('string $textCacheDir', '%kernel.cache_dir%/pushword-search')
+        // Next to the epoch its entries are signed with: same lifetime, same isolation.
+        ->bind('string $textCacheDir', '%pw.render_epoch_dir%_search_text')
         ->bind('string $indexDir', '%pw.search.index_dir%')
         ->bind('int $resultsPerPage', '%pw.search.results_per_page%')
         ->bind('array $searchableAttributes', '%pw.search.searchable_attributes%')
