@@ -96,9 +96,10 @@ final class SocialPostListTest extends WebTestCase
         self::assertStringContainsString($this->post->page, $summary->text());
         $trigger = $row->filter('button[data-bs-toggle="modal"]');
         self::assertSame('Preview the cover of '.$this->post->page.' · linkedin', $trigger->attr('aria-label'));
-        self::assertSame('/admin/repurpose/'.$this->post->id.'/cover.svg', $trigger->filter('img')->attr('src'));
+        self::assertSame('/admin/repurpose/'.$this->post->id.'/cover.svg?v='.$this->post->version, $trigger->filter('img')->attr('src'));
         $modal = $crawler->filter((string) $trigger->attr('data-bs-target'));
         self::assertSame($modal->filter('h2')->attr('id'), $modal->attr('aria-labelledby'));
+        self::assertSame('/admin/repurpose/'.$this->post->id.'/cover.svg?v='.$this->post->version, $modal->filter('img')->attr('src'));
         self::assertCount(2, $modal->filter('[data-bs-dismiss="modal"]'));
         self::assertSame('/admin/repurpose/studio/'.$this->post->id, $modal->filter('a')->attr('href'));
         $actions = $row->filter('td.actions');

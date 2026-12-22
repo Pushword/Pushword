@@ -3,7 +3,7 @@
     <span class="text-muted">{{ 'repurposeListNoCover'|trans }}</span>
 {% else %}
     {% set previewId = 'repurpose-cover-' ~ post.id %}
-    {% set coverUrl = path('repurpose_cover', {id: post.id}) %}
+    {% set coverUrl = path('repurpose_cover', {id: post.id, v: post.version}) %}
     <button type="button" class="btn btn-link p-0 flex-column text-decoration-none" data-bs-toggle="modal" data-bs-target="#{{ previewId }}" aria-label="{{ 'repurposeListPreviewLabel'|trans({'%page%': post.page, '%network%': post.network}) }}">
         <img src="{{ coverUrl }}" alt="" loading="lazy" width="64" height="80" class="d-block rounded" style="object-fit: contain">
         <span class="d-block small mt-1">{{ 'repurposeListPreview'|trans }}</span>
