@@ -160,15 +160,7 @@ final class PageExtension
     #[AsTwigFunction('loadPageEntity')]
     public function getPublishedPage(string $slug, string|array|null $host = null): ?Page
     {
-        $pages = $this->pageRepo->getPublishedPages(
-            $host ?? $this->apps->getMainHost(),
-            [['key' => 'slug', 'operator' => '=', 'value' => $slug]],
-            [],
-            1,
-            false
-        );
-
-        return $pages[0] ?? null;
+        return $this->pageRepo->findPublishedPage($slug, $host ?? $this->apps->getMainHost());
     }
 
     /**

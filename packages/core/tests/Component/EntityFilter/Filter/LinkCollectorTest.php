@@ -4,18 +4,83 @@ declare(strict_types=1);
 
 namespace Pushword\Core\Tests\Component\EntityFilter\Filter;
 
+use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\Group;
 use Pushword\Core\Component\EntityFilter\Filter\LinkCollector;
 use Pushword\Core\Component\EntityFilter\Manager;
 use Pushword\Core\Component\EntityFilter\ManagerPool;
+use Pushword\Core\Entity\Media;
 use Pushword\Core\Entity\Page;
+use Pushword\Core\Repository\MediaRepository;
 use Pushword\Core\Repository\PageRepository;
 use Pushword\Core\Service\LinkCollectorService;
+use Pushword\Core\Tests\Perf\QueryCountingTrait;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 #[Group('integration')]
 final class LinkCollectorTest extends KernelTestCase
 {
+    use QueryCountingTrait;
+
+    protected function tearDown(): void
+    {
+        $this->stopCountingQueries();
+        parent::tearDown();
+    }
+
+    public function testLoadsTheImagesOfTwigCallsInOneQuery(): void
+    {
+        $filter = $this->makeFilter(new LinkCollectorService());
+        $entityManager = self::getContainer()->get(EntityManagerInterface::class);
+        $repository = self::getContainer()->get(MediaRepository::class);
+        $names = ['collector-a.jpg', 'collector-b.webp', 'collector-prose.jpg'];
+        $media = [];
+        foreach ($names as $name) {
+            $media[] = $item = new Media();
+            $item->setProjectDir(self::getContainer()->getParameter('kernel.project_dir'));
+            $item->setFileName($name)->setAlt($name)->setMimeType('image/jpeg')->setSize(1)->setHash(sha1($name, true));
+            $entityManager->persist($item);
+        }
+
+        $entityManager->flush();
+        $entityManager->clear();
+
+        try {
+            $page = $this->createPage();
+            $manager = $this->getManager($page);
+            $repository->findOneByFileName('collector-unknown.jpg'); // builds the name index
+            $this->startCountingQueries($entityManager->getConnection());
+
+            $content = "{{ gallery({'collector-a.jpg': 'A', '/media/collector-b.webp': 'B', 'missing.jpg': ''}) }} ![](/media/collector-prose.jpg)";
+            self::assertSame(1, $this->countQueries(static fn (): mixed => $filter->apply($content, $page, $manager)));
+            self::assertSame(0, $this->countQueries(static function () use ($repository): void {
+                self::assertNotNull($repository->findOneByFileName('collector-a.jpg'));
+                self::assertNotNull($repository->findOneByFileName('collector-b.webp'));
+            }));
+            self::assertSame(0, $this->countQueries(static fn (): mixed => $filter->apply($content, $page, $manager)), 'loaded media are not read again');
+            self::assertSame(1, $this->countQueries(static fn () => $repository->findOneByFileName('collector-prose.jpg')), 'a Markdown image is left to its cached fragment');
+        } finally {
+            foreach ($media as $item) {
+                $managed = $entityManager->find(Media::class, $item->id);
+                self::assertNotNull($managed);
+                $entityManager->remove($managed);
+            }
+
+            $entityManager->flush();
+        }
+    }
+
+    public function testLoadsTheImagesOfTwigTagsWithoutAnyPrintStatement(): void
+    {
+        self::bootKernel();
+        $repository = $this->createMock(MediaRepository::class);
+        $repository->expects(self::once())->method('warmupByFileNames')->with(['tag-only.png']);
+        $filter = new LinkCollector(new LinkCollectorService(), self::getContainer()->get(PageRepository::class), $repository);
+        $page = $this->createPage();
+
+        $filter->apply("{% set cover = 'tag-only.png' %} prose.jpg", $page, $this->getManager($page));
+    }
+
     public function testCollectMarkdownLinks(): void
     {
         $service = new LinkCollectorService();
@@ -155,7 +220,7 @@ final class LinkCollectorTest extends KernelTestCase
         /** @var PageRepository $pageRepository */
         $pageRepository = self::getContainer()->get(PageRepository::class);
 
-        return new LinkCollector($service, $pageRepository);
+        return new LinkCollector($service, $pageRepository, self::getContainer()->get(MediaRepository::class));
     }
 
     private function getManager(Page $page): Manager

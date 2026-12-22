@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace Pushword\Core\Cache;
 
+use FilesystemIterator;
 use Psr\Cache\CacheItemInterface;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
+use SplFileInfo;
 use Symfony\Component\Cache\Adapter\AdapterInterface;
 use Symfony\Component\Cache\CacheItem;
 use Symfony\Component\Cache\PruneableInterface;
@@ -26,11 +30,14 @@ final class SelfCleaningCachePool implements AdapterInterface, PruneableInterfac
 
     private const string MAINTENANCE_VERSION = '1';
 
+    private const int SWEEP_GRACE = 3600;
+
     private int $nextMaintenanceCheckAt = 0;
 
     public function __construct(
         private readonly AdapterInterface $pool,
         private readonly string $maintenanceDir,
+        private readonly ?string $poolsDir = null,
     ) {
     }
 
@@ -151,6 +158,8 @@ final class SelfCleaningCachePool implements AdapterInterface, PruneableInterfac
                     $maintained = $this->prune();
                 }
 
+                $this->sweepAbandonedNamespaces($now);
+
                 if ($maintained) {
                     @file_put_contents($marker, self::MAINTENANCE_VERSION, \LOCK_EX);
                 }
@@ -162,6 +171,40 @@ final class SelfCleaningCachePool implements AdapterInterface, PruneableInterfac
             }
         } catch (Throwable) {
             // Rendering must remain available if maintenance cannot run.
+        }
+    }
+
+    /**
+     * The pool only prunes the namespace it writes to. That name changes with the
+     * container class or the project path, and each abandoned one kept its files for
+     * good. Symfony dates every entry with its expiry, so no file has to be opened,
+     * and an entry another environment still uses is not touched.
+     */
+    private function sweepAbandonedNamespaces(int $now): void
+    {
+        if (null === $this->poolsDir || ! is_dir($this->poolsDir)) {
+            return;
+        }
+
+        // An entry being written is dated now until its expiry is set.
+        $expiredBefore = $now - self::SWEEP_GRACE;
+        // Hidden directories hold the maintenance markers of every environment.
+        foreach (glob($this->poolsDir.'/*', \GLOB_ONLYDIR) ?: [] as $namespaceDir) {
+            /** @var iterable<SplFileInfo> $files */
+            $files = new RecursiveIteratorIterator(
+                new RecursiveDirectoryIterator($namespaceDir, FilesystemIterator::SKIP_DOTS),
+                RecursiveIteratorIterator::CHILD_FIRST,
+            );
+
+            foreach ($files as $file) {
+                if ($file->isDir()) {
+                    @rmdir($file->getPathname()); // only succeeds once emptied
+                } elseif ($file->getMTime() < $expiredBefore) {
+                    @unlink($file->getPathname());
+                }
+            }
+
+            @rmdir($namespaceDir);
         }
     }
 

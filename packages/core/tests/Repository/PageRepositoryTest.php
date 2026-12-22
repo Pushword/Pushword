@@ -11,11 +11,20 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Pushword\Core\Entity\Page;
 use Pushword\Core\Repository\PageRepository;
+use Pushword\Core\Tests\Perf\QueryCountingTrait;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 #[Group('integration')]
 final class PageRepositoryTest extends KernelTestCase
 {
+    use QueryCountingTrait;
+
+    protected function tearDown(): void
+    {
+        $this->stopCountingQueries();
+        parent::tearDown();
+    }
+
     public function testPageRepo(): void
     {
         self::bootKernel();
@@ -856,6 +865,106 @@ final class PageRepositoryTest extends KernelTestCase
 
         $pageRepository->pinLightCache();
         self::assertFalse($pageRepository->isHostLightWarmed('localhost.dev'));
+    }
+
+    public function testAPinnedBuildFindsNeitherDraftsNorRedirections(): void
+    {
+        $pageRepository = $this->pageRepository();
+        $entityManager = self::getContainer()->get('doctrine.orm.default_entity_manager');
+        $pages = [];
+        foreach (['pinned-draft' => [null, 'Draft'], 'pinned-redirection' => [new DateTime('-1 hour'), 'Location: /homepage 301']] as $slug => [$publishedAt, $content]) {
+            $pages[] = $page = new Page();
+            $page->host = 'localhost.dev';
+            $page->locale = 'en';
+            $page->slug = $slug;
+            $page->h1 = $slug;
+            $page->mainContent = $content;
+            $page->publishedAt = $publishedAt;
+            $entityManager->persist($page);
+        }
+
+        $entityManager->flush();
+
+        try {
+            $pageRepository->pinLightCache();
+            self::assertNull($pageRepository->findPublishedPage('pinned-draft', 'localhost.dev'));
+            self::assertNull($pageRepository->findPublishedPage('pinned-redirection', 'localhost.dev'));
+        } finally {
+            foreach ($pages as $page) {
+                $entityManager->remove($page);
+            }
+
+            $entityManager->flush();
+        }
+    }
+
+    public function testAPinnedBuildReloadsItsRecurringPagesTogether(): void
+    {
+        $pageRepository = $this->pageRepository();
+        $entityManager = self::getContainer()->get('doctrine.orm.default_entity_manager');
+        $pageRepository->pinLightCache();
+        // Asked for by a second page of the build, both become recurring.
+        foreach ([1, 2] as $renderedPage) {
+            $entityManager->clear();
+            self::assertSame('homepage', $pageRepository->findPublishedPage('homepage', 'localhost.dev')?->slug);
+            self::assertSame('kitchen-sink', $pageRepository->findPublishedPage('kitchen-sink', 'localhost.dev')?->slug);
+            self::assertNull($pageRepository->findPublishedPage('404-404', 'localhost.dev'));
+        }
+
+        $entityManager->clear();
+        $this->startCountingQueries($entityManager->getConnection());
+        self::assertSame(1, $this->countQueries(static function () use ($pageRepository): void {
+            $page = $pageRepository->findPublishedPage('homepage', 'localhost.dev');
+            self::assertSame($page, $pageRepository->findPublishedPage('homepage', 'localhost.dev'));
+            self::assertSame('kitchen-sink', $pageRepository->findPublishedPage('kitchen-sink', 'localhost.dev')?->slug);
+            self::assertNull($pageRepository->findPublishedPage('404-404', 'localhost.dev'));
+        }));
+
+        $state = $pageRepository->getPublishedCorpusState('localhost.dev');
+        self::assertSame(0, $this->countQueries(static fn () => self::assertSame($state, $pageRepository->getPublishedCorpusState('localhost.dev'))));
+        $pageRepository->pinLightCache();
+        self::assertSame(1, $this->countQueries(static fn (): array => $pageRepository->getPublishedCorpusState('localhost.dev')), 'a new build reads the corpus again');
+    }
+
+    /** Only a pinned build, a single host and a plain slug are memoized. */
+    #[DataProvider('unmemoizedLookupProvider')]
+    public function testFindPublishedPageQueriesEveryTimeWhenItCannotMemoize(bool $pinned, string $slug, bool $arrayHost, ?string $expected): void
+    {
+        $pageRepository = $this->pageRepository();
+        if ($pinned) {
+            $pageRepository->pinLightCache();
+        }
+
+        $host = $arrayHost ? ['localhost.dev'] : 'localhost.dev';
+        $this->startCountingQueries(self::getContainer()->get('doctrine.orm.default_entity_manager')->getConnection());
+
+        foreach ([1, 2] as $call) {
+            self::assertGreaterThanOrEqual(1, $this->countQueries(static function () use ($pageRepository, $slug, $host, $expected): void {
+                self::assertSame($expected, $pageRepository->findPublishedPage($slug, $host)?->slug);
+            }), 'call '.$call);
+        }
+    }
+
+    /** @return iterable<string, array{bool, string, bool, ?string}> */
+    public static function unmemoizedLookupProvider(): iterable
+    {
+        yield 'not pinned' => [false, 'homepage', false, 'homepage'];
+        yield 'array host' => [true, 'homepage', true, 'homepage'];
+        yield 'slug outside the plain alphabet' => [true, 'Not A Slug', false, null];
+    }
+
+    public function testAPinnedBuildKeepsWhetherTheHostHasVariantsAcrossClears(): void
+    {
+        $pageRepository = $this->pageRepository();
+        $pageRepository->pinLightCache();
+        $hasVariant = $pageRepository->hasVariant('localhost.dev');
+        $pageRepository->onClear();
+
+        $this->startCountingQueries(self::getContainer()->get('doctrine.orm.default_entity_manager')->getConnection());
+        self::assertSame(0, $this->countQueries(static fn () => self::assertSame($hasVariant, $pageRepository->hasVariant('localhost.dev'))));
+
+        $pageRepository->pinLightCache();
+        self::assertSame(1, $this->countQueries(static fn (): bool => $pageRepository->hasVariant('localhost.dev')));
     }
 
     private function pageRepository(): PageRepository

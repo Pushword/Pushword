@@ -11,6 +11,10 @@ return static function (ContainerConfigurator $containerConfigurator): void {
         'default_path' => '%kernel.project_dir%/templates',
         'debug' => '%kernel.debug%',
         'strict_variables' => '%kernel.debug%',
+        // `public/` below is a template path so a page can include an SVG or a built
+        // asset. Without a pattern the cache warmer (and the linter) also compiles
+        // every image, GPX and bundle it holds; those compile on first use instead.
+        'file_name_pattern' => ['*.twig'],
         'paths' => [
             '%kernel.project_dir%/templates' => 'App',
             '%pw.package_dir%/core/src/templates/TwigBundle' => 'Twig',

@@ -7,6 +7,7 @@ namespace Pushword\Core\Component\EntityFilter\Filter;
 use Pushword\Core\Component\EntityFilter\Attribute\AsFilter;
 use Pushword\Core\Component\EntityFilter\Manager;
 use Pushword\Core\Entity\Page;
+use Pushword\Core\Repository\MediaRepository;
 use Pushword\Core\Repository\PageRepository;
 use Pushword\Core\Service\LinkCollectorService;
 
@@ -27,9 +28,14 @@ final readonly class LinkCollector implements FilterInterface
      */
     private const string HTML_HREF_REGEX = '/href=["\']\/([a-z0-9][a-z0-9\-\_\/]*?)["\'\#\?]/i';
 
+    private const string TWIG_TOKEN_REGEX = '/\{\{.*?\}\}|\{%.*?%\}/s';
+
+    private const string IMAGE_FILE_NAME_REGEX = '/[a-z0-9][a-z0-9._-]*\.(?:jpe?g|png|gif|webp|avif|svg)\b/i';
+
     public function __construct(
         private LinkCollectorService $linkCollector,
         private PageRepository $pageRepository,
+        private MediaRepository $mediaRepository,
     ) {
     }
 
@@ -47,6 +53,7 @@ final readonly class LinkCollector implements FilterInterface
         // downstream Html*Link filters resolve each link from the warm slug
         // cache instead of firing one getPageBySlug() per link.
         $this->pageRepository->warmupSlugCacheFor($slugs, $page->host);
+        $this->mediaRepository->warmupByFileNames(self::extractTwigImages((string) $propertyValue));
 
         return $propertyValue;
     }
@@ -64,6 +71,25 @@ final readonly class LinkCollector implements FilterInterface
             ...self::extractSlugs(self::MARKDOWN_LINK_REGEX, $content),
             ...self::extractSlugs(self::HTML_HREF_REGEX, $content),
         ];
+    }
+
+    /**
+     * Images named in Twig calls — galleries, cards. Those are looked up on every
+     * render, one query each, whereas a Markdown image is usually already baked into
+     * its cached fragment and would be loaded here for nothing.
+     *
+     * @return string[]
+     */
+    private static function extractTwigImages(string $content): array
+    {
+        if (! str_contains($content, '{{') && ! str_contains($content, '{%')) {
+            return [];
+        }
+
+        preg_match_all(self::TWIG_TOKEN_REGEX, $content, $tokens);
+        preg_match_all(self::IMAGE_FILE_NAME_REGEX, implode("\n", $tokens[0]), $images);
+
+        return array_unique($images[0]);
     }
 
     /**

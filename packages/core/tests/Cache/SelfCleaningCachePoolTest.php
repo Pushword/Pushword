@@ -60,6 +60,27 @@ final class SelfCleaningCachePoolTest extends TestCase
         self::assertSame(1, $inner->pruneCalls);
     }
 
+    public function testDailyMaintenanceDropsExpiredEntriesOfAbandonedNamespaces(): void
+    {
+        $filesystem = new Filesystem();
+        $marker = $this->maintenanceDir.'/.maintenance/prod/markdown-maintenance';
+        $otherMarker = $this->maintenanceDir.'/.maintenance/dev/markdown-maintenance';
+        $expired = $this->maintenanceDir.'/abandoned/A/B/expired';
+        $valid = $this->maintenanceDir.'/other-env/A/B/valid';
+        $beingWritten = $this->maintenanceDir.'/other-env/temporary';
+        foreach ([$marker => -86401, $otherMarker => -86401, $expired => -7200, $valid => 86400, $beingWritten => -5] as $file => $age) {
+            $filesystem->dumpFile($file, '1');
+            touch($file, time() + $age);
+        }
+
+        new SelfCleaningCachePool($this->recordingPool(), \dirname($marker), $this->maintenanceDir)->getItem('any');
+
+        self::assertDirectoryDoesNotExist($this->maintenanceDir.'/abandoned');
+        self::assertFileExists($valid);
+        self::assertFileExists($beingWritten);
+        self::assertFileExists($otherMarker);
+    }
+
     public function testRecentMarkerFromAnOlderMaintenanceVersionClearsLegacyEntries(): void
     {
         new Filesystem()->dumpFile($this->maintenanceDir.'/markdown-maintenance', '0');

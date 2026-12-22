@@ -320,6 +320,34 @@ class MediaRepository extends ServiceEntityRepository implements ObjectRepositor
         $this->resetFileNameIndexLight();
     }
 
+    /**
+     * Load the media these file names designate in one query, so the lookups that
+     * follow answer from the identity map. Unknown names are ignored.
+     *
+     * @param string[] $fileNames
+     */
+    public function warmupByFileNames(array $fileNames): void
+    {
+        if ([] === $fileNames) {
+            return;
+        }
+
+        $idsByName = $this->getFileNameToIdMap();
+        $unitOfWork = $this->getEntityManager()->getUnitOfWork();
+        $ids = [];
+        foreach ($fileNames as $fileName) {
+            $id = $idsByName[$fileName] ?? null;
+            if (null !== $id && false === $unitOfWork->tryGetById($id, $this->getClassMetadata()->rootEntityName)) {
+                $ids[$id] = $id;
+            }
+        }
+
+        // One name costs the same query either way.
+        if (\count($ids) > 1) {
+            $this->findBy(['id' => array_values($ids)]);
+        }
+    }
+
     public function findOneByFileName(string $fileName): ?Media
     {
         $this->warmupFileNameIndexLight();

@@ -128,6 +128,7 @@ return static function (ContainerConfigurator $containerConfigurator): void {
         ->args([
             service('.inner'),
             '%kernel.cache_dir%/../pushword-pools/.maintenance/%kernel.environment%',
+            '%kernel.cache_dir%/../pushword-pools',
         ]);
 
     $services->set(MediaExtension::class)

@@ -106,6 +106,15 @@ class PageRepository extends ServiceEntityRepository implements ObjectRepository
     /** @var array<string, bool> host => whether any variant page exists */
     private array $hasVariantCache = [];
 
+    /** @var array<string, array{pages: int, lastEditAt: int|null}> host => state, while the corpus is pinned */
+    private array $pinnedCorpusStates = [];
+
+    /** @var array<string, array<string, int>> host => slug => times findPublishedPage() was asked for it, while pinned */
+    private array $pinnedPageRequests = [];
+
+    /** @var array<string, array<string, Page|null>> host => slug => page, until the next clear */
+    private array $pinnedPages = [];
+
     public function __construct(
         ManagerRegistry $registry,
         private readonly PagePropertySchemaRegistry $schemaRegistry,
@@ -344,6 +353,10 @@ class PageRepository extends ServiceEntityRepository implements ObjectRepository
     public function pinLightCache(): void
     {
         $this->clearLightCache();
+        $this->hasVariantCache = [];
+        $this->pinnedCorpusStates = [];
+        $this->pinnedPageRequests = [];
+        $this->pinnedPages = [];
         $this->lightCachePinned = true;
     }
 
@@ -356,9 +369,10 @@ class PageRepository extends ServiceEntityRepository implements ObjectRepository
         $this->slugCache = [];
         $this->warmedHosts = [];
         $this->resolvedSlugs = [];
-        $this->hasVariantCache = [];
+        $this->pinnedPages = [];
 
         if (! $this->lightCachePinned) {
+            $this->hasVariantCache = [];
             $this->clearLightCache();
         }
     }
@@ -410,6 +424,42 @@ class PageRepository extends ServiceEntityRepository implements ObjectRepository
     }
 
     /**
+     * The published page of a host at this slug, redirections excluded.
+     *
+     * A static build asks for the same few pages (menu, footer) on every page it
+     * renders and clears the EntityManager in between: while the corpus is pinned,
+     * the slugs asked for repeatedly are reloaded together instead of one by one.
+     *
+     * @param string|string[] $host
+     */
+    public function findPublishedPage(string $slug, string|array $host): ?Page
+    {
+        if (! $this->lightCachePinned || ! \is_string($host) || '' === $host || 1 !== preg_match('#^[a-z0-9_/.-]+$#D', $slug)) {
+            return $this->getPublishedPages($host, ['slug', '=', $slug], limit: 1, withRedirection: false)[0] ?? null;
+        }
+
+        $requests = $this->pinnedPageRequests[$host][$slug] = ($this->pinnedPageRequests[$host][$slug] ?? 0) + 1;
+        $loaded = $this->pinnedPages[$host] ?? [];
+        if (\array_key_exists($slug, $loaded)) {
+            return $loaded[$slug];
+        }
+
+        $wanted = [$slug => null];
+        if ($requests > 1) {
+            $recurring = array_filter($this->pinnedPageRequests[$host], static fn (int $count): bool => $count > 1);
+            $wanted += array_fill_keys(array_map(strval(...), array_keys(array_diff_key($recurring, $loaded))), null);
+        }
+
+        foreach ($this->getPublishedPages($host, ['slug', 'IN', array_map(strval(...), array_keys($wanted))], withRedirection: false) as $page) {
+            $wanted[$page->slug] = $page;
+        }
+
+        $this->pinnedPages[$host] = $loaded + $wanted;
+
+        return $wanted[$slug];
+    }
+
+    /**
      * A cheap fingerprint of what {@see getPublishedPages()} would return for a host,
      * for callers that cache a whole-corpus derivative (the link graph) and need to
      * know whether it still describes the site.
@@ -427,6 +477,10 @@ class PageRepository extends ServiceEntityRepository implements ObjectRepository
      */
     public function getPublishedCorpusState(string $host): array
     {
+        if (isset($this->pinnedCorpusStates[$host])) {
+            return $this->pinnedCorpusStates[$host];
+        }
+
         // The scalar aggregate never reads the parent or image fetched by lists.
         $queryBuilder = $this->buildPublishedPageQuery('p')->resetDQLPart('join');
         $this->andHost($queryBuilder, $host);
@@ -437,10 +491,16 @@ class PageRepository extends ServiceEntityRepository implements ObjectRepository
             ->getQuery()
             ->getSingleResult();
 
-        return [
+        $corpusState = [
             'pages' => (int) $state['pages'],
             'lastEditAt' => null === $state['lastEditAt'] ? null : (int) new DateTime($state['lastEditAt'])->format('U'),
         ];
+
+        if ($this->lightCachePinned) {
+            $this->pinnedCorpusStates[$host] = $corpusState;
+        }
+
+        return $corpusState;
     }
 
     /**
@@ -1156,8 +1216,8 @@ class PageRepository extends ServiceEntityRepository implements ObjectRepository
 
     /**
      * Whether the host has at least one variant page. Memoized per host (reset on
-     * EM clear) so the variant link filter can skip work entirely on sites without
-     * variants — the common case.
+     * EM clear, unless the corpus is pinned) so the variant link filter can skip work
+     * entirely on sites without variants — the common case.
      */
     public function hasVariant(string $host): bool
     {

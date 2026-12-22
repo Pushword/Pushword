@@ -1816,6 +1816,32 @@ final class StaticGeneratorTest extends KernelTestCase
         }
     }
 
+    /** A long-lived worker keeps what its last build pinned until the next one pins again. */
+    public function testGeneratingOnePageReadsTheCorpusAgain(): void
+    {
+        self::bootKernel();
+        $this->overrideStaticDir();
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $generator = $this->getGenerator(PagesGenerator::class);
+        self::assertInstanceOf(PagesGenerator::class, $generator);
+        $repository = $generator::getKernel()->getContainer()->get('doctrine.orm.entity_manager')->getRepository(Page::class);
+        $repository->pinLightCache();
+        $pages = $repository->getPublishedCorpusState('localhost.dev')['pages'];
+
+        $page = $this->makeProbePage('pinned-probe');
+        $em->persist($page);
+        $em->flush();
+
+        try {
+            $generator->generatePageBySlug('pinned-probe', 'localhost.dev');
+
+            self::assertSame($pages + 1, $repository->getPublishedCorpusState('localhost.dev')['pages']);
+        } finally {
+            $em->remove($page);
+            $em->flush();
+        }
+    }
+
     public function testGetDebugKernelIsAlwaysDebug(): void
     {
         self::bootKernel();

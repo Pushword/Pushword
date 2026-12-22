@@ -9,6 +9,7 @@ use PHPUnit\Framework\Attributes\Group;
 use Pushword\Core\Image\ImageReader;
 use Pushword\Core\Service\MediaStorageAdapter;
 use Pushword\Core\Tests\PathTrait;
+use ReflectionProperty;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Throwable;
 
@@ -23,6 +24,17 @@ final class ImageReaderTest extends KernelTestCase
 
         /** @var MediaStorageAdapter */
         return self::getContainer()->get(MediaStorageAdapter::class);
+    }
+
+    /** Every page render builds this service; probing vips costs tens of milliseconds. */
+    public function testTheDriverIsNotResolvedUntilAnImageIsRead(): void
+    {
+        $reader = new ImageReader($this->createMediaStorageAdapter(), 'gd');
+        $driver = new ReflectionProperty($reader, 'driver');
+
+        self::assertNull($driver->getValue($reader));
+        $reader->getResolvedDriver();
+        self::assertNotNull($driver->getValue($reader));
     }
 
     public function testDriverSelection(): void

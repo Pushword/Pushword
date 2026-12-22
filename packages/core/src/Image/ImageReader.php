@@ -15,22 +15,36 @@ use Pushword\Core\Entity\Media;
 use Pushword\Core\Service\MediaStorageAdapter;
 use Throwable;
 
-final readonly class ImageReader
+final class ImageReader
 {
-    private InterventionImageManager $interventionManager;
+    /** @var array{string, class-string}|null */
+    private ?array $driver = null;
 
-    private string $resolvedDriver;
+    private ?InterventionImageManager $interventionManager = null;
 
+    /**
+     * The driver is probed on the first read, not here: every page render builds this
+     * service through MediaExtension, and probing vips costs tens of milliseconds.
+     */
     public function __construct(
-        private MediaStorageAdapter $mediaStorage,
-        private string $imageDriver = 'auto',
+        private readonly MediaStorageAdapter $mediaStorage,
+        private readonly string $imageDriver = 'auto',
     ) {
-        [$this->resolvedDriver, $driverClass] = $this->resolveDriver();
+    }
+
+    /** @return array{string, class-string} */
+    private function driver(): array
+    {
+        return $this->driver ??= $this->resolveDriver();
+    }
+
+    private function interventionManager(): InterventionImageManager
+    {
         // decodeAnimation must stay true: intervention/image 4.0.4 has a bug where
         // RemoveAnimationModifier clears the source Imagick object before the decoder
         // reads its mime type, causing "Failed to retrieve image media type" on the
         // Imagick driver. We strip animation manually after decode instead.
-        $this->interventionManager = new InterventionImageManager($driverClass, decodeAnimation: true);
+        return $this->interventionManager ??= new InterventionImageManager($this->driver()[1], decodeAnimation: true);
     }
 
     /**
@@ -94,9 +108,9 @@ final readonly class ImageReader
             : $media;
 
         try {
-            $image = $this->interventionManager->decode($path);
+            $image = $this->interventionManager()->decode($path);
         } catch (Exception) {
-            throw new Exception($this->resolvedDriver.' cannot read image `'.$path.'`');
+            throw new Exception($this->driver()[0].' cannot read image `'.$path.'`');
         }
 
         // Vips loads images in sequential mode by default which causes
@@ -117,6 +131,6 @@ final readonly class ImageReader
 
     public function getResolvedDriver(): string
     {
-        return $this->resolvedDriver;
+        return $this->driver()[0];
     }
 }
