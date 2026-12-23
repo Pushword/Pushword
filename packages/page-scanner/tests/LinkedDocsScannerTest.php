@@ -988,6 +988,24 @@ final class LinkedDocsScannerTest extends KernelTestCase
         );
     }
 
+    public function testAnAnchorMustNameAnElementOfThePage(): void
+    {
+        self::bootKernel();
+        $scanner = $this->createScanner();
+        $scanner->preloadPageCache();
+        $links = '<a href="#plan">1</a> <a href="#legacy">2</a> <a href="#l\'été">3</a> <a href="#gone">4</a> <a href="#">5</a>';
+
+        self::assertSame(
+            ['<code>#gone</code> target not found', '<code>#</code> target not found'],
+            $this->messages($scanner, $this->getPage(), $links.'<h2 id="plan">Plan</h2><a name="legacy"></a><h2 id="l\'été">Été</h2><p>gone</p>'),
+        );
+        self::assertSame(
+            ['<code>#plan</code> target not found'],
+            $this->messages($scanner, $this->getPage(), '<a href="#plan">1</a><h2 id="other">Other</h2>'),
+            'the anchors of the previous page are forgotten',
+        );
+    }
+
     public function testRelativeLinkCanBeIgnored(): void
     {
         self::bootKernel();

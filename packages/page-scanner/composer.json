@@ -18,9 +18,7 @@
   ],
   "require": {
     "ext-zlib": "*",
-    "pushword/core": "^1.0.164",
-    "symfony/css-selector": "^7.3 || ^8.0",
-    "symfony/dom-crawler": "^7.3 || ^8.0"
+    "pushword/core": "^1.0.164"
   },
   "suggest": {
     "pushword/admin": "Manage pages, media and users from an EasyAdmin-based back-office.",

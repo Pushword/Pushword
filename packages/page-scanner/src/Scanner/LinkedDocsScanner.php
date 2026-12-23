@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace Pushword\PageScanner\Scanner;
 
 use Doctrine\ORM\EntityManagerInterface;
-use DOMNode;
+use Dom\HTMLDocument;
+use Dom\XPath;
 use Exception;
 use Override;
 use Pushword\Core\Entity\Media;
@@ -19,7 +20,6 @@ use Pushword\PageScanner\Service\InlineDirective;
 use function Safe\preg_match;
 use function Safe\preg_match_all;
 
-use Symfony\Component\DomCrawler\Crawler as DomCrawler;
 use Symfony\Contracts\Cache\CacheInterface;
 use Symfony\Contracts\Cache\ItemInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -47,10 +47,8 @@ final class LinkedDocsScanner extends AbstractScanner
      */
     private array $crawlableLinks = [];
 
-    private ?DomCrawler $domPage = null;
-
-    /** @var array<string, true>|null */
-    private ?array $nativeAnchors = null;
+    /** @var array<string, true>|null every id and name of the page, read when its first anchor link is met */
+    private ?array $anchors = null;
 
     private int $lastPager = 1;
 
@@ -307,7 +305,8 @@ final class LinkedDocsScanner extends AbstractScanner
         $matches = [];
         $urlInAttributes = ' '.$this->prepareForRegex(['href', 'data-rot', 'src', 'data-img', 'data-bg']);
         $regex = '/'.$urlInAttributes.'=((["\'])([^\3]+)\3|([^\s>]+)[\s>])/iU';
-        preg_match_all($regex, $this->stripCodeSamples(), $matches);
+        $html = $this->stripCodeSamples();
+        preg_match_all($regex, $html, $matches);
 
         if (null === $matches) {
             throw new Exception();
@@ -334,7 +333,7 @@ final class LinkedDocsScanner extends AbstractScanner
             }
         }
 
-        foreach ($this->extractSrcsetUris() as $uri) {
+        foreach ($this->extractSrcsetUris($html) as $uri) {
             $this->crawlableLinks[$uri] = true;
             $linkedDocs[] = $uri;
         }
@@ -351,9 +350,9 @@ final class LinkedDocsScanner extends AbstractScanner
      *
      * @return string[]
      */
-    private function extractSrcsetUris(): array
+    private function extractSrcsetUris(string $html): array
     {
-        preg_match_all('/\s(?:srcset|imagesrcset|data-srcset)=(["\'])(.*?)\1/i', $this->stripCodeSamples(), $matches);
+        preg_match_all('/\s(?:srcset|imagesrcset|data-srcset)=(["\'])(.*?)\1/i', $html, $matches);
         $srcsets = isset($matches[2]) && \is_array($matches[2]) ? $matches[2] : [];
 
         $uris = [];
@@ -608,34 +607,38 @@ final class LinkedDocsScanner extends AbstractScanner
     public function scan(Page $page, string $pageHtml, ?RenderedPageFacts $facts = null, int $lastPager = 1): array
     {
         $this->lastPager = $lastPager;
-        $this->nativeAnchors = $facts instanceof RenderedPageFacts ? array_fill_keys($facts->anchors, true) : null;
+        $this->anchors = $facts instanceof RenderedPageFacts ? array_fill_keys($facts->anchors, true) : null;
         $this->nativeFacts = $facts;
-        $this->domPage = $facts instanceof RenderedPageFacts ? null : new DomCrawler($pageHtml);
 
         try {
             return parent::scan($page, $pageHtml);
         } finally {
-            $this->nativeAnchors = null;
+            $this->anchors = null;
             $this->nativeFacts = null;
-            $this->domPage = null;
         }
-    }
-
-    private function getDomPage(): DomCrawler
-    {
-        return $this->domPage ?? throw new Exception();
     }
 
     private function targetExist(string $target): bool
     {
-        if (null !== $this->nativeAnchors) {
-            return isset($this->nativeAnchors[$target]);
+        $this->anchors ??= $this->extractAnchors();
+
+        return isset($this->anchors[$target]);
+    }
+
+    /**
+     * Once per page: a table of contents links dozens of anchors, and searching the
+     * document for each of them was the most expensive check of the scan.
+     *
+     * @return array<string, true>
+     */
+    private function extractAnchors(): array
+    {
+        $anchors = [];
+        foreach (new XPath(HTMLDocument::createFromString($this->pageHtml, \LIBXML_NOERROR))->query('//@id | //@name') as $attribute) {
+            $anchors[$attribute->nodeValue ?? ''] = true;
         }
 
-        $node = $this->getDomPage()->filter('[name="'.$target.'"]')->getNode(0)
-            ?? $this->getDomPage()->filter('[id="'.$target.'"]')->getNode(0);
-
-        return $node instanceof DOMNode;
+        return $anchors;
     }
 
     /**
