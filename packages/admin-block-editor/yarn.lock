@@ -114,9 +114,9 @@
   integrity sha512-JTFPF6xrfjt0mnfGPgzcLiMwYmvIyNaoizp8BYzv8FE8KrT6GBGDZ190rtt+O7Wke3gG/MFHyiY9YGNeimof4w==
 
 "@codemirror/view@^6.0.0", "@codemirror/view@^6.17.0", "@codemirror/view@^6.23.0", "@codemirror/view@^6.27.0", "@codemirror/view@^6.37.0", "@codemirror/view@^6.42.0":
-  version "6.44.3"
-  resolved "https://registry.yarnpkg.com/@codemirror/view/-/view-6.44.3.tgz#ab76d8384d78fc00ffbdd31ce787ec27667c53d8"
-  integrity sha512-mPhbIjcKO7ZM87ewSWnpQzatJgteDP9MQ8SFUtn0rluXiCPPot18Cu1PNlcrg+Ckt0+1uO2L0/2HqTC0eboi+g==
+  version "6.44.4"
+  resolved "https://registry.yarnpkg.com/@codemirror/view/-/view-6.44.4.tgz#d3332e8ea1671558e1a7bfacb90c38f5a85078a0"
+  integrity sha512-maYm2JmzsFS2M48pVUJrWpUFb3DSt8NrmQXOhkov0poun+2ZWfVMm+46DhBmafTW1vK52pxXD7CMBZfhNMr8lA==
   dependencies:
     "@codemirror/state" "^6.7.0"
     crelt "^1.0.6"
@@ -219,9 +219,9 @@
     "@codexteam/icons" "^0.0.5"
 
 "@editorjs/paragraph@^2.11.8":
-  version "2.11.9"
-  resolved "https://registry.yarnpkg.com/@editorjs/paragraph/-/paragraph-2.11.9.tgz#a1be24a35c52ca23439fa959a22348d00ae078a1"
-  integrity sha512-NSTEaU1Hl7PN6pYrE6P3seB6gWoxf5fpkMF/1P+/+9+fFjpR1ojv8wSYHvTT58AygyZHZpUfAHJl1hxe4l6r9g==
+  version "2.11.10"
+  resolved "https://registry.yarnpkg.com/@editorjs/paragraph/-/paragraph-2.11.10.tgz#0cafef43033825c450c78c79d2280475a33fb36d"
+  integrity sha512-kHtSK4R5b8VcZ9EIpPR4AKCqVIrI6dOdUjj9Ct58s2k8Bn9UDNR2561/pur4l8LqFW55P8g5EVcoOSM3sQZlWA==
   dependencies:
     "@codexteam/icons" "^0.0.4"
 
@@ -348,11 +348,11 @@
     "@chevrotain/types" "~13.2.0"
 
 "@napi-rs/wasm-runtime@^1.2.2":
-  version "1.3.0"
-  resolved "https://registry.yarnpkg.com/@napi-rs/wasm-runtime/-/wasm-runtime-1.3.0.tgz#c70274bc7b11008327ddf8b12fd4067ddda626c9"
-  integrity sha512-S3gO1nTb64lybyfaHQ4MCRqCvNK34ikSCjkd56vZfSYbOpAHJ+C8Word1j98tZ2J0U8Ao8tG/d4uhSusnNbjNA==
+  version "1.3.1"
+  resolved "https://registry.yarnpkg.com/@napi-rs/wasm-runtime/-/wasm-runtime-1.3.1.tgz#437dfdf88086b5680a4a3b3e6b004f6e02264760"
+  integrity sha512-HwDMQm8QfcE7bkg1ufyYB6N+cQ6weleHcU7WDwqviUmO5NLdxQCVd+TSXuLuor5moiGiH74mYsJUNhyI21wjzQ==
   dependencies:
-    "@tybys/wasm-util" "^0.10.3"
+    "@tybys/wasm-util" "^0.11.0"
 
 "@nodelib/fs.scandir@2.1.5":
   version "2.1.5"
@@ -640,6 +640,11 @@
   integrity sha512-dOGOPxlaNV+G046mZzN+9C0dAcQZeSKcXiVaM0TYy/LM4ttTmgSBDxYfovcYI8Em3+eAbiAYpvWLOv8+ZVRJKA==
   dependencies:
     tslib "^2.4.0"
+
+"@tybys/wasm-util@^0.11.0":
+  version "0.11.3"
+  resolved "https://registry.yarnpkg.com/@tybys/wasm-util/-/wasm-util-0.11.3.tgz#fff372bad233568fd0c94938fa3d1aa5be2a6c2a"
+  integrity sha512-XH2aTATkLWMdOSvCl33Ntplqo75WQThGtsY1Qo7Fw7tMVh4HimC06fVYlZnErRZbBUNvmK5caxo3CZJxyHTsiQ==
 
 "@types/chai@^5.2.2":
   version "5.2.3"
@@ -1589,9 +1594,9 @@ editorjs-drag-drop@^1.1:
   integrity sha512-yOyKZqqZepkdbDQbAw1bZr3mQewkT4a9QgufWW3Aoy1qcTka8uHR01T/dGHqrpyYrF56ykyidPyp0LX79LEHHQ==
 
 electron-to-chromium@^1.5.513:
-  version "1.5.513"
-  resolved "https://registry.yarnpkg.com/electron-to-chromium/-/electron-to-chromium-1.5.513.tgz#b15f803f35555c0c323feac2ab0b64b0aeebc91a"
-  integrity sha512-JVZ/CPo464h3W7kSoNzxEa4ddkBcHN+7g7Fb0TggXL/pWBDrAVqs01AH3eYrvUIsRxARl05Y2C42QYVVqFgYvA==
+  version "1.5.514"
+  resolved "https://registry.yarnpkg.com/electron-to-chromium/-/electron-to-chromium-1.5.514.tgz#78cbd76cbd3086115a15d9f0ead9e6ba5397b648"
+  integrity sha512-RXFaN3odEsS5dAlmZ2k3HJ506RnVpTNBDobgViNgEQ5oz2OFAgOvB1DNgbdz/uff65MD5ngGKF8s3m3anj9uSw==
 
 elkjs@^0.12.0:
   version "0.12.2"
@@ -2096,14 +2101,14 @@ lodash-es@^4.17.21:
   integrity sha512-J8xewKD/Gk22OZbhpOVSwcs60zhd95ESDwezOFuA3/099925PdHJ7OFHNTGtajL3AlZkykD32HykiMo+BIBI8A==
 
 lru-cache@^11.6.0:
-  version "11.6.4"
-  resolved "https://registry.yarnpkg.com/lru-cache/-/lru-cache-11.6.4.tgz#4eb2d69645b6e8e6402d6976d0f6df45a15ced3f"
-  integrity sha512-DGhmmNO2DWLt3F78HM4TyqPfT3sFdQMOwqKvDRqdLfBPBnPeyGrXi+haxlZqTEKiyHO0RPNnlJVs5DrqvTAg+w==
+  version "11.6.6"
+  resolved "https://registry.yarnpkg.com/lru-cache/-/lru-cache-11.6.6.tgz#b23a420b6a7ec7ab2223fc4ac8ae9a11f0ecaf9a"
+  integrity sha512-Heyr7jU6mBSH7OHibrSrq9YqnGbWmIoYpJgGwhht+5bKBRHK1yPNf/OFk+1MnWTewID1IoALBqctcte5zvu/Kw==
 
 magic-string@^1.1.0, magic-string@^1.4.5:
-  version "1.5.2"
-  resolved "https://registry.yarnpkg.com/magic-string/-/magic-string-1.5.2.tgz#957dac57ac372cd08a84ce998e0f08d16508817d"
-  integrity sha512-2qRBu+k3e4ZLm5+37y3SCuyZTKnb0wu+yl31AHzCOS18Ys4KU4KRhcVb07LEGwiU7biGuHR1Bc6bWlovOUByaA==
+  version "1.5.3"
+  resolved "https://registry.yarnpkg.com/magic-string/-/magic-string-1.5.3.tgz#c3e48734b27c6353faad33c2be741187723585bb"
+  integrity sha512-0sEF9Kk18C0lziFk/Dkn8b3q4pCSNp19gNJeWY1FfjMFAjIgq/PgGCq9qzwoTRSVNRkR+lNG0lM7wnsncgmB1w==
   dependencies:
     "@jridgewell/sourcemap-codec" "^1.6.0"
 
@@ -2583,9 +2588,9 @@ terser@^5.51:
     source-map-support "~0.5.20"
 
 tinybench@^6.2.3:
-  version "6.2.5"
-  resolved "https://registry.yarnpkg.com/tinybench/-/tinybench-6.2.5.tgz#b7be4ab85a6a2d82f32ecaeea5e76a3a7cfb1b9c"
-  integrity sha512-b/8GRMdnY4cqkfCLyaFpTGIv1qwfi3oT0mWaepwT++6Z/ZrYehNfZZ2JDKVLKGhNoEkS3IIB1ELtCT0XS5DtOA==
+  version "6.2.6"
+  resolved "https://registry.yarnpkg.com/tinybench/-/tinybench-6.2.6.tgz#87dc64d33287978f74965c722f7065adf9b1c43a"
+  integrity sha512-0VTuwLCnhglnPcrN1N4QAE2OIjYP25YJy6/o5YEYG6I9vrJ+z60WX4tLgozOyxo4M5P0XwLO/SnwPfH+mlR/Yg==
 
 tinyexec@^1.3.1:
   version "1.6.0"
