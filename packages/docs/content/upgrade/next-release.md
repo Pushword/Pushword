@@ -62,6 +62,13 @@ Same rule as the pages themselves. **Sites whose `SearchDocumentEvent` listener 
 content reads data outside Pushword:** run `pw:static` without `--incremental` after
 changing it, as before.
 
+## The search index is updated after the response, in the language of each page
+
+A save no longer waits for its reindexing. **Installs with several languages:** run
+`pw:search:index`, labels of the default language had slipped into the other indexes.
+**Scripts that boot the kernel without a request or a console command:** they no longer
+index what they save, run `pw:search:index` after them.
+
 ## Variants are optimized in one process per batch
 
 `pw:image:optimize` takes several names, comma-separated, and only starts when an optimizer

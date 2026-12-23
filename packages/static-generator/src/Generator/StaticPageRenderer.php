@@ -10,10 +10,12 @@ use Pushword\Core\Controller\PageController;
 use Pushword\Core\Controller\PageResolver;
 use Pushword\Core\Entity\Page;
 use Pushword\Core\Site\RequestContext;
+use Pushword\StaticGenerator\Event\StaticPageRenderedEvent;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\RouterInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\LocaleAwareInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -39,6 +41,7 @@ final readonly class StaticPageRenderer
         private RequestContext $requestContext,
         private RequestStack $requestStack,
         private RouterInterface $router,
+        private EventDispatcherInterface $eventDispatcher,
         TranslatorInterface $translator,
     ) {
         if (! $translator instanceof LocaleAwareInterface) {
@@ -48,7 +51,8 @@ final readonly class StaticPageRenderer
         $this->translator = $translator;
     }
 
-    public function render(Request $request, Page $page, bool $feed = false): Response
+    /** @param ?string $renderEpoch the build's sampled epoch, null outside of a build */
+    public function render(Request $request, Page $page, bool $feed = false, ?string $renderEpoch = null): Response
     {
         foreach ($this->router->match($request->getPathInfo()) as $name => $value) {
             if (\is_string($name)) {
@@ -80,6 +84,9 @@ final readonly class StaticPageRenderer
                 $response = $this->feedController->show($request, $slug);
             } elseif (PageResolver::normalizeSlug($slug) === PageResolver::normalizeSlug($page->getRealSlug())) {
                 $response = $this->pageController->showPage($page);
+                if (null !== $renderEpoch && 1 === $pager && Response::HTTP_OK === $response->getStatusCode()) {
+                    $this->eventDispatcher->dispatch(new StaticPageRenderedEvent($page, $renderEpoch));
+                }
             } else {
                 $response = $this->pageController->show($request, $slug);
             }

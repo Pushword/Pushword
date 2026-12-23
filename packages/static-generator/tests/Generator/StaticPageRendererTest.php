@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Pushword\StaticGenerator\Tests\Generator;
 
+use ArrayObject;
 use DateTime;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
@@ -13,6 +14,7 @@ use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\TestWith;
 use Pushword\Core\Entity\Page;
 use Pushword\Core\Repository\PageRepository;
+use Pushword\StaticGenerator\Event\StaticPageRenderedEvent;
 use Pushword\StaticGenerator\Generator\AbstractGenerator;
 use Pushword\StaticGenerator\Generator\PagesGenerator;
 use Pushword\StaticGenerator\Generator\StaticPageRenderer;
@@ -66,17 +68,7 @@ final class StaticPageRendererTest extends KernelTestCase
             self::assertSame(200, $previousResponse->getStatusCode());
             self::assertStringContainsString('"name":"Previous page caption"', (string) $previousResponse->getContent());
 
-            $pages = self::getContainer()->get(PageRepository::class)->getPublishedPages('localhost.dev');
-            $parent = null;
-            foreach ($pages as $page) {
-                if ($page->hasChildrenPages()) {
-                    $parent = $page;
-
-                    break;
-                }
-            }
-
-            self::assertInstanceOf(Page::class, $parent);
+            $parent = $this->pageWithChildren();
 
             foreach (['page', 'pager', 'feed'] as $kind) {
                 $feed = 'feed' === $kind;
@@ -103,6 +95,68 @@ final class StaticPageRendererTest extends KernelTestCase
             $connection->update('media', ['custom_properties' => $properties], ['media' => '1.jpg']);
             $renderKernel->getContainer()->get('services_resetter')->reset();
         }
+    }
+
+    /** Its pagers and its feed render the same body: a listener would do its work three times. */
+    public function testOnlyThePageItselfIsAnnouncedAndOnlyDuringABuild(): void
+    {
+        self::bootKernel();
+        self::getContainer()->get(PagesGenerator::class);
+        $announced = $this->collectRenderedPages();
+        $services = AbstractGenerator::getKernel()->getContainer();
+        $page = $this->pageWithChildren();
+        $path = '/localhost.dev/'.$page->getRealSlug();
+
+        foreach ([['', false, 'epoch-1'], ['/2', false, 'epoch-1'], ['.xml', true, 'epoch-1'], ['', false, null]] as [$suffix, $feed, $epoch]) {
+            $services->get('services_resetter')->reset();
+            $services->get(StaticPageRenderer::class)->render(Request::create($path.$suffix), $page, $feed, $epoch);
+        }
+
+        self::assertSame([[$page->slug, 'epoch-1']], $announced->getArrayCopy());
+    }
+
+    /** A worker's own epoch may have moved since the build started: its pages carry the plan's. */
+    public function testAWorkerAnnouncesItsPagesUnderTheEpochOfTheBuild(): void
+    {
+        self::bootKernel();
+        $container = self::getContainer();
+        $generator = $container->get(PagesGenerator::class);
+        $generator->setStaticAppGenerator($container->get(StaticAppGenerator::class));
+        $scratch = sys_get_temp_dir().'/pushword-worker-epoch-'.getmypid();
+        $generator->setStaticDirOverride($scratch);
+        $announced = $this->collectRenderedPages();
+
+        try {
+            ob_start();
+            $generator->generateSlugs(['homepage'], $scratch.'/state.json', $scratch.'/redirections.json', 'localhost.dev', 'build-epoch', planned: true);
+        } finally {
+            ob_end_clean();
+            new Filesystem()->remove($scratch);
+        }
+
+        self::assertSame([['homepage', 'build-epoch']], $announced->getArrayCopy());
+    }
+
+    private function pageWithChildren(): Page
+    {
+        $pages = self::getContainer()->get(PageRepository::class)->getPublishedPages('localhost.dev');
+        $parent = array_find($pages, static fn (Page $page): bool => $page->hasChildrenPages());
+        self::assertInstanceOf(Page::class, $parent);
+
+        return $parent;
+    }
+
+    /** @return ArrayObject<int, array{string, string}> slug and epoch of each page announced from now on */
+    private function collectRenderedPages(): ArrayObject
+    {
+        /** @var ArrayObject<int, array{string, string}> $announced */
+        $announced = new ArrayObject();
+        AbstractGenerator::getKernel()->getContainer()->get('event_dispatcher')->addListener(
+            StaticPageRenderedEvent::class,
+            static fn (StaticPageRenderedEvent $event) => $announced->append([$event->page->slug, $event->renderEpoch]),
+        );
+
+        return $announced;
     }
 
     public function testStaticPaginationFollowsOnlyTheNextPage(): void

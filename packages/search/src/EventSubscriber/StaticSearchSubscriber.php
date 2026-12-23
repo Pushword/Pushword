@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace Pushword\Search\EventSubscriber;
 
+use Pushword\Search\Service\ExtractedTextCache;
 use Pushword\Search\Service\Indexer;
 use Pushword\Search\Service\IndexManager;
+use Pushword\StaticGenerator\Event\StaticPageRenderedEvent;
 use Pushword\StaticGenerator\Event\StaticPostGenerateEvent;
+use Pushword\StaticGenerator\Event\StaticPreGenerateEvent;
 
 use function Safe\json_encode;
 
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\Filesystem\Filesystem;
+use Throwable;
 
 /**
  * Builds the per-host index as part of `pw:static` (opt-out via config) and
@@ -25,6 +29,7 @@ final readonly class StaticSearchSubscriber implements EventSubscriberInterface
 
     public function __construct(
         private Indexer $indexer,
+        private ExtractedTextCache $textCache,
         private IndexManager $indexManager,
         private Filesystem $filesystem,
         private bool $indexOnStatic,
@@ -34,7 +39,32 @@ final readonly class StaticSearchSubscriber implements EventSubscriberInterface
 
     public static function getSubscribedEvents(): array
     {
-        return [StaticPostGenerateEvent::class => 'onPostGenerate'];
+        return [
+            StaticPreGenerateEvent::class => 'onPreGenerate',
+            StaticPageRenderedEvent::class => 'onPageRendered',
+            StaticPostGenerateEvent::class => 'onPostGenerate',
+        ];
+    }
+
+    /** A full build renders everything again: the texts it finds at the end must be its own. */
+    public function onPreGenerate(StaticPreGenerateEvent $event): void
+    {
+        if ($this->indexOnStatic && ! $event->incremental) {
+            $this->textCache->clear($event->app->getMainHost());
+        }
+    }
+
+    public function onPageRendered(StaticPageRenderedEvent $event): void
+    {
+        if (! $this->indexOnStatic) {
+            return;
+        }
+
+        try {
+            $this->indexer->rememberText($event->page, $event->renderEpoch);
+        } catch (Throwable) {
+            // The index extracts this text itself at the end, and reports what fails.
+        }
     }
 
     public function onPostGenerate(StaticPostGenerateEvent $event): void
@@ -44,7 +74,7 @@ final readonly class StaticSearchSubscriber implements EventSubscriberInterface
         }
 
         $host = $event->app->getMainHost();
-        $documents = $this->indexer->buildDocumentsForHost($host, reuseUnchanged: $event->incremental);
+        $documents = $this->indexer->buildDocumentsForHost($host, reuseUnchanged: true);
         $this->indexManager->replaceAll($host, $documents);
 
         if (\in_array($this->staticMode, ['endpoint', 'both'], true)) {

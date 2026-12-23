@@ -175,7 +175,8 @@ class PageGenerator extends AbstractGenerator
                 $renderKernel->getContainer()->get('services_resetter')->reset();
                 /** @var StaticPageRenderer $renderer */
                 $renderer = $renderKernel->getContainer()->get(StaticPageRenderer::class);
-                $response = $renderer->render($request, $page, $feed);
+                $renderEpoch = $this->staticAppGenerator->getSampledRenderEpoch($this->app->getMainHost());
+                $response = $renderer->render($request, $page, $feed, $renderEpoch);
             } catch (Throwable) {
                 // Keep the HTTP error response and its debug detail for failed renders.
                 $renderKernel->getContainer()->get('services_resetter')->reset();

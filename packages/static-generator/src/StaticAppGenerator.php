@@ -94,6 +94,12 @@ final class StaticAppGenerator implements PageCacheGeneratorInterface
         return $this->sampledEpochs[$host] ??= $this->renderEpoch->get($host);
     }
 
+    /** A worker stamps its pages with the epoch its parent sampled, not with its own. */
+    public function setSampledRenderEpoch(string $host, string $renderEpoch): void
+    {
+        $this->sampledEpochs[$host] = $renderEpoch;
+    }
+
     public function setWorkers(int $workers): void
     {
         $this->workers = $workers;

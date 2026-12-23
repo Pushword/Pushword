@@ -7,6 +7,7 @@ namespace Pushword\Search\Tests;
 use DateTime;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\TestWith;
 use Pushword\Core\Content\ContentPipelineFactory;
 use Pushword\Core\Entity\Page;
 use Pushword\Core\Service\EditorNotice\TwigErrorMarker;
@@ -15,7 +16,21 @@ use Pushword\Search\Event\SearchDocumentEvent;
 use Pushword\Search\Service\Indexer;
 use Pushword\Search\Service\Searcher;
 use RuntimeException;
+use stdClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\ConsoleEvents;
+use Symfony\Component\Console\Event\ConsoleTerminateEvent;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\NullOutput;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\TerminableInterface;
+use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\Event\WorkerMessageFailedEvent;
+use Symfony\Component\Messenger\Event\WorkerMessageHandledEvent;
+use Symfony\Component\Translation\LocaleSwitcher;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 #[Group('integration')]
 final class SearchIndexTest extends KernelTestCase
@@ -57,9 +72,10 @@ final class SearchIndexTest extends KernelTestCase
 
     /**
      * The incremental chain end-to-end: a page save/delete reaches the index
-     * through the entity listener + Messenger handler, with no manual reindex.
+     * through the entity listener + Messenger handler, with no manual reindex,
+     * once the request that made it is over.
      */
-    public function testIncrementalListenerIndexesAndRemovesOnFlush(): void
+    public function testIncrementalListenerIndexesAndRemovesOnceTheRequestIsOver(): void
     {
         self::bootKernel();
         $container = self::getContainer();
@@ -70,7 +86,7 @@ final class SearchIndexTest extends KernelTestCase
         $page = $this->createPage($nonce);
 
         $em->persist($page);
-        $em->flush();
+        $this->saveAndTerminate($em);
 
         $pageId = $page->id;
 
@@ -78,13 +94,46 @@ final class SearchIndexTest extends KernelTestCase
         self::assertContains($pageId, array_column($afterSave['hits'], 'id'));
 
         $em->remove($page);
-        $em->flush();
+        $this->saveAndTerminate($em);
 
         $afterDelete = $searcher->search(self::HOST, $nonce);
         self::assertNotContains($pageId, array_column($afterDelete['hits'], 'id'));
     }
 
-    public function testIncrementalIndexingRendersConversationBeforeAdminPreview(): void
+    /** `pw:flat:sync` and Messenger workers save pages without any request to terminate. */
+    #[TestWith(['console'])]
+    #[TestWith(['handled message'])]
+    #[TestWith(['failed message'])]
+    public function testAPageSavedOutsideOfARequestIsIndexed(string $end): void
+    {
+        self::bootKernel();
+        $container = self::getContainer();
+        $em = $container->get(EntityManagerInterface::class);
+        $nonce = 'outside'.bin2hex(random_bytes(4));
+        $page = $this->createPage($nonce);
+        $em->persist($page);
+        $em->flush();
+
+        try {
+            $message = new Envelope(new stdClass());
+            $container->get(EventDispatcherInterface::class)->dispatch(...match ($end) {
+                'console' => [new ConsoleTerminateEvent(new Command('test'), new ArrayInput([]), new NullOutput(), 0), ConsoleEvents::TERMINATE],
+                'handled message' => [new WorkerMessageHandledEvent($message, 'async')],
+                default => [new WorkerMessageFailedEvent($message, 'async', new RuntimeException('failed'))],
+            });
+
+            $hits = $container->get(Searcher::class)->search(self::HOST, $nonce)['hits'];
+            self::assertContains($page->id, array_column($hits, 'id'));
+        } finally {
+            // A handled message clears the EntityManager.
+            $saved = $em->find(Page::class, $page->id);
+            self::assertInstanceOf(Page::class, $saved);
+            $em->remove($saved);
+            $this->saveAndTerminate($em);
+        }
+    }
+
+    public function testIncrementalIndexingRendersConversation(): void
     {
         self::bootKernel();
         $container = self::getContainer();
@@ -95,14 +144,14 @@ final class SearchIndexTest extends KernelTestCase
         $page->mainContent = "{{ conversationFormBtn('$label') }}";
 
         $em->persist($page);
-        $em->flush();
+        $this->saveAndTerminate($em);
 
         try {
             self::assertNull($context->currentPage);
             $hits = $container->get(Searcher::class)->search(self::HOST, $label)['hits'];
             self::assertContains($page->id, array_column($hits, 'id'));
 
-            // The admin preview reuses the body that synchronous indexing rendered during flush.
+            // The body memoized while indexing is the one any later reader gets.
             $context->switchSite($page);
             $html = $container->get(ContentPipelineFactory::class)->get($page)->getMainContent();
             self::assertSame([], TwigErrorMarker::extractMessages($html));
@@ -125,8 +174,6 @@ final class SearchIndexTest extends KernelTestCase
         $em->flush();
 
         try {
-            // Force a fresh render instead of reusing the body indexed during flush.
-            $container->get(ContentPipelineFactory::class)->reset();
             $caller = $this->switchToPageOnOtherSite($context);
 
             $documents = $container->get(Indexer::class)->buildDocumentsForHost(self::HOST);
@@ -172,6 +219,35 @@ final class SearchIndexTest extends KernelTestCase
         self::assertSame($caller->host, $context->getMainHost());
     }
 
+    /** A US visitor searched English pages by the French labels of their components. */
+    public function testAPageIsIndexedInItsOwnLanguage(): void
+    {
+        self::bootKernel();
+        $container = self::getContainer();
+        $em = $container->get(EntityManagerInterface::class);
+        $localeSwitcher = $container->get(LocaleSwitcher::class);
+        $enPage = $this->createPage('lang'.bin2hex(random_bytes(4)));
+        $frPage = $this->createPage('lang'.bin2hex(random_bytes(4)), 'fr');
+        $enPage->mainContent = "{{ 'cardButtonDefaultLabel'|trans }}";
+        $frPage->mainContent = "{{ 'cardButtonDefaultLabel'|trans }}";
+        $em->persist($enPage);
+        $em->persist($frPage);
+        $em->flush();
+
+        try {
+            $localeSwitcher->setLocale('de');
+            $texts = array_column($container->get(Indexer::class)->buildDocumentsForHost(self::HOST), 'content', 'id');
+
+            self::assertSame('Book', $texts[(int) $enPage->id] ?? null);
+            self::assertSame('Réserver', $texts[(int) $frPage->id] ?? null);
+            self::assertSame('de', $localeSwitcher->getLocale());
+        } finally {
+            $em->remove($enPage);
+            $em->remove($frPage);
+            $em->flush();
+        }
+    }
+
     public function testNoindexPageIsNotIndexed(): void
     {
         self::bootKernel();
@@ -184,7 +260,7 @@ final class SearchIndexTest extends KernelTestCase
         $page->metaRobots = 'noindex,nofollow';
 
         $em->persist($page);
-        $em->flush();
+        $this->saveAndTerminate($em);
 
         $pageId = $page->id;
 
@@ -207,7 +283,7 @@ final class SearchIndexTest extends KernelTestCase
         $nonce = 'unidx'.bin2hex(random_bytes(4));
         $page = $this->createPage($nonce);
         $em->persist($page);
-        $em->flush();
+        $this->saveAndTerminate($em);
 
         $pageId = $page->id;
 
@@ -215,7 +291,7 @@ final class SearchIndexTest extends KernelTestCase
             self::assertContains($pageId, array_column($searcher->search(self::HOST, $nonce)['hits'], 'id'));
 
             $page->metaRobots = 'noindex,nofollow';
-            $em->flush();
+            $this->saveAndTerminate($em);
 
             self::assertNotContains($pageId, array_column($searcher->search(self::HOST, $nonce)['hits'], 'id'));
         } finally {
@@ -237,7 +313,7 @@ final class SearchIndexTest extends KernelTestCase
 
         $em->persist($enPage);
         $em->persist($frPage);
-        $em->flush();
+        $this->saveAndTerminate($em);
 
         try {
             $frHits = array_column($searcher->search(self::HOST, $nonce, locale: 'fr')['hits'], 'id');
@@ -310,7 +386,7 @@ final class SearchIndexTest extends KernelTestCase
         $nonce = 'incattr'.bin2hex(random_bytes(4));
         $page = $this->createPage($nonce);
         $em->persist($page);
-        $em->flush();
+        $this->saveAndTerminate($em);
 
         try {
             $hits = $searcher->search(self::HOST, $nonce)['hits'];
@@ -442,6 +518,15 @@ final class SearchIndexTest extends KernelTestCase
             $em->remove($page);
             $em->flush();
         }
+    }
+
+    /** Indexing waits for the end of the request, when the response is already sent. */
+    private function saveAndTerminate(EntityManagerInterface $em): void
+    {
+        $em->flush();
+
+        self::assertInstanceOf(TerminableInterface::class, self::$kernel);
+        self::$kernel->terminate(new Request(), new Response());
     }
 
     private function switchToPageOnOtherSite(RequestContext $context): Page

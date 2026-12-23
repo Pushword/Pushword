@@ -32,15 +32,16 @@ plain text. `title`, `h1` and `tags` weigh more than the body.
 ## Building the index
 
 - `pw:search:index [host]` refreshes the index for one host or all hosts (on demand, cron, deploy).
-- Each page save or delete reindexes that page through Messenger (`incremental`).
-  Unrouted, the message runs synchronously: the save absorbs one content render, and the
-  page is searchable at once.
+- Each page save or delete reindexes that page through Messenger (`incremental`), once the
+  response is sent or the console command ends: a save does not wait for it. A script that
+  boots the kernel by itself triggers neither.
 - Bulk imports (`pw:flat:sync --mode=import`, any code inside
   `PageCacheSuppressor::suppress()`) skip incremental reindexing. **Rebuild after them**:
   append `pw:search:index`, or rely on `pw:static` (`index_on_static`).
 
-If you script many individual saves, route the messages to an async transport and run a
-worker; a saved page then appears once the worker processes it:
+Unrouted, the message is handled right there, by the process that saved the page. If you
+script many individual saves, route the messages to an async transport and run a worker; a
+saved page then appears once the worker processes it:
 
 ```yaml
 # config/packages/messenger.yaml
