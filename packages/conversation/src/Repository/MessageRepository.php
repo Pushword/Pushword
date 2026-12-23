@@ -188,6 +188,7 @@ class MessageRepository extends ServiceEntityRepository implements ResetInterfac
             ->andWhere('m.host = :host')
             ->setParameter('host', $host)
             ->orderBy('m.createdAt', 'ASC')
+            ->addOrderBy('m.id', 'ASC')
             ->getQuery()
             ->getResult();
     }

@@ -114,7 +114,7 @@ final class MediaExporterTest extends TestCase
     private function exporter(Media ...$medias): MediaExporter
     {
         $repository = self::createStub(MediaRepository::class);
-        $repository->method('findAll')->willReturn($medias);
+        $repository->method('findBy')->willReturn($medias);
         $storage = new MediaStorageAdapter(new Flysystem(new InMemoryFilesystemAdapter()), $this->directory);
 
         $exporter = new MediaExporter($repository, $storage);

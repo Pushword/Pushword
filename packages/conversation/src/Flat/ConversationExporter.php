@@ -113,7 +113,7 @@ final class ConversationExporter
      */
     private function getAllMessages(): array
     {
-        return $this->getMessageRepository()->findAll();
+        return $this->getMessageRepository()->findBy([], ['id' => 'ASC']);
     }
 
     /**

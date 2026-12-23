@@ -808,7 +808,8 @@ class PageRepository extends ServiceEntityRepository implements ObjectRepository
     {
         $queryBuilder = $this->createQueryBuilder('p')
             ->leftJoin('p.parentPage', 'parent')->addSelect('parent')
-            ->leftJoin('p.mainImage', 'mainImage')->addSelect('mainImage');
+            ->leftJoin('p.mainImage', 'mainImage')->addSelect('mainImage')
+            ->orderBy('p.id', 'ASC');
         $this->andHost($queryBuilder, $host);
 
         return $queryBuilder->getQuery()->getResult();

@@ -18,6 +18,7 @@ use Pushword\Core\Entity\Media;
 use Pushword\Core\Repository\MediaRepository;
 use Pushword\Core\Service\EditorialTimezone;
 use Pushword\Core\Site\SiteRegistry;
+use Pushword\Core\Tests\RowOrderTrait;
 use Pushword\Flat\FlatFileContentDirFinder;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Throwable;
@@ -25,6 +26,8 @@ use Throwable;
 #[Group('integration')]
 final class ConversationFlatTest extends KernelTestCase
 {
+    use RowOrderTrait;
+
     private EntityManagerInterface $entityManager;
 
     private MessageRepository $messageRepository;
@@ -261,6 +264,24 @@ final class ConversationFlatTest extends KernelTestCase
         if (null !== $importedMessage2->id) {
             $this->createdMessageIds[] = $importedMessage2->id;
         }
+    }
+
+    #[Group('sqlite')]
+    public function testTheExportedMessagesKeepTheirOrder(): void
+    {
+        $messages = [
+            $this->createTestMessage('First', 'first@example.com', 'First'),
+            $this->createTestMessage('Second', 'second@example.com', 'Second'),
+        ];
+        array_walk($messages, $this->entityManager->persist(...));
+        $this->entityManager->flush();
+        $this->createdMessageIds = array_map(static fn (Message $message): int => (int) $message->id, $messages);
+
+        self::assertTheRowsKeepTheirOrder($this->entityManager->getConnection(), function (): string {
+            $this->exporter->export($this->testHost);
+
+            return (string) file_get_contents($this->csvPath);
+        });
     }
 
     public function testExportWithEmptyMediaList(): void

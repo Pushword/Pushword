@@ -48,7 +48,7 @@ final class MediaExporter
     {
         $this->resetCount();
 
-        $medias = $this->mediaRepo->findAll();
+        $medias = $this->mediaRepo->findBy([], ['id' => 'ASC']);
 
         if ([] === $medias) {
             return;
