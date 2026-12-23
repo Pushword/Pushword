@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Pushword\Core\Image;
 
 use Pushword\Core\Entity\Media;
+use Spatie\ImageOptimizer\Image;
+use Spatie\ImageOptimizer\Optimizer;
 use Spatie\ImageOptimizer\OptimizerChain;
 use Throwable;
 
@@ -64,8 +66,6 @@ final readonly class ImageOptimizer
                 $lock?->release();
             }
         }
-
-        $this->imageCachePolicy?->prune();
     }
 
     /**
@@ -81,6 +81,13 @@ final readonly class ImageOptimizer
      */
     private function optimizeAtomically(string $path): void
     {
+        $image = new Image($path);
+        /** @var Optimizer[] $optimizers */
+        $optimizers = $this->optimizer->getOptimizers();
+        if (! array_any($optimizers, static fn (Optimizer $optimizer): bool => $optimizer->canHandle($image))) {
+            return;
+        }
+
         $tmpPath = ImageScratchFile::pathFor($path, 'opt');
 
         try {

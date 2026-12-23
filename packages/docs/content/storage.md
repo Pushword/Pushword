@@ -185,5 +185,5 @@ when@prod:
 ## Notes
 
 - Image cache (thumbnails, optimized versions, `og/` previews) uses `pushword.mediaCacheStorage`. It is local by default, in `media_cache_dir` — `public/{public_media_dir}/` by default — and may be moved to remote Flysystem storage
-- Both image writers write to a `.tmp` file beside their target and rename it into place, so a reader never meets a half-written image. A process killed mid-write (OOM, a deploy restart) leaves that file behind; `pw:image:cache` deletes the ones older than an hour on each run, under `media_dir` and `media_cache_dir`, and reports how many it took and how many were empty
+- Both image writers write to a `.tmp` file beside their target and rename it into place, so a reader never meets a half-written image. A process killed mid-write (OOM, a deploy restart) leaves that file behind; `pw:image:cache`, run without a media name, deletes the ones older than an hour, under `media_dir` and `media_cache_dir`, and reports how many it took and how many were empty
 - Uploads (VichUploaderBundle) go through the same Flysystem storage

@@ -18,6 +18,9 @@ use Twig\Attribute\AsTwigFunction;
 
 final class ImageCacheManager
 {
+    /** Longer than any gap between two PHP processes whose timezones disagree. */
+    private const int EDIT_MARGIN = 86400;
+
     /**
      * @param array<string, array<string, mixed>> $filterSets
      * @param string                              $publicMediaDir the browser path derivatives are served under
@@ -271,6 +274,52 @@ final class ImageCacheManager
             array_keys($this->filterSets),
             fn (string $filterName): bool => 'thumb' === $filterName || $this->isFilterCacheFresh($media, $filterName),
         );
+    }
+
+    /**
+     * Whether nothing has to be generated for this media. Unlike {@see isAllCacheFresh()},
+     * which reads dates alone, it recognizes a master whose date moved but not its bytes.
+     */
+    public function hasCurrentVariants(Media $media): bool
+    {
+        return $this->isAllCacheFresh($media) || $this->adoptVariants($media);
+    }
+
+    /**
+     * A restore, a checkout or a plain copy redates the masters without changing a byte,
+     * and each of their variants then reads as older than its source: a whole library was
+     * generated again for nothing. While the master still holds the bytes the database
+     * hashed, and that row was last written well before the variants, they were made from
+     * those very bytes: stamp them as current.
+     */
+    private function adoptVariants(Media $media): bool
+    {
+        if (! $this->mediaStorage->isLocal() || false === ($this->mediaCacheStorage?->isLocal() ?? true)) {
+            return false;
+        }
+
+        $lastEdit = $media->updatedAt?->getTimestamp() ?? time();
+        $paths = [];
+        foreach ($this->filterSets as $filterName => $filterSet) {
+            /** @var string[] $formats */
+            $formats = $filterSet['formats'] ?? ['original', 'webp'];
+            foreach ($formats as $format) {
+                $path = $this->getFilterPath($media, $filterName, 'original' === $format ? null : $format);
+                if (0 === (@filesize($path) ?: 0) || filemtime($path) <= $lastEdit + self::EDIT_MARGIN) {
+                    return false;
+                }
+
+                $paths[] = $path;
+            }
+        }
+
+        $hash = $media->getHash();
+        $hash = \is_resource($hash) ? stream_get_contents($hash, -1, 0) : $hash;
+        if (! \is_string($hash) || @sha1_file($this->mediaStorage->getLocalPath($media->getFileName()), true) !== $hash) {
+            return false;
+        }
+
+        return array_all($paths, static fn (string $path): bool => @touch($path));
     }
 
     /**

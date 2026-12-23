@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Pushword\Core\Command;
 
+use Pushword\Core\Image\ImageCachePolicy;
 use Pushword\Core\Image\ImageOptimizer;
 use Pushword\Core\Repository\MediaRepository;
 use Symfony\Component\Console\Attribute\Argument;
@@ -20,17 +21,18 @@ final readonly class ImageOptimizerCommand
     public function __construct(
         private MediaRepository $mediaRepository,
         private ImageOptimizer $imageOptimizer,
+        private ?ImageCachePolicy $imageCachePolicy = null,
     ) {
     }
 
     public function __invoke(
-        #[Argument(description: 'Image name (eg: filename.jpg).', name: 'media')]
+        #[Argument(description: 'Image name(s), comma-separated (eg: a.jpg,b.png).', name: 'media')]
         ?string $mediaName,
         InputInterface $input,
         OutputInterface $output,
     ): int {
         $io = new SymfonyStyle($input, $output);
-        $medias = null !== $mediaName ? $this->mediaRepository->findBy(['fileName' => $mediaName]) : $this->mediaRepository->findAll();
+        $medias = null !== $mediaName ? $this->mediaRepository->findByFileNameList($mediaName) : $this->mediaRepository->findAll();
 
         // A zero-step ProgressBar cannot render %estimated%, so it would throw here.
         if ([] === $medias) {
@@ -60,6 +62,7 @@ final readonly class ImageOptimizerCommand
         }
 
         $progressBar->finish();
+        $this->imageCachePolicy?->prune();
 
         if ([] !== $errors) {
             $io->warning('Some images failed to optimize:');

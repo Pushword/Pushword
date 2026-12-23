@@ -190,6 +190,32 @@ final class MediaRepositoryTest extends KernelTestCase
         }
     }
 
+    public function testFindByFileNameListReadsOneConsoleArgument(): void
+    {
+        $repo = $this->getMediaRepository();
+        $em = self::getContainer()->get('doctrine.orm.default_entity_manager');
+        $suffix = uniqid();
+        $first = $this->namedMedia('list-a-'.$suffix.'.png');
+        $second = $this->namedMedia('list-b-'.$suffix.'.png');
+        foreach ([$first, $second] as $media) {
+            $em->persist($media);
+        }
+
+        $em->flush();
+
+        try {
+            self::assertEqualsCanonicalizing([$first, $second], $repo->findByFileNameList($first->getFileName().', '.$second->getFileName()));
+            self::assertSame([$first], $repo->findByFileNameList($first->getFileName()));
+            self::assertSame([], $repo->findByFileNameList('list-unknown-'.$suffix.'.png'));
+        } finally {
+            foreach ([$first, $second] as $media) {
+                $em->remove($media);
+            }
+
+            $em->flush();
+        }
+    }
+
     public function testFindSharedFileNamesListsOnlyNamesSeveralMediaHold(): void
     {
         $repo = $this->getMediaRepository();

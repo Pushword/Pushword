@@ -21,6 +21,8 @@ use Pushword\Core\Service\MediaCacheStorageAdapter;
 use Pushword\Core\Service\MediaStorageAdapter;
 use Pushword\Core\Tests\PathTrait;
 use ReflectionProperty;
+use Spatie\ImageOptimizer\OptimizerChain;
+use Spatie\ImageOptimizer\Optimizers\Cwebp;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Lock\LockFactory;
@@ -138,6 +140,67 @@ final class ImageCacheGeneratorTest extends KernelTestCase
         self::assertTrue($storage->fileExists('xl/blank.webp'));
         self::assertGreaterThan(0, $storage->fileSize('xl/blank.jpg'));
         self::assertGreaterThan(0, $storage->fileSize('xl/blank.webp'));
+    }
+
+    public function testTheVariantsOfABatchAreGeneratedByOneProcess(): void
+    {
+        $started = [];
+        $dispatcher = self::createStub(BackgroundTaskDispatcherInterface::class);
+        $dispatcher->method('dispatch')->willReturnCallback(static function (string $processType, array $command) use (&$started): void {
+            $started[] = [$processType, ...\array_slice($command, 2)];
+        });
+        $mediaStorage = $this->createMediaStorageAdapter();
+        $generator = new ImageCacheGenerator(new ImageReader($mediaStorage), new ImageEncoder(), $this->createCacheManager(), $dispatcher, $mediaStorage);
+        $largest = array_fill(0, ImageCacheGenerator::MAX_NAMES_PER_COMMAND, 'a.jpg');
+        $largestNames = implode(',', $largest);
+
+        $generator->runBackgroundCacheGeneration();
+        $generator->runBackgroundCacheGeneration('a.jpg', 'b.png');
+        $generator->runBackgroundCacheGeneration(...$largest);
+        $generator->runBackgroundCacheGeneration('b.png', ...$largest);
+
+        self::assertSame([
+            ['image-cache-'.md5('a.jpg,b.png'), 'pw:image:cache', 'a.jpg,b.png'],
+            ['image-cache-'.md5($largestNames), 'pw:image:cache', $largestNames],
+            ['image-cache-'.md5(''), 'pw:image:cache'],
+        ], $started);
+    }
+
+    /**
+     * Each image used to start its own process, a full boot to find that nothing was
+     * installed: a library generated again started thousands.
+     *
+     * @param list<string> $fileNames
+     */
+    #[TestWith([true, ['a.jpg', 'b.png'], 'a.jpg,b.png'])]
+    #[TestWith([true, [], null])]
+    #[TestWith([false, ['a.jpg'], null])]
+    public function testABatchIsOptimizedByOneProcessWhenAnOptimizerIsInstalled(bool $installed, array $fileNames, ?string $expected): void
+    {
+        $dispatcher = $this->createMock(BackgroundTaskDispatcherInterface::class);
+        $dispatcher->expects(null === $expected ? self::never() : self::once())->method('dispatch')
+            ->with('image-optimize-'.md5((string) $expected), ['php', 'bin/console', 'pw:image:optimize', $expected], 'pw:image:optimize');
+        $mediaStorage = $this->createMediaStorageAdapter();
+        $chain = new OptimizerChain();
+        if ($installed) {
+            $chain->addOptimizer(new Cwebp());
+        }
+
+        new ImageCacheGenerator(new ImageReader($mediaStorage), new ImageEncoder(), $this->createCacheManager(), $dispatcher, $mediaStorage, $chain)
+            ->runBackgroundOptimization(...$fileNames);
+    }
+
+    public function testCurrentVariantsAreGeneratedAgainOnlyWhenForced(): void
+    {
+        $generator = $this->createGenerator([
+            'default' => ['quality' => 80, 'filters' => ['scaleDown' => [100]]],
+        ]);
+        $media = new Media()->setProjectDir($this->projectDir)->setStoreIn($this->getMediaDir())->setFileName('blank.jpg');
+        new Filesystem()->copy(__DIR__.'/../Service/blank.jpg', $this->createMediaStorageAdapter()->getLocalPath('blank.jpg'));
+
+        self::assertTrue($generator->generateCache($media));
+        self::assertFalse($generator->generateCache($media));
+        self::assertTrue($generator->generateCache($media, force: true));
     }
 
     public function testMainColorExtraction(): void

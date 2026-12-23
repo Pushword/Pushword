@@ -21,6 +21,8 @@ use Pushword\Core\Service\MediaStorageAdapter;
 use Pushword\Core\Tests\PathTrait;
 use RuntimeException;
 use Spatie\ImageOptimizer\OptimizerChain;
+use Spatie\ImageOptimizer\Optimizers\Cwebp;
+use Spatie\ImageOptimizer\Optimizers\Pngquant;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Filesystem\Filesystem;
 
@@ -106,6 +108,23 @@ final class ImageOptimizerTest extends KernelTestCase
         self::assertIsArray($size);
         self::assertSame(40, $size[0], 'A successful optimize must replace the derivative with its output');
         $this->assertNoLeftoverTempFile($webpPath);
+    }
+
+    /** Nothing to run on it: the variant used to be copied for a chain that would refuse it. */
+    public function testAVariantNoOptimizerHandlesIsLeftAlone(): void
+    {
+        [$media, $webpPath, $original] = $this->prepareValidVariant();
+        $chain = $this->chain(static function (): never {
+            self::fail('No optimizer handles this format');
+        });
+        $chain->setOptimizers([new Pngquant()]);
+        $inode = fileinode($webpPath);
+
+        $this->optimizer($chain)->optimizeFilter($media, 'md');
+
+        self::assertSame($original, file_get_contents($webpPath));
+        clearstatcache();
+        self::assertSame($inode, fileinode($webpPath), 'not even replaced by its own copy');
     }
 
     public function testSuccessfulOptimizationRepublishesRemoteVariant(): void
@@ -251,6 +270,7 @@ final class ImageOptimizerTest extends KernelTestCase
             public function __construct(callable $behavior)
             {
                 parent::__construct();
+                $this->addOptimizer(new Cwebp());
                 $this->behavior = $behavior;
             }
 

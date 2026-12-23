@@ -129,6 +129,8 @@ final readonly class ExternalImageImporter
             fclose($stream);
         }
 
-        $this->imageCacheGenerator->generateCache($media);
+        if ($this->imageCacheGenerator->generateCache($media)) {
+            $this->imageCacheGenerator->runBackgroundOptimization($media->getFileName());
+        }
     }
 }

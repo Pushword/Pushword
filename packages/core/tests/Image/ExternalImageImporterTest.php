@@ -14,6 +14,8 @@ use Pushword\Core\Image\ImageReader;
 use Pushword\Core\Service\MediaStorageAdapter;
 use Pushword\Core\Service\SafeRemoteFileFetcher;
 use Pushword\Core\Tests\PathTrait;
+use Spatie\ImageOptimizer\OptimizerChain;
+use Spatie\ImageOptimizer\Optimizers\Cwebp;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Filesystem\Filesystem;
 
@@ -22,7 +24,8 @@ final class ExternalImageImporterTest extends KernelTestCase
 {
     use PathTrait;
 
-    private function createImporter(): ExternalImageImporter
+    /** @param array<string, array<string, mixed>> $filterSets */
+    private function createImporter(array $filterSets = [], ?BackgroundTaskDispatcherInterface $backgroundTaskDispatcher = null, OptimizerChain $chain = new OptimizerChain()): ExternalImageImporter
     {
         self::bootKernel();
 
@@ -30,10 +33,10 @@ final class ExternalImageImporterTest extends KernelTestCase
         $mediaStorage = self::getContainer()->get(MediaStorageAdapter::class);
         $imageReader = new ImageReader($mediaStorage);
         $imageEncoder = new ImageEncoder();
-        $imageCacheManager = new ImageCacheManager([], $this->publicMediaDir, $this->getMediaCacheDir(), $mediaStorage);
+        $imageCacheManager = new ImageCacheManager($filterSets, $this->publicMediaDir, $this->getMediaCacheDir(), $mediaStorage);
 
-        $backgroundTaskDispatcher = self::getContainer()->get(BackgroundTaskDispatcherInterface::class);
-        $imageCacheGenerator = new ImageCacheGenerator($imageReader, $imageEncoder, $imageCacheManager, $backgroundTaskDispatcher, $mediaStorage);
+        $backgroundTaskDispatcher ??= self::getContainer()->get(BackgroundTaskDispatcherInterface::class);
+        $imageCacheGenerator = new ImageCacheGenerator($imageReader, $imageEncoder, $imageCacheManager, $backgroundTaskDispatcher, $mediaStorage, $chain);
 
         return new ExternalImageImporter(
             $mediaStorage,
@@ -71,6 +74,29 @@ final class ExternalImageImporterTest extends KernelTestCase
         @unlink($this->getMediaDir().'/favicon-dd93.png');
         @unlink($this->getMediaDir().'/favicon.png');
         @unlink($this->getMediaDir().'/favicon-from-pied-web-dd93.png');
+    }
+
+    /** It is generated on its own, out of any batch that would optimize it. */
+    public function testAnImportedImageIsOptimized(): void
+    {
+        $url = 'https://piedweb.com/assets/pw/favicon-32x32.png';
+        new Filesystem()->copy(__DIR__.'/fixtures/favicon-32x32.png', sys_get_temp_dir().'/pushword-safe-image-'.sha1($url), true);
+        $dispatcher = $this->createMock(BackgroundTaskDispatcherInterface::class);
+        $dispatcher->expects(self::once())->method('dispatch')
+            ->with(self::anything(), ['php', 'bin/console', 'pw:image:optimize', 'favicon-optimized.png'], 'pw:image:optimize');
+        $optimizerChain = new OptimizerChain();
+        $optimizerChain->addOptimizer(new Cwebp());
+        $importer = $this->createImporter(
+            ['xs' => ['quality' => 80, 'filters' => ['scaleDown' => [16]], 'formats' => ['webp']]],
+            $dispatcher,
+            $optimizerChain,
+        );
+
+        try {
+            $importer->importExternal($url, 'favicon', 'favicon-optimized', false);
+        } finally {
+            new Filesystem()->remove([$this->getMediaDir().'/favicon-optimized.png', $this->getMediaCacheDir().'/xs/favicon-optimized.webp']);
+        }
     }
 
     public function testLocalPathsAndFileUrlsAreRejected(): void

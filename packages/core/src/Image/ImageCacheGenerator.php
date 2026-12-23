@@ -9,15 +9,25 @@ use Intervention\Image\Interfaces\ImageInterface;
 use Pushword\Core\BackgroundTask\BackgroundTaskDispatcherInterface;
 use Pushword\Core\Entity\Media;
 use Pushword\Core\Service\MediaStorageAdapter;
+use Spatie\ImageOptimizer\OptimizerChain;
 
 final readonly class ImageCacheGenerator
 {
+    /**
+     * Images per background command and per worker batch. The names travel as ONE element
+     * of argv, and Linux limits a single argument to MAX_ARG_STRLEN (128 KiB), whatever
+     * ARG_MAX allows overall: 11k stale medias over 2 workers put ~500 KiB in one argument
+     * and posix_spawn() refused before the first image.
+     */
+    public const int MAX_NAMES_PER_COMMAND = 200;
+
     public function __construct(
         private ImageReader $imageReader,
         private ImageEncoder $imageEncoder,
         private ImageCacheManager $imageCacheManager,
         private BackgroundTaskDispatcherInterface $backgroundTaskDispatcher,
         private MediaStorageAdapter $mediaStorage,
+        private OptimizerChain $optimizerChain = new OptimizerChain(),
     ) {
     }
 
@@ -27,6 +37,8 @@ final readonly class ImageCacheGenerator
     }
 
     /**
+     * The variants are left unoptimized: see {@see runBackgroundOptimization()}.
+     *
      * @return bool True if variants were generated; false when fresh or when on-demand mode only refreshes metadata
      */
     public function generateCache(Media $media, bool $force = false): bool
@@ -39,7 +51,7 @@ final readonly class ImageCacheGenerator
             return false;
         }
 
-        if (! $force && $this->imageCacheManager->isAllCacheFresh($media)) {
+        if (! $force && $this->imageCacheManager->hasCurrentVariants($media)) {
             return false;
         }
 
@@ -109,8 +121,6 @@ final readonly class ImageCacheGenerator
         foreach ($filtersToSymlink as $filterName) {
             $this->imageCacheManager->symlinkFilterToDefault($media, $filterName);
         }
-
-        $this->runBackgroundOptimization($media->getFileName());
 
         return true;
     }
@@ -217,20 +227,38 @@ final readonly class ImageCacheGenerator
         return \is_string($currentHash) && hash_equals($previousHash, $currentHash);
     }
 
-    public function runBackgroundCacheGeneration(string $fileName): void
+    /**
+     * One process for all of them, which looks each name up: their rows have to be stored
+     * by then. Past what an argument may hold, the full run takes over.
+     */
+    public function runBackgroundCacheGeneration(string ...$fileNames): void
     {
+        if ([] === $fileNames) {
+            return;
+        }
+
+        $names = \count($fileNames) > self::MAX_NAMES_PER_COMMAND ? [] : [implode(',', $fileNames)];
         $this->backgroundTaskDispatcher->dispatch(
-            'image-cache-'.md5($fileName),
-            ['php', 'bin/console', 'pw:image:cache', $fileName],
+            'image-cache-'.md5(implode('', $names)),
+            ['php', 'bin/console', 'pw:image:cache', ...$names],
             'pw:image:cache',
         );
     }
 
-    private function runBackgroundOptimization(string $fileName): void
+    /**
+     * One process for the whole batch, and none when no optimizer is installed: each image
+     * used to start its own, a full boot per image to find nothing to run.
+     */
+    public function runBackgroundOptimization(string ...$fileNames): void
     {
+        if ([] === $fileNames || [] === $this->optimizerChain->getOptimizers()) {
+            return;
+        }
+
+        $names = implode(',', $fileNames);
         $this->backgroundTaskDispatcher->dispatch(
-            'image-optimize-'.md5($fileName),
-            ['php', 'bin/console', 'pw:image:optimize', $fileName],
+            'image-optimize-'.md5($names),
+            ['php', 'bin/console', 'pw:image:optimize', $names],
             'pw:image:optimize',
         );
     }

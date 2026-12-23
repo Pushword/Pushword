@@ -35,15 +35,6 @@ final class ImageManagerCommand
     private const string PROGRESS_FORMAT = "%current%/%max% [%bar%] %percent:3s%% %elapsed:6s%/%estimated:-6s% \r\n %message%";
 
     /**
-     * Images per worker batch. Capped, not just divided by the worker count: the
-     * batch travels as ONE element of argv, and Linux limits a single argument to
-     * MAX_ARG_STRLEN (128 KiB), whatever ARG_MAX allows overall. Sized by division
-     * alone it grew with the library — 11k stale medias over 2 workers put ~500 KiB
-     * in one argument and posix_spawn() refused before the first image.
-     */
-    private const int CHUNK_MAX = 200;
-
-    /**
      * The line a worker prints per image, and what the parent counts. A worker prints
      * no summary, so the prefix is also the only way the outcome of a single image
      * reaches the run.
@@ -122,25 +113,25 @@ final class ImageManagerCommand
                 return 0;
             }
 
-            // Only the lock holder sweeps: the parallel workers run with --no-lock,
-            // and each one repeating the walk would burn the media tree N times over
-            // for nothing. Holding the lock is also what keeps the sweep off another
+            // Only a full run sweeps. The walk covers every master and derivative: an
+            // upload waited for it before its first variant, 15 s on a cold tree of
+            // 137,000 files, and each parallel worker repeating it would burn the tree
+            // N times over. Holding the lock is also what keeps the sweep off another
             // run's live scratch files, on top of the age bound.
-            $this->scratch = $this->imageScratchSweeper->sweep();
-            if ($this->scratch['swept'] > 0 && ! $this->agentMode) {
-                $io->info(\sprintf('Swept %d stale scratch file(s), %d empty.', $this->scratch['swept'], $this->scratch['empty']));
+            if (null === $mediaName) {
+                $this->sweepScratch($io);
             }
         }
 
         try {
             $this->imageCachePolicy?->prune();
             $medias = $this->withoutSharedFileNames(null !== $mediaName
-                ? $this->resolveMediaNames($mediaName)
+                ? $this->mediaRepository->findByFileNameList($mediaName)
                 : $this->mediaRepository->findAll());
 
             // Auto (0): use a quarter of the cores (min 1). Each worker already decodes the
-            // full master through vips (memory-heavy) AND spawns a background pw:image:optimize
-            // whose cwebp runs with -mt (all cores), so one worker per core oversubscribes
+            // full master through vips (memory-heavy), and the pw:image:optimize that follows
+            // each batch runs a cwebp with -mt (all cores), so one worker per core oversubscribes
             // CPU/RAM and OOM-kills encodes on large images. Override with -p when needed.
             $workers = $parallel > 0 ? $parallel : max(1, intdiv($this->detectCpuCount(), 4));
 
@@ -164,22 +155,12 @@ final class ImageManagerCommand
         }
     }
 
-    /**
-     * @return Media[]
-     */
-    private function resolveMediaNames(string $mediaName): array
+    private function sweepScratch(SymfonyStyle $io): void
     {
-        $names = str_contains($mediaName, ',')
-            ? array_map(trim(...), explode(',', $mediaName))
-            : [$mediaName];
-
-        $medias = [];
-        foreach ($names as $name) {
-            $found = $this->mediaRepository->findBy(['fileName' => $name]);
-            $medias = [...$medias, ...$found];
+        $this->scratch = $this->imageScratchSweeper->sweep();
+        if ($this->scratch['swept'] > 0 && ! $this->agentMode) {
+            $io->info(\sprintf('Swept %d stale scratch file(s), %d empty.', $this->scratch['swept'], $this->scratch['empty']));
         }
-
-        return $medias;
     }
 
     /**
@@ -224,11 +205,13 @@ final class ImageManagerCommand
      */
     private function executeSequential(array $medias, bool $force, bool $isWorker, SymfonyStyle $io, OutputInterface $output, float $startTime): int
     {
-        $progressBar = ($isWorker || $this->agentMode) ? null : $this->createProgressBar($output, \count($medias));
+        // Without a single media (an unknown name), the bar has no total to estimate from and throws.
+        $progressBar = ($isWorker || $this->agentMode || [] === $medias) ? null : $this->createProgressBar($output, \count($medias));
 
         $errors = $this->sharedFileNameErrors;
         $skipped = 0;
         $generated = 0;
+        $unoptimized = [];
         $seen = 0;
 
         foreach ($medias as $media) {
@@ -242,6 +225,7 @@ final class ImageManagerCommand
                 try {
                     if ($this->imageCacheGenerator->generateCache($media, $force)) {
                         ++$generated;
+                        $unoptimized[] = $media->getFileName();
                     } else {
                         ++$skipped;
                     }
@@ -261,6 +245,11 @@ final class ImageManagerCommand
 
             $progressBar?->advance();
 
+            if (ImageCacheGenerator::MAX_NAMES_PER_COMMAND === \count($unoptimized)) {
+                $this->imageCacheGenerator->runBackgroundOptimization(...$unoptimized);
+                $unoptimized = [];
+            }
+
             if (0 === ++$seen % 50) {
                 $this->entityManager->flush();
             }
@@ -268,6 +257,7 @@ final class ImageManagerCommand
 
         $this->entityManager->flush();
         $progressBar?->finish();
+        $this->imageCacheGenerator->runBackgroundOptimization(...$unoptimized);
 
         if ($this->agentMode) {
             $this->reportAgentSummary($output, $generated, $skipped, $errors, $startTime);
@@ -290,7 +280,7 @@ final class ImageManagerCommand
      */
     private function chunkSize(int $staleCount, int $workers): int
     {
-        return clamp((int) ceil($staleCount / $workers), 1, self::CHUNK_MAX);
+        return clamp((int) ceil($staleCount / $workers), 1, ImageCacheGenerator::MAX_NAMES_PER_COMMAND);
     }
 
     /**
@@ -347,7 +337,7 @@ final class ImageManagerCommand
         if (! $force) {
             $staleMedias = [];
             foreach ($imageMedias as $media) {
-                if ($this->imageCacheManager->isAllCacheFresh($media)) {
+                if ($this->imageCacheManager->hasCurrentVariants($media)) {
                     ++$preSkipped;
                 } else {
                     $staleMedias[] = $media;

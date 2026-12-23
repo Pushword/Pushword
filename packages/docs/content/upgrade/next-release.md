@@ -62,6 +62,13 @@ Same rule as the pages themselves. **Sites whose `SearchDocumentEvent` listener 
 content reads data outside Pushword:** run `pw:static` without `--incremental` after
 changing it, as before.
 
+## Variants are optimized in one process per batch
+
+`pw:image:optimize` takes several names, comma-separated, and only starts when an optimizer
+is installed. **Code calling `ImageCacheGenerator::generateCache()`:** hand the names it
+returned `true` for to `runBackgroundOptimization()`. **Sites that always name a media:** run
+`pw:image:cache` alone once in a while, only that run sweeps the files of killed processes.
+
 ## `LinkCollector` and `LinkImprover` lost their `PageRepository` argument
 
 **Code that builds them by hand:** drop it. The page scanner no longer requires

@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Pushword\Core\Tests\Image;
 
+use DateTime;
 use League\Flysystem\Filesystem as Flysystem;
 use League\Flysystem\InMemory\InMemoryFilesystemAdapter;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Pushword\Core\BackgroundTask\BackgroundTaskDispatcherInterface;
 use Pushword\Core\Entity\Media;
@@ -16,6 +18,7 @@ use Pushword\Core\Image\ImageReader;
 use Pushword\Core\Service\MediaCacheStorageAdapter;
 use Pushword\Core\Service\MediaStorageAdapter;
 use Pushword\Core\Tests\PathTrait;
+use ReflectionProperty;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Filesystem\Filesystem;
 
@@ -112,6 +115,7 @@ final class ImageCacheManagerTest extends KernelTestCase
             touch($sourcePath, time() + 10);
             clearstatcache(true, $sourcePath);
             self::assertFalse($manager->isFilterCacheFresh($media, 'xs'));
+            self::assertFalse($manager->hasCurrentVariants($media), 'the date of a remote variant cannot be stamped');
         } finally {
             $filesystem->remove($sourcePath);
         }
@@ -334,6 +338,77 @@ final class ImageCacheManagerTest extends KernelTestCase
 
         // No cache exists → should return false (thumb stale = early exit)
         self::assertFalse($manager->isAllCacheFresh($media));
+    }
+
+    /**
+     * A restore redates every master without changing a byte: half of a real library was
+     * generated again for that. The variants stand in for their source as long as the
+     * database still knows its bytes and nobody edited the row after they were made.
+     *
+     * @param callable(string, string, Media): void $change
+     */
+    #[DataProvider('provideRedatedMasters')]
+    public function testAMasterRedatedWithTheSameBytesKeepsItsVariants(bool $kept, callable $change): void
+    {
+        $filesystem = new Filesystem();
+        $dir = sys_get_temp_dir().'/pushword-redated-'.uniqid();
+        $fileName = 'redated-'.uniqid().'.png';
+        $master = $this->getMediaDir().'/'.$fileName;
+        $filesystem->dumpFile($master, 'original bytes');
+        $manager = new ImageCacheManager(['xs' => ['formats' => ['webp']]], $this->publicMediaDir, $dir, $this->createMediaStorageAdapter());
+        $media = new Media();
+        $media->setFileName($fileName);
+        $media->setHash(sha1('original bytes', true));
+        $media->updatedAt = new DateTime('-10 days');
+
+        $variant = $manager->getFilterPath($media, 'xs', 'webp');
+        $filesystem->dumpFile($variant, 'variant');
+        touch($variant, strtotime('-2 days'));
+
+        try {
+            self::assertFalse($manager->isAllCacheFresh($media), 'the master is dated after its variant');
+            $change($master, $variant, $media);
+
+            self::assertSame($kept, $manager->hasCurrentVariants($media));
+            clearstatcache();
+            self::assertSame($kept, $manager->isAllCacheFresh($media), 'a kept variant is stamped, for the next run to read its date alone');
+        } finally {
+            $filesystem->remove([$dir, $master]);
+        }
+    }
+
+    /** @return iterable<string, array{bool, callable(string, string, Media): void}> */
+    public static function provideRedatedMasters(): iterable
+    {
+        yield 'same bytes' => [true, static function (): void {}];
+        yield 'hash read from the database as a stream' => [true, static function (string $master, string $variant, Media $media): void {
+            $stream = fopen('php://memory', 'r+');
+            self::assertIsResource($stream);
+            fwrite($stream, sha1('original bytes', true));
+            new ReflectionProperty(Media::class, 'hash')->setValue($media, $stream);
+        }];
+        yield 'other bytes' => [false, static function (string $master): void {
+            file_put_contents($master, 'other bytes');
+        }];
+        yield 'row edited after the variant' => [false, static function (string $master, string $variant, Media $media): void {
+            $media->updatedAt = new DateTime('-1 day');
+        }];
+        yield 'row edited hours before the variant, in a timezone we cannot tell' => [false, static function (string $master, string $variant, Media $media): void {
+            $media->updatedAt = new DateTime('-2 days -3 hours');
+        }];
+        yield 'undated row' => [false, static function (string $master, string $variant, Media $media): void {
+            $media->updatedAt = null;
+        }];
+        yield 'missing variant' => [false, static function (string $master, string $variant): void {
+            unlink($variant);
+        }];
+        yield 'empty variant' => [false, static function (string $master, string $variant): void {
+            file_put_contents($variant, '');
+            touch($variant, strtotime('-2 days'));
+        }];
+        yield 'missing master' => [false, static function (string $master): void {
+            unlink($master);
+        }];
     }
 
     public function testRemoveDeletesRootPublicSymlink(): void

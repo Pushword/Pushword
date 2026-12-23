@@ -10,10 +10,14 @@ use Spatie\ImageOptimizer\Optimizers\Gifsicle;
 use Spatie\ImageOptimizer\Optimizers\Optipng;
 use Spatie\ImageOptimizer\Optimizers\Pngquant;
 use Spatie\ImageOptimizer\Optimizers\Svgo;
+use Symfony\Component\Process\ExecutableFinder;
 
 class OptimizerChainFactory
 {
     /**
+     * Holds the installed optimizers only: a missing binary made each variant be copied,
+     * fail, and be thrown away. An empty chain means there is nothing to run at all.
+     *
      * @param array<string, string> $config
      */
     public static function create(array $config = []): OptimizerChain
@@ -23,12 +27,19 @@ class OptimizerChainFactory
 
         $otpimizerChain = new OptimizerChain();
 
-        $otpimizerChain->addOptimizer(new Mozjpeg([$jpegQuality, '-optimize', '-progressive']));
-        $otpimizerChain->addOptimizer(new Pngquant([$pngQuality, '--force']));
-        $otpimizerChain->addOptimizer(new Optipng(['-i0', '-o2', '-quiet']));
-        $otpimizerChain->addOptimizer(new Svgo(['--disable={cleanupIDs,removeViewBox}']));
-        $otpimizerChain->addOptimizer(new Gifsicle(['-b', '-O3']));
-        $otpimizerChain->addOptimizer(new Cwebp(['-m 6', '-pass 10', '-mt', '-q 80']));
+        $finder = new ExecutableFinder();
+        foreach ([
+            new Mozjpeg([$jpegQuality, '-optimize', '-progressive']),
+            new Pngquant([$pngQuality, '--force']),
+            new Optipng(['-i0', '-o2', '-quiet']),
+            new Svgo(['--disable={cleanupIDs,removeViewBox}']),
+            new Gifsicle(['-b', '-O3']),
+            new Cwebp(['-m 6', '-pass 10', '-mt', '-q 80']),
+        ] as $optimizer) {
+            if (null !== $finder->find($optimizer->binaryName())) {
+                $otpimizerChain->addOptimizer($optimizer);
+            }
+        }
 
         // Surface optimizer failures (a killed/timed-out binary) as exceptions instead
         // of swallowing them: the caller optimizes into a throwaway copy and must know

@@ -6,20 +6,27 @@ namespace Pushword\Core\Tests\Command;
 
 use Doctrine\ORM\EntityManager;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\TestWith;
+use Pushword\Core\BackgroundTask\BackgroundTaskDispatcherInterface;
 use Pushword\Core\Command\ImageManagerCommand;
 use Pushword\Core\Entity\Media;
 use Pushword\Core\Image\ImageCacheGenerator;
 use Pushword\Core\Image\ImageCacheManager;
 use Pushword\Core\Image\ImageCachePolicy;
+use Pushword\Core\Image\ImageEncoder;
 use Pushword\Core\Image\ImageReader;
 use Pushword\Core\Image\ImageScratchFile;
 use Pushword\Core\Image\ImageScratchSweeper;
 use Pushword\Core\Repository\MediaRepository;
+use Pushword\Core\Service\MediaStorageAdapter;
 use Pushword\Core\Tests\PathTrait;
 use ReflectionMethod;
 use ReflectionProperty;
+use Spatie\ImageOptimizer\OptimizerChain;
+use Spatie\ImageOptimizer\Optimizers\Cwebp;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -67,6 +74,17 @@ final class MediaCacheGeneratorCommandTest extends KernelTestCase
         $commandTester->execute(['media' => 'piedweb-logo.png', '--format' => 'text']);
 
         self::assertStringContainsString('100%', $commandTester->getDisplay());
+    }
+
+    /** A progress bar without a total cannot estimate the time left: it threw. */
+    public function testAnUnknownMediaProcessesNothing(): void
+    {
+        $commandTester = $this->createCommandTester();
+
+        $this->waitForLockRelease();
+
+        self::assertSame(Command::SUCCESS, $commandTester->execute(['media' => 'no-such-image.jpg', '--format' => 'text']));
+        self::assertStringContainsString('0 processed', $commandTester->getDisplay());
     }
 
     public function testOnDemandCommandPrunesExistingVariantsWithoutWarmingThem(): void
@@ -283,9 +301,9 @@ final class MediaCacheGeneratorCommandTest extends KernelTestCase
         $stale = $this->writeStaleScratch('swept-by-the-run.webp.enc-4242.abcdef123456.tmp', '');
 
         $this->waitForLockRelease();
-        $commandTester->execute(['media' => 'piedweb-logo.png', '--format' => 'agent']);
+        $commandTester->execute(['--parallel' => '1', '--format' => 'agent']);
 
-        self::assertFileDoesNotExist($stale, 'A stale scratch file must not survive a run');
+        self::assertFileDoesNotExist($stale, 'A stale scratch file must not survive a full run');
 
         $decoded = $this->decodeAgentOutput($commandTester);
         self::assertGreaterThanOrEqual(1, $decoded['scratch_swept']);
@@ -302,33 +320,68 @@ final class MediaCacheGeneratorCommandTest extends KernelTestCase
         $commandTester = $this->createCommandTester();
 
         $this->waitForLockRelease();
-        $commandTester->execute(['media' => 'piedweb-logo.png', '--format' => 'text']);
+        $commandTester->execute(['--parallel' => '1', '--format' => 'text']);
 
         self::assertStringNotContainsString('scratch file', $commandTester->getDisplay(), 'A run with nothing to sweep says nothing');
 
         $this->writeStaleScratch('reported-in-text.webp.enc-4242.abcdef12345a.tmp', 'half-written');
 
         $this->waitForLockRelease();
-        $commandTester->execute(['media' => 'piedweb-logo.png', '--format' => 'text']);
+        $commandTester->execute(['--parallel' => '1', '--format' => 'text']);
 
         self::assertStringContainsString('Swept 1 stale scratch file(s), 0 empty.', $commandTester->getDisplay());
     }
 
     /**
-     * A worker must not repeat the walk: it runs with --no-lock, and N workers
-     * sweeping the same tree burn it N times over for one run's worth of orphans.
+     * The walk reads the whole media tree. A worker repeating it burns that tree N times
+     * over for one run's worth of orphans, and an upload used to wait for it before its
+     * first variant: 15 s on a cold library of 137,000 files.
+     *
+     * @param array<string, mixed> $arguments
      */
-    public function testWorkerModeDoesNotSweep(): void
+    #[TestWith([['media' => 'piedweb-logo.png']])]
+    #[TestWith([['--no-lock' => true, '--parallel' => '1']])]
+    public function testOnlyAFullRunHoldingTheLockSweeps(array $arguments): void
     {
         $commandTester = $this->createCommandTester();
 
-        $stale = $this->writeStaleScratch('left-by-the-worker.webp.enc-4242.abcdef123457.tmp', 'half-written');
+        $stale = $this->writeStaleScratch('left-for-a-full-run.webp.enc-4242.abcdef123457.tmp', 'half-written');
 
-        $commandTester->execute(['media' => 'piedweb-logo.png', '--no-lock' => true, '--format' => 'text']);
+        $this->waitForLockRelease();
+        $commandTester->execute([...$arguments, '--format' => 'text']);
 
-        self::assertFileExists($stale, 'Only the lock holder sweeps');
+        self::assertFileExists($stale);
 
         unlink($stale);
+    }
+
+    /** One process per batch: what a forced run of a whole library starts stays bounded. */
+    public function testTheImagesOfARunAreOptimizedTogether(): void
+    {
+        self::bootKernel();
+        $this->createMedia('optimized-together-a.png', 'image/png');
+        $this->createMedia('optimized-together-b.png', 'image/png');
+        $names = 'optimized-together-a.png,optimized-together-b.png';
+        $dispatcher = $this->createMock(BackgroundTaskDispatcherInterface::class);
+        $dispatcher->expects(self::once())->method('dispatch')
+            ->with(self::anything(), ['php', 'bin/console', 'pw:image:optimize', $names], 'pw:image:optimize');
+        $container = self::getContainer();
+        $mediaStorage = $container->get(MediaStorageAdapter::class);
+        $optimizerChain = new OptimizerChain();
+        $optimizerChain->addOptimizer(new Cwebp());
+        $generator = new ImageCacheGenerator(
+            $container->get(ImageReader::class),
+            new ImageEncoder(),
+            $container->get(ImageCacheManager::class),
+            $dispatcher,
+            $mediaStorage,
+            $optimizerChain,
+        );
+
+        $this->waitForLockRelease();
+        $exitCode = $this->commandRunningFrom($this->projectDir, $generator)($names, new ArrayInput([]), new BufferedOutput(), force: true, parallel: 1, format: 'agent');
+
+        self::assertSame(0, $exitCode);
     }
 
     /**
@@ -650,7 +703,7 @@ final class MediaCacheGeneratorCommandTest extends KernelTestCase
      * subprocesses launched from there, which is the only way to make one exit
      * without doing its batch.
      */
-    private function commandRunningFrom(string $projectDir): ImageManagerCommand
+    private function commandRunningFrom(string $projectDir, ?ImageCacheGenerator $imageCacheGenerator = null): ImageManagerCommand
     {
         /** @var LockFactory $lockFactory */
         $lockFactory = self::getContainer()->get('lock.factory');
@@ -658,7 +711,7 @@ final class MediaCacheGeneratorCommandTest extends KernelTestCase
         return new ImageManagerCommand(
             self::getContainer()->get(MediaRepository::class),
             $this->getEntityManager(),
-            self::getContainer()->get(ImageCacheGenerator::class),
+            $imageCacheGenerator ?? self::getContainer()->get(ImageCacheGenerator::class),
             self::getContainer()->get(ImageCacheManager::class),
             self::getContainer()->get(ImageReader::class),
             self::getContainer()->get(ImageScratchSweeper::class),

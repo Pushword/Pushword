@@ -428,6 +428,16 @@ class MediaRepository extends ServiceEntityRepository implements ObjectRepositor
     }
 
     /**
+     * The media a console argument names: one file name, or several joined by commas.
+     *
+     * @return Media[]
+     */
+    public function findByFileNameList(string $fileNames): array
+    {
+        return $this->findBy(['fileName' => array_map(trim(...), explode(',', $fileNames))]);
+    }
+
+    /**
      * Another media whose current name is $fileName — the one the file at that path
      * belongs to. Unlike isFileNameUsed(), a former name does not count: it owns no file.
      */
