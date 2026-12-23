@@ -1,9 +1,10 @@
 {% set error_page = p('404') %}
 
 {% if error_page is not null %}
+    {# Hiding a failure here would dispatch it to the error controller, which renders this template: an endless loop. #}
     {{ render(controller(
         'Pushword\\Core\\Controller\\PageController::showPage', {page: error_page},
-    )) }}
+    ), {ignore_errors: false}) }}
 {% else %}
     {{ include(view('/error.html.twig')) }}
 {% endif %}

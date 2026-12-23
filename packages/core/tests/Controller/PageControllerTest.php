@@ -20,13 +20,18 @@ use Pushword\Core\Entity\User;
 use Pushword\Core\Site\RequestContext;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\HttpKernel\Fragment\FragmentHandler;
+use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Twig\Environment;
+use Twig\Error\Error as TwigError;
 
 #[Group('integration')]
 final class PageControllerTest extends KernelTestCase
@@ -760,6 +765,38 @@ final class PageControllerTest extends KernelTestCase
 
             self::assertStringContainsString('Head of 404', $content);
             self::assertStringContainsString('<meta name="robots" content="noindex">', $content);
+        } finally {
+            $requestStack->pop();
+            $this->removePage($page);
+        }
+    }
+
+    /**
+     * Outside debug, Symfony hides a failing fragment and dispatches its exception:
+     * the error controller then renders this same template again, without end.
+     */
+    public function testAnErrorPageThatFailsIsNotRenderedAgain(): void
+    {
+        $page = $this->persistPage('404');
+        $page->template = '/missing-template.html.twig';
+
+        $container = self::getContainer();
+        $requestStack = $container->get(RequestStack::class);
+        $requestStack->push(Request::create('/missing-page'));
+        $container->set('fragment.handler', new FragmentHandler($requestStack, [$container->get('fragment.renderer.inline')], false));
+
+        $dispatched = 0;
+        $container->get(EventDispatcherInterface::class)->addListener(KernelEvents::EXCEPTION, static function (ExceptionEvent $event) use (&$dispatched): void {
+            ++$dispatched;
+            $event->setResponse(new Response());
+        }, 4096);
+
+        try {
+            $container->get(Environment::class)->render('@Twig/Exception/error.html.twig');
+            self::fail('The failure must reach the caller.');
+        } catch (TwigError $twigError) {
+            self::assertStringContainsString('missing-template', $twigError->getMessage());
+            self::assertSame(0, $dispatched);
         } finally {
             $requestStack->pop();
             $this->removePage($page);
