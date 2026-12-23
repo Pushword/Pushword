@@ -37,7 +37,7 @@ final class SelfCleaningCachePool implements AdapterInterface, PruneableInterfac
     public function __construct(
         private readonly AdapterInterface $pool,
         private readonly string $maintenanceDir,
-        private readonly ?string $poolsDir = null,
+        private readonly string $poolsDir,
     ) {
     }
 
@@ -150,19 +150,17 @@ final class SelfCleaningCachePool implements AdapterInterface, PruneableInterfac
                     return;
                 }
 
-                if (self::MAINTENANCE_VERSION !== @file_get_contents($marker)) {
+                if (self::MAINTENANCE_VERSION === @file_get_contents($marker)) {
+                    // Dated before the sweep: one that the time limit of a request
+                    // kills must wait for the next day, not restart on every visit.
+                    @touch($marker);
+                } elseif ($this->pool->clear()) {
                     // Entries written before this decorator existed have no TTL,
-                    // so prune() can never collect them. Drop them once.
-                    $maintained = $this->pool->clear();
-                } else {
-                    $maintained = $this->prune();
-                }
-
-                $this->sweepAbandonedNamespaces($now);
-
-                if ($maintained) {
+                    // so the sweep would keep them for a year. Drop them once.
                     @file_put_contents($marker, self::MAINTENANCE_VERSION, \LOCK_EX);
                 }
+
+                $this->sweepExpiredEntries($now);
 
                 $this->nextMaintenanceCheckAt = $now + self::MAINTENANCE_INTERVAL;
             } finally {
@@ -175,17 +173,14 @@ final class SelfCleaningCachePool implements AdapterInterface, PruneableInterfac
     }
 
     /**
-     * The pool only prunes the namespace it writes to. That name changes with the
-     * container class or the project path, and each abandoned one kept its files for
-     * good. Symfony dates every entry with its expiry, so no file has to be opened,
-     * and an entry another environment still uses is not touched.
+     * Symfony dates every entry with its expiry, so no file has to be opened: on a
+     * large pool, prune() opens them all and outlives the time limit of a request.
+     * The sweep also covers the namespaces the pool no longer writes to: that name
+     * changes with the container class or the project path. An entry another
+     * environment still uses is not touched.
      */
-    private function sweepAbandonedNamespaces(int $now): void
+    private function sweepExpiredEntries(int $now): void
     {
-        if (null === $this->poolsDir || ! is_dir($this->poolsDir)) {
-            return;
-        }
-
         // An entry being written is dated now until its expiry is set.
         $expiredBefore = $now - self::SWEEP_GRACE;
         // Hidden directories hold the maintenance markers of every environment.
