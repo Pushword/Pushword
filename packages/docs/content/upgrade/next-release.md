@@ -100,6 +100,11 @@ returned `true` for to `runBackgroundOptimization()`. **Sites that always name a
 `symfony/css-selector` and `symfony/dom-crawler`. **Sites using them in their own code:**
 add them to their `composer.json`.
 
+## Pages without a diagram no longer fetch Mermaid
+
+The base template loads its script and its stylesheet once it finds a diagram. **Themes that
+add the script themselves:** add `bundles/pushwordcore/mermaid/front.css` too.
+
 ## Static sites no longer receive the assets of the admin
 
 The next `pw:static` removes them from the `bundles` it copied, 28 MB per host. **Sites whose

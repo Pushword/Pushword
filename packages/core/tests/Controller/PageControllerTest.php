@@ -53,6 +53,16 @@ final class PageControllerTest extends KernelTestCase
         self::assertCount(0, $crawler->filter('main nav, main footer'));
     }
 
+    /** Three requests on every page view, on sites that hold no diagram at all. */
+    public function testMermaidIsLeftToTheScriptThatLooksForADiagram(): void
+    {
+        $response = $this->getPageController()->show(Request::create('homepage'), 'homepage');
+        $crawler = new Crawler((string) $response->getContent());
+
+        self::assertCount(0, $crawler->filter('link[href*="mermaid"], script[src*="mermaid"]'));
+        self::assertStringContainsString("import('/bundles/pushwordcore/mermaid/front.js?v=", $crawler->filter('script[type="module"]')->text(normalizeWhitespace: false));
+    }
+
     public function testThemeContentBringingItsOwnMainIsNotWrappedAgain(): void
     {
         self::bootKernel();

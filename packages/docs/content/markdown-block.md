@@ -237,8 +237,8 @@ disables diagram click actions and encodes HTML labels.
 For flowcharts that need explicit row and column placement, set `layout: grid`
 in the [diagram configuration](https://mermaid.js.org/syntax/grid-layout.html#enable-the-layout).
 
-Custom themes overriding the base template's `css_stylesheets` or `script` blocks
-must retain `parent()` or include these assets through Twig's `asset()` function:
+Custom themes overriding the base template's `script` block must retain `parent()`,
+which loads these assets, or include them through Twig's `asset()` function:
 
 - Stylesheet: `bundles/pushwordcore/mermaid/front.css`
 - Script with `type="module"`: `bundles/pushwordcore/mermaid/front.js`

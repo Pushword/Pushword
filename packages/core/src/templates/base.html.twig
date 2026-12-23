@@ -14,7 +14,6 @@
     {% block css %}
       <script>document.head.insertAdjacentHTML('beforeend', '<style>.nojs{display:none !important}</style>');</script>
       {% block css_stylesheets %}
-        <link rel="stylesheet" href="{{ versionedAsset('/bundles/pushwordcore/mermaid/front.css', true) }}">
         {% for stylesheet in apps.get().getViteStylesheets() %}
           {{ vite_style(stylesheet) }}
         {% endfor %}
@@ -69,7 +68,17 @@
     {% block body %}{% endblock %}
 
     {% block script %}
-      <script type="module" src="{{ versionedAsset('/bundles/pushwordcore/mermaid/front.js', true) }}"></script>
+      {# Mermaid is fetched by the pages that hold a diagram, or receive one afterwards, not by all of them. #}
+      <script type="module">
+        const loadMermaid = () => {
+          if (null === document.querySelector('code.language-mermaid')) return
+          document.removeEventListener('DOMChanged', loadMermaid)
+          document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="{{ versionedAsset('/bundles/pushwordcore/mermaid/front.css', true) }}">')
+          import('{{ versionedAsset('/bundles/pushwordcore/mermaid/front.js', true) }}')
+        }
+        document.addEventListener('DOMChanged', loadMermaid)
+        loadMermaid()
+      </script>
       {% for javascript in apps.get().getViteJavascripts() %}
         {{ vite_script(javascript) }}
       {% endfor %}
