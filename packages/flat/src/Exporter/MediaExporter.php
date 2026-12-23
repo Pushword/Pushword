@@ -39,9 +39,14 @@ final class MediaExporter
         $this->output = $output;
     }
 
-    public function exportMedias(): void
+    public function resetCount(): void
     {
         $this->exportedCount = 0;
+    }
+
+    public function exportMedias(): void
+    {
+        $this->resetCount();
 
         $medias = $this->mediaRepo->findAll();
 

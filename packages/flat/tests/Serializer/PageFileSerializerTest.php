@@ -8,6 +8,7 @@ use DateTime;
 use PHPUnit\Framework\Attributes\Group;
 use Pushword\Core\Entity\Page;
 use Pushword\Flat\Serializer\PageFileSerializer;
+use ReflectionProperty;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 #[Group('integration')]
@@ -40,6 +41,22 @@ final class PageFileSerializerTest extends KernelTestCase
         $page->holdPublicationAt = new DateTime('2026-10-01 07:00:45 UTC');
 
         self::assertStringContainsString("holdPublicationAt: '2026-10-01 07:00+00:00'", $this->serializer->serialize($page));
+    }
+
+    /** It moves at every write without a change of content; older files gave it back as a custom property. */
+    public function testSerializeLeavesTheLockCounterOut(): void
+    {
+        $page = new Page(false);
+        $page->slug = 'counted-page';
+        $page->host = 'localhost.dev';
+        new ReflectionProperty(Page::class, 'writeVersion')->setValue($page, 7);
+        $page->setCustomProperty('writeVersion', 6);
+        $page->setCustomProperty('readingTime', 12);
+
+        $file = $this->serializer->serialize($page);
+
+        self::assertStringNotContainsString('writeVersion', $file);
+        self::assertStringContainsString("\nreadingTime: 12\n", $file);
     }
 
     public function testParsePreservesBodyBytesAroundPaddedRule(): void

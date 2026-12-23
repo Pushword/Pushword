@@ -97,10 +97,9 @@ final class PageSync
     /** @param string[] $pageSlugs */
     private function doImport(?string $host, bool $force, array $pageSlugs): void
     {
-        $this->deletedCount = 0;
-        $app = $this->resolveApp($host);
-
-        $contentDir = $this->contentDirFinder->get($app->getMainHost());
+        $this->resetImport();
+        $mainHost = $this->resolveApp($host)->getMainHost();
+        $contentDir = $this->contentDirFinder->get($mainHost);
 
         // 1. Import redirections from redirection.csv (skip for targeted page sync)
         if ([] === $pageSlugs) {
@@ -111,11 +110,7 @@ final class PageSync
             }
         }
 
-        // 2. Reset page importer and YAML error tracking
-        $this->pageImporter->resetImport();
-        $this->yamlErrorSlugs = [];
-
-        // 3. Collect .md files, filtered by target slugs when specified
+        // 2. Collect .md files, filtered by target slugs when specified
         $files = $this->collectMarkdownFiles($contentDir);
 
         if ([] !== $pageSlugs) {
@@ -123,7 +118,7 @@ final class PageSync
             $files = array_filter($files, fn (string $path): bool => isset($slugSet[$this->pageImporter->filePathToSlug($path)]));
         }
 
-        // 4. Import .md files with progress (only show actually imported files)
+        // 3. Import .md files with progress (only show actually imported files)
         foreach ($files as $path) {
             $lastEditDateTime = new DateTime()->setTimestamp((int) filemtime($path));
 
@@ -155,18 +150,30 @@ final class PageSync
         $this->pageImporter->finishImport();
 
         // Reuse pages loaded by finishImport() to avoid extra findByHost queries
-        $allPages = $this->pageImporter->getLoadedPages() ?? $this->pageRepository->findByHost($app->getMainHost());
+        $allPages = $this->pageImporter->getLoadedPages() ?? $this->pageRepository->findByHost($mainHost);
 
-        // 5. Delete pages that no longer have .md files (skip for targeted page sync)
+        // 4. Delete pages that no longer have .md files (skip for targeted page sync)
+        $newPages = [];
         if ([] === $pageSlugs) {
-            $this->deleteMissingPages($allPages);
+            // Forced, the import mirrors the files whatever the admin did since
+            $lastSyncTime = $force ? 0 : $this->stateManager->getLastSyncTime('page', $mainHost);
+            $newPages = array_filter($allPages, static fn (Page $page): bool => SyncStateManager::isNewSince($lastSyncTime, $page->createdAt));
+            $allPages = $this->deleteMissingPages($allPages, $newPages);
         }
 
-        // 6. Regenerate index.csv to reflect the current database state
-        $this->regenerateIndex($contentDir, $allPages);
+        // 5. Regenerate index.csv to reflect the current database state
+        $this->regenerateIndex($contentDir, $allPages, $newPages);
 
-        // 7. Record import in sync state
-        $this->stateManager->recordImport('page', $app->getMainHost());
+        // 6. Record import in sync state
+        $this->stateManager->recordImport('page', $mainHost);
+    }
+
+    /** An export starts from here too: its host imported nothing, whatever the previous one did. */
+    private function resetImport(): void
+    {
+        $this->pageImporter->resetImport();
+        $this->deletedCount = 0;
+        $this->yamlErrorSlugs = [];
     }
 
     /**
@@ -225,20 +232,28 @@ final class PageSync
 
     /**
      * Regenerate index CSV and re-export imported pages.
-     * Only re-exports pages that were actually imported (not the full dataset).
+     * Only re-exports pages that were actually imported (not the full dataset), and the new
+     * ones: left without a file, the next import would delete them.
      *
      * @param Page[] $allPages Pre-loaded pages from the import cycle
+     * @param Page[] $newPages Those created since the last sync
      */
-    private function regenerateIndex(string $contentDir, array $allPages): void
+    private function regenerateIndex(string $contentDir, array $allPages, array $newPages): void
     {
         $this->pageExporter->exportDir = $contentDir;
-        $importedSlugs = $this->pageImporter->getImportedSlugs();
-        $this->pageExporter->exportPagesSubset($importedSlugs, $allPages);
+        $newSlugs = array_map(static fn (Page $page): string => $page->slug, array_values($newPages));
+        $this->pageExporter->exportPagesSubset([...$this->pageImporter->getImportedSlugs(), ...$newSlugs], $allPages);
+
+        if (array_any($newPages, static fn (Page $page): bool => $page->hasRedirection())) {
+            $this->redirectionExporter->exportDir = $contentDir;
+            $this->redirectionExporter->exportRedirections($allPages);
+        }
     }
 
     /** @param string[] $pageSlugs */
     public function export(?string $host = null, bool $force = false, ?string $exportDir = null, array $pageSlugs = []): void
     {
+        $this->resetImport();
         $app = $this->resolveApp($host);
         $targetDir = $exportDir ?? $this->contentDirFinder->get($app->getMainHost());
 
@@ -499,12 +514,15 @@ final class PageSync
      * Delete pages that exist in DB but have no corresponding .md file or redirection.csv entry.
      *
      * @param Page[] $allPages Pre-loaded pages for this host
+     * @param Page[] $newPages Those created since the last sync, kept
+     *
+     * @return Page[] The remaining pages
      */
-    private function deleteMissingPages(array $allPages): void
+    private function deleteMissingPages(array $allPages, array $newPages): array
     {
         // Only delete if we imported at least one page
         if (! $this->pageImporter->hasImportedPages() && ! $this->redirectionImporter->hasIndexData()) {
-            return;
+            return $allPages;
         }
 
         $importedSlugSet = array_flip($this->pageImporter->getImportedSlugs());
@@ -512,7 +530,11 @@ final class PageSync
         $yamlErrorSlugSet = array_flip($this->yamlErrorSlugs);
 
         $pagesToDelete = [];
-        foreach ($allPages as $page) {
+        foreach ($allPages as $key => $page) {
+            if (isset($newPages[$key])) {
+                continue;
+            }
+
             $slug = $page->slug;
 
             // Skip if page was imported from .md file
@@ -530,7 +552,7 @@ final class PageSync
                 continue;
             }
 
-            $pagesToDelete[] = $page;
+            $pagesToDelete[$key] = $page;
         }
 
         if ([] !== $pagesToDelete) {
@@ -545,6 +567,8 @@ final class PageSync
         }
 
         $this->entityManager->flush();
+
+        return array_diff_key($allPages, $pagesToDelete);
     }
 
     private function resolveApp(?string $host): SiteConfig

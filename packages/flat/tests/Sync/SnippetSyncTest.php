@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Pushword\Flat\Tests\Sync;
 
+use DateTime;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\Group;
 use Pushword\Flat\FlatFileContentDirFinder;
 use Pushword\Flat\FlatFileSync;
+use Pushword\Flat\Sync\SyncStateManager;
 use Pushword\Snippet\Entity\Snippet;
+use ReflectionMethod;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Filesystem\Filesystem;
 
@@ -75,23 +78,80 @@ final class SnippetSyncTest extends KernelTestCase
     {
         // A: present as a file, must survive the import.
         new Filesystem()->dumpFile($this->snippetsDir.'/'.$this->slug.'.md', "---\nname: Keep\n---\nkeep\n");
+        $this->sync->import('localhost.dev', entity: 'snippet');
 
         // B: in the database only (its file was removed), must be deleted.
-        $orphanSlug = 'orphan-'.uniqid();
-        $orphan = new Snippet();
-        $orphan->host = 'localhost.dev';
-        $orphan->slug = $orphanSlug;
-        $orphan->name = 'Orphan';
-        $orphan->content = 'gone';
-
-        $this->em->persist($orphan);
-        $this->em->flush();
+        $orphanSlug = $this->createSnippetWithoutFile();
+        $this->sync->export('localhost.dev', entity: 'snippet');
+        unlink($this->snippetsDir.'/'.$orphanSlug.'.md');
 
         $this->sync->import('localhost.dev', entity: 'snippet');
 
         $repo = $this->em->getRepository(Snippet::class);
         self::assertNull($repo->findOneBy(['slug' => $orphanSlug]), 'snippet with no file should be deleted');
         self::assertInstanceOf(Snippet::class, $repo->findOneBy(['slug' => $this->slug]), 'snippet with a file should be kept');
+    }
+
+    /** No file mirrors it yet: nobody removed it, even if another file was edited meanwhile. */
+    public function testASnippetCreatedSinceTheLastSyncSurvivesAnImport(): void
+    {
+        $stateManager = self::getContainer()->get(SyncStateManager::class);
+        new ReflectionMethod($stateManager, 'saveState')->invoke($stateManager, ['snippet' => time() - 1], 'localhost.dev');
+        $slug = $this->createSnippetWithoutFile();
+        $removedSlug = $this->createSnippetWithoutFile(prefix: 'zz-file-removed-', createdAt: new DateTime('-1 day'));
+        new Filesystem()->dumpFile($this->snippetsDir.'/'.$this->slug.'.md', "---\nname: Edited\n---\nedited\n");
+
+        $this->sync->import('localhost.dev', entity: 'snippet');
+
+        $repository = $this->em->getRepository(Snippet::class);
+        $snippet = $repository->findOneBy(['slug' => $slug]);
+        self::assertInstanceOf(Snippet::class, $snippet);
+        self::assertFileExists($this->snippetsDir.'/'.$slug.'.md');
+        self::assertNull($repository->findOneBy(['slug' => $removedSlug]));
+
+        unlink($this->snippetsDir.'/'.$slug.'.md');
+        $this->em->remove($snippet);
+        $this->em->flush();
+    }
+
+    /** Dated later than its snippet, the file would be imported by every sync. */
+    public function testAnExportedFileTakesTheDateOfItsSnippetAndIsNotWrittenAgain(): void
+    {
+        $slug = $this->createSnippetWithoutFile(createdAt: new DateTime('-1 day'));
+        $path = $this->snippetsDir.'/'.$slug.'.md';
+        $snippet = $this->em->getRepository(Snippet::class)->findOneBy(['slug' => $slug]);
+        self::assertInstanceOf(Snippet::class, $snippet);
+
+        try {
+            $this->sync->export('localhost.dev', entity: 'snippet');
+            clearstatcache();
+            self::assertSame($snippet->updatedAt?->getTimestamp(), filemtime($path));
+
+            touch($path, 1_000_000_000);
+            $this->sync->export('localhost.dev', entity: 'snippet');
+            clearstatcache();
+            self::assertSame(1_000_000_000, filemtime($path));
+        } finally {
+            new Filesystem()->remove($path);
+            $this->em->remove($snippet);
+            $this->em->flush();
+        }
+    }
+
+    private function createSnippetWithoutFile(string $host = 'localhost.dev', string $prefix = 'without-file-', ?DateTime $createdAt = null): string
+    {
+        $snippet = new Snippet();
+        $snippet->host = $host;
+        $snippet->slug = $prefix.uniqid();
+        $snippet->createdAt = $createdAt;
+        $snippet->updatedAt = $createdAt;
+        $snippet->name = 'Without file';
+        $snippet->content = 'only in the database';
+
+        $this->em->persist($snippet);
+        $this->em->flush();
+
+        return $snippet->slug;
     }
 
     public function testImportCreatesAndUpdatesSnippetFromFile(): void
@@ -202,16 +262,12 @@ final class SnippetSyncTest extends KernelTestCase
         $keepPath = $globalDir.'/'.$keepSlug.'.md';
         new Filesystem()->dumpFile($keepPath, "---\nname: Keep\n---\nkeep\n");
 
-        // B: a global snippet in the database only (its file was removed), must be deleted.
-        $orphanSlug = 'global-orphan-'.uniqid();
-        $orphan = new Snippet();
-        $orphan->host = '';
-        $orphan->slug = $orphanSlug;
-        $orphan->name = 'Orphan';
-        $orphan->content = 'gone';
+        $this->sync->import('localhost.dev', entity: 'snippet');
 
-        $this->em->persist($orphan);
-        $this->em->flush();
+        // B: a global snippet in the database only (its file was removed), must be deleted.
+        $orphanSlug = $this->createSnippetWithoutFile(host: '');
+        $this->sync->export('localhost.dev', entity: 'snippet');
+        unlink($globalDir.'/'.$orphanSlug.'.md');
 
         try {
             $this->sync->import('localhost.dev', entity: 'snippet');

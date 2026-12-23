@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pushword\Repurpose\Tests\Sync;
 
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Events;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\Group;
 use Pushword\Core\Site\SiteRegistry;
@@ -101,6 +102,26 @@ final class SocialPostSyncTest extends KernelTestCase
         $this->em->flush();
     }
 
+    /** Run for every host after the page and media syncs, a flush compares all they loaded. */
+    public function testAHostWithoutCarouselIsNotFlushed(): void
+    {
+        $host = 'admin-block-editor.test';
+        self::assertSame([], $this->repository->findByHost($host));
+        $listener = new class {
+            public int $flushes = 0;
+
+            public function preFlush(): void
+            {
+                ++$this->flushes;
+            }
+        };
+        $this->em->getEventManager()->addEventListener(Events::preFlush, $listener);
+
+        $this->sync->import($host);
+
+        self::assertSame(0, $listener->flushes);
+    }
+
     public function testExportWritesPrettyMultiLineJson(): void
     {
         $post = new SocialPost();
@@ -154,6 +175,20 @@ final class SocialPostSyncTest extends KernelTestCase
         self::assertNotNull($reloaded);
         self::assertSame('posted', $reloaded->status);
         self::assertSame($this->spec(), $this->em->getRepository(SocialPostRevision::class)->findFor($reloaded, 1)?->spec);
+    }
+
+    /** The last carousel gone, its folder may go too: the rows still follow the files. */
+    public function testDeletingTheFolderSweepsTheRows(): void
+    {
+        $post = new SocialPost();
+        $post->host = self::HOST;
+        $post->spec = $this->spec();
+        $this->persist($post);
+        self::assertDirectoryDoesNotExist($this->contentDir.'/social-post');
+
+        $this->sync->import(self::HOST);
+
+        self::assertNull($this->repository->findOneByKey(self::HOST, self::PAGE, self::NETWORK));
     }
 
     public function testDeletingTheFileSweepsTheRow(): void

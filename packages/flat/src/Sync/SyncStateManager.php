@@ -4,17 +4,20 @@ declare(strict_types=1);
 
 namespace Pushword\Flat\Sync;
 
+use DateTimeInterface;
+
 use function Safe\json_decode;
 use function Safe\json_encode;
 
 use Symfony\Component\Filesystem\Exception\IOException;
 use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Manages sync state tracking for flat file synchronization.
  * Stores timestamps and conflict logs per host.
  */
-final class SyncStateManager
+final class SyncStateManager implements ResetInterface
 {
     private const int MAX_CONFLICT_ENTRIES = 100;
 
@@ -25,6 +28,35 @@ final class SyncStateManager
         private readonly string $varDir,
         private readonly Filesystem $filesystem = new Filesystem(),
     ) {
+    }
+
+    /** A worker outlives the syncs other processes record meanwhile. */
+    public function reset(): void
+    {
+        $this->stateCache = [];
+    }
+
+    /**
+     * Whether an entity appeared after the sync at $lastSyncTime. No file mirrors it yet, so
+     * its missing file does not mean someone removed it: an import must keep it.
+     */
+    public static function isNewSince(int $lastSyncTime, ?DateTimeInterface $createdAt): bool
+    {
+        $creationTime = (int) $createdAt?->getTimestamp();
+
+        // Later than now, the date is the one of the file the entity was imported from.
+        return 0 < $lastSyncTime && $creationTime > $lastSyncTime && $creationTime <= time();
+    }
+
+    /**
+     * When any of these hosts last synced what they all share: each of them dates
+     * media.csv, so one host compared with its own time reads another's sync as an edit.
+     *
+     * @param array<string> $hosts
+     */
+    public function getLatestSyncTime(string $entityType, array $hosts): int
+    {
+        return max([0, ...array_map(fn (string $host): int => $this->getLastSyncTime($entityType, $host), array_values($hosts))]);
     }
 
     /**

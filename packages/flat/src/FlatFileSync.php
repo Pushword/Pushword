@@ -13,10 +13,14 @@ use Pushword\Flat\Sync\SnippetSync;
 use Pushword\Flat\Sync\UserSync;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Stopwatch\Stopwatch;
+use Symfony\Contracts\Service\ResetInterface;
 
-final class FlatFileSync
+final class FlatFileSync implements ResetInterface
 {
     private ?Stopwatch $stopwatch = null;
+
+    /** Users belong to every host, like the media library: once per run is enough. */
+    private bool $usersImported = false;
 
     /**
      * @param iterable<FlatSyncInterface> $taggedSyncs
@@ -30,6 +34,13 @@ final class FlatFileSync
         public readonly ?SnippetSync $snippetSync = null,
         private readonly iterable $taggedSyncs = [],
     ) {
+    }
+
+    /** Opens a new run: what every host shares is synced again. */
+    public function reset(): void
+    {
+        $this->usersImported = false;
+        $this->mediaSync->reset();
     }
 
     public function setOutput(OutputInterface $output): void
@@ -68,10 +79,8 @@ final class FlatFileSync
             $this->stopwatch?->stop('conversation.sync');
         }
 
-        if (\in_array($entity, ['user', 'all'], true) && $this->userSync instanceof UserSync) {
-            $this->stopwatch?->start('user.sync');
-            $this->userSync->import();
-            $this->stopwatch?->stop('user.sync');
+        if (\in_array($entity, ['user', 'all'], true)) {
+            $this->importUsers();
         }
 
         if (\in_array($entity, ['snippet', 'all'], true) && $this->snippetSync instanceof SnippetSync) {
@@ -85,6 +94,18 @@ final class FlatFileSync
                 $taggedSync->sync($host, $forceExport);
             }
         }
+    }
+
+    private function importUsers(): void
+    {
+        if ($this->usersImported || ! $this->userSync instanceof UserSync) {
+            return;
+        }
+
+        $this->stopwatch?->start('user.sync');
+        $this->userSync->import();
+        $this->stopwatch?->stop('user.sync');
+        $this->usersImported = true;
     }
 
     /** @param string[] $pageSlugs */
@@ -108,10 +129,8 @@ final class FlatFileSync
             $this->stopwatch?->stop('conversation.sync');
         }
 
-        if (\in_array($entity, ['user', 'all'], true) && $this->userSync instanceof UserSync) {
-            $this->stopwatch?->start('user.sync');
-            $this->userSync->import();
-            $this->stopwatch?->stop('user.sync');
+        if (\in_array($entity, ['user', 'all'], true)) {
+            $this->importUsers();
         }
 
         if (\in_array($entity, ['snippet', 'all'], true) && $this->snippetSync instanceof SnippetSync) {

@@ -43,6 +43,12 @@ final class FlatFileSyncCommand
     /** Suppress agent JSON emission during nested (consume-pending) recursion. */
     private bool $silent = false;
 
+    /** @var array<string, array<string, int>> entity => operation => count, over every host of the run */
+    private array $counts = [];
+
+    /** @var array{invalid: array<string, list<string>>, undeclared: array<string, int>, missing_required: array<string, int>} */
+    private array $schemaReport = ['invalid' => [], 'undeclared' => [], 'missing_required' => []];
+
     public function __construct(
         private readonly FlatFileSync $flatFileSync,
         private readonly Stopwatch $stopWatch,
@@ -176,8 +182,11 @@ final class FlatFileSyncCommand
                 }
             }
 
+            $this->counts = [];
+            $this->schemaReport = ['invalid' => [], 'undeclared' => [], 'missing_required' => []];
             if (null !== $host) {
                 $this->syncHost($host, $force, $entity, $mode, $page);
+                $this->reportHost();
             } else {
                 foreach ($this->flatFileSync->getHosts() as $appHost) {
                     if (! $this->agentMode) {
@@ -185,6 +194,7 @@ final class FlatFileSyncCommand
                     }
 
                     $this->syncHost($appHost, $force, $entity, $mode, $page);
+                    $this->reportHost($appHost.'/');
                 }
             }
 
@@ -295,13 +305,9 @@ final class FlatFileSyncCommand
      */
     private function buildSyncSummary(float $duration, string $mode): array
     {
-        $mediaSync = $this->flatFileSync->mediaSync;
-        $pageSync = $this->flatFileSync->pageSync;
-        $snippetSync = $this->flatFileSync->snippetSync;
-
-        $imported = $mediaSync->getImportedCount() + $pageSync->getImportedCount() + ($snippetSync?->getImportedCount() ?? 0);
-        $exported = $mediaSync->getExportedCount() + $pageSync->getExportedCount() + ($snippetSync?->getExportedCount() ?? 0);
-        $deleted = $mediaSync->getDeletedCount() + $pageSync->getDeletedCount() + ($snippetSync?->getDeletedCount() ?? 0);
+        $imported = array_sum(array_column($this->counts, 'imported'));
+        $exported = array_sum(array_column($this->counts, 'exported'));
+        $deleted = array_sum(array_column($this->counts, 'deleted'));
 
         $displayMode = match (true) {
             'auto' !== $mode => $mode,
@@ -317,13 +323,13 @@ final class FlatFileSyncCommand
             'imported' => $imported,
             'exported' => $exported,
             'deleted' => $deleted,
-            'yaml_errors' => $pageSync->getYamlErrorCount(),
+            'yaml_errors' => $this->counts['page']['yamlErrors'] ?? 0,
             'duration_ms' => (int) $duration,
         ];
 
         // Import and report, never block: schema findings ride along without
         // touching the exit code.
-        foreach ($pageSync->getSchemaReport() as $key => $findings) {
+        foreach ($this->schemaReport as $key => $findings) {
             if ([] !== $findings) {
                 $summary[$key] = $findings;
             }
@@ -342,29 +348,71 @@ final class FlatFileSyncCommand
         };
     }
 
-    private function displaySummary(SymfonyStyle $io, float $duration, string $mode): void
+    /**
+     * The syncs only know what they did for their last host: read alone at the end of a run
+     * over every host, a change imported for an earlier one was reported as no change.
+     */
+    private function reportHost(string $slugPrefix = ''): void
     {
         $mediaSync = $this->flatFileSync->mediaSync;
         $pageSync = $this->flatFileSync->pageSync;
         $snippetSync = $this->flatFileSync->snippetSync;
 
-        $hasImportOps = $mediaSync->getImportedCount() > 0
-            || $pageSync->getImportedCount() > 0
-            || $mediaSync->getDeletedCount() > 0
-            || $pageSync->getDeletedCount() > 0
-            || ($snippetSync?->getImportedCount() ?? 0) > 0
-            || ($snippetSync?->getDeletedCount() ?? 0) > 0;
+        $hostCounts = [
+            'media' => [
+                'imported' => $mediaSync->getImportedCount(),
+                'skipped' => $mediaSync->getSkippedCount(),
+                'deleted' => $mediaSync->getDeletedCount(),
+                'exported' => $mediaSync->getExportedCount(),
+            ],
+            'page' => [
+                'imported' => $pageSync->getImportedCount(),
+                'skipped' => $pageSync->getSkippedCount(),
+                'deleted' => $pageSync->getDeletedCount(),
+                'exported' => $pageSync->getExportedCount(),
+                'exportSkipped' => $pageSync->getExportSkippedCount(),
+                'yamlErrors' => $pageSync->getYamlErrorCount(),
+            ],
+        ];
+        if ($snippetSync instanceof SnippetSync) {
+            $hostCounts['snippet'] = [
+                'imported' => $snippetSync->getImportedCount(),
+                'skipped' => $snippetSync->getSkippedCount(),
+                'deleted' => $snippetSync->getDeletedCount(),
+                'exported' => $snippetSync->getExportedCount(),
+                'exportSkipped' => $snippetSync->getSkippedCount(),
+            ];
+        }
 
-        $hasExportOps = $mediaSync->getExportedCount() > 0
-            || $pageSync->getExportedCount() > 0
-            || ($snippetSync?->getExportedCount() ?? 0) > 0;
+        foreach ($hostCounts as $entity => $counts) {
+            foreach ($counts as $operation => $count) {
+                $this->counts[$entity][$operation] = ($this->counts[$entity][$operation] ?? 0) + $count;
+            }
+        }
+
+        $report = $pageSync->getSchemaReport();
+        foreach ($report['invalid'] as $slug => $messages) {
+            $this->schemaReport['invalid'][$slugPrefix.$slug] = $messages;
+        }
+
+        foreach (['undeclared', 'missing_required'] as $finding) {
+            foreach ($report[$finding] as $key => $count) {
+                $this->schemaReport[$finding][$key] = ($this->schemaReport[$finding][$key] ?? 0) + $count;
+            }
+        }
+    }
+
+    private function displaySummary(SymfonyStyle $io, float $duration, string $mode): void
+    {
+        $hasImportOps = 0 < array_sum(array_column($this->counts, 'imported')) + array_sum(array_column($this->counts, 'deleted'));
+        $hasExportOps = 0 < array_sum(array_column($this->counts, 'exported'));
 
         // Use requested mode unless it's 'auto', then detect from operations
         $displayMode = 'auto' === $mode
             ? ($hasImportOps ? 'import' : ($hasExportOps ? 'export' : 'auto'))
             : $mode;
 
-        $yamlErrors = $pageSync->getYamlErrorCount();
+        $yamlErrors = $this->counts['page']['yamlErrors'] ?? 0;
 
         if (! $hasImportOps && ! $hasExportOps && 0 === $yamlErrors) {
             $io->success(\sprintf('Sync completed (%s mode - no changes detected). (%dms)', $displayMode, $duration));
@@ -375,41 +423,37 @@ final class FlatFileSyncCommand
         $io->success(\sprintf('Sync completed (%s mode). (%dms)', $displayMode, $duration));
 
         if ($hasImportOps) {
-            $importRows = [
-                ['Media', $mediaSync->getImportedCount(), $mediaSync->getSkippedCount(), $mediaSync->getDeletedCount()],
-                ['Pages', $pageSync->getImportedCount(), $pageSync->getSkippedCount(), $pageSync->getDeletedCount()],
-            ];
-            if ($snippetSync instanceof SnippetSync) {
-                $importRows[] = ['Snippets', $snippetSync->getImportedCount(), $snippetSync->getSkippedCount(), $snippetSync->getDeletedCount()];
-            }
-
-            $io->table(['Type', 'Imported', 'Skipped', 'Deleted'], $importRows);
+            $io->table(['Type', 'Imported', 'Skipped', 'Deleted'], $this->summaryRows('imported', 'skipped', 'deleted'));
         }
 
         if ($hasExportOps) {
-            $exportRows = [
-                ['Media', $mediaSync->getExportedCount(), 0],
-                ['Pages', $pageSync->getExportedCount(), $pageSync->getExportSkippedCount()],
-            ];
-            if ($snippetSync instanceof SnippetSync) {
-                $exportRows[] = ['Snippets', $snippetSync->getExportedCount(), $snippetSync->getSkippedCount()];
-            }
-
-            $io->table(['Type', 'Exported', 'Skipped'], $exportRows);
+            $io->table(['Type', 'Exported', 'Skipped'], $this->summaryRows('exported', 'exportSkipped'));
         }
 
         if ($yamlErrors > 0) {
             $io->warning(\sprintf('%d file(s) skipped due to YAML front matter errors. Run `pw:flat:lint` for details.', $yamlErrors));
         }
 
-        $schemaReport = $pageSync->getSchemaReport();
-        if ([] !== $schemaReport['invalid']) {
-            $io->warning(\sprintf('%d page(s) violate the declared page properties (imported anyway). Run `pw:schema:dump` for the schema.', \count($schemaReport['invalid'])));
+        if ([] !== $this->schemaReport['invalid']) {
+            $io->warning(\sprintf('%d page(s) violate the declared page properties (imported anyway). Run `pw:schema:dump` for the schema.', \count($this->schemaReport['invalid'])));
         }
 
-        if ([] !== $schemaReport['missing_required']) {
-            $io->warning('Missing required page properties: '.json_encode($schemaReport['missing_required'], \JSON_UNESCAPED_UNICODE));
+        if ([] !== $this->schemaReport['missing_required']) {
+            $io->warning('Missing required page properties: '.json_encode($this->schemaReport['missing_required'], \JSON_UNESCAPED_UNICODE));
         }
+    }
+
+    /** @return list<list<string|int>> */
+    private function summaryRows(string ...$operations): array
+    {
+        $rows = [];
+        foreach (['media' => 'Media', 'page' => 'Pages', 'snippet' => 'Snippets'] as $entity => $label) {
+            if (isset($this->counts[$entity])) {
+                $rows[] = [$label, ...array_map(fn (string $operation): int => $this->counts[$entity][$operation] ?? 0, array_values($operations))];
+            }
+        }
+
+        return $rows;
     }
 
     private function printTimingBreakdown(OutputInterface $output): void

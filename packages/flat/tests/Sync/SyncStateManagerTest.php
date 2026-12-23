@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Pushword\Flat\Tests\Sync;
 
+use DateTimeImmutable;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Pushword\Flat\Sync\SyncStateManager;
+use ReflectionMethod;
 use Symfony\Component\Filesystem\Filesystem;
 
 final class SyncStateManagerTest extends TestCase
@@ -142,6 +145,39 @@ final class SyncStateManagerTest extends TestCase
         $this->manager->resetState($host);
 
         self::assertSame(0, $this->manager->getLastSyncTime('page', $host));
+    }
+
+    public function testTheLatestSyncOfSeveralHostsCounts(): void
+    {
+        self::assertSame(0, $this->manager->getLatestSyncTime('media', ['a.test', 'b.test']));
+        self::assertSame(0, $this->manager->getLatestSyncTime('media', []));
+
+        new ReflectionMethod($this->manager, 'saveState')->invoke($this->manager, ['media' => 20, 'page' => 40], 'a.test');
+        new ReflectionMethod($this->manager, 'saveState')->invoke($this->manager, ['media' => 10], 'b.test');
+
+        self::assertSame(20, $this->manager->getLatestSyncTime('media', ['a.test', 'b.test']));
+    }
+
+    /** Neither before the first sync, which nothing precedes, nor from a file dated in the future. */
+    #[TestWith([100, 101, true])]
+    #[TestWith([100, 100, false])]
+    #[TestWith([100, 99, false])]
+    #[TestWith([0, 101, false])]
+    #[TestWith([100, \PHP_INT_MAX, false])]
+    public function testTellsWhatAppearedSinceTheLastSync(int $lastSyncTime, int $createdAt, bool $expected): void
+    {
+        self::assertSame($expected, SyncStateManager::isNewSince($lastSyncTime, new DateTimeImmutable()->setTimestamp($createdAt)));
+        self::assertFalse(SyncStateManager::isNewSince($lastSyncTime, null));
+    }
+
+    public function testAWorkerReadsAgainWhatOtherProcessesRecorded(): void
+    {
+        self::assertSame(0, $this->manager->getLastSyncTime('page', 'test.example.com'));
+        new SyncStateManager($this->tempDir)->recordImport('page', 'test.example.com');
+
+        $this->manager->reset();
+
+        self::assertGreaterThan(0, $this->manager->getLastSyncTime('page', 'test.example.com'));
     }
 
     public function testNullHostUsesDefault(): void

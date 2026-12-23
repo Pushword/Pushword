@@ -105,7 +105,7 @@ final readonly class FlatChangeDetector
         $mediaCsvPath = $this->contentDirFinder->getBaseDir().'/media.csv';
         if ($this->filesystem->exists($mediaCsvPath)) {
             $mtime = filemtime($mediaCsvPath);
-            if (false !== $mtime && $mtime > $lastSyncTime) {
+            if (false !== $mtime && $mtime > $this->stateManager->getLatestSyncTime('media', $this->apps->getHosts())) {
                 if (! \in_array('media', $changedEntityTypes, true)) {
                     $changedEntityTypes[] = 'media';
                 }

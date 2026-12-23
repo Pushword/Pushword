@@ -8,8 +8,12 @@ use Doctrine\ORM\EntityManager;
 use PHPUnit\Framework\Attributes\Group;
 use Pushword\Core\Entity\User;
 use Pushword\Core\Repository\UserRepository;
+use Pushword\Flat\FlatFileSync;
+use Pushword\Flat\Service\FlatLockManager;
 use Pushword\Flat\Sync\UserSync;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Console\Tester\CommandTester;
 
 #[Group('integration')]
 final class UserSyncTest extends KernelTestCase
@@ -50,6 +54,50 @@ final class UserSyncTest extends KernelTestCase
         self::assertContains('ROLE_EDITOR', $user->getRoles());
         self::assertNull($user->getPassword()); // No password set
         self::assertSame(1, $userSync->getImportedCount());
+    }
+
+    /** Users have no host: parsing users.yaml again for each of them changes nothing. */
+    public function testARunOverEveryHostImportsTheUsersOnce(): void
+    {
+        $flatFileSync = self::getContainer()->get(FlatFileSync::class);
+        $user = ['email' => 'test-new@example.tld', 'roles' => ['ROLE_EDITOR'], 'locale' => 'fr'];
+        $this->createUsersYamlWithExisting([$user]);
+        $flatFileSync->sync('localhost.dev', entity: 'user');
+
+        $this->createUsersYamlWithExisting([['locale' => 'de'] + $user]);
+        $flatFileSync->sync('pushword.piedweb.com', entity: 'user');
+        $flatFileSync->import('pushword.piedweb.com', 'user');
+
+        $userRepo = self::getContainer()->get(UserRepository::class);
+        self::assertSame('fr', $userRepo->findOneBy(['email' => 'test-new@example.tld'])?->locale);
+
+        $flatFileSync->reset();
+        $flatFileSync->import('pushword.piedweb.com', 'user');
+        self::assertSame('de', $userRepo->findOneBy(['email' => 'test-new@example.tld'])?->locale);
+    }
+
+    /** `pw:flat:watch` is one process: without a new run per cycle, it would read the first edit only. */
+    public function testEachCycleOfTheWatchOpensANewRun(): void
+    {
+        $kernel = self::$kernel;
+        self::assertNotNull($kernel);
+        $flatFileSync = self::getContainer()->get(FlatFileSync::class);
+        $lockManager = self::getContainer()->get(FlatLockManager::class);
+        $user = ['email' => 'test-new@example.tld', 'roles' => ['ROLE_EDITOR'], 'locale' => 'fr'];
+        $this->createUsersYamlWithExisting([$user]);
+        $flatFileSync->import('localhost.dev', 'user');
+
+        try {
+            // Locked, the hosts of the demo are left alone.
+            array_map($lockManager->acquireLock(...), $flatFileSync->getHosts());
+            new CommandTester(new Application($kernel)->find('pw:flat:watch'))->execute(['--max-cycles' => 1]);
+        } finally {
+            array_map($lockManager->releaseLock(...), $flatFileSync->getHosts());
+        }
+
+        $this->createUsersYamlWithExisting([['locale' => 'de'] + $user]);
+        $flatFileSync->import('localhost.dev', 'user');
+        self::assertSame('de', self::getContainer()->get(UserRepository::class)->findOneBy(['email' => 'test-new@example.tld'])?->locale);
     }
 
     public function testImportUpdatesExistingUsers(): void

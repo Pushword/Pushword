@@ -265,7 +265,7 @@ its DB page is **not deleted**, and a final warning counts the skipped files.
 1. **Webhook lock check** — an active webhook lock for the host blocks the sync
 2. **PID check** — only one sync runs at a time (PID file in `var/`; a stale one is cleaned up)
 3. **Optional database backup** — see [Database Backup](#database-backup)
-4. **Host resolution** — without a `host` argument, every configured host is synced sequentially, each with its own content directory, lock and sync state
+4. **Host resolution** — without a `host` argument, every configured host is synced sequentially, each with its own content directory, lock and sync state. The media library, `media.csv` and `config/users.yaml` belong to all of them and are synced once per run. The final summary adds up every host
 5. **Mode dispatch** — `auto` runs freshness detection then delegates to import or export
 
 ### Auto Mode Detection
@@ -274,8 +274,12 @@ its DB page is **not deleted**, and a final warning counts the skipped files.
 file has no page, the sync **imports**; otherwise it **exports**. Other files (`.txt`,
 `.csv`…) are ignored.
 
-**Media:** if any file's SHA-1 hash differs from the stored hash, or a file has no media
-entity, the sync **imports**; otherwise it **exports**.
+**Media:** if any file's SHA-1 hash differs from the stored hash, a file has no media
+entity, or `media.csv` was edited since the last sync, the sync **imports**; otherwise it
+**exports**.
+
+An import keeps the pages, media and snippets created since the last sync, and writes the
+file they lack: nobody removed it. `--force` mirrors the files instead, for pages.
 
 ### Page Sync
 
@@ -284,7 +288,7 @@ entity, the sync **imports**; otherwise it **exports**.
 1. **Redirections first**: `redirection.csv` is imported before pages
 2. **Markdown import**: all `.md` files are parsed (YAML frontmatter + body)
 3. **Deferred properties**: `parentPage`, `translations`, `extendedPage` are resolved after all pages exist
-4. **Deletion**: pages with no matching `.md` file AND no matching `redirection.csv` row are **deleted**
+4. **Deletion**: pages with no matching `.md` file AND no matching `redirection.csv` row are **deleted**, unless they were created since the last sync
 5. **Index regeneration**: `index.csv` / `index.draft.csv` are regenerated from the database
 
 - `index.csv` is **read-only** — `.md` files are the source of truth
@@ -338,7 +342,7 @@ php bin/console pw:redirect:migrate [host] [--dry-run]
 
 1. **CSV index**: `media.csv`, read from the content base dir (shared by all hosts)
 2. **File validation**: rows whose file does not exist are dropped from the index
-3. **Deletion**: media whose `fileName` is NOT in the CSV are **deleted**, with their file (only when the CSV holds at least one row)
+3. **Deletion**: media whose `fileName` is NOT in the CSV are **deleted**, with their file, unless they were added since the last sync (only when the CSV holds at least one row)
 4. **Storage import**: files from the Flysystem storage (hash-based skip for unchanged content)
 5. **Local dir import**: files from `{content_dir}/media/` are copied to storage then imported
 6. **Index regeneration**: `media.csv` is regenerated from the database
@@ -606,7 +610,8 @@ What happens on `pw:flat:sync --mode=import`:
 
 ## Media Optimization on Import
 
-New images get the same pipeline as an admin upload:
+New and replaced images get the same pipeline as an admin upload, with one background
+process for all those of a sync:
 
 - Scaled down to max 1980x1280 pixels (server-side)
 - Responsive variants (xs, sm, md, lg, xl) + WebP (background)

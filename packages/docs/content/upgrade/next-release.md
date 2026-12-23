@@ -62,6 +62,24 @@ Same rule as the pages themselves. **Sites whose `SearchDocumentEvent` listener 
 content reads data outside Pushword:** run `pw:static` without `--incremental` after
 changing it, as before.
 
+## A flat sync keeps what the admin created or edited since the last one
+
+An import deleted the pages, media and snippets that had no file yet, and with several hosts
+`pw:flat:sync` reverted media edits not yet in `media.csv`. Both are now exported. Its
+report adds up every host instead of showing the last one. Nothing to do; `--force` still
+mirrors the page files.
+
+## Page files lose their `writeVersion` line
+
+This internal counter changed at every save and came back as a custom property. It is no
+longer written, and it is ignored in the files that still hold it. Nothing to do.
+
+## Photos added by a flat sync get their variants
+
+Most of the photos added together had none. New and replaced ones now share one background
+process per sync. **Sites that add photos through files:** run `pw:image:cache` once, it
+generates what is missing.
+
 ## The search index is updated after the response, in the language of each page
 
 A save no longer waits for its reindexing. **Installs with several languages:** run

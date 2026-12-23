@@ -138,8 +138,15 @@ final class SnippetSync
             return;
         }
 
+        $lastSyncTime = $this->stateManager->getLastSyncTime('snippet', $host);
         foreach ($existing as $existingSlug => $snippet) {
             if (isset($seenSlugs[$existingSlug])) {
+                continue;
+            }
+
+            if (SyncStateManager::isNewSince($lastSyncTime, $snippet->createdAt)) {
+                $this->exportSnippet($snippet, PathGuard::joinUnder($dir, $snippet->slug.'.md'));
+
                 continue;
             }
 
@@ -198,18 +205,7 @@ final class SnippetSync
         foreach ($this->snippetRepository->findByHost($host) as $snippet) {
             $path = PathGuard::joinUnder($dir, $snippet->slug.'.md');
             $keepFiles[$path] = true;
-            $content = $this->generateContent($snippet);
-
-            if (is_file($path) && file_get_contents($path) === $content) {
-                ++$this->skippedCount;
-
-                continue;
-            }
-
-            $this->filesystem->dumpFile($path, $content);
-            // Align mtime with the entity so the next sync does not re-import.
-            touch($path, $snippet->updatedAt?->getTimestamp() ?? time());
-            ++$this->exportedCount;
+            $this->exportSnippet($snippet, $path);
         }
 
         // Remove flat files whose snippet was deleted from the database.
@@ -221,6 +217,22 @@ final class SnippetSync
             $this->filesystem->remove($path);
             ++$this->deletedCount;
         }
+    }
+
+    private function exportSnippet(Snippet $snippet, string $path): void
+    {
+        $content = $this->generateContent($snippet);
+
+        if (is_file($path) && file_get_contents($path) === $content) {
+            ++$this->skippedCount;
+
+            return;
+        }
+
+        $this->filesystem->dumpFile($path, $content);
+        // Align mtime with the entity so the next sync does not re-import.
+        touch($path, $snippet->updatedAt?->getTimestamp() ?? time());
+        ++$this->exportedCount;
     }
 
     /**

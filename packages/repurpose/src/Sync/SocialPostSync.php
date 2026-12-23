@@ -85,6 +85,11 @@ final readonly class SocialPostSync implements FlatSyncInterface
     private function importHost(string $host): void
     {
         $dir = $this->dir($host);
+        $posts = $this->repository->findByHost($host);
+        if ([] === $posts && ! is_dir($dir)) {
+            return; // The flush below compares every page and media the other syncs loaded.
+        }
+
         $seen = [];
 
         if (is_dir($dir)) {
@@ -114,7 +119,7 @@ final readonly class SocialPostSync implements FlatSyncInterface
         }
 
         // Delete rows whose file has gone (flat is authoritative).
-        foreach ($this->repository->findByHost($host) as $post) {
+        foreach ($posts as $post) {
             if (! isset($seen[$post->page.' '.$post->network])) {
                 $this->entityManager->remove($post);
             }

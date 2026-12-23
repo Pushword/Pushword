@@ -122,10 +122,7 @@ trait ImageImporterTrait
 
         $this->setData($media, $data);
 
-        // Trigger background cache generation for responsive variants + WebP
-        if ($this->newMedia) {
-            $this->imageCacheGenerator->runBackgroundCacheGeneration($resolvedFileName);
-        }
+        $this->imagesWithoutVariants[] = $resolvedFileName;
     }
 
     private function resizeOversizedImage(string $filePath, int $width, int $height): void

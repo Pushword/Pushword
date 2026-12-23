@@ -13,7 +13,6 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Filesystem\Filesystem;
-use Symfony\Component\Process\Process;
 
 #[AsCommand(
     name: 'pw:flat:watch',
@@ -56,6 +55,7 @@ final readonly class FlatFileWatchCommand
 
         while (0 === $maxCycles || $cycle < $maxCycles) {
             ++$cycle;
+            $this->flatFileSync->reset();
 
             foreach ($hosts as $host) {
                 if ($this->lockManager->isWebhookLocked($host)) {
@@ -87,10 +87,6 @@ final readonly class FlatFileWatchCommand
                 if ($liveReload) {
                     $this->filesystem->dumpFile($signalFile, (string) microtime(true));
                 }
-
-                if (\in_array('media', $changes['entityTypes'], true)) {
-                    $this->startImageCacheInBackground($output);
-                }
             }
 
             if (0 === $maxCycles || $cycle < $maxCycles) {
@@ -99,20 +95,5 @@ final readonly class FlatFileWatchCommand
         }
 
         return Command::SUCCESS;
-    }
-
-    private function startImageCacheInBackground(OutputInterface $output): void
-    {
-        $consolePath = $this->projectDir.'/bin/console';
-        if (! $this->filesystem->exists($consolePath)) {
-            return;
-        }
-
-        $process = new Process(['php', $consolePath, 'pw:image:cache']);
-        $process->setWorkingDirectory($this->projectDir);
-        $process->disableOutput();
-        $process->start();
-
-        $output->writeln(\sprintf('<comment>[%s] Started pw:image:cache in background (PID %d)</comment>', date('H:i:s'), $process->getPid()));
     }
 }

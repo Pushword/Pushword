@@ -11,6 +11,7 @@ use Pushword\Flat\FlatFileContentDirFinder;
 use Pushword\Flat\Service\FlatChangeDetector;
 use Pushword\Flat\Service\FlatLockManager;
 use Pushword\Flat\Sync\SyncStateManager;
+use ReflectionMethod;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Cache\Adapter\TraceableAdapter;
 use Symfony\Component\Filesystem\Filesystem;
@@ -48,7 +49,7 @@ final class FlatChangeDetectorTest extends KernelTestCase
         }
 
         $futureTime = time() + 3600;
-        $state = json_encode(['lastSyncAt' => $futureTime]);
+        $state = json_encode(['lastSyncAt' => $futureTime, 'media' => $futureTime]);
 
         // Cover all hosts used in tests (normalized: dots become underscores)
         $hosts = ['default', 'localhost_dev', 'test_host_com', 'host-a_com', 'host-b_com', 'test_example_com'];
@@ -101,6 +102,37 @@ final class FlatChangeDetectorTest extends KernelTestCase
         $entityTypes = $result['entityTypes'];
         self::assertFalse($hasChanges);
         self::assertEmpty($entityTypes);
+    }
+
+    /** Every host dates the shared media.csv: a save on one locked all the others, warning their editors. */
+    public function testTheSyncOfAHostIsNotAChangeForTheOthers(): void
+    {
+        $csvPath = self::getContainer()->get(FlatFileContentDirFinder::class)->getBaseDir().'/media.csv';
+        $existed = is_file($csvPath);
+        $detector = $this->createDetector();
+        $setState = fn (string $host, int $time): mixed => new ReflectionMethod($this->stateManager, 'saveState')
+            ->invoke($this->stateManager, ['lastSyncAt' => $time, 'media' => $time, 'page' => $time], $host);
+        $hosts = self::getContainer()->get(SiteRegistry::class)->getHosts();
+        $now = time() + 3600;
+
+        try {
+            foreach ($hosts as $host) {
+                $setState($host, $now);
+            }
+
+            $setState($hosts[1], $now + 10);
+            touch($csvPath, $now + 10);
+            clearstatcache();
+            self::assertSame([], $detector->forceCheck($hosts[0])['entityTypes']);
+            self::assertFalse($this->lockManager->isLocked($hosts[0]));
+
+            touch($csvPath, $now + 11);
+            clearstatcache();
+            self::assertSame(['media'], $detector->forceCheck($hosts[0])['entityTypes']);
+        } finally {
+            $existed ? touch($csvPath) : unlink($csvPath);
+            $detector->invalidateCache($hosts[0]);
+        }
     }
 
     public function testForceCheckInvalidatesCacheAndReturnsResult(): void

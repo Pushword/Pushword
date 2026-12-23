@@ -9,12 +9,14 @@ use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\EntityRepository;
 use Override;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\TestWith;
 use Pushword\Core\Entity\Media;
 use Pushword\Core\Entity\Page;
 use Pushword\Flat\FlatFileContentDirFinder;
 use Pushword\Flat\Service\DeferredExportProcessor;
 use Pushword\Flat\Sync\PageSync;
 use Pushword\Flat\Sync\SyncStateManager;
+use ReflectionMethod;
 
 use function Safe\file_get_contents;
 
@@ -424,6 +426,48 @@ final class PageSyncTest extends KernelTestCase
         $this->em->clear();
         $deletedPage = $this->pageRepo->findOneBy(['slug' => 'temp-page-for-deletion-test', 'host' => 'localhost.dev']);
         self::assertNull($deletedPage, 'Page should be deleted when .md file is removed');
+    }
+
+    /** No file mirrors them yet: nobody removed them, even if another file was edited meanwhile. */
+    public function testPagesCreatedSinceTheLastSyncSurviveAnImport(): void
+    {
+        $contentDir = self::getContainer()->get(FlatFileContentDirFinder::class)->get('localhost.dev');
+        $this->pageSync->export('localhost.dev', true);
+        $stateManager = self::getContainer()->get(SyncStateManager::class);
+        $startedAt = time();
+        new ReflectionMethod($stateManager, 'saveState')->invoke($stateManager, ['page' => $startedAt - 1], 'localhost.dev');
+        $created = ['new-in-admin' => 'New content', 'new-redirection-in-admin' => 'Location: /pushword 302'];
+        foreach ($created as $slug => $mainContent) {
+            $page = new Page();
+            $page->slug = $slug;
+            $page->host = 'localhost.dev';
+            $page->locale = 'en';
+            $page->h1 = 'Created in the admin';
+            $page->mainContent = $mainContent;
+            $this->em->persist($page);
+        }
+
+        $this->em->flush();
+        file_put_contents($contentDir.'/new-by-hand.md', "---\nh1: By hand\n---\n\nContent");
+
+        $this->pageSync->import('localhost.dev');
+
+        self::assertSame(0, $this->pageSync->getDeletedCount());
+        self::assertGreaterThanOrEqual($startedAt, $stateManager->getLastSyncTime('page', 'localhost.dev'));
+        self::assertStringContainsString('New content', file_get_contents($contentDir.'/new-in-admin.md'));
+        self::assertStringContainsString('new-redirection-in-admin,/pushword,302', file_get_contents($contentDir.'/redirection.csv'));
+
+        // Forced, the import mirrors the files: the page goes with its own.
+        unlink($contentDir.'/new-in-admin.md');
+        unlink($contentDir.'/new-by-hand.md');
+        $this->pageSync->import('localhost.dev', force: true);
+        self::assertSame(2, $this->pageSync->getDeletedCount());
+
+        $redirection = $this->pageRepo->findOneBy(['slug' => 'new-redirection-in-admin']);
+        self::assertInstanceOf(Page::class, $redirection);
+        $this->em->remove($redirection);
+        $this->em->flush();
+        $this->pageSync->export('localhost.dev', true);
     }
 
     /**
@@ -1630,6 +1674,52 @@ MD;
 
         $this->em->flush();
         @unlink($mediaDir.'/heal-me.png');
+    }
+
+    /** Looked up again by every import, an image still missing is no change to the page. */
+    #[TestWith(['mainImage'])]
+    #[TestWith(['mainImageNotFound'])]
+    public function testAMainImageStillMissingDoesNotWriteThePageAgain(string $key): void
+    {
+        $slug = 'main-image-still-missing';
+        $file = self::getContainer()->get(FlatFileContentDirFinder::class)->get('localhost.dev').'/'.$slug.'.md';
+        file_put_contents($file, "---\nh1: Still missing\n".$key.": never-uploaded.png\npublishedAt: '2024-01-01 00:00'\npriority: 1\n---\n\nBody.");
+        $this->trackFile($file);
+
+        $writeVersions = [];
+        for ($import = 0; $import < 2; ++$import) {
+            $this->pageSync->import('localhost.dev');
+            $this->em->clear();
+            $page = $this->pageRepo->findOneBy(['slug' => $slug, 'host' => 'localhost.dev']);
+            self::assertInstanceOf(Page::class, $page);
+            self::assertSame('never-uploaded.png', $page->getCustomProperty('mainImageNotFound'));
+            $writeVersions[] = $page->writeVersion;
+        }
+
+        self::assertSame($writeVersions[0], $writeVersions[1]);
+
+        // Taken out of the file, the image is no longer wanted.
+        file_put_contents($file, "---\nh1: Still missing\npublishedAt: '2024-01-01 00:00'\npriority: 1\n---\n\nBody.");
+        $this->pageSync->import('localhost.dev');
+        $this->em->clear();
+        $page = $this->pageRepo->findOneBy(['slug' => $slug, 'host' => 'localhost.dev']);
+        self::assertFalse($page?->hasCustomProperty('mainImageNotFound'));
+    }
+
+    /** Older exports wrote the lock counter of the page, which came back as a custom property. */
+    public function testTheLockCounterOfAnOlderExportIsIgnored(): void
+    {
+        $slug = 'lock-counter-in-file';
+        $file = self::getContainer()->get(FlatFileContentDirFinder::class)->get('localhost.dev').'/'.$slug.'.md';
+        file_put_contents($file, "---\nh1: Counter\nwriteVersion: 7\nname: After it\npublishedAt: '2024-01-01 00:00'\n---\n\nBody.");
+        $this->trackFile($file);
+
+        $this->pageSync->import('localhost.dev');
+
+        $page = $this->pageRepo->findOneBy(['slug' => $slug, 'host' => 'localhost.dev']);
+        self::assertInstanceOf(Page::class, $page);
+        self::assertFalse($page->hasCustomProperty('writeVersion'));
+        self::assertSame('After it', $page->name);
     }
 
     public function testRemovingMainImageResetsIt(): void

@@ -18,8 +18,13 @@ use Pushword\Flat\Importer\MediaImporter;
 use Symfony\Component\Console\Helper\ProgressBar;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Stopwatch\Stopwatch;
+use Symfony\Contracts\Service\ResetInterface;
 
-final class MediaSync
+/**
+ * The library and media.csv belong to every host: the first one of a run syncs them for
+ * the others, until {@see self::reset()} opens the next run.
+ */
+final class MediaSync implements ResetInterface
 {
     private int $deletedCount = 0;
 
@@ -62,6 +67,14 @@ final class MediaSync
         $this->stopwatch = $stopwatch;
     }
 
+    public function reset(): void
+    {
+        $this->storageImported = false;
+        $this->csvExported = false;
+        $this->globalMediaDirScanCache = null;
+        $this->mediaIndexCache = null;
+    }
+
     public function sync(?string $host = null, bool $forceExport = false, ?string $exportDir = null): void
     {
         $this->stopwatch?->start('media.detection');
@@ -69,6 +82,7 @@ final class MediaSync
         $this->stopwatch?->stop('media.detection');
 
         if ($shouldImport) {
+            $this->exportPendingEdits($host);
             $this->import($host);
 
             return;
@@ -77,17 +91,35 @@ final class MediaSync
         $this->export($host, $forceExport, $exportDir);
     }
 
+    /**
+     * A new file is enough to import, and an import brings the database back to media.csv.
+     * Unless someone edited that file, it is written again first: what the admin changed
+     * since the last export would be reverted.
+     */
+    private function exportPendingEdits(?string $host): void
+    {
+        $lastSyncTime = $this->stateManager->getLastSyncTime('media', $this->resolveApp($host)->getMainHost());
+        if (! $this->storageImported && 0 < $lastSyncTime && ! $this->isCsvNewerThan($lastSyncTime)) {
+            $this->regenerateIndex();
+        }
+    }
+
     public function import(?string $host = null): void
     {
-        $this->deletedCount = 0;
+        $this->resetCounts();
         $app = $this->resolveApp($host);
         $contentDir = $this->contentDirFinder->get($app->getMainHost());
         $localMediaDir = $contentDir.'/media';
-        $csvPath = $this->getCsvPath();
+        $localFiles = $this->collectMediaFiles($localMediaDir);
+        if ($this->storageImported && [] === $localFiles) {
+            $this->stateManager->recordImport('media', $app->getMainHost());
+
+            return;
+        }
 
         // 1. Parse CSV index from content base dir
         $this->mediaImporter->resetIndex();
-        $this->mediaImporter->loadIndex($csvPath);
+        $this->mediaImporter->loadIndex($this->getCsvPath());
 
         // 2. Validate files exist
         if ($this->mediaImporter->hasIndexData()) {
@@ -128,7 +160,6 @@ final class MediaSync
         }
 
         // 5. Import local content dir files (flat content directory)
-        $localFiles = file_exists($localMediaDir) ? $this->collectMediaFiles($localMediaDir) : [];
         $localProgressBar = $this->createProgressBar(\count($localFiles));
         $localProgressBar?->start();
 
@@ -230,22 +261,24 @@ final class MediaSync
 
     public function export(?string $host = null, bool $force = false, ?string $exportDir = null): void
     {
+        $this->resetCounts();
         $app = $this->resolveApp($host);
         $targetDir = $exportDir ?? $this->contentDirFinder->get($app->getMainHost());
 
         // Media CSV is global — only export once across all hosts
         if (! $this->csvExported || null !== $exportDir) {
-            $csvPath = $this->contentDirFinder->getBaseDir().'/'.MediaExporter::CSV_FILE;
-            $lastSyncTime = $this->stateManager->getLastSyncTime('media', $app->getMainHost());
-
-            // Skip CSV regeneration if no media changed since last sync
-            if ($force || ! file_exists($csvPath) || 0 === $lastSyncTime || filemtime($csvPath) < $lastSyncTime) {
-                $this->measure('media_export', function () use ($targetDir): void {
-                    $this->mediaExporter->csvDir = $this->contentDirFinder->getBaseDir();
-                    $this->mediaExporter->exportDir = $targetDir;
-                    $this->mediaExporter->exportMedias();
-                });
+            // Edited by hand: left as it is, for the next import to read.
+            if (! $force && $this->isCsvNewerThan($this->stateManager->getLastSyncTime('media', $app->getMainHost()))) {
+                return;
             }
+
+            // No date tells whether a media changed (an alt moves none): the exporter
+            // compares the whole file, and only writes a different one.
+            $this->measure('media_export', function () use ($targetDir): void {
+                $this->mediaExporter->csvDir = $this->contentDirFinder->getBaseDir();
+                $this->mediaExporter->exportDir = $targetDir;
+                $this->mediaExporter->exportMedias();
+            });
 
             $this->csvExported = true;
         }
@@ -254,7 +287,7 @@ final class MediaSync
         $this->stateManager->recordExport('media', $app->getMainHost());
 
         // Sync CSV timestamp with recorded sync time to prevent stale filemtime
-        $csvPath ??= $this->contentDirFinder->getBaseDir().'/'.MediaExporter::CSV_FILE;
+        $csvPath = $this->getCsvPath();
         $syncTime = $this->stateManager->getLastSyncTime('media', $app->getMainHost());
         if (file_exists($csvPath) && $syncTime > 0) {
             touch($csvPath, $syncTime);
@@ -314,6 +347,10 @@ final class MediaSync
     /**
      * A never-synced host keeps the previous behaviour: without a reference time, an
      * exported-but-stale CSV would drag the whole database toward it.
+     *
+     * The file's date is compared with the library's last sync, not this host's: a host
+     * reading another's sync as an edit imported the file again, on every run, over what
+     * the admin had changed since the last export.
      */
     private function isCsvNewerThan(int $lastSyncTime): bool
     {
@@ -328,7 +365,12 @@ final class MediaSync
 
         $mtime = filemtime($csvPath);
 
-        return false !== $mtime && $mtime > $lastSyncTime;
+        return false !== $mtime && $mtime > $this->getLibrarySyncTime();
+    }
+
+    private function getLibrarySyncTime(): int
+    {
+        return $this->stateManager->getLatestSyncTime('media', $this->apps->getHosts());
     }
 
     /**
@@ -547,10 +589,15 @@ final class MediaSync
         // Retaining the values preserves strict matching for numeric array keys.
         $importedFileNames = array_combine($importedFileNames, $importedFileNames);
         $allMedia = $this->mediaRepository->findAll();
+        $lastSyncTime = $this->getLibrarySyncTime();
 
         foreach ($allMedia as $media) {
             $fileName = $media->getFileName();
             if (($importedFileNames[$fileName] ?? null) !== $fileName) {
+                if (SyncStateManager::isNewSince($lastSyncTime, $media->createdAt)) {
+                    continue;
+                }
+
                 $this->logger?->info('Deleting media from DB (removed from media.csv) `'.$media->getFileName().'`');
                 $this->output?->writeln(\sprintf('<comment>Deleting media from DB  (removed from media.csv) %s</comment>', $media->getFileName()));
                 ++$this->deletedCount;
@@ -599,6 +646,14 @@ final class MediaSync
         $operation();
 
         return (microtime(true) - $start) * 1000;
+    }
+
+    /** What the getters below return is about the last host. */
+    private function resetCounts(): void
+    {
+        $this->deletedCount = 0;
+        $this->mediaImporter->resetCounts();
+        $this->mediaExporter->resetCount();
     }
 
     public function getImportedCount(): int

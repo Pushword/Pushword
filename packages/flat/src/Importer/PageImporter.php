@@ -275,6 +275,7 @@ final class PageImporter extends AbstractImporter
         // database made that edit invisible for good — nothing re-reads the file until
         // its mtime moves again. Hydrate and let the content decide.
         $revisionBeforeImport = $this->newPage ? null : $this->revisions->compute($page);
+        $missingMainImage = $page->customProperties['mainImageNotFound'] ?? null;
         if (! $this->newPage) {
             $data = $this->withMissingPropertyResets($page, $data);
         }
@@ -292,8 +293,8 @@ final class PageImporter extends AbstractImporter
             $key = $this->normalizePropertyName($key);
             $camelKey = self::underscoreToCamelCase($key);
 
-            if ('revision' === $camelKey) {
-                continue; // export-only stamp; re-importing it would loop on every sync
+            if (\in_array($camelKey, ['revision', 'writeVersion'], true)) {
+                continue; // export-only stamps; re-importing the first would loop on every sync
             }
 
             if (\array_key_exists($camelKey, $this->getObjectRequiredProperties())) {
@@ -366,6 +367,12 @@ final class PageImporter extends AbstractImporter
             if (null !== $converted) {
                 $page->setCustomProperty($key, $converted);
             }
+        }
+
+        if (null !== $missingMainImage && ($this->toAddAtTheEnd[$slug]['mainImage'] ?? null) === $missingMainImage) {
+            // Cleared by the deferred lookup once the media exists. Dropped until then, it
+            // had the page written twice, with two versions, by every import.
+            $page->setCustomProperty('mainImageNotFound', $missingMainImage);
         }
 
         $page->host = $this->apps->get()->getMainHost();

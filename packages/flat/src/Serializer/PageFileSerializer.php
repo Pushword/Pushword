@@ -73,7 +73,7 @@ final class PageFileSerializer
         $baseProperties = ['title', 'h1', 'slug'];
         $entityProperties = $this->cachedEntityProperties ??= array_filter(
             Entity::getProperties($page),
-            static fn (string $prop): bool => 'id' !== $prop,
+            static fn (string $prop): bool => ! \in_array($prop, ['id', 'writeVersion'], true),
         );
 
         $properties = array_unique([...$baseProperties, ...$entityProperties]);
@@ -102,6 +102,10 @@ final class PageFileSerializer
 
         // Unpack custom properties at top level and apply converters
         foreach ($page->customProperties as $key => $value) {
+            if ('writeVersion' === $key) {
+                continue; // Read back from a file that once held the lock counter of the page.
+            }
+
             $converted = $this->converterRegistry->toFlatValue($key, $value);
             if (null !== $converted) {
                 $data[$key] = $converted;

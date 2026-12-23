@@ -89,14 +89,6 @@ final class MediaDeletionSyncTest extends KernelTestCase
         return $contentDirFinder->getBaseDir().'/'.MediaExporter::CSV_FILE;
     }
 
-    private function getContentBaseDir(): string
-    {
-        /** @var FlatFileContentDirFinder $contentDirFinder */
-        $contentDirFinder = self::getContainer()->get(FlatFileContentDirFinder::class);
-
-        return $contentDirFinder->getBaseDir();
-    }
-
     private function createMediaEntity(string $fileName, string $alt, string $mediaDir, string $projectDir): Media
     {
         // Create physical file
@@ -135,18 +127,15 @@ final class MediaDeletionSyncTest extends KernelTestCase
         $media2Id = $media2->id;
 
         // Export to generate CSV with both media
-        /** @var MediaExporter $exporter */
-        $exporter = self::getContainer()->get(MediaExporter::class);
-        $exporter->csvDir = $this->getContentBaseDir();
-        $exporter->exportMedias();
+        /** @var MediaSync $mediaSync */
+        $mediaSync = self::getContainer()->get(MediaSync::class);
+        $mediaSync->export('localhost.dev', force: true);
 
         // Remove media2 row from CSV (keep only media1)
         $csvContent = "fileName,alt,tags\ndel-test-1.txt,Delete Test 1,\n";
         new Filesystem()->dumpFile($this->getMediaCsvPath(), $csvContent);
 
         // Import - should delete media2
-        /** @var MediaSync $mediaSync */
-        $mediaSync = self::getContainer()->get(MediaSync::class);
         $mediaSync->import('localhost.dev');
 
         // Verify media2 was deleted
@@ -241,17 +230,14 @@ final class MediaDeletionSyncTest extends KernelTestCase
         self::assertCount(5, $ids);
 
         // Export all
-        /** @var MediaExporter $exporter */
-        $exporter = self::getContainer()->get(MediaExporter::class);
-        $exporter->csvDir = $this->getContentBaseDir();
-        $exporter->exportMedias();
+        /** @var MediaSync $mediaSync */
+        $mediaSync = self::getContainer()->get(MediaSync::class);
+        $mediaSync->export('localhost.dev', force: true);
 
         // Remove 3 of 5 from CSV (keep only 1 and 4)
         $csvContent = "fileName,alt,tags\nmulti-del-1.txt,Multi Delete 1,\nmulti-del-4.txt,Multi Delete 4,\n";
         new Filesystem()->dumpFile($this->getMediaCsvPath(), $csvContent);
 
-        /** @var MediaSync $mediaSync */
-        $mediaSync = self::getContainer()->get(MediaSync::class);
         $mediaSync->import('localhost.dev');
 
         self::assertGreaterThanOrEqual(3, $mediaSync->getDeletedCount(), 'At least 3 media should be deleted');
