@@ -364,7 +364,11 @@ final class MediaCacheGeneratorCommandTest extends KernelTestCase
         $names = 'optimized-together-a.png,optimized-together-b.png';
         $dispatcher = $this->createMock(BackgroundTaskDispatcherInterface::class);
         $dispatcher->expects(self::once())->method('dispatch')
-            ->with(self::anything(), ['php', 'bin/console', 'pw:image:optimize', $names], 'pw:image:optimize');
+            ->with(self::anything(), self::logicalOr(
+                // The database returns the rows in the order it likes.
+                ['php', 'bin/console', 'pw:image:optimize', $names],
+                ['php', 'bin/console', 'pw:image:optimize', implode(',', array_reverse(explode(',', $names)))],
+            ), 'pw:image:optimize');
         $container = self::getContainer();
         $mediaStorage = $container->get(MediaStorageAdapter::class);
         $optimizerChain = new OptimizerChain();

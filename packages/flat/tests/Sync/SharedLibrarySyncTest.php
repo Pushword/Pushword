@@ -38,6 +38,9 @@ final class SharedLibrarySyncTest extends KernelTestCase
         self::bootKernel();
         $this->em = self::getContainer()->get('doctrine.orm.default_entity_manager');
         $this->em->getConnection()->beginTransaction();
+        // Take the write lock now: SQLite refuses it to a transaction that has only read once a
+        // background process, such as the image cache of an earlier test, has written meanwhile.
+        $this->em->getConnection()->executeStatement('UPDATE media SET id = id WHERE 1 = 0');
         $this->flatFileSync = self::getContainer()->get(FlatFileSync::class);
         $this->csvPath = self::getContainer()->get(FlatFileContentDirFinder::class)->getBaseDir().'/'.MediaExporter::CSV_FILE;
         $this->csvBackup = is_file($this->csvPath) ? (string) file_get_contents($this->csvPath) : null;
