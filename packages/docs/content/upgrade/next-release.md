@@ -81,3 +81,13 @@ returned `true` for to `runBackgroundOptimization()`. **Sites that always name a
 **Code that builds them by hand:** drop it. The page scanner no longer requires
 `symfony/css-selector` and `symfony/dom-crawler`. **Sites using them in their own code:**
 add them to their `composer.json`.
+
+## Static sites no longer receive the assets of the admin
+
+The next `pw:static` removes them from the `bundles` it copied, 28 MB per host. **Sites whose
+public pages load one:** list it in `static_assets`, for example `bundles/pushwordadmin`.
+
+## Media copied by earlier builds become symlinks
+
+With `static_symlink`, the next `pw:static` replaces them, which frees their disk space.
+**Sites that edit the files of `static/` in place:** back them up first.

@@ -75,17 +75,28 @@ class MediaGenerator extends AbstractGenerator implements IncrementalGeneratorIn
             ->notName(ImageScratchFile::NAME_PATTERN);
     }
 
-    private function targetExists(string $targetPath): bool
+    /**
+     * Neither a broken link counts, nor, for a target that must be a link to $linkedSource,
+     * the copy of a build made before the site switched to symlinks: no build updates that
+     * one any more, and a library left in every host is gigabytes. The caller writes both again.
+     */
+    private function targetExists(string $targetPath, ?string $linkedSource = null): bool
     {
-        // Check for broken symlinks: is_link() returns true but file_exists() returns false
-        if (is_link($targetPath) && ! $this->filesystem->exists($targetPath)) {
-            // Remove broken symlink so we can replace it with a real file
-            $this->filesystem->remove($targetPath);
-
+        $exists = $this->filesystem->exists($targetPath);
+        if (is_link($targetPath)) {
+            $isObsolete = ! $exists;
+        } elseif ($exists) {
+            $realSource = null === $linkedSource ? false : realpath($linkedSource);
+            $isObsolete = false !== $realSource && $realSource !== realpath($targetPath);
+        } else {
             return false;
         }
 
-        return is_link($targetPath) || $this->filesystem->exists($targetPath);
+        if ($isObsolete) {
+            $this->filesystem->remove($targetPath);
+        }
+
+        return ! $isObsolete;
     }
 
     /**
@@ -172,7 +183,7 @@ class MediaGenerator extends AbstractGenerator implements IncrementalGeneratorIn
 
             // Handle directories (image cache formats like md/, thumb/, xs/, etc.)
             if (is_dir($sourcePath) && ! is_link($sourcePath)) {
-                if ($this->targetExists($targetPath)) {
+                if ($this->targetExists($targetPath, $symlink ? $sourcePath : null)) {
                     // In incremental mode, update existing directories
                     if ($this->incremental && ! $symlink) {
                         $this->copyImageCacheIncremental($sourcePath, $targetPath);
@@ -198,7 +209,7 @@ class MediaGenerator extends AbstractGenerator implements IncrementalGeneratorIn
                     continue;
                 }
 
-                if ($this->targetExists($targetPath)) {
+                if ($this->targetExists($targetPath, $symlink ? $sourcePath : null)) {
                     continue;
                 }
 
@@ -297,16 +308,12 @@ class MediaGenerator extends AbstractGenerator implements IncrementalGeneratorIn
             $sourcePath = $sourceDir.'/'.$entry;
             $targetPath = $targetDir.'/'.$entry;
 
-            // In incremental mode, check modification time
-            if ($this->incremental && $this->targetExists($targetPath)) {
-                if (! $symlink && $this->isSourceNewer($sourcePath, $targetPath)) {
+            if ($this->targetExists($targetPath, $symlink ? $sourcePath : null)) {
+                // In incremental mode, check modification time
+                if ($this->incremental && ! $symlink && $this->isSourceNewer($sourcePath, $targetPath)) {
                     $this->filesystem->copy($sourcePath, $targetPath, true);
                 }
 
-                continue;
-            }
-
-            if ($this->targetExists($targetPath)) {
                 continue;
             }
 

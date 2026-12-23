@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace Pushword\StaticGenerator\Generator;
 
 use Override;
+use Symfony\Component\Finder\Finder;
 
 class CopierGenerator extends AbstractGenerator
 {
+    /** What a static site cannot use: 28 of the 34 MB of `bundles`, copied for each host. */
+    private const array ADMIN_BUNDLES = ['easyadmin', 'pushwordadmin', 'pushwordadminblockeditor'];
+
     #[Override]
     public function generate(?string $host = null): void
     {
@@ -69,6 +73,15 @@ class CopierGenerator extends AbstractGenerator
             $this->filesystem->remove($to);
         }
 
-        $this->filesystem->mirror($from, $to);
+        if ('bundles' !== $entry) {
+            $this->filesystem->mirror($from, $to);
+
+            return;
+        }
+
+        $assets = $this->app->getStringList('static_assets');
+        $unused = array_filter(self::ADMIN_BUNDLES, static fn (string $bundle): bool => ! \in_array('bundles/'.$bundle, $assets, true));
+        $this->filesystem->remove(array_map(static fn (string $bundle): string => $to.'/'.$bundle, $unused));
+        $this->filesystem->mirror($from, $to, Finder::create()->in($from)->ignoreDotFiles(false)->ignoreVCS(false)->exclude($unused));
     }
 }

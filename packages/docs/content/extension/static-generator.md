@@ -56,11 +56,18 @@ Whether media and assets are symlinked or copied into the output.
 `['media']` is the usual array form: media symlinked (fast, no extra disk), assets
 copied so they deploy independently. GitHub Pages (CNAME generator) always copies.
 
+After switching a site from copied to symlinked media, the next build, incremental or
+not, replaces the copies of the earlier ones.
+
 ### `static_assets`
 
 Files or folders of `public/` copied into the output. Default: `['assets', 'bundles']`.
 `static_assets_clean: true` empties the copied folders first, dropping stale hashed
 (Vite) files. `static_copy` is the deprecated name of `static_assets`.
+
+Copied, `bundles` leaves out the assets only the admin loads (`easyadmin`, `pushwordadmin`
+and `pushwordadminblockeditor`, 28 MB per host). To export one of them, list it too:
+`static_assets: ['assets', 'bundles', 'bundles/pushwordadmin']`.
 
 ### `static_html_max_age`
 

@@ -10,10 +10,13 @@ use League\Flysystem\FileAttributes;
 use League\Flysystem\FilesystemOperator;
 use Pushword\Core\Service\MediaCacheStorageAdapter;
 use Pushword\Core\Service\MediaStorageAdapter;
+use Pushword\Core\Site\SiteRegistry;
+use Pushword\StaticGenerator\Generator\AbstractGenerator;
 use Pushword\StaticGenerator\Generator\MediaGenerator;
 use Pushword\StaticGenerator\GeneratorBag;
 use ReflectionProperty;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\DependencyInjection\ParameterBag\ParameterBag;
 use Symfony\Component\Filesystem\Exception\IOException;
 use Symfony\Component\Filesystem\Filesystem;
 
@@ -155,6 +158,115 @@ final class MediaGeneratorTest extends KernelTestCase
         } finally {
             $filesystem->remove($staticDir);
         }
+    }
+
+    /** A site that switches to symlinks keeps its previous output: only the copies must go. */
+    public function testTheCopiesOfAnEarlierBuildBecomeSymlinks(): void
+    {
+        $filesystem = new Filesystem();
+        $root = sys_get_temp_dir().'/pushword-media-switch-'.uniqid();
+        $staticMediaDir = $root.'/static/media';
+        $filesystem->dumpFile($root.'/media/photo.jpg', 'original');
+        $filesystem->dumpFile($root.'/public/media/xs/photo.webp', 'variant');
+        $filesystem->dumpFile($root.'/public/media/xs/new.webp', 'new variant');
+        $filesystem->symlink('../../media/photo.jpg', $root.'/public/media/photo.jpg');
+        $filesystem->dumpFile($root.'/shared/linked.jpg', 'outside the library');
+        $filesystem->symlink('../../shared/linked.jpg', $root.'/public/media/linked.jpg');
+        $filesystem->dumpFile($staticMediaDir.'/photo.jpg', 'copy');
+        $filesystem->dumpFile($staticMediaDir.'/xs/photo.webp', 'copy');
+        $filesystem->dumpFile($staticMediaDir.'/by-hand.txt', 'not a media');
+
+        $generator = $this->getGenerator($root.'/static');
+        $siteConfig = self::getContainer()->get(SiteRegistry::class)->get('localhost.dev');
+        $this->setMediaDirs($generator, $root.'/media', $root.'/public/media');
+        $generator->setIncremental(true);
+
+        try {
+            $siteConfig->setCustomProperty('static_symlink', false);
+            $generator->generate('localhost.dev');
+            self::assertFalse(is_link($staticMediaDir.'/photo.jpg'));
+            self::assertFalse(is_link($staticMediaDir.'/linked.jpg'));
+            self::assertSame('outside the library', file_get_contents($staticMediaDir.'/linked.jpg'));
+            self::assertFalse(is_link($staticMediaDir.'/xs'));
+
+            $siteConfig->setCustomProperty('static_symlink', true);
+            $generator->generate('localhost.dev');
+            self::assertSame('../../media/photo.jpg', readlink($staticMediaDir.'/photo.jpg'));
+            self::assertSame('../../shared/linked.jpg', readlink($staticMediaDir.'/linked.jpg'));
+            self::assertSame('../../public/media/xs', readlink($staticMediaDir.'/xs'));
+            self::assertSame('new variant', file_get_contents($staticMediaDir.'/xs/new.webp'));
+            self::assertSame('original', file_get_contents($root.'/media/photo.jpg'));
+            self::assertSame('variant', file_get_contents($root.'/public/media/xs/photo.webp'));
+            self::assertSame('not a media', file_get_contents($staticMediaDir.'/by-hand.txt'));
+        } finally {
+            $siteConfig->setCustomProperty('static_symlink', false);
+            $filesystem->remove($root);
+        }
+    }
+
+    /** Written through a broken link, the copy would land wherever that link points. */
+    public function testAnIncrementalCopyWritesWhatChangedAndReplacesBrokenLinks(): void
+    {
+        $filesystem = new Filesystem();
+        $root = sys_get_temp_dir().'/pushword-media-copy-'.uniqid();
+        $staticMediaDir = $root.'/static/media';
+        foreach (['edited', 'unchanged', 'unlinked'] as $name) {
+            $filesystem->dumpFile($root.'/media/'.$name.'.jpg', 'original');
+        }
+
+        $filesystem->dumpFile($staticMediaDir.'/edited.jpg', 'published');
+        $filesystem->touch($staticMediaDir.'/edited.jpg', time() - 10);
+        $filesystem->dumpFile($staticMediaDir.'/unchanged.jpg', 'published');
+        $filesystem->touch($staticMediaDir.'/unchanged.jpg', time() + 10);
+        $filesystem->mkdir($root.'/elsewhere');
+        symlink('../../elsewhere/unlinked.jpg', $staticMediaDir.'/unlinked.jpg');
+
+        $generator = $this->getGenerator($root.'/static');
+        $this->setMediaDirs($generator, $root.'/media', $root.'/public/media');
+        $generator->setIncremental(true);
+
+        try {
+            $generator->generate('localhost.dev');
+            self::assertSame('original', file_get_contents($staticMediaDir.'/edited.jpg'));
+            self::assertSame('published', file_get_contents($staticMediaDir.'/unchanged.jpg'));
+            self::assertSame('original', file_get_contents($staticMediaDir.'/unlinked.jpg'));
+            self::assertFileDoesNotExist($root.'/elsewhere/unlinked.jpg');
+        } finally {
+            $filesystem->remove($root);
+        }
+    }
+
+    /** An output folder that holds the library itself: replacing a copy would delete the masters. */
+    public function testTheLibraryItselfIsNeverReplaced(): void
+    {
+        $filesystem = new Filesystem();
+        $root = sys_get_temp_dir().'/pushword-media-same-'.uniqid();
+        $filesystem->dumpFile($root.'/media/photo.jpg', 'original');
+        $filesystem->dumpFile($root.'/media/xs/photo.webp', 'variant');
+
+        $generator = $this->getGenerator($root);
+        $siteConfig = self::getContainer()->get(SiteRegistry::class)->get('localhost.dev');
+        $this->setMediaDirs($generator, $root.'/media', $root.'/media');
+
+        try {
+            $siteConfig->setCustomProperty('static_symlink', true);
+            $generator->generate('localhost.dev');
+            self::assertSame('original', file_get_contents($root.'/media/photo.jpg'));
+            self::assertSame('variant', file_get_contents($root.'/media/xs/photo.webp'));
+            self::assertFalse(is_link($root.'/media/xs'));
+        } finally {
+            $siteConfig->setCustomProperty('static_symlink', false);
+            $filesystem->remove($root);
+        }
+    }
+
+    private function setMediaDirs(MediaGenerator $generator, string $mediaDir, string $mediaCacheDir): void
+    {
+        new ReflectionProperty(AbstractGenerator::class, 'params')->setValue($generator, new ParameterBag([
+            'pw.public_media_dir' => 'media',
+            'pw.media_dir' => $mediaDir,
+            'pw.media_cache_dir' => $mediaCacheDir,
+        ]));
     }
 
     private function getGenerator(string $staticDir): MediaGenerator
