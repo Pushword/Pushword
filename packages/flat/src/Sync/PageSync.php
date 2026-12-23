@@ -152,9 +152,11 @@ final class PageSync
         // Reuse pages loaded by finishImport() to avoid extra findByHost queries
         $allPages = $this->pageImporter->getLoadedPages() ?? $this->pageRepository->findByHost($mainHost);
 
-        // 4. Delete pages that no longer have .md files (skip for targeted page sync)
+        // 4. Delete pages that no longer have .md files (skip for targeted page sync).
+        // A host without any file lives in the database alone: nothing to delete, and a first
+        // file, written for a new page, would have the next import delete all the others.
         $newPages = [];
-        if ([] === $pageSlugs) {
+        if ([] === $pageSlugs && ($this->pageImporter->hasImportedPages() || $this->redirectionImporter->hasIndexData())) {
             // Forced, the import mirrors the files whatever the admin did since
             $lastSyncTime = $force ? 0 : $this->stateManager->getLastSyncTime('page', $mainHost);
             $newPages = array_filter($allPages, static fn (Page $page): bool => SyncStateManager::isNewSince($lastSyncTime, $page->createdAt));
@@ -520,11 +522,6 @@ final class PageSync
      */
     private function deleteMissingPages(array $allPages, array $newPages): array
     {
-        // Only delete if we imported at least one page
-        if (! $this->pageImporter->hasImportedPages() && ! $this->redirectionImporter->hasIndexData()) {
-            return $allPages;
-        }
-
         $importedSlugSet = array_flip($this->pageImporter->getImportedSlugs());
         $redirectionSlugSet = array_flip($this->redirectionImporter->getImportedSlugs());
         $yamlErrorSlugSet = array_flip($this->yamlErrorSlugs);

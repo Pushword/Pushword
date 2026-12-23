@@ -20,6 +20,13 @@ use Symfony\Component\Filesystem\Filesystem;
 #[Group('serial')]
 final class FlatCommandTest extends KernelTestCase
 {
+    protected function setUp(): void
+    {
+        // Exported by another class before its pages were imported, this host lost its files.
+        $contentDir = self::getContainer()->get(FlatFileContentDirFinder::class)->get('pushword.piedweb.com');
+        new Filesystem()->mirror(__DIR__.'/../../docs/content', $contentDir);
+    }
+
     public function testBackupOnlyRunsOnSqlite(): void
     {
         $application = new Application(self::createKernel());

@@ -21,6 +21,7 @@ use ReflectionMethod;
 use function Safe\file_get_contents;
 
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Filesystem\Filesystem;
 
 /**
  * Tests for PageSync covering redirection sync, page deletion, and edge cases.
@@ -415,12 +416,14 @@ final class PageSyncTest extends KernelTestCase
         $mdFilePath = $contentDir.'/temp-page-for-deletion-test.md';
         self::assertFileExists($mdFilePath, 'MD file should be created after export');
 
-        // Delete the .md file
+        // Delete the .md file; without any redirection either, the other files tell it is gone
         unlink($mdFilePath);
-        self::assertFileDoesNotExist($mdFilePath);
+        $redirections = file_get_contents($contentDir.'/redirection.csv');
+        unlink($contentDir.'/redirection.csv');
 
         // Import
         $this->pageSync->import('localhost.dev');
+        file_put_contents($contentDir.'/redirection.csv', $redirections);
 
         // Verify page was deleted
         $this->em->clear();
@@ -468,6 +471,76 @@ final class PageSyncTest extends KernelTestCase
         $this->em->remove($redirection);
         $this->em->flush();
         $this->pageSync->export('localhost.dev', true);
+    }
+
+    /** Its first file, written for the page just created, had the next import delete all the others. */
+    public function testAHostWithoutAnyFileKeepsItsPages(): void
+    {
+        $host = 'admin-block-editor.test';
+        $contentDir = self::getContainer()->get(FlatFileContentDirFinder::class)->get($host);
+        $filesystem = new Filesystem();
+        $filesystem->remove($contentDir);
+        $filesystem->mkdir($contentDir);
+        $stateManager = self::getContainer()->get(SyncStateManager::class);
+        new ReflectionMethod($stateManager, 'saveState')->invoke($stateManager, ['page' => time() - 60], $host);
+        $page = new Page();
+        $page->slug = 'new-in-admin';
+        $page->host = $host;
+        $page->locale = 'en';
+        $page->h1 = 'Created in the admin';
+        $page->mainContent = 'Location: /elsewhere 302';
+        $this->em->persist($page);
+        $this->em->flush();
+        $slugs = array_map(static fn (Page $page): string => $page->slug, $this->pageRepo->findByHost($host));
+        self::assertGreaterThan(1, \count($slugs));
+
+        try {
+            $this->pageSync->import($host);
+            $this->pageSync->import($host);
+
+            self::assertSame($slugs, array_map(static fn (Page $page): string => $page->slug, $this->pageRepo->findByHost($host)));
+            self::assertFileDoesNotExist($contentDir.'/redirection.csv');
+        } finally {
+            $filesystem->remove($contentDir.'/redirection.csv');
+            $this->em->remove($page);
+            $this->em->flush();
+        }
+    }
+
+    /** Without any page file, redirection.csv alone still mirrors the host. */
+    public function testAHostOfRedirectionsAloneDeletesThePagesItNoLongerLists(): void
+    {
+        $host = 'admin-block-editor.test';
+        $contentDir = self::getContainer()->get(FlatFileContentDirFinder::class)->get($host);
+        $filesystem = new Filesystem();
+        $filesystem->remove($contentDir);
+        $filesystem->mkdir($contentDir);
+        file_put_contents($contentDir.'/redirection.csv', "slug,target,code\nlisted-redirection,/elsewhere,302\n");
+        // The fixtures, created since then, are kept
+        $stateManager = self::getContainer()->get(SyncStateManager::class);
+        new ReflectionMethod($stateManager, 'saveState')->invoke($stateManager, ['page' => strtotime('2001-01-01')], $host);
+        $page = new Page();
+        $page->slug = 'no-longer-listed';
+        $page->host = $host;
+        $page->locale = 'en';
+        $page->createdAt = new DateTime('2000-01-01');
+        $this->em->persist($page);
+        $this->em->flush();
+
+        try {
+            $this->pageSync->import($host);
+
+            self::assertSame(1, $this->pageSync->getDeletedCount());
+            self::assertNull($this->pageRepo->findOneBy(['slug' => 'no-longer-listed', 'host' => $host]));
+        } finally {
+            $filesystem->remove($contentDir);
+            $filesystem->mkdir($contentDir);
+            $redirection = $this->pageRepo->findOneBy(['slug' => 'listed-redirection', 'host' => $host]);
+            if (null !== $redirection) {
+                $this->em->remove($redirection);
+                $this->em->flush();
+            }
+        }
     }
 
     /**
