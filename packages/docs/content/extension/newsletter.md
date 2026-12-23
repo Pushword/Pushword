@@ -41,7 +41,9 @@ page loads, so nothing per-visitor (above all the CSRF token) is baked into a
 statically generated page. `@pushword/js-helper` does both steps: `liveBlock()`
 swaps the placeholder for the form fetched from its `data-live` URL, then binds
 the returned `.live-form`, posts it in the background and replaces it with the
-response. **Without js-helper, no form appears.**
+response. A refusal keeps the form and shows its message below the button
+([when a submission fails](/extension/conversation#when-a-submission-fails)).
+**Without js-helper, no form appears.**
 
 The third argument names where the form sits and is stored on the contact as the
 opt-in source. It defaults to the slug of the page the form was rendered on, so

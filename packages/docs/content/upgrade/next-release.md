@@ -1,5 +1,5 @@
 ---
-title: 'pw:version:prune also removes the history of deleted pages; a forced flat import keeps page ids, and a flat sync what the admin created since the last one; photos added by a flat sync get their variants; the search index is updated after the response; only *.twig files are compiled at warmup'
+title: 'pw:version:prune also removes the history of deleted pages; a forced flat import keeps page ids, and a flat sync what the admin created since the last one; photos added by a flat sync get their variants; the search index is updated after the response; only *.twig files are compiled at warmup; a refused form can be sent again and says why'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -35,7 +35,7 @@ belongs in the feature doc, which you link to instead.
 Several changes land here between two tags: append to the file, do not replace it.
 -->
 
-**Concerns:** `pushword/core`, `pushword/flat`, `pushword/link-improver`, `pushword/page-scanner`, `pushword/search`, `pushword/static-generator`, `pushword/version`
+**Concerns:** `pushword/core`, `pushword/flat`, `pushword/link-improver`, `pushword/page-scanner`, `pushword/search`, `pushword/static-generator`, `pushword/version`, `@pushword/js-helper`
 
 ## `pw:version:prune` also removes the history of deleted pages
 
@@ -114,3 +114,10 @@ public pages load one:** list it in `static_assets`, for example `bundles/pushwo
 
 With `static_symlink`, the next `pw:static` replaces them, which frees their disk space.
 **Sites that edit the files of `static/` in place:** back them up first.
+
+## A refused form can be sent again and says why
+
+The submit button comes back and the message of the server is shown. **Every site using
+js-helper:** run `yarn upgrade @pushword/js-helper`, rebuild the assets, and add
+`data-live-error="…"` to `<body>` for [the failures without a message](/extension/conversation#when-a-submission-fails).
+**Sites that show their own on `live-block-forbidden`:** remove one of the two.

@@ -431,6 +431,204 @@ describe('liveBlock — sendForm', () => {
   })
 })
 
+describe('liveBlock — sendForm refused', () => {
+  const alert = '<div role="status">This email is not valid.</div>'
+  const errorPage = '<!-- 500 --><!DOCTYPE html><html><body>Oops</body></html>'
+  const refusal = (body, status = 400) => ({
+    ok: false,
+    status,
+    headers: new Headers(),
+    text: () => Promise.resolve(body),
+  })
+  const message = () => document.querySelector('[data-live-form-error]')
+  let block, form, button
+
+  function send() {
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+  }
+
+  async function sendAndFail() {
+    send()
+    expect(form.contains(button)).toBe(false)
+    expect(form.querySelector('.animate-spin')).not.toBeNull()
+    await vi.waitFor(() => expect(form.contains(button)).toBe(true))
+    expect(form.querySelector('.animate-spin')).toBeNull()
+    expect(block.dataset.submitting).toBeUndefined()
+  }
+
+  beforeEach(() => {
+    document.body.innerHTML = ''
+    document.body.removeAttribute('data-live-error')
+    vi.restoreAllMocks()
+    ;({ block, form } = makeLiveFormBlock('/submit'))
+    button = document.createElement('button')
+    button.type = 'submit'
+    button.textContent = 'Subscribe'
+    form.appendChild(button)
+    liveBlock()
+  })
+
+  afterEach(() => document.body.removeAttribute('data-live-error'))
+
+  it('gives the button back, keeps what was typed and shows the message of the server', async () => {
+    document.body.setAttribute('data-live-error', 'Sending failed.')
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(refusal(alert)))
+    form.elements.field.value = 'typed'
+
+    await sendAndFail()
+
+    expect(button.textContent).toBe('Subscribe')
+    expect(form.elements.field.value).toBe('typed')
+    expect(message().innerHTML).toBe(alert)
+    expect(message().getAttribute('role')).toBe('alert')
+    expect(form.lastElementChild).toBe(message())
+  })
+
+  it('shows the error before live-block-forbidden, so a listener can replace it', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(refusal(alert)))
+    let seen = null
+    block.addEventListener('live-block-forbidden', () => (seen = message()?.textContent))
+
+    await sendAndFail()
+
+    await vi.waitFor(() => expect(seen).toBe('This email is not valid.'))
+  })
+
+  it.each([
+    ['an error page', errorPage],
+    ['a bare document', '<html lang="en">login</html>'],
+    ['another form', '<div><form action="/login"></form></div>'],
+    ['plain text', 'Too many <b>submissions</b>'],
+    ['an empty body', ''],
+  ])('falls back to the text of the page when the server answers %s', async (_, body) => {
+    document.body.setAttribute('data-live-error', 'Sending <b>failed</b>.')
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(refusal(body, 500)))
+
+    await sendAndFail()
+
+    expect(message().textContent).toBe('Sending <b>failed</b>.')
+  })
+
+  it('gives the button back without a message when neither side has one', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(refusal(errorPage, 500)))
+
+    await sendAndFail()
+
+    expect(message()).toBeNull()
+  })
+
+  it('recovers from a network failure', async () => {
+    document.body.setAttribute('data-live-error', 'Sending failed.')
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+
+    await sendAndFail()
+
+    expect(message().textContent).toBe('Sending failed.')
+  })
+
+  it('drops the message on the next attempt, which can succeed', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(refusal(alert))
+      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve('<p>thank you</p>') })
+    vi.stubGlobal('fetch', fetchMock)
+    await sendAndFail()
+
+    send()
+
+    expect(message()).toBeNull()
+    await vi.waitFor(() => expect(document.body.innerHTML).toBe('<p>thank you</p>'))
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('returns the focus to the button it was on', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(refusal(alert)))
+    button.focus()
+
+    await sendAndFail()
+
+    expect(document.activeElement).toBe(button)
+  })
+
+  it.each([
+    ['stayed in the field', false],
+    ['moved to the field meanwhile', true],
+  ])('leaves the focus alone when it %s', async (_, startsOnButton) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(refusal(alert)))
+    ;(startsOnButton ? button : form.elements.field).focus()
+
+    send()
+    form.elements.field.focus()
+    await vi.waitFor(() => expect(form.contains(button)).toBe(true))
+
+    expect(document.activeElement).toBe(form.elements.field)
+  })
+
+  it('does not give the button a focus it did not have', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(refusal(alert)))
+    expect(document.activeElement).toBe(document.body)
+
+    await sendAndFail()
+
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('sends once while the first submission is pending', () => {
+    const fetchMock = vi.fn().mockReturnValue(new Promise(() => {}))
+    vi.stubGlobal('fetch', fetchMock)
+
+    send()
+    send()
+
+    expect(fetchMock).toHaveBeenCalledOnce()
+    expect(form.querySelector('.animate-spin')).not.toBeNull()
+    expect(form.contains(button)).toBe(false)
+  })
+
+  it('posts the typed values to the form action, with credentials', () => {
+    const fetchMock = vi.fn().mockReturnValue(new Promise(() => {}))
+    vi.stubGlobal('fetch', fetchMock)
+    form.elements.field.value = 'typed'
+
+    send()
+
+    const [url, options] = fetchMock.mock.calls[0]
+    expect(url).toBe(form.action)
+    expect(options.method).toBe('POST')
+    expect(options.credentials).toBe('include')
+    expect(options.body).toBeInstanceOf(FormData)
+    expect(options.body.get('field')).toBe('typed')
+  })
+
+  it('shows a fragment preceded by whitespace as a message', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(refusal('\n  \t' + alert)))
+
+    await sendAndFail()
+
+    expect(message().textContent.trim()).toBe('This email is not valid.')
+  })
+
+  it('puts the loader in place of the submit button, not of an earlier plain button', async () => {
+    const other = document.createElement('button')
+    other.type = 'button'
+    button.before(other)
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(refusal(alert)))
+
+    await sendAndFail()
+
+    expect(form.contains(other)).toBe(true)
+  })
+
+  it('handles a button without a type attribute', async () => {
+    button.removeAttribute('type')
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(refusal(alert)))
+
+    await sendAndFail()
+
+    expect(message()).not.toBeNull()
+  })
+})
+
 // Last on purpose: the first liveBlock() run with window.htmx present installs
 // the module-level bridge, whose listeners must not exist during legacy tests.
 describe('liveBlock — htmx 4 alias & bridge', () => {

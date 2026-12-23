@@ -80,6 +80,20 @@ query string. A **homepage** form's `referring` ends in `/` (empty slug), so a r
 gets rewritten in flight. Set `false` only where no homepage carries a form, or where the
 proxied paths are exempt from that redirect.
 
+### When a submission fails
+
+js-helper gives the submit button back, keeps what was typed and shows a message at the end
+of the form. The message is the answer of the endpoint when that is an HTML fragment (the
+newsletter's own refusals). For an error page or a network failure, it is the text of the
+closest `data-live-error`, which one attribute in the base template sets for every form:
+
+```twig
+<body data-live-error="{{ 'formSendingFailed'|trans }}">
+```
+
+Without that attribute the button comes back with no message. The message element carries
+`data-live-form-error` for styling.
+
 ### Spam protection
 
 Every form the `pushword_conversation` route serves gets three checks, whether it is a

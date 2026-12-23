@@ -132,47 +132,85 @@ export function liveBlock(liveBlockAttribute = 'live', liveFormSelector = '.live
   const htmlLoader =
     '<div>' + spinner.replace('border-gray-50', 'border-gray-800') + '</div>'
 
+  // Swaps the submit button for the loader and returns what puts it back.
   var setLoader = function (form) {
-    var $submitButton = getSubmitButton(form)
-    if ($submitButton !== undefined) {
-      //var initialButton = $submitButton.outerHTML;
-      $submitButton.innerHTML = ''
-      $submitButton.outerHTML = htmlLoader
+    var submitButton = getSubmitButton(form)
+    if (!submitButton) return function () {}
+    var hadFocus = document.activeElement === submitButton
+    var loader = document.createRange().createContextualFragment(htmlLoader).firstChild
+    submitButton.replaceWith(loader)
+    return function () {
+      loader.replaceWith(submitButton)
+      // Removing the focused button sent the focus to <body>; leave it alone if
+      // the person has moved on since.
+      if (hadFocus && document.activeElement === document.body) submitButton.focus()
     }
+  }
+
+  // An endpoint words its own refusal as a fragment (the newsletter's alert).
+  // A whole error page, or another form, is not a message to show in this one.
+  var isMessage = function (body) {
+    return /^\s*</.test(body) && !/<(!doctype|html|body|form)[\s>]/i.test(body)
+  }
+
+  var showFormError = function (formElement, liveFormBlock, body) {
+    var fallback = liveFormBlock.closest('[data-' + liveBlockAttribute + '-error]')
+    if (!isMessage(body) && !fallback) return
+    var error = document.createElement('div')
+    error.className = 'mt-3 text-sm text-red-700'
+    error.setAttribute('data-' + liveBlockAttribute + '-form-error', '')
+    error.setAttribute('role', 'alert')
+    if (isMessage(body)) error.innerHTML = body
+    else error.textContent = fallback.getAttribute('data-' + liveBlockAttribute + '-error')
+    formElement.append(error)
   }
 
   var sendForm = function (form, liveFormBlock) {
     if (liveFormBlock.dataset.submitting) return
     liveFormBlock.dataset.submitting = '1'
-    setLoader(form)
+    var formElement = form.srcElement
+    var url = formElement.action
+    formElement
+      .querySelectorAll('[data-' + liveBlockAttribute + '-form-error]')
+      .forEach((error) => error.remove())
+    var restoreButton = setLoader(form)
 
-    var formData = new FormData(form.srcElement)
-    fetch(form.srcElement.action, {
+    // The form stays in place with what was typed, ready to be sent again.
+    var fail = function (body) {
+      restoreButton()
+      delete liveFormBlock.dataset.submitting
+      showFormError(formElement, liveFormBlock, body)
+    }
+
+    var formData = new FormData(formElement)
+    fetch(url, {
       method: 'POST',
       body: formData,
       credentials: 'include',
     })
       .then(function (response) {
-        if (!response.ok) {
+        return response.text().then(function (body) {
+          if (response.ok) {
+            liveFormBlock.outerHTML = body
+            document.dispatchEvent(new Event('DOMChanged'))
+            return
+          }
+          fail(body)
           liveFormBlock.dispatchEvent(
             new CustomEvent('live-block-forbidden', {
               bubbles: true,
               detail: {
                 status: response.status,
-                url: form.srcElement.action,
+                url: url,
                 retryAfter: response.headers.get('Retry-After'),
               },
             }),
           )
-          delete liveFormBlock.dataset.submitting
-          return null
-        }
-        return response.text()
+        })
       })
-      .then(function (body) {
-        if (body === null) return
-        liveFormBlock.outerHTML = body
-        document.dispatchEvent(new Event('DOMChanged'))
+      // No answer at all: the network dropped, or CORS hid the response.
+      .catch(function () {
+        fail('')
       })
   }
 
