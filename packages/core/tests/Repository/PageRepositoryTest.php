@@ -9,6 +9,7 @@ use Doctrine\ORM\PersistentCollection;
 use Iterator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use Pushword\Admin\Controller\PageCheatSheetCrudController;
 use Pushword\Core\Entity\Page;
 use Pushword\Core\Repository\PageRepository;
 use Pushword\Core\Tests\Perf\QueryCountingTrait;
@@ -924,6 +925,164 @@ final class PageRepositoryTest extends KernelTestCase
         self::assertSame(0, $this->countQueries(static fn () => self::assertSame($state, $pageRepository->getPublishedCorpusState('localhost.dev'))));
         $pageRepository->pinLightCache();
         self::assertSame(1, $this->countQueries(static fn (): array => $pageRepository->getPublishedCorpusState('localhost.dev')), 'a new build reads the corpus again');
+    }
+
+    /** A scan has the whole host in memory: the menu of each page it renders must cost nothing. */
+    public function testAWarmedHostGivesTheSamePublishedPagesWithoutQuerying(): void
+    {
+        $pageRepository = $this->pageRepository();
+        $pages = $this->persistPages([
+            'warmed-online' => new DateTime('-1 day'),
+            'warmed-draft' => null,
+            'warmed-scheduled' => new DateTime('+1 day'),
+            'warmed-redirection' => new DateTime('-1 day'),
+            'warmed-missing' => new DateTime('-1 day'),
+            PageCheatSheetCrudController::CHEATSHEET_SLUG => new DateTime('-1 day'),
+        ]);
+        $pages['warmed-redirection']->mainContent = 'Location: /homepage 301';
+        $entityManager = self::getContainer()->get('doctrine.orm.default_entity_manager');
+        $entityManager->flush();
+        $lookup = static fn (): array => array_map(
+            static fn (string $slug): ?string => $pageRepository->findPublishedPage($slug, 'localhost.dev')?->slug,
+            [...array_keys($pages), 'warmed-unknown'],
+        );
+
+        try {
+            $queried = $lookup();
+            self::assertSame(['warmed-online', null, null, null, 'warmed-missing', null, null], $queried);
+
+            $pageRepository->warmupSlugCache('localhost.dev');
+            $this->startCountingQueries($entityManager->getConnection());
+            self::assertSame(0, $this->countQueries(static fn () => self::assertSame($queried, $lookup())));
+
+            // Left out of a static build, this one must not be linked, warmed or not.
+            $pageRepository->setMissingStaticPages([(int) $pages['warmed-missing']->id]);
+            self::assertSame(['warmed-online', null, null, null, null, null, null], $lookup());
+        } finally {
+            $pageRepository->setMissingStaticPages([]);
+            $this->removePages($pages);
+        }
+    }
+
+    public function testTheUnpublishedTargetsOfABodyTakeOneQuery(): void
+    {
+        $pageRepository = $this->pageRepository();
+        $pages = $this->persistPages([
+            'linked-online' => new DateTime('-1 day'),
+            'linked-draft' => null,
+            'linked-scheduled' => new DateTime('+1 day'),
+            'linked-elsewhere' => null,
+        ]);
+        $pages['linked-elsewhere']->host = 'pushword.piedweb.com';
+        $entityManager = self::getContainer()->get('doctrine.orm.default_entity_manager');
+        $entityManager->flush();
+        $links = [
+            'localhost.dev' => ['linked-online', 'linked-draft', 'linked-scheduled', 'linked-unknown'],
+            'pushword.piedweb.com' => ['linked-draft', 'linked-elsewhere'],
+        ];
+        $this->startCountingQueries($entityManager->getConnection());
+
+        try {
+            self::assertSame(1, $this->countQueries(static fn () => self::assertEquals(
+                [
+                    'localhost.dev' => ['linked-draft' => true, 'linked-scheduled' => true],
+                    'pushword.piedweb.com' => ['linked-elsewhere' => true],
+                ],
+                $pageRepository->findUnpublishedAmong($links),
+            )));
+            self::assertSame(0, $this->countQueries(static fn () => self::assertSame([], $pageRepository->findUnpublishedAmong([]))));
+        } finally {
+            $this->removePages($pages);
+        }
+    }
+
+    public function testTheVariantsOfABodyComeWithTheirMaster(): void
+    {
+        $pageRepository = $this->pageRepository();
+        $pages = $this->persistPages([
+            'linked-master' => new DateTime('-1 day'),
+            'linked-variant' => new DateTime('-1 day'),
+            'linked-elsewhere' => new DateTime('-1 day'),
+        ]);
+        $pages['linked-variant']->variantOf = $pages['linked-master'];
+        $pages['linked-elsewhere']->host = 'pushword.piedweb.com';
+        $pages['linked-elsewhere']->variantOf = $pages['linked-master'];
+        $entityManager = self::getContainer()->get('doctrine.orm.default_entity_manager');
+        $entityManager->flush();
+        $this->startCountingQueries($entityManager->getConnection());
+
+        try {
+            $master = ['slug' => 'linked-master', 'host' => 'localhost.dev'];
+            self::assertSame(1, $this->countQueries(static fn () => self::assertEquals(
+                ['localhost.dev' => ['linked-variant' => $master], 'pushword.piedweb.com' => ['linked-elsewhere' => $master]],
+                $pageRepository->findVariantMastersAmong([
+                    'localhost.dev' => ['linked-master', 'linked-variant', 'linked-unknown'],
+                    'pushword.piedweb.com' => ['linked-elsewhere', 'linked-variant'],
+                ]),
+            )));
+            self::assertSame(0, $this->countQueries(static fn () => self::assertSame([], $pageRepository->findVariantMastersAmong([]))));
+        } finally {
+            $this->removePages($pages);
+        }
+    }
+
+    public function testAnAliasIsNotAPageSlug(): void
+    {
+        $pageRepository = $this->pageRepository();
+        $pages = $this->persistPages(['renamed-page' => new DateTime('-1 day')]);
+        $pages['renamed-page']->redirectFrom = ['former-page' => 301];
+        $entityManager = self::getContainer()->get('doctrine.orm.default_entity_manager');
+        $entityManager->flush();
+        $entityManager->clear();
+
+        try {
+            self::assertTrue($pageRepository->isPageSlug('renamed-page', 'localhost.dev'));
+            self::assertTrue($pageRepository->hasSlug('former-page', 'localhost.dev'));
+            self::assertFalse($pageRepository->isPageSlug('former-page', 'localhost.dev'));
+            self::assertFalse($pageRepository->isPageSlug('renamed-page', ''));
+        } finally {
+            $this->removePages($pages);
+        }
+    }
+
+    /**
+     * @param array<string, ?DateTime> $publishedAt by slug
+     *
+     * @return array<string, Page>
+     */
+    private function persistPages(array $publishedAt): array
+    {
+        $entityManager = self::getContainer()->get('doctrine.orm.default_entity_manager');
+        $pages = [];
+        foreach ($publishedAt as $slug => $date) {
+            $page = new Page();
+            $page->slug = $slug;
+            $page->h1 = $slug;
+            $page->host = 'localhost.dev';
+            $page->locale = 'en';
+            $page->mainContent = 'Content of '.$slug;
+            $page->publishedAt = $date;
+            $entityManager->persist($page);
+            $pages[$slug] = $page;
+        }
+
+        $entityManager->flush();
+
+        return $pages;
+    }
+
+    /** @param array<string, Page> $pages */
+    private function removePages(array $pages): void
+    {
+        $entityManager = self::getContainer()->get('doctrine.orm.default_entity_manager');
+        // A variant goes before the master it was created after.
+        foreach (array_reverse($pages) as $page) {
+            $managed = $entityManager->find(Page::class, $page->id);
+            self::assertNotNull($managed);
+            $entityManager->remove($managed);
+        }
+
+        $entityManager->flush();
     }
 
     /** Only a pinned build, a single host and a plain slug are memoized. */

@@ -96,13 +96,11 @@ final readonly class HtmlLinkMultisite implements FilterInterface
             return $href;
         }
 
-        $page = $this->pageRepository->getPageBySlug($slug, $currentPage->host);
-
-        if (! $page instanceof Page) {
+        if (! $this->pageRepository->isPageSlug($slug, $currentPage->host)) {
             return $href;
         }
 
-        return $this->router->generate($page).$hrefHashPart;
+        return $this->router->generate($slug, host: $currentPage->host).$hrefHashPart;
     }
 
     private function extractSlug(string $href): string

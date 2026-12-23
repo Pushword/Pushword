@@ -280,6 +280,87 @@ class PageRepository extends ServiceEntityRepository implements ObjectRepository
         return isset($this->slugSets[$host][$slug]) || isset($this->redirectFromMaps[$host][$slug]);
     }
 
+    /** Whether a page of the host is stored under this very slug, redirect aliases excluded. */
+    public function isPageSlug(string $slug, string $host): bool
+    {
+        return $this->hasSlug($slug, $host) && isset($this->slugSets[$host][$slug]);
+    }
+
+    /**
+     * Among the pages a body links to, those not online right now.
+     *
+     * One scalar query per body: every page rendered asks for all its links, and loading
+     * each target, content included, only to read a date was 5 % of a build.
+     *
+     * @param array<string, string[]> $slugsByHost
+     *
+     * @return array<string, array<string, true>> host => slug => true
+     */
+    public function findUnpublishedAmong(array $slugsByHost): array
+    {
+        if ([] === $slugsByHost) {
+            return [];
+        }
+
+        /** @var list<array{host: string, slug: string}> $rows */
+        $rows = $this->selectAmong($slugsByHost)
+            ->andWhere('p.publishedAt IS NULL OR p.publishedAt > :now')
+            ->setParameter('now', new DateTime(), 'datetime')
+            ->getQuery()
+            ->getArrayResult();
+
+        $unpublished = [];
+        foreach ($rows as $row) {
+            $unpublished[$row['host']][$row['slug']] = true;
+        }
+
+        return $unpublished;
+    }
+
+    /**
+     * Among the pages a body links to, the variants, each with the master it consolidates into.
+     *
+     * @param array<string, string[]> $slugsByHost
+     *
+     * @return array<string, array<string, array{slug: string, host: string}>> host => variant slug => master
+     */
+    public function findVariantMastersAmong(array $slugsByHost): array
+    {
+        if ([] === $slugsByHost) {
+            return [];
+        }
+
+        /** @var list<array{host: string, slug: string, masterHost: string, masterSlug: string}> $rows */
+        $rows = $this->selectAmong($slugsByHost)
+            ->innerJoin('p.variantOf', 'master')
+            ->addSelect('master.host AS masterHost', 'master.slug AS masterSlug')
+            ->getQuery()
+            ->getArrayResult();
+
+        $masters = [];
+        foreach ($rows as $row) {
+            $masters[$row['host']][$row['slug']] = ['slug' => $row['masterSlug'], 'host' => $row['masterHost']];
+        }
+
+        return $masters;
+    }
+
+    /**
+     * Matches any of these slugs on any of these hosts: a superset, which the caller
+     * indexes by host and slug, in exchange for one query whatever the number of hosts.
+     *
+     * @param non-empty-array<string, string[]> $slugsByHost
+     */
+    private function selectAmong(array $slugsByHost): QueryBuilder
+    {
+        return $this->createQueryBuilder('p')
+            ->select('p.host AS host', 'p.slug AS slug')
+            ->where('p.host IN (:hosts)')
+            ->andWhere('p.slug IN (:slugs)')
+            ->setParameter('hosts', array_map(strval(...), array_keys($slugsByHost)))
+            ->setParameter('slugs', array_values(array_unique(array_merge(...array_values($slugsByHost)))));
+    }
+
     /**
      * Return the redirect target for a slug, or null if the slug is unknown
      * or not a redirect. Triggers warmup on first call per host.
@@ -429,11 +510,18 @@ class PageRepository extends ServiceEntityRepository implements ObjectRepository
      * A static build asks for the same few pages (menu, footer) on every page it
      * renders and clears the EntityManager in between: while the corpus is pinned,
      * the slugs asked for repeatedly are reloaded together instead of one by one.
+     * A scan holds the whole host in memory: it queries nothing.
      *
      * @param string|string[] $host
      */
     public function findPublishedPage(string $slug, string|array $host): ?Page
     {
+        if (\is_string($host) && isset($this->warmedHosts[$host]) && [] === $this->missingStaticPages) {
+            $page = PageCheatSheetCrudController::CHEATSHEET_SLUG === $slug ? null : $this->slugCache[$host][$slug] ?? null;
+
+            return true === $page?->isPublished() && 0 !== stripos($page->mainContent, 'Location:') ? $page : null;
+        }
+
         if (! $this->lightCachePinned || ! \is_string($host) || '' === $host || 1 !== preg_match('#^[a-z0-9_/.-]+$#D', $slug)) {
             return $this->getPublishedPages($host, ['slug', '=', $slug], limit: 1, withRedirection: false)[0] ?? null;
         }

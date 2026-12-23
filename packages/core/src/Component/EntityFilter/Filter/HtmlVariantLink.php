@@ -6,6 +6,7 @@ namespace Pushword\Core\Component\EntityFilter\Filter;
 
 use Pushword\Core\Component\EntityFilter\Attribute\AsFilter;
 use Pushword\Core\Component\EntityFilter\Manager;
+use Pushword\Core\Component\EntityFilter\ValueObject\LinkTarget;
 use Pushword\Core\Entity\Page;
 use Pushword\Core\Repository\PageRepository;
 use Pushword\Core\Router\PushwordRouteGenerator;
@@ -46,67 +47,35 @@ final readonly class HtmlVariantLink implements FilterInterface
             return $body;
         }
 
+        $masters = $this->pageRepository->findVariantMastersAmong(LinkTarget::slugsByHost($body, $page));
+        if ([] === $masters) {
+            return $body;
+        }
+
         return preg_replace_callback(
             HtmlUnpublishedLink::HTML_REGEX,
-            fn (array $match): string => $this->maybeRewriteVariantLink($match, $page),
+            fn (array $match): string => $this->maybeRewriteVariantLink($match, $page, $masters),
             $body
         ) ?? $body;
     }
 
     /**
-     * @param array<int|string, string> $match
+     * @param array<int|string, string>                                       $match
+     * @param array<string, array<string, array{slug: string, host: string}>> $masters host => variant slug => its master
      */
-    private function maybeRewriteVariantLink(array $match, Page $currentPage): string
+    private function maybeRewriteVariantLink(array $match, Page $currentPage, array $masters): string
     {
-        $target = $this->resolveTargetPage($match['href'], $currentPage);
-
-        $master = $target?->variantOf;
-        if (! $master instanceof Page) {
+        $target = LinkTarget::fromHref($match['href'], $currentPage);
+        $master = $target instanceof LinkTarget ? $masters[$target->host][$target->slug] ?? null : null;
+        if (null === $master) {
             return $match[0];
         }
 
         $quote = $match['quote'];
-        $masterUrl = htmlspecialchars($this->routeGenerator->generate($master), \ENT_QUOTES | \ENT_HTML5);
+        $masterUrl = htmlspecialchars($this->routeGenerator->generate($master['slug'], host: $master['host']), \ENT_QUOTES | \ENT_HTML5);
         $variantUrl = htmlspecialchars($match['href'], \ENT_QUOTES | \ENT_HTML5);
 
         return '<a'.$match['before'].'href='.$quote.$masterUrl.$quote.$match['after']
             .' data-variant='.$quote.$variantUrl.$quote.'>'.$match['content'].'</a>';
-    }
-
-    private function resolveTargetPage(string $href, Page $currentPage): ?Page
-    {
-        if ('' === $href
-            || str_starts_with($href, '#')
-            || str_starts_with($href, 'mailto:')
-            || str_starts_with($href, 'tel:')
-            || str_starts_with($href, 'javascript:')
-            || str_starts_with($href, 'data:')) {
-            return null;
-        }
-
-        if (str_starts_with($href, 'http://') || str_starts_with($href, 'https://')) {
-            $parts = parse_url($href);
-            $host = $parts['host'] ?? '';
-            if ('' === $host) {
-                return null;
-            }
-
-            $path = $parts['path'] ?? '';
-        } elseif (str_starts_with($href, '/')) {
-            $host = $currentPage->host;
-            $path = $href;
-        } else {
-            return null;
-        }
-
-        return $this->pageRepository->getPageBySlug($this->extractSlug($path), $host);
-    }
-
-    private function extractSlug(string $path): string
-    {
-        $path = (string) strtok($path, '#?');
-        $slug = trim($path, '/');
-
-        return '' !== $slug ? $slug : 'homepage';
     }
 }

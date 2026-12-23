@@ -11,7 +11,6 @@ use Pushword\Core\Component\EntityFilter\Filter\LinkCollector;
 use Pushword\Core\Component\EntityFilter\ManagerPool;
 use Pushword\Core\Entity\Page;
 use Pushword\Core\Repository\MediaRepository;
-use Pushword\Core\Repository\PageRepository;
 use Pushword\Core\Service\LinkCollectorService;
 use Pushword\Core\Site\SiteRegistry;
 use Pushword\Core\Twig\PageExtension;
@@ -115,7 +114,6 @@ final class PageExtensionPagesListExcludeLinkedTest extends KernelTestCase
 
         new LinkCollector(
             self::getContainer()->get(LinkCollectorService::class),
-            self::getContainer()->get(PageRepository::class),
             self::getContainer()->get(MediaRepository::class),
         )->apply(
             'Read [alpha](/'.self::ALPHA_SLUG.') first.',

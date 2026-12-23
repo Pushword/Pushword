@@ -10,7 +10,6 @@ use Pushword\Core\Component\EntityFilter\Attribute\AsFilter;
 use Pushword\Core\Component\EntityFilter\Filter\FilterInterface;
 use Pushword\Core\Component\EntityFilter\Manager;
 use Pushword\Core\Entity\Page;
-use Pushword\Core\Repository\PageRepository;
 use Pushword\Core\Service\LinkCollectorService;
 use Pushword\Core\Site\SiteRegistry;
 use Pushword\LinkImprover\DependencyInjection\Configuration;
@@ -36,7 +35,6 @@ final readonly class LinkImprover implements FilterInterface
         private InternalLinkSources $sources,
         private AddedLinksRegistry $addedLinks,
         private LinkCollectorService $linkCollector,
-        private PageRepository $pageRepository,
         private SiteRegistry $apps,
     ) {
     }
@@ -122,23 +120,14 @@ final readonly class LinkImprover implements FilterInterface
      */
     private function registerAddedLinks(array $addedLinks, Page $page): void
     {
-        $slugs = [];
         foreach ($addedLinks as [$anchor, $url]) {
             $this->addedLinks->record($page, $anchor, $url);
 
             $slug = trim($url, '/');
-            if ('' === $slug) {
-                continue;
+            if ('' !== $slug) {
+                // pages_list's excludeAlreadyLinked must count these links too
+                $this->linkCollector->registerSlug($slug);
             }
-
-            $slugs[] = $slug;
-            // pages_list's excludeAlreadyLinked must count these links too
-            $this->linkCollector->registerSlug($slug);
-        }
-
-        if ([] !== $slugs) {
-            // The Html* link filters behind us resolve each href from the slug cache
-            $this->pageRepository->warmupSlugCacheFor($slugs, $page->host);
         }
     }
 }

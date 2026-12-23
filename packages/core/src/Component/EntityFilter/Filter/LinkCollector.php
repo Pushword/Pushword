@@ -8,7 +8,6 @@ use Pushword\Core\Component\EntityFilter\Attribute\AsFilter;
 use Pushword\Core\Component\EntityFilter\Manager;
 use Pushword\Core\Entity\Page;
 use Pushword\Core\Repository\MediaRepository;
-use Pushword\Core\Repository\PageRepository;
 use Pushword\Core\Service\LinkCollectorService;
 
 /**
@@ -34,7 +33,6 @@ final readonly class LinkCollector implements FilterInterface
 
     public function __construct(
         private LinkCollectorService $linkCollector,
-        private PageRepository $pageRepository,
         private MediaRepository $mediaRepository,
     ) {
     }
@@ -43,16 +41,10 @@ final readonly class LinkCollector implements FilterInterface
     {
         assert(is_scalar($propertyValue));
 
-        $slugs = self::extractLinkSlugs((string) $propertyValue);
-
-        foreach ($slugs as $slug) {
+        foreach (self::extractLinkSlugs((string) $propertyValue) as $slug) {
             $this->linkCollector->registerSlug($slug);
         }
 
-        // Batch-load these internal link targets in a single query so the
-        // downstream Html*Link filters resolve each link from the warm slug
-        // cache instead of firing one getPageBySlug() per link.
-        $this->pageRepository->warmupSlugCacheFor($slugs, $page->host);
         $this->mediaRepository->warmupByFileNames(self::extractTwigImages((string) $propertyValue));
 
         return $propertyValue;

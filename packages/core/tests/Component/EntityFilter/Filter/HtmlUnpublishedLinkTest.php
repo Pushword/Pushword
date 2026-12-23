@@ -36,9 +36,19 @@ final class HtmlUnpublishedLinkTest extends TestCase
     private function createFilter(array $slugMap): HtmlUnpublishedLink
     {
         $repo = self::createStub(PageRepository::class);
-        $repo->method('getPageBySlug')->willReturnCallback(
-            static fn (string $slug, string $host): ?Page => $slugMap[$host.'/'.$slug] ?? null,
-        );
+        $repo->method('findUnpublishedAmong')->willReturnCallback(static function (array $slugsByHost) use ($slugMap): array {
+            /** @var array<string, string[]> $slugsByHost */
+            $unpublished = [];
+            foreach ($slugsByHost as $host => $slugs) {
+                foreach ($slugs as $slug) {
+                    if (false === ($slugMap[$host.'/'.$slug] ?? null)?->isPublished()) {
+                        $unpublished[$host][$slug] = true;
+                    }
+                }
+            }
+
+            return $unpublished;
+        });
 
         return new HtmlUnpublishedLink($repo);
     }
@@ -212,98 +222,32 @@ final class HtmlUnpublishedLinkTest extends TestCase
     }
 
     /**
-     * Every internal link target is batch-warmed in a single query per host
-     * before the per-link resolution, instead of one getPageBySlug() per link.
-     * This filter runs on fully rendered HTML (incl. Twig/listing links the
-     * LinkCollector never saw), so without this it is a per-link N+1 — ~140
-     * SELECTs on one /equipe render. External / mailto / anchor links are skipped.
+     * This filter runs on fully rendered HTML (incl. Twig/listing links the LinkCollector
+     * never saw): asking per link was an N+1, ~140 SELECTs on one /equipe render.
      */
-    public function testLinkTargetsAreBatchWarmedOncePerHost(): void
-    {
-        /** @var array<string, list<string>> $warmed host => slugs */
-        $warmed = [];
-
-        $repo = self::createStub(PageRepository::class);
-        $repo->method('warmupSlugCacheFor')->willReturnCallback(
-            static function (array $slugs, string $host) use (&$warmed): void {
-                // Each host must be warmed exactly once (the whole point of batching).
-                self::assertArrayNotHasKey($host, $warmed, 'host '.$host.' warmed more than once');
-                $warmed[$host] = $slugs;
-            },
-        );
-        $repo->method('getPageBySlug')->willReturn(null);
-
-        $filter = new HtmlUnpublishedLink($repo);
-        $currentPage = $this->createPage('home', new DateTime('-1 day'));
-
-        // 4 same-host internal links (one absolute same-host) + one cross-host
-        // multisite link + skipped anchor/mailto/external-domain links.
-        $html = '<a href="/a">A</a> <a href="/b">B</a> <a href="#x">anchor</a>'
-            .' <a href="mailto:x@y.tld">mail</a> <a href="/c">C</a>'
-            .' <a href="https://localhost/d?q=1#t">D</a>'
-            .' <a href="https://brand2.example/e">multisite</a>';
-
-        $this->apply($filter, $html, $currentPage);
-
-        // All four current-host targets collapse into a single warm-up call…
-        self::assertSame(['a', 'b', 'c', 'd'], $warmed['localhost'] ?? null);
-        // …and a cross-host (multisite) target is batched under its own host.
-        self::assertSame(['e'], $warmed['brand2.example'] ?? null);
-    }
-
-    /**
-     * When the body has <a> tags but none resolve to a (host, slug) target —
-     * anchors, mailto/tel/javascript schemes, and schemeless-relative hrefs —
-     * warmupLinkTargets collects no slugs and must never call
-     * warmupSlugCacheFor() — no empty-batch query.
-     *
-     * Note: an absolute http(s) href is NOT considered "external" here; the
-     * filter has no known-host allowlist, so it treats any URL with a host as a
-     * potential page on that host (see the multisite case in
-     * testLinkTargetsAreBatchWarmedOncePerHost). Only http(s) URLs with no host
-     * are dropped.
-     */
-    public function testNoInternalLinksWarmsNothing(): void
+    public function testEveryLinkOfTheBodyIsCheckedInOneCall(): void
     {
         $repo = $this->createMock(PageRepository::class);
-        $repo->expects(self::never())->method('warmupSlugCacheFor');
-        $repo->method('getPageBySlug')->willReturn(null);
+        $repo->expects(self::once())->method('findUnpublishedAmong')
+            ->with(['localhost' => ['a', 'b', 'd'], 'brand2.example' => ['e']])
+            ->willReturn(['brand2.example' => ['e' => true]]);
 
-        $filter = new HtmlUnpublishedLink($repo);
-        $currentPage = $this->createPage('home', new DateTime('-1 day'));
+        $html = '<a href="/a">A</a> <a href="/b">B</a> <a href="#x">anchor</a> <a href="mailto:x@y.tld">mail</a>'
+            .' <a href="https://localhost/d?q=1#t">D</a> <a href="https://brand2.example/e">multisite</a>';
 
-        $html = '<a href="#x">anchor</a> <a href="mailto:x@y.tld">mail</a>'
-            .' <a href="tel:+1234">tel</a> <a href="javascript:void(0)">js</a>'
-            .' <a href="relative/path">rel</a>';
+        $result = $this->apply(new HtmlUnpublishedLink($repo), $html, $this->createPage('home', new DateTime('-1 day')));
 
-        self::assertSame($html, $this->apply($filter, $html, $currentPage));
+        self::assertStringContainsString('data-href="https://brand2.example/e">multisite</span>', $result);
+        self::assertSame(1, substr_count($result, '<span'));
     }
 
-    /**
-     * Repeated internal links to the same slug are passed to the warm-up as-is;
-     * the filter does not de-duplicate (that is the repository's job). This pins
-     * the actual collection behaviour so a future change to it is deliberate.
-     */
-    public function testDuplicateSlugsArePassedThroughWithoutDeduplication(): void
+    /** The query matches any slug on any host: a draft elsewhere must not hide a page of this one. */
+    public function testADraftOfAnotherHostDoesNotMaskAPageWithTheSameSlug(): void
     {
-        /** @var array<string, list<string>> $warmed host => slugs */
-        $warmed = [];
-
         $repo = self::createStub(PageRepository::class);
-        $repo->method('warmupSlugCacheFor')->willReturnCallback(
-            static function (array $slugs, string $host) use (&$warmed): void {
-                $warmed[$host] = $slugs;
-            },
-        );
-        $repo->method('getPageBySlug')->willReturn(null);
+        $repo->method('findUnpublishedAmong')->willReturn(['brand2.example' => ['shared' => true]]);
+        $html = '<a href="/shared">Here</a>';
 
-        $filter = new HtmlUnpublishedLink($repo);
-        $currentPage = $this->createPage('home', new DateTime('-1 day'));
-
-        $html = '<a href="/pub">One</a> <a href="/pub">Two</a> <a href="/other">Three</a>';
-
-        $this->apply($filter, $html, $currentPage);
-
-        self::assertSame(['pub', 'pub', 'other'], $warmed['localhost'] ?? null);
+        self::assertSame($html, $this->apply(new HtmlUnpublishedLink($repo), $html, $this->createPage('home', new DateTime('-1 day'))));
     }
 }

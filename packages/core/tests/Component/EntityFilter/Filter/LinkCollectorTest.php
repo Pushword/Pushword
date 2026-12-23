@@ -12,7 +12,6 @@ use Pushword\Core\Component\EntityFilter\ManagerPool;
 use Pushword\Core\Entity\Media;
 use Pushword\Core\Entity\Page;
 use Pushword\Core\Repository\MediaRepository;
-use Pushword\Core\Repository\PageRepository;
 use Pushword\Core\Service\LinkCollectorService;
 use Pushword\Core\Tests\Perf\QueryCountingTrait;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -75,7 +74,7 @@ final class LinkCollectorTest extends KernelTestCase
         self::bootKernel();
         $repository = $this->createMock(MediaRepository::class);
         $repository->expects(self::once())->method('warmupByFileNames')->with(['tag-only.png']);
-        $filter = new LinkCollector(new LinkCollectorService(), self::getContainer()->get(PageRepository::class), $repository);
+        $filter = new LinkCollector(new LinkCollectorService(), $repository);
         $page = $this->createPage();
 
         $filter->apply("{% set cover = 'tag-only.png' %} prose.jpg", $page, $this->getManager($page));
@@ -217,10 +216,7 @@ final class LinkCollectorTest extends KernelTestCase
     {
         self::bootKernel();
 
-        /** @var PageRepository $pageRepository */
-        $pageRepository = self::getContainer()->get(PageRepository::class);
-
-        return new LinkCollector($service, $pageRepository, self::getContainer()->get(MediaRepository::class));
+        return new LinkCollector($service, self::getContainer()->get(MediaRepository::class));
     }
 
     private function getManager(Page $page): Manager

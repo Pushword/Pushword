@@ -1,5 +1,5 @@
 ---
-title: 'pw:version:prune also removes the history of deleted pages; a forced flat import keeps page ids; only *.twig files are compiled at warmup'
+title: 'pw:version:prune also removes the history of deleted pages; a forced flat import keeps page ids, and a flat sync what the admin created since the last one; photos added by a flat sync get their variants; the search index is updated after the response; only *.twig files are compiled at warmup'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -35,7 +35,7 @@ belongs in the feature doc, which you link to instead.
 Several changes land here between two tags: append to the file, do not replace it.
 -->
 
-**Concerns:** `pushword/core`, `pushword/flat`, `pushword/search`, `pushword/version`
+**Concerns:** `pushword/core`, `pushword/flat`, `pushword/link-improver`, `pushword/page-scanner`, `pushword/search`, `pushword/static-generator`, `pushword/version`
 
 ## `pw:version:prune` also removes the history of deleted pages
 
@@ -61,3 +61,9 @@ includes them. **Sites with templates that do not end in `.twig`:** nothing brea
 Same rule as the pages themselves. **Sites whose `SearchDocumentEvent` listener or Twig
 content reads data outside Pushword:** run `pw:static` without `--incremental` after
 changing it, as before.
+
+## `LinkCollector` and `LinkImprover` lost their `PageRepository` argument
+
+**Code that builds them by hand:** drop it. The page scanner no longer requires
+`symfony/css-selector` and `symfony/dom-crawler`. **Sites using them in their own code:**
+add them to their `composer.json`.

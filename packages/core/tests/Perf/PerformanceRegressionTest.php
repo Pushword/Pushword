@@ -229,8 +229,7 @@ final class PerformanceRegressionTest extends KernelTestCase
         $slugs = ['homepage', 'no-such-page-a', 'no-such-page-b', 'no-such-page-c'];
         $this->pageRepo->warmupSlugCacheFor($slugs, $host);
 
-        // Both found and missing slugs must come from the warm cache — the
-        // miss path is what makes the three Html*Link filters free per link.
+        // Both found and missing slugs must come from the warm cache.
         $count = $this->countQueries(function () use ($slugs, $host): void {
             for ($i = 0; $i < 10; ++$i) {
                 foreach ($slugs as $slug) {
