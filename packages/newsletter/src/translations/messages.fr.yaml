@@ -471,6 +471,7 @@ newsletter:
     workingTitle: "Titre de travail"
   email:
     unsubscribe: Se désinscrire
+    unsubscribeFrom: "Ne plus recevoir ces mails : %audience%"
   form:
     email: Email
     honeypot: Laissez ce champ vide

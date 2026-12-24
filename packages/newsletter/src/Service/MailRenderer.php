@@ -208,6 +208,7 @@ final readonly class MailRenderer
             'contact' => $contact,
             'sendContext' => $sendContext,
             'locale' => $locale ?? $contact->locale,
+            'audienceName' => $sendContext->audienceName ?? $audience->name,
             'header' => $custom ? '' : $this->plainText($this->designText($audience->headerMarkdown, $host)),
             'body' => $this->personalize($this->plainText($bodyMarkdown), $contact),
             'unsubscribeUrl' => $unsubscribeUrl,

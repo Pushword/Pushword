@@ -38,7 +38,7 @@
             <td style="padding:0 16px 24px;font-family:Helvetica,Arial,sans-serif;font-size:12px;line-height:1.5;color:#6b6b6b;">
                 <hr style="border:0;border-top:1px solid #e6e6e6;margin:0 0 16px;">
                 {% if unsubscribeUrl %}
-                    <a href="{{ unsubscribeUrl }}" style="color:#6b6b6b;">{{ 'newsletter.email.unsubscribe'|trans({}, null, locale) }} ({{ audienceName }})</a>
+                    <a href="{{ unsubscribeUrl }}" style="color:#6b6b6b;">{{ 'newsletter.email.unsubscribeFrom'|trans({'%audience%': audienceName}, 'messages', locale) }}</a>
                 {% endif %}
                 {# The sender's real-world address, where the law asks for one. Kept
                    as authored — a postal address is laid out line by line. #}

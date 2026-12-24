@@ -471,6 +471,7 @@ newsletter:
     workingTitle: "Werktitel"
   email:
     unsubscribe: Uitschrijven
+    unsubscribeFrom: "Deze e-mails niet meer ontvangen: %audience%"
   form:
     email: "E-mail"
     honeypot: "Laat dit veld leeg"

@@ -471,6 +471,7 @@ newsletter:
     workingTitle: "Arbeitstitel"
   email:
     unsubscribe: Abmelden
+    unsubscribeFrom: "Diese E-Mails nicht mehr erhalten: %audience%"
   form:
     email: "E-Mail"
     honeypot: "Dieses Feld leer lassen"

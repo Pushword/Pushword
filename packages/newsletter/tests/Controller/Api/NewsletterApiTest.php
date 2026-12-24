@@ -324,7 +324,7 @@ final class NewsletterApiTest extends AbstractNewsletterTestCase
 
         $email = self::getMailerMessage();
         self::assertInstanceOf(Email::class, $email);
-        self::assertStringNotContainsString('Unsubscribe', (string) $email->getHtmlBody());
+        self::assertStringNotContainsString('Stop receiving', (string) $email->getHtmlBody());
     }
 
     /** The address printed at the foot of the mails is set where the rest of the sender is. */

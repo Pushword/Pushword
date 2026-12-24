@@ -106,7 +106,7 @@ final class NewsletterMailerTest extends AbstractNewsletterTestCase
             self::assertSame($manualIdentity, str_contains($text, 'Shared brand signature'));
             self::assertSame($framed, str_contains($html, 'background-color:#f3f4f6'));
             self::assertStringContainsString('12 Baker Street', $html.$text);
-            self::assertStringContainsString('Unsubscribe', $html);
+            self::assertStringContainsString('Stop receiving these emails: ', $html);
         }
 
         self::assertSame($audienceLayout, $audience->emailLayout);
@@ -158,7 +158,7 @@ final class NewsletterMailerTest extends AbstractNewsletterTestCase
 
             self::assertStringContainsString('12 Baker Street', $text);
             self::assertStringContainsString('12 Baker Street', $html);
-            self::assertStringContainsString('Unsubscribe', $html);
+            self::assertStringContainsString($personal ? 'Unsubscribe' : 'Stop receiving these emails: ', $html);
             self::assertSame($personal, str_contains($html, '<strong>Robin</strong> at Pushword'));
             self::assertSame($personal, str_contains($text, '**Robin** at Pushword'));
             self::assertSame('robin@example.tld', $email->getReplyTo()[0]->getAddress());

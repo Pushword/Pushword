@@ -691,8 +691,8 @@ to it, override `/newsletter/email.txt.twig`:
 {% set body = body ~ '\n\nQuestions? hello@example.com' %}
 ```
 
-It receives `header`, `body`, `footer`, `unsubscribeUrl`, `postalAddress`, `locale`,
-`audience`, `contact` and `sendContext`, for the layouts with and without a frame.
+It receives `header`, `body`, `footer`, `unsubscribeUrl`, `audienceName`, `postalAddress`,
+`locale`, `audience`, `contact` and `sendContext`, for the layouts with and without a frame.
 
 #### Preconfigured Twig designs
 
@@ -733,7 +733,8 @@ For example, create `templates/newsletter/brand.html.twig`:
 ```
 
 The parent template keeps the message content, unsubscribe link and postal
-address. Both blocks accept email-compatible HTML with inline styles. A custom
+address. The link reads `newsletter.email.unsubscribeFrom`, which names the audience;
+set `audienceName` in the override to show a shorter name. Both blocks accept email-compatible HTML with inline styles. A custom
 template can also define its entire layout using `body`, `subject`, `preheader`,
 `audienceName`, `postalAddress`, `unsubscribeUrl`, `audience` and `contact`.
 Twig controls the HTML part; the plain-text part keeps the message and automatic

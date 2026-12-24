@@ -113,12 +113,12 @@ final class AutomationDeliveryTest extends AbstractNewsletterTestCase
     /** @return iterable<string, array{string, string}> */
     public static function locales(): iterable
     {
-        yield 'French' => ['fr', 'Se désinscrire'];
-        yield 'English' => ['en', 'Unsubscribe'];
-        yield 'US English' => ['en-US', 'Unsubscribe'];
-        yield 'German' => ['de', 'Abmelden'];
-        yield 'Dutch' => ['nl', 'Uitschrijven'];
-        yield 'Italian' => ['it', 'Annulla iscrizione'];
+        yield 'French' => ['fr', 'Ne plus recevoir ces mails : '];
+        yield 'English' => ['en', 'Stop receiving these emails: '];
+        yield 'US English' => ['en-US', 'Stop receiving these emails: '];
+        yield 'German' => ['de', 'Diese E-Mails nicht mehr erhalten: '];
+        yield 'Dutch' => ['nl', 'Deze e-mails niet meer ontvangen: '];
+        yield 'Italian' => ['it', 'Non ricevere più queste e-mail: '];
     }
 
     #[DataProvider('locales')]
@@ -172,8 +172,8 @@ final class AutomationDeliveryTest extends AbstractNewsletterTestCase
         self::assertSame('help@example.de', $email->getReplyTo()[0]->getAddress());
         $html = (string) $email->getHtmlBody();
         self::assertStringContainsString('<html lang="'.$locale.'">', $html);
-        self::assertStringContainsString($unsubscribeLabel, $html);
-        self::assertStringContainsString('Other preferences', $html);
+        self::assertStringContainsString('>'.$unsubscribeLabel.'Other preferences</a>', $html);
+        self::assertStringContainsString("\n".$unsubscribeLabel."Other preferences\nhttps://", (string) $email->getTextBody());
         self::assertStringContainsString('Other postal address', $html);
         self::assertStringContainsString('href="https://admin-block-editor.test/legal"', $html);
         self::assertStringContainsString('href="'.htmlspecialchars($url, \ENT_QUOTES).'"', $html);

@@ -261,7 +261,7 @@ final class MailRendererTest extends AbstractNewsletterTestCase
         $audience->signatureMarkdown = 'Alex {.name}';
         $audience->postalAddress = '12 Baker Street';
         self::assertSame(
-            "Brand\n\nBody\n\n---\n".self::UNSUBSCRIBE."\n\n12 Baker Street\n\nBye & thanks\n",
+            "Brand\n\nBody\n\n---\nStop receiving these emails: {$audience->name}\n".self::UNSUBSCRIBE."\n\n12 Baker Street\n\nBye & thanks\n",
             $renderer->text($audience, $contact, 'Body', self::UNSUBSCRIBE),
         );
         self::assertStringContainsString("Body\n\nAlex\n\n", $renderer->text($audience, $contact, 'Body', self::UNSUBSCRIBE, emailLayout: 'personal'));
@@ -535,7 +535,7 @@ final class MailRendererTest extends AbstractNewsletterTestCase
         $html = $renderer->html($audience, $contact, 'Subject', 'Your order is on its way.', null, null, null);
         $text = $renderer->text($audience, $contact, 'Your order is on its way.', null);
 
-        self::assertStringNotContainsString('Unsubscribe', $html);
+        self::assertStringNotContainsString('Stop receiving', $html.$text);
         self::assertStringContainsString('12 Baker Street', $html);
         self::assertStringContainsString('12 Baker Street', $text);
         self::assertStringContainsString('Service signature', $html);

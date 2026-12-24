@@ -1,5 +1,5 @@
 ---
-title: ''
+title: 'the unsubscribe link has a new wording and translation key'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -34,3 +34,11 @@ belongs in the feature doc, which you link to instead.
 
 Several changes land here between two tags: append to the file, do not replace it.
 -->
+
+**Concerns:** `pushword/newsletter`
+
+## The unsubscribe link has a new translation key
+
+The default mail layout now reads `newsletter.email.unsubscribeFrom` ("Stop receiving these emails: %audience%"), in the HTML and the plain-text part.
+**Sites that translate or reword `newsletter.email.unsubscribe`:** add the new key, with its `%audience%` parameter.
+The personal layout still uses the former key.

@@ -64,7 +64,7 @@ final class SenderProfileRegistryTest extends AbstractNewsletterTestCase
             self::assertEmailTextBodyContains($email, 'My edited **introduction**.');
             self::assertEmailTextBodyNotContains($email, 'newsletter-block');
             self::assertEmailTextBodyContains($email, '**Editorial team**');
-            self::assertEmailHtmlBodyContains($email, 'Unsubscribe');
+            self::assertEmailHtmlBodyContains($email, 'personal' === $layout ? 'Unsubscribe' : 'Stop receiving these emails: ');
         }
 
         $sent = self::getMailerMessage();
