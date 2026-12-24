@@ -16,6 +16,7 @@ Package names omit `pushword/`; `js-helper` is the npm package
 
 | Version | Packages | What changed |
 | --- | --- | --- |
+| [1.0.184](/upgrade/1.0.184) | `newsletter` | the unsubscribe link has a new wording and translation key |
 | [1.0.180](/upgrade/1.0.180) | `core` `flat` `link-improver` `page-scanner` `search` `static-generator` `version` `js-helper` | pw:version:prune also removes the history of deleted pages; a forced flat import keeps page ids, and a flat sync what the admin created since the last one; photos added by a flat sync get their variants; the search index is updated after the response; only *.twig files are compiled at warmup; a refused form can be sent again and says why |
 | [1.0.179](/upgrade/1.0.179) | `api` `core` `static-generator` `version` | static sites send the HTML Cache-Control header again; default pages gain a main landmark; team changes are journaled in a new table — run `doctrine:schema:update --force`, then `pw:static` |
 | [1.0.177](/upgrade/1.0.177) | `repurpose` | carousel text measurement uses Imagick on PHP 8.6 ZTS |
