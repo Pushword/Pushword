@@ -2632,16 +2632,16 @@
         },
         {
             "name": "league/commonmark",
-            "version": "2.11.1",
+            "version": "2.11.3",
             "source": {
                 "type": "git",
                 "url": "https://github.com/thephpleague/commonmark.git",
-                "reference": "8e4f42619bc20a38add5d6b901420d5fea19b98d"
+                "reference": "8d54a11cf9b4eb10e4a528937bc55a184a17ae2f"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/thephpleague/commonmark/zipball/8e4f42619bc20a38add5d6b901420d5fea19b98d",
-                "reference": "8e4f42619bc20a38add5d6b901420d5fea19b98d",
+                "url": "https://api.github.com/repos/thephpleague/commonmark/zipball/8d54a11cf9b4eb10e4a528937bc55a184a17ae2f",
+                "reference": "8d54a11cf9b4eb10e4a528937bc55a184a17ae2f",
                 "shasum": ""
             },
             "require": {
@@ -2731,7 +2731,7 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-12-22T01:44:06+00:00"
+            "time": "2026-12-24T13:22:45+00:00"
         },
         {
             "name": "league/config",
@@ -3296,16 +3296,16 @@
         },
         {
             "name": "loupe/loupe",
-            "version": "1.1.9",
+            "version": "1.1.10",
             "source": {
                 "type": "git",
                 "url": "https://github.com/loupe-php/loupe.git",
-                "reference": "c3694fb0dc43a59ef6eae84111b1245883a257cd"
+                "reference": "8dc188715f9c918b339505e22abf10564d257ae7"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/loupe-php/loupe/zipball/c3694fb0dc43a59ef6eae84111b1245883a257cd",
-                "reference": "c3694fb0dc43a59ef6eae84111b1245883a257cd",
+                "url": "https://api.github.com/repos/loupe-php/loupe/zipball/8dc188715f9c918b339505e22abf10564d257ae7",
+                "reference": "8dc188715f9c918b339505e22abf10564d257ae7",
                 "shasum": ""
             },
             "require": {
@@ -3351,7 +3351,7 @@
             "description": "A full text search engine with tokenization, stemming, typo tolerance, filters and geo support based on only PHP and SQLite",
             "support": {
                 "issues": "https://github.com/loupe-php/loupe/issues",
-                "source": "https://github.com/loupe-php/loupe/tree/1.1.9"
+                "source": "https://github.com/loupe-php/loupe/tree/1.1.10"
             },
             "funding": [
                 {
@@ -3359,7 +3359,7 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-12-10T11:47:13+00:00"
+            "time": "2026-12-23T21:44:17+00:00"
         },
         {
             "name": "loupe/matcher",
