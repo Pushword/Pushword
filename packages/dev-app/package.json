@@ -1,6 +1,6 @@
 {
   "devDependencies": {
-    "@pushword/js-helper": "github:Pushword/js-helper",
+    "@pushword/js-helper": "git+https://github.com/Pushword/js-helper.git",
     "vite": "^8.3.8",
     "vite-plugin-symfony": "^8.2.4"
   },
