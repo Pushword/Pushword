@@ -682,6 +682,18 @@ Sites overriding `/newsletter/email.html.twig` receive `wrapped` and `header`
 alongside the existing `body` and `footer` variables and control their own layout.
 Templates also receive `siteName` and `year` for site-owned branding.
 
+The plain-text part keeps the Markdown source without its attribute lists
+(`{.link-btn}`, `{style="…"}`), which only style the HTML. To add a site signature
+to it, override `/newsletter/email.txt.twig`:
+
+```twig
+{% extends '@PushwordNewsletter/newsletter/email.txt.twig' %}
+{% set body = body ~ '\n\nQuestions? hello@example.com' %}
+```
+
+It receives `header`, `body`, `footer`, `unsubscribeUrl`, `postalAddress`, `locale`,
+`audience`, `contact` and `sendContext`, for the layouts with and without a frame.
+
 #### Preconfigured Twig designs
 
 Register one entry per fixed design in `config/packages/newsletter.yaml`. Several

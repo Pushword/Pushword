@@ -219,7 +219,7 @@ final readonly class NewsletterMailer
 
         $email = $this->baseEmail($audience, $contact, $sendContext)
             ->subject($this->renderer->subject($subject, $contact))
-            ->text($this->renderer->text($audience, $contact, $bodyMarkdown, $unsubscribeUrl, $sendContext, $emailLayout))
+            ->text($this->renderer->text($audience, $contact, $bodyMarkdown, $unsubscribeUrl, $sendContext, $emailLayout, $locale))
             ->html($this->renderer->html($audience, $contact, $subject, $bodyMarkdown, $preheader, $unsubscribeUrl, $utmTag, $trackedMail, $sendContext, $locale, $untrackedUrls, $emailLayout, $message->reference));
 
         $message->identify(trim($email->getHeaders()->get('Message-ID')?->getBodyAsString() ?? throw new LogicException('Missing message identity.'), '<> '));

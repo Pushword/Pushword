@@ -28,6 +28,14 @@ use Twig\Environment as Twig;
  */
 final readonly class MailRenderer
 {
+    /** One item of a Markdown attribute list: `.class`, `#id` or `name=value`. */
+    private const string ATTRIBUTE = '\s*+(?:\.-?[_a-z][^\s.}]*+|\#[^\s}]++|[a-z_:][\w:.-]*+\s*+=\s*+(?:"[^"]*+"|\'[^\']*+\'|[^"\'=<>`\s}]++))\s*+';
+
+    private const string ATTRIBUTES = '(?<!\\\\)\{:?+(?:'.self::ATTRIBUTE.')++\}';
+
+    /** Attribute lists outside code spans and fences; one alone on its line takes the line with it. */
+    private const string ATTRIBUTES_REGEX = '/(`++|~~~++).*?(?<!`)\1(?!`)(*SKIP)(*FAIL)|^\h*+'.self::ATTRIBUTES.'\h*+(?:\R|\z)|\h*'.self::ATTRIBUTES.'/ims';
+
     public function __construct(
         private EmailMarkdownRenderer $markdownParser,
         private Twig $twig,
@@ -161,24 +169,28 @@ final readonly class MailRenderer
 
     /**
      * The Markdown source doubles as the plain-text part: it is already written
-     * to be read raw. It carries the same foot as the HTML one — a reader whose
-     * client shows them the text part is owed the address just as much.
+     * to be read raw, once the attribute lists that only style the HTML are gone.
+     * `email.txt.twig` lays it out, so a site can add its own signature. It
+     * carries the same foot as the HTML one — a reader whose client shows them
+     * the text part is owed the address just as much.
      *
      * A null `$unsubscribeUrl` is a transactional mail, which offers no way off
      * a list it did not put anybody on; the postal address is unaffected, since
      * it says who wrote rather than how to leave.
      */
-    public function text(Audience $audience, Contact $contact, string $bodyMarkdown, ?string $unsubscribeUrl, ?SendContext $sendContext = null, ?string $emailLayout = null): string
+    public function text(Audience $audience, Contact $contact, string $bodyMarkdown, ?string $unsubscribeUrl, ?SendContext $sendContext = null, ?string $emailLayout = null, ?string $locale = null): string
     {
         $bodyMarkdown = BlockMarkup::expand($bodyMarkdown);
         $layout = $emailLayout ?? $audience->emailLayout;
         $this->emailTemplates->assertLayout($layout);
+        $host = $sendContext->mainHost ?? $audience->mainHost;
+        $postalAddress = $sendContext instanceof SendContext ? $sendContext->postalAddress : $audience->postalAddress;
         if ('personal' === $layout) {
-            $signature = $this->designText($sendContext->signatureMarkdown ?? $audience->signatureMarkdown, $sendContext->mainHost ?? $audience->mainHost);
+            $signature = $this->plainText($this->designText($sendContext->signatureMarkdown ?? $audience->signatureMarkdown, $host));
 
-            $foot = array_filter([$unsubscribeUrl, $sendContext instanceof SendContext ? $sendContext->postalAddress : $audience->postalAddress], static fn (?string $value): bool => null !== $value && '' !== $value);
+            $foot = array_filter([$unsubscribeUrl, $postalAddress], static fn (?string $value): bool => null !== $value && '' !== $value);
 
-            return $this->personalize($bodyMarkdown, $contact).('' === $signature ? '' : "\n\n".$signature)
+            return $this->personalize($this->plainText($bodyMarkdown), $contact).('' === $signature ? '' : "\n\n".$signature)
                 .([] === $foot ? '' : "\n\n".implode("\n", $foot));
         }
 
@@ -186,20 +198,27 @@ final readonly class MailRenderer
             $bodyMarkdown .= "\n\n".$this->designText($sendContext->signatureMarkdown, $sendContext->mainHost);
         }
 
-        $postalAddress = $sendContext instanceof SendContext ? $sendContext->postalAddress : $audience->postalAddress;
+        // A preset owns its whole design: the site's default text layout does not apply to it.
         $custom = str_starts_with($layout, 'twig:');
-        $header = $custom ? '' : $audience->headerMarkdown;
-        $footer = $custom ? '' : $audience->footerMarkdown;
-        $foot = array_filter(
-            [$unsubscribeUrl, $postalAddress, $sendContext->footerMarkdown ?? $footer],
-            static fn (?string $value): bool => null !== $value && '' !== $value,
-        );
 
-        $host = $sendContext->mainHost ?? $audience->mainHost;
+        $template = $custom ? '@PushwordNewsletter/newsletter/email.txt.twig' : $this->view($audience, 'email.txt.twig', $sendContext);
 
-        return ('' === $header ? '' : $this->designText($header, $host)."\n\n")
-            .$this->personalize($bodyMarkdown, $contact)
-            .([] === $foot ? '' : "\n\n---\n".$this->designText(implode("\n\n", $foot), $host)."\n");
+        return $this->twig->render($template, [
+            'audience' => $audience,
+            'contact' => $contact,
+            'sendContext' => $sendContext,
+            'locale' => $locale ?? $contact->locale,
+            'header' => $custom ? '' : $this->plainText($this->designText($audience->headerMarkdown, $host)),
+            'body' => $this->personalize($this->plainText($bodyMarkdown), $contact),
+            'unsubscribeUrl' => $unsubscribeUrl,
+            'postalAddress' => $this->designText($postalAddress ?? '', $host),
+            'footer' => $this->plainText($this->designText($sendContext->footerMarkdown ?? ($custom ? '' : $audience->footerMarkdown), $host)),
+        ]);
+    }
+
+    private function plainText(string $markdown): string
+    {
+        return preg_replace(self::ATTRIBUTES_REGEX, '', $markdown) ?? $markdown;
     }
 
     private function designText(string $text, string $host): string

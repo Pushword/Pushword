@@ -1,0 +1,5 @@
+{# Plain-text counterpart of email.html.twig. Every newline outside a tag reaches the reader. #}
+{% set foot = [unsubscribeUrl, postalAddress, footer]|filter(part => part is not empty)|join('\n\n') %}
+{% if header is not empty %}{{ header ~ '\n\n' }}{% endif %}
+{{ body }}
+{%- if foot is not empty %}{{ '\n\n---\n' ~ foot ~ '\n' }}{% endif %}

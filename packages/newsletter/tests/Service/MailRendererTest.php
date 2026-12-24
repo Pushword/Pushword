@@ -10,17 +10,25 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Pushword\Core\Service\Markdown\MarkdownParser;
 use Pushword\Core\Site\SiteRegistry;
+use Pushword\Core\Template\TemplateResolver;
 use Pushword\Newsletter\Delivery\SendContext;
 use Pushword\Newsletter\Entity\Audience;
 use Pushword\Newsletter\Service\MailRenderer;
+use Pushword\Newsletter\Service\NewsletterMailer;
 use Pushword\Newsletter\Tests\AbstractNewsletterTestCase;
 use Pushword\Newsletter\Trigger\PlaceholderRenderer;
 use Pushword\Newsletter\Utm\UtmTag;
+use Symfony\Bundle\FrameworkBundle\Test\MailerAssertionsTrait;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\Mime\Email;
+use Twig\Loader\FilesystemLoader;
 
 #[Group('integration')]
 final class MailRendererTest extends AbstractNewsletterTestCase
 {
+    use MailerAssertionsTrait;
+
     private const string UNSUBSCRIBE = 'https://localhost.dev/newsletter/unsubscribe/abcdef';
 
     /** @return iterable<string, array{mixed, string}> */
@@ -209,6 +217,103 @@ final class MailRendererTest extends AbstractNewsletterTestCase
         self::assertCount(1, $crawler->filter('a[href="'.self::UNSUBSCRIBE.'"]'));
         self::assertStringContainsString('Brand name', $renderer->text($audience, $contact, 'Hello %name%.', self::UNSUBSCRIBE));
         self::assertStringContainsString('[Contact](/contact)', $renderer->text($audience, $contact, 'Hello %name%.', self::UNSUBSCRIBE));
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function attributeLists(): iterable
+    {
+        yield 'heading and button' => [
+            "# Title {style=\"margin:20px 0 12px;color:#164b4d;\"}\n\n[Read](https://example.test/a){.link-btn}",
+            "# Title\n\n[Read](https://example.test/a)",
+        ];
+        yield 'several attributes' => ["[Read](/a){: #cta .link-btn target=_blank data-x='1' }.", '[Read](/a).'];
+        yield 'alone on its line' => ["Before\n\n{.lead}\nParagraph\n{#last}", "Before\n\nParagraph\n"];
+        yield 'code' => ["Write `{.lead}`:\n\n```\n{.lead}\n```", "Write `{.lead}`:\n\n```\n{.lead}\n```"];
+        yield 'windows line endings' => ["Before\r\n{.lead}\r\nParagraph", "Before\r\nParagraph"];
+        yield 'tilde fence' => ["~~~\n{.lead}\n~~~\n\nEnd {.lead}", "~~~\n{.lead}\n~~~\n\nEnd"];
+        yield 'escaped' => ['Keep \\{.lead}', 'Keep \\{.lead}'];
+        yield 'ordinary braces' => ['Pick {one, two} {} {{ code }}', 'Pick {one, two} {} {{ code }}'];
+    }
+
+    #[DataProvider('attributeLists')]
+    public function testThePlainTextPartDropsMarkdownAttributesOnly(string $markdown, string $expected): void
+    {
+        $audience = $this->createAudience();
+        $audience->headerMarkdown = '';
+        $audience->footerMarkdown = '';
+
+        $contact = $this->createContact($audience, 'reader@example.test');
+        $renderer = self::getContainer()->get(MailRenderer::class);
+
+        self::assertSame($expected, $renderer->text($audience, $contact, $markdown, null));
+        self::assertSame($expected, $renderer->text($audience, $contact, $markdown, null, emailLayout: 'personal'));
+        self::assertSame($expected, $renderer->text($audience, $contact, $markdown, null, emailLayout: 'twig:pushword'));
+    }
+
+    public function testThePlainTextPartDropsAttributesFromTheAudienceHeaderFooterAndSignature(): void
+    {
+        $audience = $this->createAudience();
+        $contact = $this->createContact($audience, 'reader@example.test');
+        $renderer = self::getContainer()->get(MailRenderer::class);
+
+        $audience->headerMarkdown = 'Brand {.lead}';
+        $audience->footerMarkdown = 'Bye & thanks {.small}';
+        $audience->signatureMarkdown = 'Alex {.name}';
+        $audience->postalAddress = '12 Baker Street';
+        self::assertSame(
+            "Brand\n\nBody\n\n---\n".self::UNSUBSCRIBE."\n\n12 Baker Street\n\nBye & thanks\n",
+            $renderer->text($audience, $contact, 'Body', self::UNSUBSCRIBE),
+        );
+        self::assertStringContainsString("Body\n\nAlex\n\n", $renderer->text($audience, $contact, 'Body', self::UNSUBSCRIBE, emailLayout: 'personal'));
+    }
+
+    public function testAContactValueThatLooksLikeAnAttributeStaysInThePlainTextPart(): void
+    {
+        $audience = $this->createAudience();
+        $contact = $this->createContact($audience, 'reader@example.test');
+        $contact->customProperties = ['firstName' => '{.alex}'];
+
+        self::assertStringContainsString('Hello {.alex}', self::getContainer()->get(MailRenderer::class)->text($audience, $contact, 'Hello %firstName%', null));
+    }
+
+    public function testThePlainTextPartDropsAttributesFromOccurrenceSignaturesAndFooters(): void
+    {
+        $audience = $this->createAudience();
+        $audience->headerMarkdown = '';
+
+        $contact = $this->createContact($audience, 'reader@example.test');
+        $renderer = self::getContainer()->get(MailRenderer::class);
+        $context = new SendContext('localhost.dev', 'mail@example.test', 'Brand', footerMarkdown: 'Local {.small}', signatureMarkdown: 'Alex {.name}');
+
+        self::assertSame("Body\n\nAlex\n\n---\nLocal\n", $renderer->text($audience, $contact, 'Body', null, $context));
+        self::assertSame("Body\n\nAlex", $renderer->text($audience, $contact, 'Body', null, $context, 'personal'));
+    }
+
+    public function testASiteCanSignThePlainTextPartOfItsOwnLayouts(): void
+    {
+        $this->useTextTemplateOverride();
+
+        $audience = $this->createAudience();
+        $contact = $this->createContact($audience, 'reader@example.test');
+        $renderer = self::getContainer()->get(MailRenderer::class);
+
+        self::assertStringContainsString("Body\n\nCall us (de)\n\n---\n", $renderer->text($audience, $contact, 'Body', self::UNSUBSCRIBE, locale: 'de'));
+        self::assertStringContainsString('Call us (en)', $renderer->text($audience, $contact, 'Body', self::UNSUBSCRIBE));
+        self::assertStringNotContainsString('Call us', $renderer->text($audience, $contact, 'Body', self::UNSUBSCRIBE, emailLayout: 'twig:pushword'));
+    }
+
+    public function testThePlainTextPartIsRenderedInTheLocaleOfTheMessage(): void
+    {
+        $this->useTextTemplateOverride();
+
+        $audience = $this->createAudience();
+        $contact = $this->createContact($audience, 'reader@example.tld');
+        $automation = $this->createAutomation($audience, [['delay' => 0, 'subject' => 'Welcome']]);
+        self::getContainer()->get(NewsletterMailer::class)->sendStep($automation->getOrderedSteps()[0], $contact, 'Welcome', 'Body', locale: 'de');
+
+        $email = self::getMailerMessage();
+        self::assertInstanceOf(Email::class, $email);
+        self::assertEmailTextBodyContains($email, 'Call us (de)');
     }
 
     public function testAnOccurrenceFooterOverridesTheAudienceFooter(): void
@@ -488,5 +593,17 @@ final class MailRendererTest extends AbstractNewsletterTestCase
 
         return self::getContainer()->get(MailRenderer::class)
             ->html($audience, $contact, 'Subject', $bodyMarkdown, null, self::UNSUBSCRIBE, $utmTag);
+    }
+
+    private function useTextTemplateOverride(): void
+    {
+        $templates = __DIR__.'/../Twig/Fixtures/text-templates';
+        $twig = self::getContainer()->get('twig');
+        $loader = $twig->getLoader();
+        self::assertInstanceOf(FilesystemLoader::class, $loader);
+        $loader->prependPath($templates);
+        $site = self::getContainer()->get(SiteRegistry::class)->get('localhost.dev');
+        $site->setCustomProperty('template_dir', $templates);
+        $site->setTemplateResolver(new TemplateResolver($twig, new ArrayAdapter()));
     }
 }
