@@ -39,6 +39,12 @@
       </style>
     {% endblock %}
 
+    {# Prefetch only: it runs no script, so analytics count nothing before the click.
+       The excluded paths are the application's, some of which act on a plain GET (/logout). #}
+    {% block speculation_rules %}
+      <script type="speculationrules">{"prefetch":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":["/admin","/admin/*","/api/*","/conversation/*","/login","/login/*","/logout","/media/*","/newsletter/*","/*\\?(.+)"]}},{"not":{"selector_matches":"[download],[rel~=nofollow],[data-no-prefetch],[data-no-prefetch] *"}}]},"eagerness":"moderate"}]}</script>
+    {% endblock %}
+
     {% block favicon %}
       {% if apps.get().get('favicon_path') is not null %}
         {# permit retrocompatibility with a feature previous v1 wich is deprecated ! Prefer override base.html.twig ➜ favicon block #}

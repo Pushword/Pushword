@@ -87,6 +87,30 @@ The admin's services were audited for cross-request state too:
 that captures the request, user or host at construction, or caches per-request data,
 must be made lazy or `ResetInterface`.
 
+## Prefetching internal links
+
+`base.html.twig` ships [speculation rules](https://developer.mozilla.org/en-US/docs/Web/API/Speculation_Rules_API):
+the browser fetches an internal page when a visitor hovers its link or starts to press
+it, so the click finds the HTML already there. Browsers without support ignore the rules.
+
+It is a prefetch, not a prerender: no script of the target page runs before the click, so
+analytics are unaffected. Server logs do record it, with a `Sec-Purpose: prefetch` header.
+
+Never prefetched: the admin, API, login, conversation and newsletter routes, `/media/`,
+any URL with a query string, and links carrying `download` or `rel="nofollow"`. Obfuscated
+links have no `href` until they are revealed.
+
+If your application answers a plain `GET` with a side effect, put `data-no-prefetch` on
+the link or on a parent. To opt a theme out, empty the block; to change the rules,
+override it:
+
+```twig
+{% block speculation_rules %}{% endblock %}
+```
+
+A `script-src` Content-Security-Policy must allow the inline script, with a hash or a
+nonce plus `'inline-speculation-rules'`.
+
 ## Missing media and slow admin pings
 
 Core returns an empty `text/plain` 404 for missing or malformed URLs under the

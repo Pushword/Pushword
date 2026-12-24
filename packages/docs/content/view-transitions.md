@@ -106,7 +106,7 @@ Both paths animate through `::view-transition-old(pw-content)` / `::view-transit
 
 ## Cost, and why static hosting suits it
 
-The outgoing snapshot stays on screen **until the incoming document can paint**, so server time shows as a pause. [Static export](/extension/static-generator) and [page-cache](/extension/page-cache) suit it; on an uncached dynamic site with a high time-to-first-byte, add [speculation rules](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/script/type/speculationrules) to prefetch or prerender.
+The outgoing snapshot stays on screen **until the incoming document can paint**, so server time shows as a pause. [Static export](/extension/static-generator) and [page-cache](/extension/page-cache) suit it; the default theme also [prefetches internal links](/performance#prefetching-internal-links), which hides most of the wait.
 
 ## Browser support
 

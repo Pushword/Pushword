@@ -153,7 +153,8 @@ RewriteRule ^\.Caddyfile$ - [F]
     Header set Referrer-Policy "strict-origin-when-cross-origin"
     Header unset Server
 
-    <FilesMatch "\.svg$">
+    # The rewrite above serves logo.svg.br for logo.svg, hence the optional suffix.
+    <FilesMatch "\.svg(\.(br|zst|gz))?$">
         Header set Content-Security-Policy "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:"
     </FilesMatch>
 </IfModule>
@@ -168,8 +169,8 @@ RewriteRule ^\.Caddyfile$ - [F]
     # HTML, TXT, XML and others: {{ html_max_age }}s{{ html_swr > 0 ? ' + stale-while-revalidate=' ~ html_swr ~ 's' }}
     Header set Cache-Control "max-age={{ html_max_age }}, public{% if html_swr > 0 %}, stale-while-revalidate={{ html_swr }}{% endif %}"
 
-    # Assets: 1 year
-    <filesMatch "\.(ico|pdf|flv|jpg|JPG|jpeg|png|gif|webp|svg|eot|ttf|woff|woff2|js|css)$">
+    # Assets: 1 year, their precompressed variants included
+    <filesMatch "\.(ico|pdf|flv|jpg|JPG|jpeg|png|gif|webp|svg|eot|ttf|woff|woff2|js|css)(\.(br|zst|gz))?$">
         Header set Cache-Control "max-age=31536000, public"
     </filesMatch>
 </IfModule>

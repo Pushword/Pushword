@@ -1,7 +1,8 @@
 ---
-title: ''
+title: 'internal links are prefetched on hover; compressed assets get their one-year cache on Apache and LiteSpeed'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
+run: pw:static
 ---
 
 <!--
@@ -34,3 +35,19 @@ belongs in the feature doc, which you link to instead.
 
 Several changes land here between two tags: append to the file, do not replace it.
 -->
+
+**Concerns:** `pushword/core`, `pushword/static-generator`
+
+## Internal links are prefetched on hover
+
+`base.html.twig` ships [speculation rules](/performance#prefetching-internal-links).
+**Sites that override the `head` block or the whole template:** copy the
+`speculation_rules` block to get them. **Sites with their own routes that act on a plain
+`GET`:** add `data-no-prefetch` to those links. **Sites that send a `script-src` policy:**
+allow the inline script.
+
+## Compressed assets keep their one-year cache on Apache and LiteSpeed
+
+CSS, JavaScript and SVG files with a `.br`, `.zst` or `.gz` copy were sent with the HTML
+lifetime. **Sites that override the cache or security part of `htaccess.twig`:** copy the
+new `FilesMatch` patterns. The others only need `pw:static`.

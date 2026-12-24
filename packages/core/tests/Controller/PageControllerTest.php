@@ -881,6 +881,30 @@ final class PageControllerTest extends KernelTestCase
     }
 
     /**
+     * A prefetch is a real GET: an application route left out of the exclusions could
+     * log an editor out or record a newsletter click on a mere hover.
+     */
+    public function testSpeculationRulesPrefetchPagesButNoApplicationRoute(): void
+    {
+        $response = $this->getPageController()->show(Request::create('homepage'), 'homepage');
+        $json = new Crawler((string) $response->getContent())->filter('script[type="speculationrules"]')->text(normalizeWhitespace: false);
+
+        /** @var array<string, list<array{where: array{and: list<mixed>}, eagerness: string}>> $rules */
+        $rules = json_decode($json, true, flags: \JSON_THROW_ON_ERROR);
+
+        self::assertSame(['prefetch'], array_keys($rules), 'Prerendering would run analytics before the click.');
+        self::assertSame('moderate', $rules['prefetch'][0]['eagerness']);
+        self::assertSame([
+            ['href_matches' => '/*'],
+            ['not' => ['href_matches' => [
+                '/admin', '/admin/*', '/api/*', '/conversation/*', '/login', '/login/*',
+                '/logout', '/media/*', '/newsletter/*', '/*\\?(.+)',
+            ]]],
+            ['not' => ['selector_matches' => '[download],[rel~=nofollow],[data-no-prefetch],[data-no-prefetch] *']],
+        ], $rules['prefetch'][0]['where']['and']);
+    }
+
+    /**
      * A view-transition-name used twice aborts the whole page's transition, so
      * the elements core names must stay unique.
      */

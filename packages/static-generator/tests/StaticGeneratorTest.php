@@ -1068,7 +1068,7 @@ final class StaticGeneratorTest extends KernelTestCase
 
         $htaccess = (string) file_get_contents($this->getStaticDir().'/.htaccess');
         self::assertStringContainsString('RewriteRule ^404$ - [NC,R=404]', $htaccess);
-        self::assertStringContainsString('<FilesMatch "\.svg$">', $htaccess);
+        self::assertStringContainsString('<FilesMatch "\.svg(\.(br|zst|gz))?$">', $htaccess);
         self::assertStringContainsString("Header set Content-Security-Policy \"sandbox; default-src 'none'", $htaccess);
     }
 
@@ -1114,6 +1114,30 @@ final class StaticGeneratorTest extends KernelTestCase
 
         $htaccess = explode("\n", (string) file_get_contents($this->getStaticDir().'/.htaccess'));
         self::assertContains('    Header set Cache-Control "'.$expected.'"', $htaccess);
+    }
+
+    /**
+     * The rewrite serves `app.css.br` for `app.css`, and Apache matches <FilesMatch>
+     * against the rewritten name: a pattern ending on the bare extension drops the
+     * one-year cache of every compressed asset, and the CSP sandbox of every SVG.
+     */
+    #[TestWith(['app-Bzi2n59e.css', 'max-age=31536000'])]
+    #[TestWith(['app-Bzi2n59e.js', 'max-age=31536000'])]
+    #[TestWith(['logo.svg', 'max-age=31536000'])]
+    #[TestWith(['logo.svg', 'sandbox;'])]
+    public function testHtaccessFileRulesCoverPrecompressedVariants(string $file, string $header): void
+    {
+        self::bootKernel();
+        $this->overrideStaticDir();
+        $this->getGenerator(HtaccessGenerator::class)->generate('localhost.dev');
+        $htaccess = (string) file_get_contents($this->getStaticDir().'/.htaccess');
+
+        self::assertSame(1, preg_match('/<filesMatch "([^"]+)">\s*Header set [^\n]*'.preg_quote($header, '/').'/i', $htaccess, $match));
+        foreach (CompressionAlgorithm::fileSuffixes() as $suffix) {
+            self::assertMatchesRegularExpression('/'.$match[1].'/', $file.$suffix);
+        }
+
+        self::assertDoesNotMatchRegularExpression('/'.$match[1].'/', 'index.html.br');
     }
 
     /**

@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Pushword\StaticGenerator\Tests\Generator;
 
 use PHPUnit\Framework\TestCase;
+use Pushword\Core\Entity\Page;
 use Pushword\StaticGenerator\Generator\HtmlMinifier;
+use ReflectionClass;
 
 final class HtmlMinifierTest extends TestCase
 {
@@ -249,5 +251,18 @@ final class HtmlMinifierTest extends TestCase
         self::assertSame($skipped + 1, HtmlMinifier::$skippedOnBrokenLibxml);
         // Comment stripping never goes through libxml, so the fallback keeps it.
         self::assertSame("<p>caf\xC3</p>", $result);
+    }
+
+    /** The browser silently ignores speculation rules that are no longer valid JSON. */
+    public function testCompressKeepsTheThemeSpeculationRulesByteForByte(): void
+    {
+        $core = \dirname((string) new ReflectionClass(Page::class)->getFileName(), 2);
+        $template = (string) file_get_contents($core.'/templates/base.html.twig');
+        self::assertSame(1, preg_match('#<script type="speculationrules">.*?</script>#s', $template, $match));
+        self::assertNotNull(json_decode(strip_tags($match[0])));
+
+        $result = HtmlMinifier::compress("<!DOCTYPE html><html><head>\n  ".$match[0]."\n</head><body></body></html>");
+
+        self::assertStringContainsString($match[0], $result);
     }
 }
