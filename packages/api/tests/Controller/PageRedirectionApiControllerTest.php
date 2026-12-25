@@ -158,6 +158,20 @@ final class PageRedirectionApiControllerTest extends WebTestCase
         self::assertSame(404, $response->getStatusCode());
     }
 
+    public function testWritesAcceptTheETagOfACompressedResponse(): void
+    {
+        [$host, $slug] = $this->seedRedirection();
+        $url = '/api/redirection/'.$host.'/'.$slug;
+        $stale = $this->request('GET', $url)->headers->get('ETag').'-br"';
+
+        $updated = $this->request('PUT', $url, ['redirectTo' => '/new-destination'], ['HTTP_IF_MATCH' => $stale]);
+        self::assertSame(200, $updated->getStatusCode());
+        $current = $updated->headers->get('ETag').'-br"';
+
+        self::assertSame(409, $this->request('DELETE', $url, extraHeaders: ['HTTP_IF_MATCH' => $stale])->getStatusCode());
+        self::assertSame(204, $this->request('DELETE', $url, extraHeaders: ['HTTP_IF_MATCH' => $current])->getStatusCode());
+    }
+
     public function testGetOnRegularPageReturns404(): void
     {
         // A page without "Location:" prefix should be invisible to the redirection endpoint.

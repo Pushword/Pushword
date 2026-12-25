@@ -1101,6 +1101,15 @@ final class PageApiControllerTest extends WebTestCase
         self::assertSame('New text', $this->decode()['body']);
     }
 
+    public function testDeleteAcceptsTheETagOfACompressedResponse(): void
+    {
+        [$host, $slug, $revision] = $this->createTestPage();
+
+        $response = $this->request('DELETE', '/api/page/'.$host.'/'.$slug, ['redirectTo' => '/elsewhere'], ['HTTP_IF_MATCH' => $revision.'-br"']);
+
+        self::assertSame(204, $response->getStatusCode());
+    }
+
     public function testDeleteWithoutRedirectToIsRejected(): void
     {
         [$host, $slug, $revision] = $this->createTestPage();

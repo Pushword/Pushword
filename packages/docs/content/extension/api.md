@@ -219,7 +219,8 @@ curl -H "Authorization: Bearer $TOKEN" \
 ```
 
 The `revision` is also returned as the `ETag` response header — keep it to send `If-Match`
-on the next write.
+on the next write. An `ETag` that Caddy suffixed while compressing the response (`…-br"`)
+is accepted as is.
 
 ### Create a page
 
