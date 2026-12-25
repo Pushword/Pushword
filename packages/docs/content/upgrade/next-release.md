@@ -1,5 +1,5 @@
 ---
-title: 'internal links are prefetched on hover; compressed assets get their one-year cache on Apache and LiteSpeed'
+title: 'internal links are prefetched on hover; compressed assets get their one-year cache on Apache and LiteSpeed; generated Open Graph images show the H1 as plain text'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 run: pw:static
@@ -51,3 +51,9 @@ allow the inline script.
 CSS, JavaScript and SVG files with a `.br`, `.zst` or `.gz` copy were sent with the HTML
 lifetime. **Sites that override the cache or security part of `htaccess.twig`:** copy the
 new `FilesMatch` patterns. The others only need `pw:static`.
+
+## Generated Open Graph images show the H1 as plain text
+
+HTML tags and entities no longer appear in the image, and a long accented title is cut
+cleanly. **Sites with `generated_og_image` on and markup or long titles in their H1s:**
+an existing image is redrawn when its page is next saved, so save the affected pages.

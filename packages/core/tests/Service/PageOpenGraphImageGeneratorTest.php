@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Pushword\Core\Tests\Service;
 
+use Imagine\Draw\DrawerInterface;
+use Imagine\Image\ImageInterface;
 use Imagine\Image\ImagineInterface;
 use League\Flysystem\Filesystem as Flysystem;
 use League\Flysystem\InMemory\InMemoryFilesystemAdapter;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Psr\Log\LoggerInterface;
 use Pushword\Core\Entity\Media;
@@ -85,6 +88,55 @@ final class PageOpenGraphImageGeneratorTest extends KernelTestCase
         self::assertSame('https://media.example.test/cache/og/'.basename($path), $generator->getPath(true));
 
         $filesystem->remove($mediaCacheDir);
+    }
+
+    #[DataProvider('provideTitles')]
+    public function testItDrawsTheH1AsPlainText(string $h1, string $expected): void
+    {
+        self::bootKernel();
+
+        $drawnTexts = [];
+        $drawer = self::createStub(DrawerInterface::class);
+        $drawer->method('text')->willReturnCallback(static function (string $text) use (&$drawnTexts, $drawer): DrawerInterface {
+            $drawnTexts[] = $text;
+
+            return $drawer;
+        });
+        $image = self::createStub(ImageInterface::class);
+        $image->method('draw')->willReturn($drawer);
+
+        $imagine = self::createStub(ImagineInterface::class);
+        $imagine->method('create')->willReturn($image);
+
+        $generator = $this->buildGenerator();
+        $generator->imagine = $imagine;
+
+        $page = new Page();
+        $page->slug = 'og-title';
+        $page->h1 = $h1;
+
+        $generator->setPage($page)->generatePreviewImage();
+
+        self::assertSame($expected, $drawnTexts[0] ?? null);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideTitles(): iterable
+    {
+        yield 'tags do not count towards the length' => [
+            'Évaluer son niveau de randonnée <span class="font-light">avant de s\'inscrire à un séjour</span>',
+            "Évaluer son niveau de randonnée avant de s'inscrire à un séjour",
+        ];
+        yield 'line breaks separate words' => ["Un<br>deux<BR />trois\n  quatre<br class=\"md:hidden\">cinq", 'Un deux trois quatre cinq'];
+        yield 'inline tags do not split words' => [' <b>R</b>andonnée ', 'Randonnée'];
+        yield 'entities' => ['Gîtes &amp; refuges&nbsp;: l&#039;été &lt; 3 h', "Gîtes & refuges\u{a0}: l'été < 3 h"];
+        yield 'empty' => ['', '...'];
+        yield 'only markup' => ['<span> </span>', '...'];
+        yield '90 multibyte characters are kept' => [str_repeat('é', 90), str_repeat('é', 90)];
+        yield '91 multibyte characters are cut' => [str_repeat('é', 91), str_repeat('é', 87).'…'];
+        yield 'no space before the ellipsis' => [str_repeat('é', 86).' la suite', str_repeat('é', 86).'…'];
     }
 
     public function testSkipsWhenPageHasMainImage(): void

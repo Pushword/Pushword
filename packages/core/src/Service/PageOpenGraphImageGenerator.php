@@ -19,6 +19,9 @@ use Psr\Log\LoggerInterface;
 use Pushword\Core\Entity\Media;
 use Pushword\Core\Entity\Page;
 use Pushword\Core\Site\SiteRegistry;
+
+use function Safe\preg_replace;
+
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Contracts\Service\ResetInterface;
 use Throwable;
@@ -141,19 +144,30 @@ class PageOpenGraphImageGenerator implements ResetInterface
 
     private function drawTitle(DrawerInterface $drawer): void
     {
-        $titleText = $this->getPage()->h1 ?: '...';
-
-        if (\strlen($titleText) > 90) {
-            $titleText = substr($titleText, 0, 87).'…';
-        }
-
         $drawer->text(
-            $titleText,
+            $this->getTitleText(),
             $this->getFont('regular', 40),
             new Point($this->marginSize, 150),
             0,
             $this->imageWidth - $this->marginSize * 2
         );
+    }
+
+    /**
+     * An H1 may hold inline HTML and entities, which the drawer would print literally.
+     */
+    private function getTitleText(): string
+    {
+        $text = strip_tags(preg_replace('/<br\b[^>]*>/i', ' ', $this->getPage()->h1));
+        $text = html_entity_decode($text, \ENT_QUOTES | \ENT_HTML5, 'UTF-8');
+        $text = trim(preg_replace('/[ \t\r\n]+/', ' ', $text));
+
+        if ('' === $text) {
+            return '...';
+        }
+
+        // Cut on characters, not bytes: half a multibyte character garbles the rendered text.
+        return mb_strlen($text) > 90 ? rtrim(mb_substr($text, 0, 87)).'…' : $text;
     }
 
     private function drawAuthorName(DrawerInterface $drawer): void
