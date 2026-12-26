@@ -24,10 +24,23 @@ pushword_version:
 ## Usage
 
 Each create or update stores a gzip-compressed JSON snapshot. Older JSON snapshots
-can also be compared and restored. The page form links to the page's
-version list (under the *created at* field), where you compare two versions side by side
-or restore one. The comparison shows the recorded author for each revision and updates
-the labels as you select different revisions.
+can also be compared and restored. The page form links to the comparison with the
+previous version (**See history**, under the *created at* field).
+
+### Compare and take back
+
+The comparison lists the versions by date and author, counts the changes and folds what
+did not move. A switch shows it in two ways, and your browser remembers the last one used:
+
+- **Blocks** shows the text as the page renders it, cut into the same blocks as the
+  [block editor](/extension/admin-block-editor), with removed and added words marked. A
+  block with no visible difference, such as a renamed anchor, shows its code instead.
+- **Markdown** shows the source side by side, and lets you edit it.
+
+Against the current version, each change has a button that takes that block or field back
+without touching the others. Nothing is written until **Save changes**, and **Undo** steps
+back. If someone saves the page in the meantime, your save is refused rather than
+overwriting theirs. **Go back to this version** restores the whole page.
 
 Restoring leaves the page's current relations (main image, parent, translations and
 inherited-from page) unchanged. Restoring an older slug creates no redirect from the
@@ -43,7 +56,7 @@ When [`pushword/snippet`](/extension/snippet) is installed, snippets are version
 ### Request a page review
 
 Save the page, then open **More actions → Request a review** and choose another
-editor. They receive a link to a read-only comparison. With publication on
+editor. They receive a link to the same comparison, read-only. With publication on
 hold, the reference is the last recorded live revision when available.
 Otherwise a published page is compared with its previous saved revision.
 A new draft can be submitted without a reference.

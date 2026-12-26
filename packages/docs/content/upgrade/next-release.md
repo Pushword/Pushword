@@ -1,5 +1,5 @@
 ---
-title: 'internal links are prefetched on hover; compressed assets get their one-year cache on Apache and LiteSpeed; generated Open Graph images show the H1 as plain text'
+title: 'internal links are prefetched on hover; compressed assets get their one-year cache on Apache and LiteSpeed; generated Open Graph images show the H1 as plain text; versions are compared block by block'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 run: pw:static
@@ -36,7 +36,7 @@ belongs in the feature doc, which you link to instead.
 Several changes land here between two tags: append to the file, do not replace it.
 -->
 
-**Concerns:** `pushword/core`, `pushword/static-generator`
+**Concerns:** `pushword/core`, `pushword/static-generator`, `pushword/version`
 
 ## Internal links are prefetched on hover
 
@@ -57,3 +57,11 @@ new `FilesMatch` patterns. The others only need `pw:static`.
 HTML tags and entities no longer appear in the image, and a long accented title is cut
 cleanly. **Sites with `generated_og_image` on and markup or long titles in their H1s:**
 an existing image is redrawn when its page is next saved, so save the affected pages.
+
+## Versions are compared block by block
+
+The [comparison and review screens](/extension/version#compare-and-take-back) show the
+rendered text first, with the Markdown one click away. **Sites that override
+`@PushwordVersion/compare.html.twig` or `review.html.twig`:** copy the new templates.
+**Sites that call the `admin_version_data` route:** it is gone, `admin_version_changes`
+(`POST`) returns the fields and the comparison.

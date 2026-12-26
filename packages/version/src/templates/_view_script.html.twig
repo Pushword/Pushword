@@ -1,0 +1,109 @@
+{# The Blocks / Markdown switch, shared by the comparison and the review screens. #}
+<script>
+  window.pwVersionView = (function () {
+    const monacoUrl = {{ versionedAsset('/bundles/pushwordadmin/monaco/app.js')|json_encode|raw }}
+    const editorError = {{ 'versionEditorError'|trans|json_encode|raw }}
+    const storageKey = 'pw:version:view'
+    const compactViewport = matchMedia('(max-width: 575px)')
+    let monacoLoading = null
+
+    // A few megabytes, fetched only once someone asks for the Markdown.
+    function loadMonaco() {
+      return monacoLoading ??= new Promise((resolve, reject) => {
+        const script = document.createElement('script')
+        script.src = monacoUrl
+        script.onload = () => window.monaco ? resolve(window.monaco) : reject(new Error('Monaco did not start'))
+        script.onerror = () => { monacoLoading = null; reject(new Error('Monaco did not load')) }
+        document.head.append(script)
+      })
+    }
+
+    async function createDiff(container, { original, modified, language, readOnly, labels }) {
+      const monaco = await loadMonaco()
+      const layout = () => ({ compactMode: compactViewport.matches, renderOverviewRuler: !compactViewport.matches })
+      const editor = monaco.editor.createDiffEditor(container, {
+        ...window.monacoHelper?.defaultSettings,
+        ...layout(),
+        automaticLayout: true,
+        readOnly,
+        originalEditable: false,
+        renderSideBySide: true,
+        renderSideBySideInlineBreakpoint: 640, // same width as the column headings of compare.html.twig
+        originalAriaLabel: labels.before,
+        modifiedAriaLabel: labels.after,
+        diffWordWrap: 'on',
+        hideUnchangedRegions: { enabled: true, contextLineCount: 2, minimumLineCount: 4 },
+        scrollbar: { alwaysConsumeMouseWheel: false },
+      })
+      editor.setModel({
+        original: monaco.editor.createModel(original, language),
+        modified: monaco.editor.createModel(modified, language),
+      })
+      compactViewport.addEventListener('change', () => editor.updateOptions(layout()))
+
+      return editor
+    }
+
+    function start({ openMarkdown, leaveMarkdown = () => {} }) {
+      const status = document.getElementById('version-status')
+      const position = document.getElementById('version-position')
+      const buttons = [...document.querySelectorAll('[data-version-view]')]
+      const panels = [...document.querySelectorAll('[data-version-panel]')]
+      let view = 'blocks'
+      let editor = null
+
+      const display = (next) => {
+        view = next
+        buttons.forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.versionView === next)))
+        panels.forEach((panel) => { panel.hidden = panel.dataset.versionPanel !== next })
+      }
+
+      async function show(next) {
+        if (next === view) return
+        const previous = view
+        display(next)
+        status.textContent = position.textContent = ''
+        try {
+          if (next === 'markdown') editor = await openMarkdown()
+          else if (previous === 'markdown') await leaveMarkdown()
+          localStorage.setItem(storageKey, next)
+        } catch (error) {
+          if (next !== 'markdown' || editor) return
+          display(previous)
+          status.textContent = editorError
+        }
+      }
+
+      function go(direction) {
+        if (view === 'markdown') {
+          editor?.goToDiff(direction)
+          return
+        }
+        const changes = [...document.querySelectorAll('[data-version-change]')]
+        if (changes.length === 0) return
+        const current = changes.findIndex((change) => change.hasAttribute('data-version-current'))
+        const next = direction === 'next' ? current + 1 : (current < 0 ? changes.length : current) - 1
+        const index = (next + changes.length) % changes.length
+        mark(changes, index)
+        changes[index].scrollIntoView({ block: 'center' })
+      }
+
+      // The arrows keep the focus, so pressing one again moves on.
+      function mark(changes, index) {
+        changes.forEach((change, i) => change.toggleAttribute('data-version-current', i === index))
+        position.textContent = `${index + 1} / ${changes.length}`
+      }
+
+      buttons.forEach((button) => button.addEventListener('click', () => show(button.dataset.versionView)))
+      document.querySelectorAll('[data-version-go]').forEach((button) => button.addEventListener('click', () => go(button.dataset.versionGo)))
+
+      let stored = null
+      try { stored = localStorage.getItem(storageKey) } catch { /* storage disabled: start on the blocks */ }
+      if (stored === 'markdown') void show('markdown')
+
+      return { view: () => view }
+    }
+
+    return { start, createDiff }
+  })()
+</script>

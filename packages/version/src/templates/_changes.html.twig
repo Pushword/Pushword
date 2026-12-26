@@ -1,0 +1,73 @@
+{# What changed between two revisions, as RevisionComparator::compare() returns it.
+   `restorable` adds the buttons that take one change back. `first` is a text with
+   nothing to compare it with: it shows whole, as it will read. The compared HTML
+   is safe to print raw: HtmlDiff rebuilds it from an allowlist. #}
+{% set changed = [] %}
+{% for name, field in changes.fields %}
+  {% set changed = changed|merge([{anchor: 'field-' ~ name, label: field.label|trans}]) %}
+{% endfor %}
+{% for section in changes.sections %}
+  {% for block in section.blocks %}
+    {% if block.type != 'unchanged' %}
+      {% set changed = changed|merge([{anchor: 'block-' ~ block.index, label: ('versionKind' ~ block.kind|capitalize)|trans}]) %}
+    {% endif %}
+  {% endfor %}
+{% endfor %}
+
+<div class="mb-3">
+  <h2 id="version-summary" class="fs-5 fw-semibold mb-1" tabindex="-1">{{ first ? 'versionFirstReview'|trans : 'versionChangeCount'|trans({'%count%': changes.count}) }}</h2>
+  {% if changes.count > 0 and not first %}
+    <p class="version-page small mb-1"><del>{{ 'versionBlockRemoved'|trans }}</del> <ins>{{ 'versionBlockAdded'|trans }}</ins></p>
+  {% endif %}
+  {% if changed|length > 1 and changed|length <= 8 and not first %}
+    <ul class="list-inline small mb-1">
+      {% for item in changed %}<li class="list-inline-item"><a href="#version-{{ item.anchor }}">{{ item.label }}</a></li>{% endfor %}
+    </ul>
+  {% endif %}
+  {% if changes.sameFields is not empty and not first %}
+    <p class="small text-body-secondary mb-0">{{ 'versionSameFields'|trans({'%fields%': changes.sameFields|map(label => label|trans)|join(', ')}) }}</p>
+  {% endif %}
+</div>
+
+{% for name, field in changes.fields %}
+  <section class="version-change" id="version-field-{{ name }}" tabindex="-1" data-version-change aria-labelledby="version-field-{{ name }}-title">
+    <header>
+      <h3 id="version-field-{{ name }}-title">{{ field.label|trans }}{% if not first %} <small>{{ 'versionBlockChanged'|trans }}</small>{% endif %}</h3>
+      {% if restorable %}
+        <button type="button" class="btn btn-secondary btn-sm" data-version-restore-field="{{ name }}" aria-describedby="version-field-{{ name }}-title">{{ 'versionRestoreChanged'|trans }}</button>
+      {% endif %}
+    </header>
+    <div class="version-page">{{ field.html|raw }}</div>
+  </section>
+{% endfor %}
+
+{% for section in changes.sections %}
+  {% if section.folded and not first %}
+    <details class="version-fold">
+      <summary>{{ 'versionSameBlocks'|trans({'%count%': section.blocks|length}) }}</summary>
+  {% endif %}
+  {% for block in section.blocks %}
+    {% if block.type == 'unchanged' %}
+      <div class="version-page {{ first ? 'version-whole' : 'version-same' }}">{{ block.html|raw }}</div>
+    {% else %}
+      <section class="version-change" id="version-block-{{ block.index }}" tabindex="-1" data-version-change aria-labelledby="version-block-{{ block.index }}-title">
+        <header>
+          <h3 id="version-block-{{ block.index }}-title">{{ ('versionKind' ~ block.kind|capitalize)|trans }} <small>{{ ('versionBlock' ~ block.type|capitalize)|trans }}</small></h3>
+          {% if restorable %}
+            <button type="button" class="btn btn-secondary btn-sm" data-version-restore="{{ block.index }}" aria-describedby="version-block-{{ block.index }}-title">{{ ('versionRestore' ~ block.type|capitalize)|trans }}</button>
+          {% endif %}
+        </header>
+        <div class="version-page">{{ block.html|raw }}</div>
+        {% if block.source and block.type == 'changed' %}
+          <p class="small text-body-secondary mb-0">{{ 'versionSourceOnly'|trans }}</p>
+        {% endif %}
+        {% for link in block.links %}
+          <p class="version-page small mb-0">{{ 'versionLinkChanged'|trans({'%link%': link.text}) }} <del>{{ link.before }}</del> <ins>{{ link.after }}</ins></p>
+        {% endfor %}
+      </section>
+    {% endif %}
+  {% endfor %}
+  {% if section.folded and not first %}
+    </details>
+  {% endif %}
+{% endfor %}

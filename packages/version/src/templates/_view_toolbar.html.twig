@@ -1,0 +1,14 @@
+<div class="version-toolbar">
+  <div class="btn-group btn-group-sm" role="group" aria-label="{{ 'versionView'|trans }}">
+    <button type="button" class="btn btn-secondary" data-version-view="blocks" aria-pressed="true">{{ 'versionViewBlocks'|trans }}</button>
+    <button type="button" class="btn btn-secondary" data-version-view="markdown" aria-pressed="false">Markdown</button>
+  </div>
+  <div class="d-flex align-items-center gap-2">
+    <span id="version-position" class="small text-body-secondary" role="status"></span>
+    <div class="btn-group btn-group-sm" role="group" aria-label="{{ 'versionNavigation'|trans }}">
+      <button type="button" class="btn btn-secondary" data-version-go="previous" title="{{ 'versionPreviousChange'|trans }}" aria-label="{{ 'versionPreviousChange'|trans }}"><i class="fa fa-arrow-up" aria-hidden="true"></i></button>
+      <button type="button" class="btn btn-secondary" data-version-go="next" title="{{ 'versionNextChange'|trans }}" aria-label="{{ 'versionNextChange'|trans }}"><i class="fa fa-arrow-down" aria-hidden="true"></i></button>
+    </div>
+  </div>
+</div>
+<p id="version-status" class="small mb-2" role="status"></p>

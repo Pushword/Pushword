@@ -10,14 +10,10 @@
 
 {% block head_stylesheets %}
   {{ parent() }}
+  {{ include('@PushwordVersion/_changes_styles.html.twig') }}
   <style>
     .review-value { white-space: pre-wrap; overflow-wrap: anywhere; max-inline-size: 70ch; }
   </style>
-{% endblock %}
-
-{% block head_javascript %}
-  {{ parent() }}
-  <script src="{{ versionedAsset('/bundles/pushwordadmin/monaco/app.js') }}" defer></script>
 {% endblock %}
 
 {% block main %}
@@ -32,6 +28,13 @@
     {% endif %}
   </div>
 
+  {{ include('@PushwordVersion/_view_toolbar.html.twig') }}
+
+  <div data-version-panel="blocks">
+    {{ include('@PushwordVersion/_changes.html.twig', {changes: changes, restorable: false, first: review.reference is empty}, with_context: false) }}
+  </div>
+
+  <div data-version-panel="markdown" hidden>
   <section class="mb-4" aria-labelledby="review-body-heading">
     <h2 id="review-body-heading" class="h5">{{ 'versionMainContent'|trans }}</h2>
     <div class="row g-2 small mb-2">
@@ -92,6 +95,8 @@
     {% endif %}
   {% endfor %}
 
+  </div>
+
   {% if canRespond %}
     <form method="post" class="border-top pt-3" style="max-inline-size: 40rem">
       <input type="hidden" name="_token" value="{{ csrf_token('page-review-response-' ~ review.id) }}">
@@ -110,27 +115,34 @@
 
 {% block body_javascript %}
   {{ parent() }}
+  {{ include('@PushwordVersion/_view_script.html.twig') }}
   <script>
-    window.addEventListener('load', () => {
-      if (!window.monaco) return
+    (function () {
       const container = document.getElementById('review-diff')
-      container.hidden = false
-      const diff = window.monaco.editor.createDiffEditor(container, {
-        automaticLayout: true,
-        readOnly: true,
-        renderSideBySide: true,
-        diffWordWrap: 'on',
-        lineNumbersMinChars: 2,
-        renderOverviewRuler: false,
-        scrollBeyondLastLine: false,
-        originalAriaLabel: document.getElementById('review-reference-label').textContent,
-        modifiedAriaLabel: document.getElementById('review-submitted-label').textContent,
+      let editor = null
+      window.pwVersionView.start({
+        openMarkdown: async () => {
+          if (editor) return editor
+          container.hidden = false
+          try {
+            editor = await window.pwVersionView.createDiff(container, {
+              original: document.getElementById('review-original').value,
+              modified: document.getElementById('review-submitted').value,
+              language: 'markdown',
+              readOnly: true,
+              labels: {
+                before: document.getElementById('review-reference-label').textContent,
+                after: document.getElementById('review-submitted-label').textContent,
+              },
+            })
+          } catch {
+            container.hidden = true // the two plain texts stay readable
+            return null
+          }
+          document.getElementById('review-diff-fallback').hidden = true
+          return editor
+        },
       })
-      diff.setModel({
-        original: window.monaco.editor.createModel(document.getElementById('review-original').value, 'markdown'),
-        modified: window.monaco.editor.createModel(document.getElementById('review-submitted').value, 'markdown'),
-      })
-      document.getElementById('review-diff-fallback').hidden = true
-    })
+    })()
   </script>
 {% endblock %}

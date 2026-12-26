@@ -1,0 +1,183 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Pushword\Version\Compare;
+
+use Pushword\Core\Component\EntityFilter\Filter\Markdown;
+use Pushword\Core\Content\ContentPipelineFactory;
+use Pushword\Core\Entity\Page;
+use Pushword\Core\Service\EditorNotice\TwigErrorMarker;
+use Pushword\Core\Site\RequestContext;
+use Symfony\Component\Translation\LocaleSwitcher;
+use Throwable;
+
+/**
+ * Compares two revisions the way a reader would: block by block, on what the
+ * page shows rather than on its Markdown.
+ *
+ * @phpstan-type Comparison array{html: string, source: bool, links: list<array{text: string, before: string, after: string}>}
+ * @phpstan-type ComparedBlock array{type: string, kind: string, index: int, html: string, source: bool, links: list<array{text: string, before: string, after: string}>}
+ * @phpstan-type Section array{folded: bool, blocks: non-empty-list<ComparedBlock>}
+ * @phpstan-type ComparedField array{label: string, html: string, source: bool, links: list<array{text: string, before: string, after: string}>}
+ * @phpstan-type RevisionChanges array{fields: array<string, ComparedField>, sameFields: array<string, string>, sections: list<Section>, count: int}
+ */
+final readonly class RevisionComparator
+{
+    /** Fields a template prints as HTML. The others show their characters as they are. */
+    private const array HTML_FIELDS = ['h1', 'title', 'name'];
+
+    public function __construct(
+        private ContentPipelineFactory $pipelines,
+        private RequestContext $context,
+        private LocaleSwitcher $locales,
+    ) {
+    }
+
+    /**
+     * Both sides render on $page as it stands now, so a difference always comes
+     * from the text itself, never from the page's settings or relations.
+     *
+     * @param non-empty-array<string, string> $labels field name => label, the Markdown body first
+     * @param array<string, string>           $before
+     * @param array<string, string>           $after
+     *
+     * @return RevisionChanges
+     */
+    public function compare(Page $page, array $labels, array $before, array $after): array
+    {
+        $body = array_key_first($labels);
+        unset($labels[$body]);
+
+        $fields = [];
+        foreach ($labels as $field => $label) {
+            [$old, $new] = [$before[$field] ?? '', $after[$field] ?? ''];
+            if ($old !== $new) {
+                $fields[$field] = ['label' => $label] + (\in_array($field, self::HTML_FIELDS, true)
+                    ? $this->compareRendered($old, $new, $old, $new)
+                    : $this->compareSource($old, $new));
+            }
+        }
+
+        $blocks = $this->compareBody($page, $before[$body] ?? '', $after[$body] ?? '');
+
+        return [
+            'fields' => $fields,
+            'sameFields' => array_diff_key($labels, $fields),
+            'sections' => $this->fold($blocks),
+            'count' => \count($fields) + \count(array_filter($blocks, self::isChanged(...))),
+        ];
+    }
+
+    /** @return list<ComparedBlock> */
+    private function compareBody(Page $page, string $before, string $after): array
+    {
+        $changes = new BlockDiff($before, $after)->changes;
+        [$site, $current] = [$this->context->currentSite, $this->context->currentPage];
+        $this->context->switchSite($page);
+
+        try {
+            return $this->locales->runWithLocale($this->context->getLocale(), fn (): array => array_map(
+                fn (BlockChange $change, int $index): array => $this->compareBlock($page, $change, $index),
+                $changes,
+                array_keys($changes),
+            ));
+        } finally {
+            $this->context->switchSite($site->getMainHost());
+            $this->context->currentPage = $current;
+        }
+    }
+
+    /** @return ComparedBlock */
+    private function compareBlock(Page $page, BlockChange $change, int $index): array
+    {
+        $before = $change->before->text ?? '';
+        $after = $change->after->text ?? '';
+        if (BlockChange::MOVED === $change->type || BlockChange::UNCHANGED === $change->type) {
+            $before = $after;
+        }
+
+        $renderedAfter = $this->render($page, $after);
+        $renderedBefore = $before === $after ? $renderedAfter : $this->render($page, $before);
+        $comparison = null === $renderedBefore || null === $renderedAfter
+            ? $this->compareSource($before, $after)
+            : $this->compareRendered($renderedBefore, $renderedAfter, $before, $after);
+
+        return [
+            'type' => $change->type,
+            'kind' => ($change->after ?? $change->before)?->kind() ?? '',
+            'index' => $index,
+            ...$comparison,
+        ];
+    }
+
+    /** @return Comparison */
+    private function compareRendered(string $before, string $after, string $sourceBefore, string $sourceAfter): array
+    {
+        $diff = new HtmlDiff($before, $after);
+
+        // Nothing a reader would notice: only the source can tell what differs.
+        return ! $diff->visible || (! $diff->changed && $sourceBefore !== $sourceAfter)
+            ? $this->compareSource($sourceBefore, $sourceAfter)
+            : ['html' => $diff->html, 'source' => false, 'links' => array_values($diff->links)];
+    }
+
+    /** @return Comparison */
+    private function compareSource(string $before, string $after): array
+    {
+        $diff = new HtmlDiff(...array_map(
+            static fn (string $source): string => '' === $source ? '' : "<pre>\n".htmlspecialchars($source).'</pre>',
+            [$before, $after],
+        ));
+
+        return ['html' => $diff->html, 'source' => true, 'links' => []];
+    }
+
+    /** @return string|null null when the block cannot render on its own */
+    private function render(Page $page, string $markdown): ?string
+    {
+        if ('' === $markdown) {
+            return '';
+        }
+
+        try {
+            $html = $this->pipelines->get($page)->applyFilters($markdown, [Markdown::class], 'mainContent');
+        } catch (Throwable) {
+            return null;
+        }
+
+        return \is_string($html) && [] === TwigErrorMarker::extractMessages($html) ? $html : null;
+    }
+
+    /**
+     * @param list<ComparedBlock> $blocks
+     *
+     * @return list<Section>
+     */
+    private function fold(array $blocks): array
+    {
+        $sections = [];
+        foreach ($blocks as $index => $block) {
+            // The block on each side of a change stays, to show where it happened.
+            $folded = array_all(
+                [$blocks[$index - 1] ?? null, $block, $blocks[$index + 1] ?? null],
+                static fn (?array $near): bool => null === $near || ! self::isChanged($near),
+            );
+            $last = array_key_last($sections);
+            if (null !== $last && $folded && $sections[$last]['folded']) {
+                $sections[$last]['blocks'][] = $block;
+            } else {
+                $sections[] = ['folded' => $folded, 'blocks' => [$block]];
+            }
+        }
+
+        // Unfolding a single block costs more attention than reading it.
+        return array_map(static fn (array $section): array => ['folded' => $section['folded'] && \count($section['blocks']) > 1] + $section, $sections);
+    }
+
+    /** @param ComparedBlock $block */
+    private static function isChanged(array $block): bool
+    {
+        return BlockChange::UNCHANGED !== $block['type'];
+    }
+}

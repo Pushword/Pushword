@@ -1,0 +1,52 @@
+{# Shared by the comparison and the review screens. #}
+<style>
+  .version-toolbar { position: sticky; inset-block-start: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: .5rem 1rem; justify-content: space-between; padding-block: .5rem; margin-block-end: 1rem; background: var(--body-bg, var(--bs-body-bg)); }
+  .version-toolbar [aria-pressed='true'] { background: var(--bs-emphasis-color); border-color: var(--bs-emphasis-color); color: var(--bs-body-bg); }
+  [data-version-panel='blocks'] { max-inline-size: 75ch; }
+  .version-editor { min-block-size: 1.5em; overflow-wrap: anywhere; }
+
+  .version-change { border: 1px solid var(--bs-border-color); border-radius: var(--bs-border-radius-lg, .5rem); padding: .75rem 1rem; margin-block: 1rem; scroll-margin-block: 4.5rem 6rem; }
+  .version-change[data-version-current] { outline: 2px solid var(--bs-emphasis-color); outline-offset: 1px; }
+  .version-change > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; margin-block-end: .5rem; }
+  .version-change h3 { font-size: .875rem; font-weight: 600; margin: 0; }
+  .version-change h3 small { font-weight: 400; color: var(--bs-secondary-color); margin-inline-start: .25rem; }
+  .version-same, .version-whole { padding-inline: calc(1rem + 1px); }
+  .version-same { color: var(--bs-secondary-color); }
+  .version-fold { margin-block: 1rem; border-block: 1px dashed var(--bs-border-color); }
+  .version-fold > summary { padding: .5rem 1rem; text-align: center; font-size: .875rem; color: var(--bs-secondary-color); cursor: pointer; }
+  .version-fold > summary:hover { background: var(--bs-tertiary-bg); }
+  .version-bar { position: sticky; inset-block-end: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .75rem 1rem; margin-block-start: 1rem; background: var(--body-bg, var(--bs-body-bg)); border: 1px solid var(--bs-border-color); border-radius: var(--bs-border-radius-lg, .5rem); box-shadow: 0 -.25rem 1rem rgb(0 0 0 / .08); }
+  .version-bar[hidden] { display: none; }
+  .version-change .btn, .version-bar .btn { margin: 0; }
+
+  /* The page's own words, without its theme. */
+  .version-page { font-size: 1rem; line-height: 1.6; overflow-wrap: anywhere; }
+  .version-page.small { font-size: .875rem; }
+  .version-page :is(p, ul, ol, table, blockquote, figure, pre, dl) { margin-block: 0 .75rem; }
+  .version-page :is(h1, h2, h3, h4, h5, h6) { font-size: 1.125rem; font-weight: 600; line-height: 1.3; margin-block: .5rem; }
+  .version-page h2 { font-size: 1.375rem; }
+  .version-page a { color: inherit; text-decoration: underline; text-decoration-color: var(--bs-secondary-color); text-underline-offset: .2em; }
+  .version-page blockquote { border-inline-start: 3px solid var(--bs-border-color); padding-inline-start: 1rem; }
+  .version-page :is(td, th) { border: 1px solid var(--bs-border-color); padding: .25rem .5rem; vertical-align: top; }
+  .version-page pre { white-space: pre-wrap; font-size: .875rem; color: inherit; }
+  .version-page :is(ul, ol):has(> li > .version-image, > li > :is(ins, del) > .version-image) { display: flex; flex-wrap: wrap; gap: .75rem; list-style: none; padding: 0; }
+  .version-image { position: relative; display: inline-block; min-inline-size: 8rem; }
+  .version-image img { display: block; block-size: 8rem; inline-size: auto; max-inline-size: 100%; object-fit: cover; border-radius: .25rem; }
+  .version-media::before { content: '▶ '; }
+  .version-rule { display: block; border-block-start: 1px solid; margin-block: .75rem; }
+
+  .version-page :is(ins, del) { border-radius: .2rem; padding-inline: .1em; }
+  .version-page ins { background: var(--bs-success-bg-subtle); color: var(--bs-success-text-emphasis); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .2em; }
+  .version-page del { background: var(--bs-danger-bg-subtle); color: var(--bs-danger-text-emphasis); text-decoration: line-through; }
+  .version-page del + ins { margin-inline-start: .25em; }
+  .version-page :is(ins, del):has(> .version-image) { background: none; }
+  .version-page del .version-image img { opacity: .4; }
+  .version-page ins .version-image img { outline: 3px solid var(--bs-success); }
+  .version-page :is(ins, del) .version-image::after { position: absolute; inset: .375rem auto auto .375rem; padding: 0 .375rem; border-radius: .25rem; font-size: .75rem; font-weight: 600; white-space: nowrap; background: var(--bs-body-bg); }
+  .version-page del .version-image::after { content: "{{ 'versionBlockRemoved'|trans|e('css') }}"; }
+  .version-page ins .version-image::after { content: "{{ 'versionBlockAdded'|trans|e('css') }}"; }
+
+  @media (max-width: 767.98px) {
+    .version-toolbar .btn, .version-bar .btn, .version-change .btn, .version-fold > summary { min-block-size: 2.75rem; }
+  }
+</style>

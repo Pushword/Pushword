@@ -12,6 +12,10 @@ use Pushword\Core\Entity\Page;
 use Pushword\Core\Entity\SharedTrait\CustomPropertiesInterface;
 use Pushword\Core\Entity\SharedTrait\IdInterface;
 use Pushword\Core\Security\ApiTokenCredentials;
+use Pushword\Core\Service\RevisionCalculator;
+use Pushword\Snippet\Entity\Snippet;
+use Pushword\Version\Compare\BlockDiff;
+use Pushword\Version\Compare\RevisionComparator;
 use Pushword\Version\Entity\VersionLog;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
@@ -27,13 +31,15 @@ use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Contracts\Service\Attribute\Required;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+/**
+ * @phpstan-import-type SnapshotMetadata from Versionner
+ */
 #[AutoconfigureTag('controller.service_arguments')]
 class VersionController extends AbstractController
 {
     /**
      * Per-type editable fields surfaced in the compare view. The first entry is
-     * the large "main content" field rendered in the Monaco diff editor; the
-     * rest are small single-line fields.
+     * the body, compared block by block; the rest are small single-line fields.
      *
      * @var array<string, array{editRoute: string, fields: array<string, string>}>
      */
@@ -48,7 +54,13 @@ class VersionController extends AbstractController
         ],
     ];
 
+    private const string PROPERTIES = 'unmanagedPropertiesAsYaml';
+
     private Versionner $versionner;
+
+    private RevisionComparator $comparator;
+
+    private RevisionCalculator $revisions;
 
     private TranslatorInterface $translator;
 
@@ -58,6 +70,13 @@ class VersionController extends AbstractController
     public function setVersionner(Versionner $versionner): void
     {
         $this->versionner = $versionner;
+    }
+
+    #[Required]
+    public function setComparator(RevisionComparator $comparator, RevisionCalculator $revisions): void
+    {
+        $this->comparator = $comparator;
+        $this->revisions = $revisions;
     }
 
     #[Required]
@@ -91,19 +110,13 @@ class VersionController extends AbstractController
     {
         $entity = $this->versionner->find($type, $id);
 
-        $versions = [];
-        $editors = [];
-        foreach ($this->versionner->getVersions($type, $id) as $version) {
-            $metadata = $this->versionner->metadataOf($type, $id, $version);
-            $versions[$version] = $metadata;
-            $editors[$version] = $metadata['editedBy']['username'] ?? null;
-        }
+        $versions = $this->versionsOf($type, $id);
 
         return $this->renderAdmin('@PushwordVersion/list.html.twig', [
             'type' => $type,
             'entity' => $entity,
             'versions' => $versions,
-            'editors' => $editors,
+            'editors' => array_map($this->editorIn(...), $versions),
             'editUrl' => $this->generateUrl(self::TYPES[$type]['editRoute'], ['entityId' => $id]),
         ]);
     }
@@ -113,46 +126,80 @@ class VersionController extends AbstractController
     public function compareVersion(string $type, string $id, string $versionLeft, string $versionRight = 'current'): Response
     {
         $entity = $this->versionner->find($type, $id);
-
-        $left = $this->versionner->populate($this->newEntity($type), $type, $id, $versionLeft);
-
-        if ('current' === $versionRight) {
-            $right = $entity;
-        } else {
-            $right = $this->versionner->populate($this->newEntity($type), $type, $id, $versionRight);
-        }
+        $before = $this->fieldValues($type, $this->revision($entity, $type, $id, $versionLeft));
+        $after = $this->fieldValues($type, $this->revision($entity, $type, $id, $versionRight));
+        $versions = $this->versionsOf($type, $id);
 
         return $this->renderAdmin('@PushwordVersion/compare.html.twig', [
             'type' => $type,
             'entity' => $entity,
-            'leftEntity' => $left,
-            'rightEntity' => $right,
-            'leftEditor' => $this->versionner->editorOf($type, $id, $versionLeft),
-            'rightEditor' => $this->comparisonEditor($type, $id, $versionRight, $right),
-            'fields' => self::TYPES[$type]['fields'],
+            'fields' => $this->fieldLabels($type),
+            'before' => $before,
+            'after' => $after,
+            'versions' => $versions,
             'versionLeft' => $versionLeft,
             'versionRight' => $versionRight,
-            'allVersions' => $this->versionner->getVersions($type, $id),
+            'leftEditor' => $this->editorIn($versions[$versionLeft] ?? []),
+            'rightEditor' => 'current' === $versionRight
+                ? ($entity instanceof Page ? $entity->editedBy?->getUserIdentifier() : null)
+                : $this->editorIn($versions[$versionRight] ?? []),
+            'revision' => $this->revisions->compute($entity),
+            'editUrl' => $this->generateUrl(self::TYPES[$type]['editRoute'], ['entityId' => $id]),
+            'changes' => $this->comparator->compare($this->contextPage($entity), $this->fieldLabels($type), $before, $after),
+        ]);
+    }
+
+    /**
+     * Compares a reference version with a copy being edited, after taking one of
+     * its blocks back when asked to. Writes nothing: the copy lives in the
+     * browser until it is saved.
+     */
+    #[AdminRoute(path: '/version/{type}/{id}/changes/{version}', name: 'version_changes', options: ['methods' => ['POST']])]
+    #[IsGranted('ROLE_PUSHWORD_ADMIN')]
+    public function compareWorkingCopy(Request $request, string $type, string $id, string $version): JsonResponse
+    {
+        $this->assertCsrfToken($request, 'version_save_'.$type.'_'.$id);
+        $entity = $this->versionner->find($type, $id);
+        $before = $this->fieldValues($type, $this->revision($entity, $type, $id, $version));
+        $after = $this->submittedFields($request, $type) + $this->fieldValues($type, $entity);
+
+        if ($request->request->has('restore')) {
+            $body = array_key_first(self::TYPES[$type]['fields']);
+            $after[$body] = new BlockDiff($before[$body], $after[$body])->restore($request->request->getInt('restore'));
+        }
+
+        return new JsonResponse([
+            'fields' => $after,
+            'html' => $this->renderView('@PushwordVersion/_changes.html.twig', [
+                'changes' => $this->comparator->compare($this->contextPage($entity), $this->fieldLabels($type), $before, $after),
+                'restorable' => true,
+                'first' => false,
+            ]),
         ]);
     }
 
     #[AdminRoute(path: '/version/{type}/{id}/save-compare', name: 'version_save_compare', options: ['methods' => ['POST']])]
     #[IsGranted('ROLE_PUSHWORD_ADMIN')]
-    public function saveCompare(Request $request, string $type, int $id): RedirectResponse
+    public function saveCompare(Request $request, string $type, int $id): Response
     {
         $this->assertCsrfToken($request, 'version_save_'.$type.'_'.$id);
         $entity = $this->versionner->find($type, $id);
-        $accessor = PropertyAccess::createPropertyAccessor();
 
-        foreach (array_keys(self::TYPES[$type]['fields']) as $field) {
-            $value = $request->request->get($field);
-            if (\is_string($value)) {
-                $accessor->setValue($entity, $field, $value);
-            }
+        $revision = $request->request->get('revision');
+        if (null !== $revision && $revision !== $this->revisions->compute($entity)) {
+            return new Response($this->translator->trans('versionSaveConflict'), Response::HTTP_CONFLICT);
         }
 
-        $yaml = $request->request->get('unmanagedPropertiesAsYaml');
-        if ($entity instanceof CustomPropertiesInterface && \is_string($yaml)) {
+        $accessor = PropertyAccess::createPropertyAccessor();
+        $values = $this->submittedFields($request, $type);
+        $yaml = $values[self::PROPERTIES] ?? null;
+        unset($values[self::PROPERTIES]);
+
+        foreach ($values as $field => $value) {
+            $accessor->setValue($entity, $field, $value);
+        }
+
+        if ($entity instanceof CustomPropertiesInterface && null !== $yaml) {
             try {
                 $entity->setUnmanagedPropertiesFromYaml($yaml, merge: true);
             } catch (ParseException|InvalidArgumentException) {
@@ -164,43 +211,78 @@ class VersionController extends AbstractController
 
         $this->getFlashBagFromRequest($request)->add('success', $this->translator->trans('versionSaveSuccess'));
 
-        return $this->redirectToEdit($type, $id);
+        // Following a redirect in the background would use up the flash message.
+        return $request->isXmlHttpRequest()
+            ? new JsonResponse(['url' => $this->generateUrl(self::TYPES[$type]['editRoute'], ['entityId' => $id])])
+            : $this->redirectToEdit($type, $id);
     }
 
-    /**
-     * Returns one version's editable fields as JSON so the compare view can
-     * scrub the slider and refresh the diff without a full page reload.
-     */
-    #[AdminRoute(path: '/version/{type}/{id}/data/{version}', name: 'version_data')]
-    #[IsGranted('ROLE_PUSHWORD_ADMIN')]
-    public function versionData(string $type, string $id, string $version): JsonResponse
+    /** @return non-empty-array<string, string> */
+    private function fieldLabels(string $type): array
     {
-        $entity = 'current' === $version
-            ? $this->versionner->find($type, $id)
+        return [...self::TYPES[$type]['fields'], self::PROPERTIES => 'versionCustomProperties'];
+    }
+
+    private function revision(object $entity, string $type, string $id, string $version): object
+    {
+        return 'current' === $version
+            ? $entity
             : $this->versionner->populate($this->newEntity($type), $type, $id, $version);
-
-        $accessor = PropertyAccess::createPropertyAccessor();
-
-        $data = ['editor' => $this->comparisonEditor($type, $id, $version, $entity)];
-        foreach (array_keys(self::TYPES[$type]['fields']) as $field) {
-            $value = $accessor->getValue($entity, $field);
-            $data[$field] = \is_scalar($value) ? (string) $value : '';
-        }
-
-        if ($entity instanceof CustomPropertiesInterface) {
-            $data['unmanagedPropertiesAsYaml'] = $entity->getUnmanagedPropertiesAsYaml();
-        }
-
-        return new JsonResponse($data);
     }
 
-    private function comparisonEditor(string $type, string $id, string $version, object $entity): ?string
+    /** @return non-empty-array<string, string> */
+    private function fieldValues(string $type, object $entity): array
     {
-        if ('current' === $version) {
-            return $entity instanceof Page ? $entity->editedBy?->getUserIdentifier() : null;
+        $accessor = PropertyAccess::createPropertyAccessor();
+        $values = [];
+        foreach (array_keys($this->fieldLabels($type)) as $field) {
+            $value = $accessor->getValue($entity, $field);
+            $values[$field] = \is_scalar($value) ? (string) $value : '';
         }
 
-        return $this->versionner->editorOf($type, $id, $version);
+        return $values;
+    }
+
+    /** @return array<string, string> */
+    private function submittedFields(Request $request, string $type): array
+    {
+        return array_filter(
+            array_intersect_key($request->request->all(), $this->fieldLabels($type)),
+            is_string(...),
+        );
+    }
+
+    /** A snippet has no page of its own: it renders on a blank one of its site. */
+    private function contextPage(object $entity): Page
+    {
+        if ($entity instanceof Page) {
+            return $entity;
+        }
+
+        $page = new Page(false);
+        if ($entity instanceof Snippet) {
+            $page->host = $entity->host;
+            $page->slug = $entity->slug;
+        }
+
+        return $page;
+    }
+
+    /** @return array<string, SnapshotMetadata> */
+    private function versionsOf(string $type, string $id): array
+    {
+        $versions = [];
+        foreach ($this->versionner->getVersions($type, $id) as $version) {
+            $versions[$version] = $this->versionner->metadataOf($type, $id, $version);
+        }
+
+        return $versions;
+    }
+
+    /** @param SnapshotMetadata $metadata */
+    private function editorIn(array $metadata): ?string
+    {
+        return $metadata['editedBy']['username'] ?? null;
     }
 
     /**

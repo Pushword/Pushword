@@ -13,6 +13,7 @@ use Pushword\Core\Service\RevisionCalculator;
 use Pushword\Snippet\Entity\Snippet;
 use Pushword\Version\Entity\VersionLog;
 use Pushword\Version\Versionner;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -22,6 +23,7 @@ use Symfony\Component\Serializer\Normalizer\DateTimeNormalizer;
 use Symfony\Component\Serializer\Normalizer\ObjectNormalizer;
 use Symfony\Component\Serializer\Serializer;
 use Symfony\Component\Serializer\SerializerInterface;
+use Symfony\Component\Translation\LocaleSwitcher;
 
 #[Group('integration')]
 final class ControllerTest extends AbstractAdminTestClass
@@ -160,9 +162,17 @@ final class ControllerTest extends AbstractAdminTestClass
         ]));
         $client->followRedirect();
         self::assertResponseIsSuccessful();
-        self::assertSelectorExists('#version-slider');
-        self::assertSelectorTextContains('label[for="left-h1"]', 'Reference revision');
-        self::assertSelectorTextContains('label[for="field-h1"]', 'Editable version');
+        self::assertSelectorCount(3, '.version-history li');
+        self::assertSelectorCount(1, '.version-history a[aria-current]');
+        self::assertSelectorExists('.version-history a[aria-current][href$="/compare/'.$versions[1].'/current"]');
+        self::assertSelectorTextContains('.version-history a[aria-current]', 'Archive test edit');
+        self::assertSelectorTextSame('#version-summary', '3 changes');
+        self::assertSelectorTextContains('#version-field-h1 ins', 'Archived page title');
+        self::assertSelectorTextContains('#version-changes', 'fourth');
+        self::assertSelectorExists('[data-version-restore-field="h1"]');
+        self::assertSelectorExists('#version-bar[hidden]');
+        self::assertSelectorTextContains('label[for="left-h1"]', 'Before');
+        self::assertSelectorTextContains('label[for="field-h1"]', 'After');
         self::assertSelectorExists('#left-h1[readonly][placeholder="Empty"]');
         self::assertSelectorTextSame('#field-h1', 'Archived page title');
         self::assertSelectorTextSame('#version-left-editor', 'By admin@example.tld');
@@ -177,18 +187,9 @@ final class ControllerTest extends AbstractAdminTestClass
         self::assertResponseIsSuccessful();
         self::assertSelectorTextSame('#version-left-editor', 'By '.$latestEditor->email);
         self::assertSelectorTextSame('#version-right-editor', 'By admin@example.tld');
-
-        foreach ([$versions[0] => 'admin@example.tld', 'current' => $latestEditor->email] as $version => $editor) {
-            $client->request(Request::METHOD_GET, $router->generate('admin_version_data', [
-                'type' => 'page',
-                'id' => $id,
-                'version' => $version,
-            ]));
-            self::assertResponseIsSuccessful();
-            $data = json_decode((string) $client->getResponse()->getContent(), true);
-            self::assertIsArray($data);
-            self::assertSame($editor, $data['editor']);
-        }
+        self::assertSelectorExists('[data-version-change]');
+        self::assertSelectorNotExists('[data-version-restore], [data-version-restore-field], #version-bar');
+        self::assertSelectorExists('#field-h1[readonly]');
 
         $reviewUrl = $router->generate('admin_version_review', ['type' => 'page', 'id' => $id]);
         $client->request(Request::METHOD_GET, $reviewUrl);
@@ -335,28 +336,10 @@ final class ControllerTest extends AbstractAdminTestClass
         self::assertSame(200, $client->getResponse()->getStatusCode(), (string) $client->getResponse()->getContent());
         self::assertSelectorTextSame('#version-left-editor', 'Unknown author');
         self::assertSelectorTextSame('#version-right-editor', 'Unknown author');
-        self::assertSelectorTextContains('label[for="left-name"]', 'Reference revision');
-        self::assertSelectorTextContains('label[for="field-name"]', 'Editable version');
+        self::assertSelectorTextSame('#version-summary', '2 changes');
+        self::assertSelectorTextContains('.version-change del', 'first');
+        self::assertSelectorTextContains('.version-change ins', 'second');
         self::assertSelectorTextSame('#field-name', 'Snippet version route');
-
-        $dataUrl = $router->generate('admin_version_data', ['type' => 'snippet', 'id' => $snippet->id, 'version' => $versions[0]]);
-        $client->request(Request::METHOD_GET, $dataUrl);
-        self::assertSame(200, $client->getResponse()->getStatusCode(), (string) $client->getResponse()->getContent());
-        $payload = json_decode((string) $client->getResponse()->getContent(), true);
-        self::assertIsArray($payload);
-        self::assertSame('first', $payload['content'], 'version_data returns the snippet content of the requested version');
-        self::assertArrayHasKey('editor', $payload);
-        self::assertNull($payload['editor']);
-        self::assertArrayHasKey('unmanagedPropertiesAsYaml', $payload, 'version_data exposes custom properties as YAML');
-
-        $currentDataUrl = $router->generate('admin_version_data', ['type' => 'snippet', 'id' => $snippet->id, 'version' => 'current']);
-        $client->request(Request::METHOD_GET, $currentDataUrl);
-        self::assertSame(200, $client->getResponse()->getStatusCode(), (string) $client->getResponse()->getContent());
-        $currentPayload = json_decode((string) $client->getResponse()->getContent(), true);
-        self::assertIsArray($currentPayload);
-        self::assertSame('second', $currentPayload['content'], 'version_data with `current` returns the live entity content');
-        self::assertArrayHasKey('editor', $currentPayload);
-        self::assertNull($currentPayload['editor']);
 
         $loadUrl = $router->generate('admin_version_load', ['type' => 'snippet', 'id' => $snippet->id, 'version' => $versions[0]]);
         $client->request(Request::METHOD_POST, $loadUrl, ['_token' => $token]);
@@ -429,13 +412,9 @@ final class ControllerTest extends AbstractAdminTestClass
 
         $router = self::getContainer()->get('router');
 
-        // The version snapshot exposes the existing custom property as YAML.
-        $dataUrl = $router->generate('admin_version_data', ['type' => 'snippet', 'id' => $snippet->id, 'version' => 'current']);
-        $client->request(Request::METHOD_GET, $dataUrl);
-        $payload = json_decode((string) $client->getResponse()->getContent(), true);
-        self::assertIsArray($payload);
-        self::assertIsString($payload['unmanagedPropertiesAsYaml']);
-        self::assertStringContainsString('foo: bar', $payload['unmanagedPropertiesAsYaml']);
+        // The compare view exposes the existing custom property as YAML.
+        $payload = $this->postChanges($client, 'snippet', (int) $snippet->id, 'current');
+        self::assertStringContainsString('foo: bar', $payload['fields']['unmanagedPropertiesAsYaml']);
 
         // Saving from the compare view merges the edited YAML back into customProperties.
         $saveUrl = $router->generate('admin_version_save_compare', ['type' => 'snippet', 'id' => $snippet->id]);
@@ -461,5 +440,162 @@ final class ControllerTest extends AbstractAdminTestClass
         $this->buildVersionner($storageDir, $em, self::getContainer()->get('serializer'))->reset('snippet', (int) $snippet->id);
         $em->remove($updated);
         $em->flush();
+    }
+
+    public function testOneBlockIsTakenBackThenSavedWithoutTouchingTheOthers(): void
+    {
+        $client = $this->loginUser();
+        [$id, $version] = $this->pageWithTwoVersions(
+            "Intro stays here.\n\nThe old blue door.\n\nGone later.",
+            "Intro stays here.\n\nThe new blue door.\n\n- Added",
+        );
+        $router = self::getContainer()->get('router');
+
+        // Comparing the current page writes nothing and needs no submitted copy.
+        $payload = $this->postChanges($client, 'page', $id, $version);
+        self::assertSame("Intro stays here.\n\nThe new blue door.\n\n- Added", $payload['fields']['mainContent']);
+        self::assertStringContainsString('3 changes', $payload['html']);
+
+        // A value that is not a text is ignored, the page's own stands.
+        $ignored = $this->postChanges($client, 'page', $id, $version, ['mainContent' => ['forged']]);
+        self::assertSame($payload['fields']['mainContent'], $ignored['fields']['mainContent']);
+
+        // Block 1 is the edited paragraph; the submitted copy has another pending edit.
+        $working = "Intro stays here, edited.\n\nThe new blue door.\n\n- Added";
+        $payload = $this->postChanges($client, 'page', $id, $version, ['mainContent' => $working, 'restore' => '1']);
+        self::assertSame("Intro stays here, edited.\n\nThe old blue door.\n\n- Added", $payload['fields']['mainContent']);
+        self::assertStringContainsString('data-version-restore="0"', $payload['html']);
+        self::assertStringNotContainsString('data-version-restore="1"', $payload['html']);
+
+        $em = self::getContainer()->get('doctrine.orm.default_entity_manager');
+        $em->clear();
+        $page = $em->getRepository(Page::class)->find($id);
+        self::assertSame("Intro stays here.\n\nThe new blue door.\n\n- Added", $page?->mainContent, 'nothing is written before saving');
+
+        $save = [
+            ...$payload['fields'],
+            '_token' => $this->csrfToken($client, 'version_save_page_'.$id),
+            'revision' => self::getContainer()->get(RevisionCalculator::class)->compute($page),
+        ];
+        $saveUrl = $router->generate('admin_version_save_compare', ['type' => 'page', 'id' => $id]);
+        $client->xmlHttpRequest(Request::METHOD_POST, $saveUrl, $save);
+        self::assertResponseIsSuccessful();
+        self::assertSame(
+            ['url' => $router->generate('admin_page_edit', ['entityId' => $id])],
+            json_decode((string) $client->getResponse()->getContent(), true),
+        );
+        $em = self::getContainer()->get('doctrine.orm.default_entity_manager');
+        $em->clear();
+        self::assertSame($payload['fields']['mainContent'], $em->getRepository(Page::class)->find($id)?->mainContent);
+
+        // The same form again: the page moved on since it was opened.
+        $client->xmlHttpRequest(Request::METHOD_POST, $saveUrl, ['mainContent' => 'overwritten'] + $save);
+        self::assertResponseStatusCodeSame(Response::HTTP_CONFLICT);
+        self::assertStringContainsString('nothing was written', (string) $client->getResponse()->getContent());
+        $em = self::getContainer()->get('doctrine.orm.default_entity_manager');
+        $em->clear();
+        self::assertSame($payload['fields']['mainContent'], $em->getRepository(Page::class)->find($id)?->mainContent);
+
+        $this->deletePage($id);
+    }
+
+    public function testAWorkingCopyIsNotComparedWithoutItsToken(): void
+    {
+        $client = $this->loginUser();
+        [$id, $version] = $this->pageWithTwoVersions('one', 'two');
+
+        $url = self::getContainer()->get('router')->generate('admin_version_changes', ['type' => 'page', 'id' => $id, 'version' => $version]);
+        $client->request(Request::METHOD_POST, $url, ['mainContent' => 'three']);
+        self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
+
+        $this->deletePage($id);
+    }
+
+    public function testAPageThatHoldsAScriptCannotRunItInTheComparison(): void
+    {
+        $client = $this->loginUser();
+        [$id, $version] = $this->pageWithTwoVersions('one', "</script><script>alert(1)</script>\n\n<img src=\"x\" onerror=\"alert(2)\">");
+
+        $client->request(Request::METHOD_GET, self::getContainer()->get('router')->generate('admin_version_compare', [
+            'type' => 'page',
+            'id' => $id,
+            'versionLeft' => $version,
+            'versionRight' => 'current',
+        ]));
+        self::assertResponseIsSuccessful();
+        self::assertSelectorNotExists('#version-changes script, #version-changes [onerror]');
+        self::assertStringNotContainsString('<script>alert(1)', (string) $client->getResponse()->getContent());
+
+        $this->deletePage($id);
+    }
+
+    /** The labels over the compared images are CSS strings: a JSON escape prints as is there. */
+    public function testAccentedImageLabelsAreEscapedForCss(): void
+    {
+        self::bootKernel();
+        $css = self::getContainer()->get(LocaleSwitcher::class)->runWithLocale(
+            'fr',
+            static fn (): string => self::getContainer()->get('twig')->render('@PushwordVersion/_changes_styles.html.twig'),
+        );
+
+        self::assertStringContainsString('content: "Supprim\\E9 "', $css);
+        self::assertStringContainsString('content: "Ajout\\E9 "', $css);
+    }
+
+    /** @return array{int, string} the page id and its older version */
+    private function pageWithTwoVersions(string $before, string $after): array
+    {
+        $em = self::getContainer()->get('doctrine.orm.default_entity_manager');
+        $page = new Page();
+        $page->host = 'localhost.dev';
+        $page->slug = 'compare-'.bin2hex(random_bytes(5));
+        $page->mainContent = 'seed';
+
+        $em->persist($page);
+        $em->flush();
+
+        $id = (int) $page->id;
+        $versionner = self::getContainer()->get(Versionner::class);
+        $versionner->reset('page', $id);
+
+        $page->mainContent = $before;
+        $em->flush();
+        $version = $versionner->getLatestVersion('page', $id);
+        self::assertNotNull($version);
+
+        $page->mainContent = $after;
+        $em->flush();
+
+        return [$id, $version];
+    }
+
+    private function deletePage(int $id): void
+    {
+        self::getContainer()->get(Versionner::class)->reset('page', $id);
+        $em = self::getContainer()->get('doctrine.orm.default_entity_manager');
+        $page = $em->getRepository(Page::class)->find($id);
+        self::assertNotNull($page);
+        $em->remove($page);
+        $em->flush();
+    }
+
+    /**
+     * @param array<string, string|list<string>> $values
+     *
+     * @return array{fields: array<string, string>, html: string}
+     */
+    private function postChanges(KernelBrowser $client, string $type, int $id, string $version, array $values = []): array
+    {
+        $client->xmlHttpRequest(
+            Request::METHOD_POST,
+            self::getContainer()->get('router')->generate('admin_version_changes', ['type' => $type, 'id' => $id, 'version' => $version]),
+            [...$values, '_token' => $this->csrfToken($client, 'version_save_'.$type.'_'.$id)],
+        );
+        self::assertResponseIsSuccessful();
+
+        /** @var array{fields: array<string, string>, html: string} $payload */
+        $payload = json_decode((string) $client->getResponse()->getContent(), true);
+
+        return $payload;
     }
 }

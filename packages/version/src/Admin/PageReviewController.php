@@ -15,6 +15,7 @@ use Pushword\Core\Entity\User;
 use Pushword\Core\Repository\UserRepository;
 use Pushword\Core\Service\Email\NotificationEmailSender;
 use Pushword\Core\Service\RevisionCalculator;
+use Pushword\Version\Compare\RevisionComparator;
 use Pushword\Version\Entity\PageReview;
 use Pushword\Version\Versionner;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -35,6 +36,7 @@ final class PageReviewController extends AbstractController
         private readonly EntityManagerInterface $entityManager,
         private readonly Versionner $versionner,
         private readonly RevisionCalculator $revisions,
+        private readonly RevisionComparator $comparator,
         private readonly UserRepository $users,
         private readonly RoleHierarchyInterface $roles,
         private readonly AdminContextProviderInterface $context,
@@ -110,9 +112,14 @@ final class PageReviewController extends AbstractController
             return $this->redirectToRoute('admin_page_review', ['id' => $review->id]);
         }
 
+        $labels = ['mainContent' => 'versionMainContent', 'h1' => 'H1', 'title' => 'versionTitle', 'slug' => 'Slug', 'properties' => 'versionCustomProperties'];
+        // Without a reference the text is read, not compared: only its body stands on both sides.
+        $reference = [] === $review->reference ? ['mainContent' => $review->submitted['mainContent'] ?? ''] : $review->reference;
+
         return $this->render('@PushwordVersion/review.html.twig', [
             'ea' => $this->context->getContext(),
             'review' => $review,
+            'changes' => $this->comparator->compare($review->page, $labels, $reference, $review->submitted),
             'canRespond' => $canRespond,
             'current' => $review->revision === $this->revisions->compute($review->page),
         ]);

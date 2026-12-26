@@ -1,119 +1,149 @@
 {% extends '@EasyAdmin/page/content.html.twig' %}
 
-{% set fieldNames = fields|keys %}
-{% set contentField = fieldNames|first %}
+{% set contentField = fields|keys|first %}
+{% set smallFields = fields|filter((label, name) => name != contentField and name != 'unmanagedPropertiesAsYaml') %}
+{% set editable = versionRight == 'current' %}
+{% set title = attribute(entity, 'h1')|default('') ?: attribute(entity, 'name')|default('') ?: entity.slug %}
 
 {% block page_title %}{{ entity.slug }} › {{ 'versionCompare'|trans }}{% endblock %}
 
 {% block head_stylesheets %}
   {{ parent() }}
+  {{ include('@PushwordVersion/_changes_styles.html.twig') }}
   <style>
-    .version-control { min-width: 0; }
-    .version-control .form-range, .version-control .form-select { min-block-size: 2rem; }
-    .version-editor { min-block-size: 1.5em; overflow-wrap: anywhere; }
-    #version-status:not(:empty) { margin-top: .5rem; }
-    #diff-container { height: clamp(20rem, 48vh, 34rem); }
+    .version-layout { display: grid; gap: 1.5rem 2.5rem; align-items: start; }
+    .version-layout > * { min-inline-size: 0; }
+    .version-history ol { max-block-size: 14rem; overflow-y: auto; overscroll-behavior: contain; }
+    .version-history li a { display: block; padding: .5rem .75rem; border: 1px solid transparent; border-radius: var(--bs-border-radius); color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+    .version-history li a:hover { background: var(--bs-tertiary-bg); }
+    .version-history li a[aria-current] { background: var(--bs-tertiary-bg); border-color: var(--bs-emphasis-color); }
+    .version-source { container-type: inline-size; }
+    @container (max-width: 640px) { .version-columns { display: none; } }
+    #diff-container { height: clamp(20rem, 60vh, 40rem); }
     #cp-diff-container { height: 14rem; }
     .version-field { field-sizing: content; min-height: 3.5rem; }
-    @media (max-width: 767.98px) {
-      .version-control :is(.form-range, .form-select), #restore-version-form .btn { min-block-size: 2.75rem; }
+    @media (min-width: 1200px) {
+      .version-layout { grid-template-columns: minmax(0, 1fr) 17rem; }
+      .version-history { grid-column: 2; grid-row: 1; position: sticky; inset-block-start: 1rem; }
+      .version-history ol { max-block-size: calc(100dvh - 12rem); }
     }
   </style>
-{% endblock %}
-
-{% block head_javascript %}
-  {{ parent() }}
-  <script src="{{ versionedAsset('/bundles/pushwordadmin/monaco/app.js') }}" defer></script>
 {% endblock %}
 
 {% block page_actions %}
   <a class="btn btn-secondary" href="{{ path('admin_version_list', {type: type, id: entity.id}) }}" title="{{ 'versionBackToList'|trans }}">
     <i class="fa fa-arrow-left" aria-hidden="true"></i> {{ 'versionVersions'|trans }}
   </a>
-  <button type="button" class="btn btn-secondary" id="restore-version-btn" data-bs-toggle="modal" data-bs-target="#restore-version-modal">
+  <a class="btn btn-secondary" href="{{ editUrl }}">
+    <i class="fa fa-pen-to-square" aria-hidden="true"></i> {{ (type == 'snippet' ? 'versionEditSnippet' : 'versionEditPage')|trans }}
+  </a>
+  <button type="button" class="btn btn-secondary" data-bs-toggle="modal" data-bs-target="#restore-version-modal">
     <i class="fa fa-undo" aria-hidden="true"></i> {{ 'versionRestoreFull'|trans }}
-  </button>
-  <button type="button" class="btn btn-primary" id="save-changes-btn" disabled>
-    <i class="fa fa-save" aria-hidden="true"></i> {{ 'versionSaveChanges'|trans }}
   </button>
 {% endblock %}
 
 {% block content_title %}
-  {{ 'versionCompare'|trans }}
-  <span class="d-block small fw-normal text-body-secondary text-break mt-1">{{ entity.slug }}</span>
+  {{ 'versionReviewChanges'|trans }}
+  <span class="d-block small fw-normal text-body-secondary text-break mt-1">{{ title|striptags }}</span>
 {% endblock %}
 
 {% block main %}
-<div class="card mb-3">
-  <div class="card-body py-3">
-    <div class="row g-3 gx-lg-4 align-items-start">
-      <div class="col-sm-6 version-control">
-        <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-1 mb-1">
-          <label for="version-slider" class="small fw-semibold">{{ 'versionReference'|trans }}</label>
-          <span id="version-left-label" class="small text-body-secondary" aria-hidden="true"></span>
-        </div>
-        <input type="range" class="form-range d-block mb-0" id="version-slider" min="0" max="{{ allVersions|length - 1 }}" step="1" aria-describedby="version-left-editor" disabled>
-        <p id="version-left-editor" class="version-editor small mt-1 mb-0" data-editor="{{ leftEditor }}">{{ leftEditor ? 'versionEditedBy'|trans({'%editor%': leftEditor}) : 'versionEditorUnknown'|trans }}</p>
+<div class="version-layout">
+  <aside class="version-history" aria-labelledby="version-history-heading">
+    <h2 id="version-history-heading" class="fs-6 fw-semibold mt-0 mb-2">{{ 'versionCompareSince'|trans }}</h2>
+    <ol class="list-unstyled mb-0">
+      {% for version, metadata in versions|reverse(true) %}
+        {% set editor = metadata.editedBy.username|default('') %}
+        <li>
+          <a href="{{ path('admin_version_compare', {type: type, id: entity.id, versionLeft: version, versionRight: versionRight}) }}"{% if version == versionLeft %} aria-current="true"{% endif %}>
+            <time class="fw-semibold" data-version-id="{{ version }}">{{ version|slice(0, 13) }}</time>
+            <span class="d-block small text-body-secondary">{{ editor ?: 'versionEditorUnknown'|trans }}</span>
+            {% if metadata.editMessage|default('') %}<span class="d-block small">{{ metadata.editMessage }}</span>{% endif %}
+            {% if metadata.holdPublicationAt|default(null) %}<span class="badge bg-warning text-dark">{{ 'versionHold'|trans }}</span>{% endif %}
+          </a>
+        </li>
+      {% endfor %}
+    </ol>
+  </aside>
+
+  <div>
+    <div class="row g-3 mb-2">
+      <div class="col-sm-6">
+        <div class="small text-body-secondary">{{ 'versionChangeBefore'|trans }}</div>
+        <time class="fw-semibold" data-version-id="{{ versionLeft }}">{{ versionLeft|slice(0, 13) }}</time>
+        <p id="version-left-editor" class="version-editor small my-0">{{ leftEditor ? 'versionEditedBy'|trans({'%editor%': leftEditor}) : 'versionEditorUnknown'|trans }}</p>
       </div>
-      <div class="col-sm-6 version-control">
-        <label for="version-right-select" class="d-block small fw-semibold mb-1">{{ 'versionCompareTo'|trans }}</label>
-        <select id="version-right-select" class="form-select form-select-sm w-100" aria-describedby="version-right-editor" disabled>
-          <option value="current" {{ versionRight == 'current' ? 'selected' : '' }}>{{ 'versionCurrent'|trans }}</option>
-          {% for version in allVersions %}
-            <option value="{{ version }}" {{ version == versionRight ? 'selected' : '' }}>{{ version|slice(0, 13) }}</option>
+      <div class="col-sm-6">
+        <label for="version-right-select" class="small text-body-secondary">{{ 'versionChangeAfter'|trans }}</label>
+        <select id="version-right-select" class="form-select form-select-sm">
+          <option value="current"{{ editable ? ' selected' : '' }}>{{ 'versionCurrent'|trans }}</option>
+          {% for version in versions|keys|reverse %}
+            <option value="{{ version }}" data-version-id="{{ version }}"{{ version == versionRight ? ' selected' : '' }}>{{ version|slice(0, 13) }}</option>
           {% endfor %}
         </select>
-        <p id="version-right-editor" class="version-editor small mt-1 mb-0" data-editor="{{ rightEditor }}">{{ rightEditor ? 'versionEditedBy'|trans({'%editor%': rightEditor}) : 'versionEditorUnknown'|trans }}</p>
+        <p id="version-right-editor" class="version-editor small my-0">{{ rightEditor ? 'versionEditedBy'|trans({'%editor%': rightEditor}) : 'versionEditorUnknown'|trans }}</p>
       </div>
     </div>
-    <p id="version-status" class="small text-body-secondary mb-0" role="status">{{ 'versionLoading'|trans }}</p>
+
+    {{ include('@PushwordVersion/_view_toolbar.html.twig') }}
+
+    <div id="version-changes" data-version-panel="blocks">
+      {{ include('@PushwordVersion/_changes.html.twig', {changes: changes, restorable: editable, first: false}, with_context: false) }}
+    </div>
+
+    <div data-version-panel="markdown" hidden>
+      <section class="card version-source mb-4" aria-labelledby="version-content-heading">
+        <div class="card-header">
+          <h2 id="version-content-heading" class="fs-6 fw-semibold mb-0">{{ fields[contentField]|trans }}</h2>
+        </div>
+        <div class="version-columns row gx-0 small text-body-secondary border-bottom py-1" aria-hidden="true">
+          <div class="col-6 ps-3">{{ 'versionChangeBefore'|trans }}</div>
+          <div class="col-6 ps-3">{{ 'versionChangeAfter'|trans }}</div>
+        </div>
+        <div id="diff-container"></div>
+      </section>
+
+      <div id="version-changed-fields"></div>
+      <details id="version-same-fields" class="mb-4">
+        <summary class="mb-3">{{ 'versionUnchangedFields'|trans }}</summary>
+        {% for field, label in smallFields %}
+          <fieldset class="mb-4" data-field-row="{{ field }}">
+            <legend class="float-none fs-6 fw-semibold mb-1">{{ label|trans }}</legend>
+            <div class="row g-2">
+              <div class="col-md-6">
+                <label class="small text-body-secondary mb-1" for="left-{{ field }}">{{ 'versionChangeBefore'|trans }}<span class="visually-hidden"> · {{ label|trans }}</span></label>
+                <textarea class="form-control form-control-sm version-field bg-body-tertiary" id="left-{{ field }}" rows="2" placeholder="{{ 'versionEmpty'|trans }}" readonly>{{ before[field] }}</textarea>
+              </div>
+              <div class="col-md-6">
+                <label class="small text-body-secondary mb-1" for="field-{{ field }}">{{ 'versionChangeAfter'|trans }}<span class="visually-hidden"> · {{ label|trans }}</span></label>
+                <textarea class="form-control form-control-sm version-field textarea-no-newline" id="field-{{ field }}" rows="2" placeholder="{{ 'versionEmpty'|trans }}"{{ editable ? '' : ' readonly' }}>{{ after[field] }}</textarea>
+              </div>
+            </div>
+          </fieldset>
+        {% endfor %}
+        <fieldset data-field-row="unmanagedPropertiesAsYaml">
+          <legend class="float-none fs-6 fw-semibold mb-1">{{ 'versionCustomProperties'|trans }}</legend>
+          <div id="cp-diff-container" class="border rounded overflow-hidden"></div>
+        </fieldset>
+      </details>
+    </div>
+
+    {% if editable %}
+      <div id="version-bar" class="version-bar" hidden>
+        <p id="version-bar-status" class="my-0 me-auto" role="status"></p>
+        <button type="button" class="btn btn-secondary" id="version-undo">{{ 'versionUndo'|trans }}</button>
+        <button type="button" class="btn btn-primary" id="version-save"><i class="fa fa-save" aria-hidden="true"></i> {{ 'versionSaveChanges'|trans }}</button>
+      </div>
+    {% endif %}
   </div>
 </div>
-
-<section class="card mb-4" aria-labelledby="version-content-heading">
-  <div class="card-header">
-    <h2 id="version-content-heading" class="fs-6 fw-semibold mb-0">{{ fields[contentField]|trans }}</h2>
-  </div>
-  <div id="diff-container"></div>
-</section>
-
-<section class="mb-4" aria-labelledby="version-fields-heading">
-  <h2 id="version-fields-heading" class="fs-6 fw-semibold mb-3">{{ 'versionFields'|trans }}</h2>
-  {% for field, label in fields|filter((label, field) => field != contentField) %}
-    {% set leftValue = attribute(leftEntity, field)|default('') %}
-    {% set rightValue = attribute(rightEntity, field)|default('') %}
-    <fieldset class="mb-4" data-field-row="{{ field }}">
-      <legend class="float-none fs-6 fw-semibold mb-1">
-        {{ label|trans }}
-        <span class="badge text-bg-light" data-field-badge {{ leftValue == rightValue ? 'hidden' : '' }}>{{ 'versionChanged'|trans }}</span>
-      </legend>
-      <div class="row g-2">
-        <div class="col-md-6">
-          <label class="small text-body-secondary mb-1" for="left-{{ field }}">{{ 'versionReference'|trans }}<span class="visually-hidden"> · {{ label|trans }}</span></label>
-          <textarea class="form-control form-control-sm version-field bg-body-tertiary" id="left-{{ field }}" rows="2" placeholder="{{ 'versionEmpty'|trans }}" readonly>{{ leftValue }}</textarea>
-        </div>
-        <div class="col-md-6">
-          <label class="small text-body-secondary mb-1" for="field-{{ field }}">{{ 'versionEditable'|trans }}<span class="visually-hidden"> · {{ label|trans }}</span></label>
-          <textarea class="form-control form-control-sm version-field textarea-no-newline" id="field-{{ field }}" rows="2" placeholder="{{ 'versionEmpty'|trans }}">{{ rightValue }}</textarea>
-        </div>
-      </div>
-    </fieldset>
-  {% endfor %}
-</section>
-
-<section class="card" aria-labelledby="version-properties-heading">
-  <div class="card-header">
-    <h2 id="version-properties-heading" class="fs-6 fw-semibold mb-0">{{ 'versionCustomProperties'|trans }}</h2>
-  </div>
-  <div id="cp-diff-container"></div>
-</section>
 
 <div class="modal" id="restore-version-modal" tabindex="-1" aria-labelledby="restore-version-heading" aria-hidden="true">
   <div class="modal-dialog">
     <form class="modal-content" method="post" id="restore-version-form" action="{{ path('admin_version_load', {type: type, id: entity.id, version: versionLeft}) }}">
       <div class="modal-body">
         <h2 id="restore-version-heading" class="fs-5">{{ 'versionRestoreFull'|trans }}</h2>
-        <p id="restore-version-label" class="small text-body-secondary"></p>
+        <p class="small text-body-secondary"><time data-version-id="{{ versionLeft }}">{{ versionLeft|slice(0, 13) }}</time></p>
         <p class="mb-0">{{ 'versionRestoreDescription'|trans }}</p>
         <input type="hidden" name="_token" value="{{ csrf_token('version_load_' ~ type ~ '_' ~ entity.id) }}">
       </div>
@@ -124,289 +154,211 @@
     </form>
   </div>
 </div>
-
-<form id="save-form" method="POST" action="{{ path('admin_version_save_compare', {type: type, id: entity.id}) }}">
-  <input type="hidden" name="_token" value="{{ csrf_token('version_save_' ~ type ~ '_' ~ entity.id) }}">
-  <textarea name="{{ contentField }}" id="{{ contentField }}-hidden" style="display: none;"></textarea>
-  {% for field in fieldNames|filter(f => f != contentField) %}
-    <input type="hidden" name="{{ field }}" id="{{ field }}-hidden">
-  {% endfor %}
-  <textarea name="unmanagedPropertiesAsYaml" id="cp-hidden" style="display: none;"></textarea>
-</form>
 {% endblock %}
 
 {% block body_javascript %}
 {{ parent() }}
 {{ include('@PushwordVersion/_version_date.html.twig') }}
+{{ include('@PushwordVersion/_view_script.html.twig') }}
 <script>
-(function() {
-  const leftContent = {{ attribute(leftEntity, contentField)|default('')|json_encode|raw }};
-  const rightContent = {{ attribute(rightEntity, contentField)|default('')|json_encode|raw }};
-  const leftCp = {{ attribute(leftEntity, 'unmanagedPropertiesAsYaml')|default('')|json_encode|raw }};
-  const rightCp = {{ attribute(rightEntity, 'unmanagedPropertiesAsYaml')|default('')|json_encode|raw }};
-  const cpField = 'unmanagedPropertiesAsYaml';
-  const contentField = {{ contentField|json_encode|raw }};
-  const fieldNames = {{ fieldNames|json_encode|raw }};
-  const smallFields = fieldNames.filter(function(f) { return f !== contentField; });
-  const compareBase = {{ ('/admin/version/' ~ type ~ '/' ~ entity.id ~ '/compare/')|json_encode|raw }};
-  const loadBase = {{ ('/admin/version/' ~ type ~ '/' ~ entity.id ~ '/')|json_encode|raw }};
-  const allVersions = {{ allVersions|json_encode|raw }};
-  const versionLeft = {{ versionLeft|json_encode|raw }};
-  const versionRight = {{ versionRight|json_encode|raw }};
-  const versionLocale = {{ app.request.locale|json_encode|raw }};
-  const versionLabel = window.pwVersionLabel;
-  const labels = {{ {
-    reference: 'versionReference'|trans,
-    editable: 'versionEditable'|trans,
-    loading: 'versionLoading'|trans,
-    loadError: 'versionLoadError'|trans,
-    editedBy: 'versionEditedBy'|trans,
-    editorError: 'versionEditorError'|trans,
-    editorUnknown: 'versionEditorUnknown'|trans,
-  }|json_encode|raw }};
+(function () {
+  const config = {{ {
+    contentField: contentField,
+    before: before,
+    after: after,
+    revision: revision,
+    token: csrf_token('version_save_' ~ type ~ '_' ~ entity.id),
+    changesUrl: path('admin_version_changes', {type: type, id: entity.id, version: versionLeft}),
+    saveUrl: path('admin_version_save_compare', {type: type, id: entity.id}),
+    compareUrl: path('admin_version_compare', {type: type, id: entity.id, versionLeft: versionLeft, versionRight: '__version__'}),
+    labels: {
+      before: 'versionChangeBefore'|trans,
+      after: 'versionChangeAfter'|trans,
+      unsaved: 'versionUnsaved'|trans,
+      requestError: 'versionRequestError'|trans,
+    },
+  }|json_encode(constant('JSON_HEX_TAG'))|raw }}
+  const yamlField = 'unmanagedPropertiesAsYaml'
+  const changes = document.getElementById('version-changes')
+  const bar = document.getElementById('version-bar')
+  const barStatus = document.getElementById('version-bar-status')
+  const undoButton = document.getElementById('version-undo')
+  const saveButton = document.getElementById('version-save')
+  const smallFields = Object.keys(config.after).filter((name) => ![config.contentField, yamlField].includes(name))
 
-  const slider = document.getElementById('version-slider');
-  const leftLabel = document.getElementById('version-left-label');
-  const rightSelect = document.getElementById('version-right-select');
-  const editorLabels = {
-    left: document.getElementById('version-left-editor'),
-    right: document.getElementById('version-right-editor'),
-  };
-  const status = document.getElementById('version-status');
-  const saveButton = document.getElementById('save-changes-btn');
-  const restoreButton = document.getElementById('restore-version-btn');
-  const restoreForm = document.getElementById('restore-version-form');
-  const restoreLabel = document.getElementById('restore-version-label');
-  const compactViewport = matchMedia('(max-width: 575px)');
-  const applied = { left: versionLeft, right: versionRight };
-  const pending = new Map();
+  document.querySelectorAll('[data-version-id]').forEach((element) => {
+    element.textContent = window.pwVersionLabel(element.dataset.versionId)
+  })
+  document.querySelector('.version-history [aria-current]')?.scrollIntoView({ block: 'nearest' })
+  document.getElementById('version-right-select').addEventListener('change', (event) => {
+    window.location.href = config.compareUrl.replace('__version__', event.target.value)
+  })
 
-  let diffEditor = null;
-  let cpEditor = null;
+  // One working copy feeds both views. It stays in this browser until it is saved.
+  let work = { ...config.after }
+  const undo = []
+  let leaving = false
 
-  function diffLayoutOptions() {
-    return { compactMode: compactViewport.matches, renderOverviewRuler: !compactViewport.matches };
+  // What the Markdown view holds is read against what it was given, so an editor
+  // that only normalises a value never counts as an edit.
+  const editors = new Map()
+  let contentDiff = null
+
+  function readMarkdown() {
+    const values = { ...work }
+    editors.forEach(({ read, given }, name) => {
+      const value = read()
+      if (value !== given) values[name] = value
+    })
+    return values
   }
 
-  function createDiff(containerId, original, modified, language) {
-    const settings = window.monacoHelper ? { ...window.monacoHelper.defaultSettings } : {};
+  const current = () => view.view() === 'markdown' ? readMarkdown() : { ...work }
 
-    const editor = monaco.editor.createDiffEditor(document.getElementById(containerId), {
-      ...settings,
-      ...diffLayoutOptions(),
-      readOnly: false,
-      renderSideBySide: true,
-      enableSplitViewResizing: true,
-      originalEditable: false,
-      originalAriaLabel: labels.reference,
-      modifiedAriaLabel: labels.editable,
-      lineNumbers: 'on',
-      lineNumbersMinChars: 2,
-      minimap: { enabled: false },
-      diffWordWrap: 'on',
-      scrollbar: { alwaysConsumeMouseWheel: false },
-    });
+  const differs = (a, b) => Object.keys(a).some((name) => a[name] !== b[name])
 
-    editor.setModel({
-      original: monaco.editor.createModel(original, language),
-      modified: monaco.editor.createModel(modified, language),
-    });
-
-    return editor;
+  function updateBar(message = config.labels.unsaved) {
+    if (!bar) return
+    bar.hidden = !differs(current(), config.after)
+    barStatus.textContent = bar.hidden ? '' : message
   }
 
-  function initDiffEditor() {
-    if (typeof window.monaco === 'undefined') {
-      setStatus(labels.editorError, true);
-      return;
+  const textModel = (diff) => diff.getModel().modified
+
+  function connect(name, read, write) {
+    write(work[name])
+    editors.set(name, { read, write, given: read() })
+  }
+
+  async function openMarkdown() {
+    if (editors.size === 0) {
+      const options = { readOnly: !bar, labels: config.labels }
+      const [content, yaml] = await Promise.all([
+        window.pwVersionView.createDiff(document.getElementById('diff-container'), { ...options, original: config.before[config.contentField], modified: work[config.contentField], language: 'markdown' }),
+        window.pwVersionView.createDiff(document.getElementById('cp-diff-container'), { ...options, original: config.before[yamlField], modified: work[yamlField], language: 'yaml' }),
+      ])
+      contentDiff = content
+      connect(config.contentField, () => textModel(content).getValue(), (value) => textModel(content).setValue(value))
+      connect(yamlField, () => textModel(yaml).getValue(), (value) => textModel(yaml).setValue(value))
+      smallFields.forEach((name) => {
+        const field = document.getElementById('field-' + name)
+        connect(name, () => field.value.replace(/[\r\n]/g, ''), (value) => { field.value = value })
+        field.addEventListener('input', () => updateBar())
+      })
+      ;[content, yaml].forEach((diff) => textModel(diff).onDidChangeContent(() => updateBar()))
+    } else {
+      fillMarkdown()
     }
-
-    diffEditor = createDiff('diff-container', leftContent, rightContent, 'markdown');
-    cpEditor = createDiff('cp-diff-container', leftCp, rightCp, 'yaml');
-    compactViewport.addEventListener('change', () => {
-      diffEditor.updateOptions(diffLayoutOptions());
-      cpEditor.updateOptions(diffLayoutOptions());
-    });
-
-    slider.disabled = allVersions.length < 2;
-    rightSelect.disabled = false;
-    saveButton.disabled = false;
-    setStatus('');
+    sortFields()
+    return contentDiff
   }
 
-  function numberedLabel(version, dateLabel) {
-    return '#' + (allVersions.indexOf(version) + 1) + ' · ' + dateLabel;
+  function fillMarkdown() {
+    editors.forEach((editor, name) => {
+      editor.write(work[name])
+      editor.given = editor.read()
+    })
   }
 
-  function versionTitle(version) {
-    const sec = parseInt(version.slice(0, 8), 16);
-    const date = new Date(sec * 1000);
-    const label = Number.isNaN(sec) ? version.slice(0, 13) : date.toLocaleString(versionLocale, { dateStyle: 'medium', timeStyle: 'medium' });
-    return numberedLabel(version, label);
+  // Unchanged fields stay within reach, out of the way.
+  function sortFields() {
+    const same = document.getElementById('version-same-fields')
+    document.querySelectorAll('[data-field-row]').forEach((row) => {
+      const name = row.dataset.fieldRow
+      ;(work[name] === config.before[name] ? same : document.getElementById('version-changed-fields')).append(row)
+    })
+    same.hidden = same.querySelector('[data-field-row]') === null
   }
 
-  Array.from(rightSelect.options).forEach(function(opt) {
-    if (opt.value !== 'current') {
-      opt.textContent = numberedLabel(opt.value, versionLabel(opt.value));
-      opt.title = versionTitle(opt.value);
-    }
-  });
-
-  function syncLabel() {
-    const version = allVersions[slider.value];
-    const title = versionTitle(version);
-    leftLabel.textContent = numberedLabel(version, versionLabel(version));
-    leftLabel.title = title;
-    slider.setAttribute('aria-valuetext', title);
-    syncEditorLabels();
+  // URLSearchParams, unlike FormData, sends line breaks as they are.
+  async function post(url, values) {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+      body: new URLSearchParams({ ...values, _token: config.token }),
+    })
+    if (response.status === 409) throw new Error(await response.text())
+    if (!response.ok || response.redirected) throw new Error(config.labels.requestError)
+    return response.json()
   }
 
-  function syncEditorLabels() {
-    const selected = { left: allVersions[slider.value], right: rightSelect.value };
-    for (const side of Object.keys(selected)) {
-      const label = editorLabels[side];
-      if (selected[side] !== applied[side]) {
-        label.textContent = '';
-        continue;
-      }
-
-      const editor = versionCache[applied[side]].editor;
-      label.textContent = editor ? labels.editedBy.replace('%editor%', () => editor) : labels.editorUnknown;
-    }
-  }
-
-  // Live scrubbing: fetch a version's fields as JSON and feed them to the
-  // existing Monaco models, so the diff updates in place without a reload.
-  const dataBase = loadBase + 'data/';
-  const versionCache = {};
-
-  function inputId(side, field) {
-    return ('left' === side ? 'left-' : 'field-') + field;
-  }
-
-  function readSide(side) {
-    const data = { editor: editorLabels[side].dataset.editor };
-    data[contentField] = 'left' === side ? leftContent : rightContent;
-    data[cpField] = 'left' === side ? leftCp : rightCp;
-    smallFields.forEach(function(field) {
-      const el = document.getElementById(inputId(side, field));
-      data[field] = null !== el ? el.value : '';
-    });
-    return data;
-  }
-
-  // Seed the cache with the server-rendered initial state to skip refetching it.
-  versionCache[versionLeft] = readSide('left');
-  versionCache[versionRight] = readSide('right');
-
-  async function fetchVersion(version) {
-    if (undefined === versionCache[version]) {
-      const response = await fetch(dataBase + version, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
-      if (!response.ok) throw new Error('Version request failed');
-      versionCache[version] = await response.json();
-    }
-    return versionCache[version];
-  }
-
-  function refreshFieldDiff() {
-    smallFields.forEach(function(field) {
-      const left = document.getElementById('left-' + field);
-      const right = document.getElementById('field-' + field);
-      const row = document.querySelector('[data-field-row="' + field + '"]');
-      if (null === left || null === right || null === row) return;
-      row.querySelector('[data-field-badge]').hidden = left.value === right.value;
-    });
-  }
-
-  function applySide(data, side) {
-    const model = diffEditor.getModel();
-    ('left' === side ? model.original : model.modified).setValue(data[contentField] || '');
-    const cpModel = cpEditor.getModel();
-    ('left' === side ? cpModel.original : cpModel.modified).setValue(data[cpField] || '');
-    smallFields.forEach(function(field) {
-      const el = document.getElementById(inputId(side, field));
-      if (null !== el) el.value = data[field] || '';
-    });
-    refreshFieldDiff();
-  }
-
-  function setStatus(message, error = false) {
-    status.classList.toggle('text-danger', error);
-    status.classList.toggle('text-body-secondary', !error);
-    status.textContent = message;
-  }
-
-  async function changeVersion(side, version) {
-    const request = Symbol();
-    pending.set(side, request);
-    saveButton.disabled = restoreButton.disabled = true;
-    syncEditorLabels();
-    setStatus(labels.loading);
-
+  // Replaces the working copy, and shows what is left of the comparison.
+  async function apply(next, extra = {}) {
+    changes.inert = true
     try {
-      // Briefly wait for keyboard scrubbing to settle before requesting a snapshot.
-      if (side === 'left') await new Promise(resolve => setTimeout(resolve, 250));
-      if (pending.get(side) !== request || applied[side] === version) return;
-
-      const data = await fetchVersion(version);
-      if (pending.get(side) !== request) return;
-
-      applySide(data, side);
-      applied[side] = version;
-      history.replaceState(null, '', compareBase + applied.left + '/' + applied.right);
-      restoreForm.action = loadBase + applied.left;
-      restoreLabel.textContent = versionTitle(applied.left);
-    } catch {
-      if (pending.get(side) !== request) return;
-
-      if (side === 'left') {
-        slider.value = allVersions.indexOf(applied.left);
-        syncLabel();
-      } else {
-        rightSelect.value = applied.right;
-      }
-      setStatus(labels.loadError, true);
+      const data = await post(config.changesUrl, { ...next, ...extra })
+      work = data.fields
+      changes.innerHTML = data.html
+      return true
+    } catch (error) {
+      bar.hidden = false
+      barStatus.textContent = error.message
+      return false
     } finally {
-      if (pending.get(side) === request) {
-        pending.delete(side);
-        syncEditorLabels();
-        saveButton.disabled = restoreButton.disabled = pending.size > 0;
-        if (pending.size === 0 && status.textContent === labels.loading) setStatus('');
-      }
+      changes.inert = false
     }
   }
 
-  slider.value = Math.max(0, allVersions.indexOf(versionLeft));
-  syncLabel();
-  restoreLabel.textContent = versionTitle(versionLeft);
+  const view = window.pwVersionView.start({
+    openMarkdown,
+    leaveMarkdown: async () => {
+      const next = readMarkdown()
+      if (!differs(next, work)) return
+      const previous = work
+      work = next
+      undo.push(previous)
+      if (await apply(next)) updateBar()
+    },
+  })
 
-  slider.addEventListener('input', syncLabel);
-  slider.addEventListener('change', () => changeVersion('left', allVersions[slider.value]));
-  rightSelect.addEventListener('change', () => changeVersion('right', rightSelect.value));
-  document.getElementById('restore-version-modal').addEventListener('shown.bs.modal', function() {
-    restoreForm.querySelector('[data-bs-dismiss="modal"]').focus();
-  });
+  if (!bar) return
 
-  saveButton.addEventListener('click', function() {
-    if (!diffEditor) return;
+  changes.addEventListener('click', async (event) => {
+    const button = event.target.closest('[data-version-restore], [data-version-restore-field]')
+    if (!button) return
+    const position = [...changes.querySelectorAll('[data-version-change]')].indexOf(button.closest('[data-version-change]'))
+    const previous = work
+    const { versionRestore: block, versionRestoreField: field } = button.dataset
+    if (!await apply(field ? { ...work, [field]: config.before[field] } : work, field ? {} : { restore: block })) return
 
-    document.getElementById(contentField + '-hidden').value = diffEditor.getModifiedEditor().getValue();
-    document.getElementById('cp-hidden').value = cpEditor.getModifiedEditor().getValue();
+    undo.push(previous)
+    updateBar()
+    // The button is gone: carry on with the change that took its place.
+    const left = changes.querySelectorAll('[data-version-change]')
+    ;(left[Math.min(position, left.length - 1)] ?? document.getElementById('version-summary')).focus()
+  })
 
-    smallFields.forEach(function(field) {
-      const input = document.getElementById('field-' + field);
-      const hidden = document.getElementById(field + '-hidden');
-      hidden.value = input.value.replace(/[\r\n]/g, '');
-    });
+  undoButton.addEventListener('click', async () => {
+    if (differs(current(), work)) {
+      fillMarkdown()
+    } else {
+      const previous = undo.at(-1)
+      if (!previous || !await apply(previous)) return
+      undo.pop()
+      if (view.view() === 'markdown') { fillMarkdown(); sortFields() }
+    }
+    updateBar()
+    if (bar.hidden) document.getElementById('version-summary').focus()
+  })
 
-    document.getElementById('save-form').submit();
-  });
+  saveButton.addEventListener('click', async () => {
+    saveButton.disabled = undoButton.disabled = true
+    try {
+      const { url } = await post(config.saveUrl, { ...current(), revision: config.revision })
+      leaving = true
+      window.location.href = url
+    } catch (error) {
+      barStatus.textContent = error.message
+      saveButton.disabled = undoButton.disabled = false
+    }
+  })
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initDiffEditor);
-  } else {
-    initDiffEditor();
-  }
-})();
+  window.addEventListener('beforeunload', (event) => {
+    if (!leaving && differs(current(), config.after)) event.preventDefault()
+  })
+  document.getElementById('restore-version-modal').addEventListener('shown.bs.modal', (event) => {
+    event.target.querySelector('[data-bs-dismiss="modal"]').focus()
+  })
+})()
 </script>
 {% endblock %}

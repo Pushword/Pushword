@@ -37,7 +37,7 @@ final class PageReviewControllerTest extends AbstractAdminTestClass
         $em->flush();
 
         $page->setHoldPublication(true);
-        $page->mainContent = 'Draft for review.';
+        $page->mainContent = "Draft for review.\n\nIts second paragraph.";
 
         $em->flush();
         $tokenStorage->setToken($requesterToken);
@@ -65,6 +65,10 @@ final class PageReviewControllerTest extends AbstractAdminTestClass
             self::assertSelectorTextContains('#review-reference-label', 'No reference revision');
             self::assertSelectorNotExists('#review-reference-editor');
             self::assertSelectorTextSame('#review-submitted-editor', 'Unknown author');
+            self::assertSelectorTextSame('#version-summary', 'First version, nothing to compare it with');
+            self::assertSelectorTextContains('.version-whole', 'Draft for review.');
+            self::assertSelectorNotExists('.version-fold');
+            self::assertSelectorTextContains('#version-field-h1', 'Unpublished article');
             self::assertSelectorTextSame('#review-original', '');
             self::assertSelectorTextContains('#review-submitted', 'Draft for review.');
             self::assertSelectorTextSame('#review-field-h1 dt', 'Submitted revision');
@@ -128,6 +132,10 @@ final class PageReviewControllerTest extends AbstractAdminTestClass
             self::assertSelectorTextSame('#review-submitted-editor', 'By '.$editor->email);
             self::assertSelectorTextContains('#main', 'Requested by admin@example.tld');
             self::assertSelectorTextContains('#main', 'Assigned to '.$reviewer->email);
+            self::assertSelectorTextContains('#version-field-title ins', 'Title for review');
+            self::assertSelectorTextContains('[id^="version-block-"] del', 'published');
+            self::assertSelectorTextContains('[id^="version-block-"] ins', 'submitted');
+            self::assertSelectorNotExists('[data-version-restore], [data-version-restore-field]');
             self::assertSelectorTextContains('#review-original', 'The published version.');
             self::assertSelectorTextContains('#review-submitted', 'The submitted version.');
             self::assertSelectorTextSame('#review-field-title dt', 'Last recorded live revision');
