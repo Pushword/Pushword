@@ -43,6 +43,6 @@
     "tailwindcss": ">=4.0.0"
   },
   "resolutions": {
-    "**/@tailwindcss/typography/postcss-selector-parser": "6.1.5"
+    "**/@tailwindcss/typography/postcss-selector-parser": "6.1.6"
   }
 }

@@ -1,1 +1,1 @@
-import{t as e}from"./mermaid-CtLA1B7p.js";var t=()=>void e();document.readyState===`loading`?document.addEventListener(`DOMContentLoaded`,t,{once:!0}):t(),document.addEventListener(`DOMChanged`,t);
+import{t}from"./mermaid-B9eF6zFB.js";var e=()=>void t();document.readyState===`loading`?document.addEventListener(`DOMContentLoaded`,e,{once:!0}):e(),document.addEventListener(`DOMChanged`,e);
