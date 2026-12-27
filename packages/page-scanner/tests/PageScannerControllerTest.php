@@ -9,6 +9,7 @@ use Pushword\Admin\Tests\AbstractAdminTestClass;
 use Pushword\Core\Service\BackgroundProcessManager;
 use Pushword\Core\Service\ProcessOutputStorage;
 use Pushword\PageScanner\Service\PageScanCoordinator;
+use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\Request;
 use Twig\Environment;
@@ -44,7 +45,7 @@ final class PageScannerControllerTest extends AbstractAdminTestClass
         $crawler = $client->request(Request::METHOD_GET, '/admin/scan');
 
         self::assertResponseIsSuccessful();
-        $alert = $crawler->filter('.alert-info')->text();
+        $alert = implode("\n", $crawler->filter('.alert-info')->each(static fn (Crawler $node): string => $node->text()));
         self::assertStringNotContainsString('%date%', $alert);
         self::assertMatchesRegularExpression('#\d{1,2}/\d{1,2}/\d{2}#', $alert);
         $table = $crawler->filter('tbody')->text();

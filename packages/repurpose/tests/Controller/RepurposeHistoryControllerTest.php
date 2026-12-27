@@ -206,7 +206,7 @@ final class RepurposeHistoryControllerTest extends WebTestCase
         $this->client->submit($form);
         self::assertResponseRedirects($studio.'/history?version=1', Response::HTTP_SEE_OTHER);
         $this->client->followRedirect();
-        self::assertSelectorTextContains('[role="alert"]', 'These versions contain the same values.');
+        self::assertAnySelectorTextContains('[role="alert"]', 'These versions contain the same values.');
         self::assertSame(3, $this->entityManager()->find(SocialPost::class, $post->id)?->version);
     }
 
@@ -358,7 +358,7 @@ final class RepurposeHistoryControllerTest extends WebTestCase
         $this->client->submit($staleForm);
         self::assertResponseRedirects($history.'?version=1', Response::HTTP_SEE_OTHER);
         $this->client->followRedirect();
-        self::assertSelectorTextContains('[role="alert"]', 'This carousel changed');
+        self::assertAnySelectorTextContains('[role="alert"]', 'This carousel changed');
         $persisted = $this->entityManager()->find(SocialPost::class, $post->id);
         self::assertSame($latest, $persisted?->spec);
 
@@ -380,7 +380,7 @@ final class RepurposeHistoryControllerTest extends WebTestCase
         $this->client->submitForm('Restore version 1');
         self::assertResponseRedirects($studio.'/history?version=1', Response::HTTP_SEE_OTHER);
         $this->client->followRedirect();
-        self::assertSelectorTextContains('[role="alert"]', 'Another carousel already uses the saved source page');
+        self::assertAnySelectorTextContains('[role="alert"]', 'Another carousel already uses the saved source page');
         $persisted = $this->entityManager()->find(SocialPost::class, $post->id);
         self::assertInstanceOf(SocialPost::class, $persisted);
         self::assertSame('moved', $persisted->page);
@@ -420,7 +420,7 @@ final class RepurposeHistoryControllerTest extends WebTestCase
 
         self::assertResponseRedirects($studio.'/history?version=1', Response::HTTP_SEE_OTHER);
         $this->client->followRedirect();
-        self::assertSelectorTextContains('[role="alert"]', 'This carousel changed');
+        self::assertAnySelectorTextContains('[role="alert"]', 'This carousel changed');
         $persisted = $this->entityManager()->find(SocialPost::class, $post->id);
         self::assertInstanceOf(SocialPost::class, $persisted);
         self::assertSame($latest, $persisted->spec);

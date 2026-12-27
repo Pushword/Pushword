@@ -94,7 +94,7 @@ final class TranslationReviewTest extends AbstractAdminTestClass
         $crawler = $client->followRedirect();
         self::assertSelectorTextContains('table tbody td:nth-of-type(1)', 'Review needed');
         self::assertSelectorTextContains('table tbody td:nth-of-type(2)', 'Source changed');
-        self::assertSelectorTextContains('.alert-warning', 'Check the latest version');
+        self::assertAnySelectorTextContains('.alert-warning', 'Check the latest version');
         $client->submit($this->reviewForm($crawler, $sourceId, $publishedId));
         self::assertResponseRedirects(expectedCode: Response::HTTP_SEE_OTHER);
         $client->followRedirect();

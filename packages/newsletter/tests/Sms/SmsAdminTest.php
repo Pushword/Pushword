@@ -121,7 +121,7 @@ final class SmsAdminTest extends AbstractNewsletterTestCase
         $this->client->submit($crawler->filter('form[action$="/sms/refresh"]')->form());
         self::assertResponseRedirects($url);
         $crawler = $this->client->followRedirect();
-        self::assertSelectorTextContains('.alert-danger', 'The SMS operation failed');
+        self::assertAnySelectorTextContains('.alert-danger', 'The SMS operation failed');
         self::assertAnySelectorTextContains('[data-sms-state]', 'Accepted by gateway');
 
         $http->setResponseFactory(static fn (): MockResponse => new MockResponse('{"state":"Delivered"}'));
@@ -165,7 +165,7 @@ final class SmsAdminTest extends AbstractNewsletterTestCase
         $this->client->submit($form);
         $this->client->followRedirect();
         self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('.alert-danger', 'international test number');
+        self::assertAnySelectorTextContains('.alert-danger', 'international test number');
         self::assertSame(0, $this->entityManager->getRepository(SmsSend::class)->count(['campaign' => $campaign]));
     }
 
@@ -246,7 +246,7 @@ final class SmsAdminTest extends AbstractNewsletterTestCase
         $this->client->submit($form);
         self::assertResponseRedirects($url);
         $this->client->followRedirect();
-        self::assertSelectorTextContains('.alert-warning', 'SMS test awaiting retry');
+        self::assertAnySelectorTextContains('.alert-warning', 'SMS test awaiting retry');
         $repository = $this->entityManager->getRepository(SmsSend::class);
         $send = $repository->findOneBy(['campaign' => $campaign]);
         self::assertNotNull($send);
@@ -285,7 +285,7 @@ final class SmsAdminTest extends AbstractNewsletterTestCase
         $this->client->submit($form);
         $this->client->followRedirect();
 
-        self::assertSelectorTextContains('.alert-danger', 'The SMS operation failed');
+        self::assertAnySelectorTextContains('.alert-danger', 'The SMS operation failed');
         $send = $this->entityManager->getRepository(SmsSend::class)->findOneBy(['campaign' => $campaign]);
         self::assertNotNull($send);
         self::assertSame($expectedState, $send->state);

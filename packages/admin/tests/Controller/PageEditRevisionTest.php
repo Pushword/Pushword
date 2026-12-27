@@ -177,7 +177,7 @@ final class PageEditRevisionTest extends AbstractAdminTestClass
         $latest = $client->request(Request::METHOD_GET, $editUrl)->filter('form[name="Page"]')->form();
         self::assertSame('Saved concurrently', $latest->getValues()['Page[h1]']);
         if (! $shortcut) {
-            self::assertSelectorTextContains('.alert-warning', 'This page changed since you opened it.');
+            self::assertAnySelectorTextContains('.alert-warning', 'This page changed since you opened it.');
         }
     }
 

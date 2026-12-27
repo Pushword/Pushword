@@ -204,7 +204,11 @@ php bin/console pw:flat:unlock [host]
 - **Auto-lock**: acquired when flat files are modified (`auto_lock_on_flat_changes`)
 - **Manual lock**: `pw:flat:lock`, for extended editing sessions
 - **TTL**: `lock_ttl`, 30 minutes by default
-- **Admin warning**: admin users see a warning but can still edit (risk of conflict)
+- **Admin warning**: on every admin page, users see which sites are locked but can still edit
+  (risk of conflict). Without `[host]`, the warning covers every site
+
+The admin also tells, site by site, about the conflicts left to resolve and, where nothing
+locks the site, about the files waiting for a sync.
 
 ### Webhook Lock API
 

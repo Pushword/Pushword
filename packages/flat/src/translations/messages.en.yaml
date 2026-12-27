@@ -2,6 +2,7 @@ flatConflictDetected: "Conflict detected on %entity%. Backup file created: %back
 flatFilesModified: "Flat files modified"
 flatFilesModifiedNotification: "Flat files have been modified. Synchronization recommended."
 flatLockAcquired: "Flat lock activated."
+flatLockReasonManual: "manual lock"
 flatLockReleased: "Flat lock released."
 flatLockWarning: "Flat editing in progress (%reason%) - Risk of conflict if you save."
 flatNotificationDateLabel: Date

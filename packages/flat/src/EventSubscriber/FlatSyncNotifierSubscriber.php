@@ -27,7 +27,8 @@ final readonly class FlatSyncNotifierSubscriber implements EventSubscriberInterf
     public static function getSubscribedEvents(): array
     {
         return [
-            KernelEvents::REQUEST => [['onKernelRequest', 10]],
+            // After the firewall (8) and the language of the account (7).
+            KernelEvents::REQUEST => [['onKernelRequest', 6]],
         ];
     }
 
@@ -37,7 +38,13 @@ final readonly class FlatSyncNotifierSubscriber implements EventSubscriberInterf
             return;
         }
 
-        if (! str_starts_with($event->getRequest()->getPathInfo(), '/admin')) {
+        $request = $event->getRequest();
+        if (! str_starts_with($request->getPathInfo(), '/admin')) {
+            return;
+        }
+
+        // A script reads no message: it would wait in the session and show up, outdated, on a later page.
+        if ('document' !== $request->headers->get('Sec-Fetch-Dest', 'document')) {
             return;
         }
 

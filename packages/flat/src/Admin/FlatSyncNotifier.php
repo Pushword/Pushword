@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pushword\Flat\Admin;
 
 use Pushword\Core\Site\SiteRegistry;
+use Pushword\Flat\FlatFileContentDirFinder;
 use Pushword\Flat\Service\FlatChangeDetector;
 use Pushword\Flat\Service\FlatLockManager;
 use Pushword\Flat\Sync\ConflictResolver;
@@ -26,24 +27,24 @@ final readonly class FlatSyncNotifier
         private TranslatorInterface $translator,
         private RequestStack $requestStack,
         private SiteRegistry $apps,
+        private FlatFileContentDirFinder $contentDirFinder,
     ) {
     }
 
     /**
-     * Notify if there are flat file changes that need to be synced.
+     * Notify if there are flat file changes that need to be synced. A locked site is left out:
+     * its lock warning already says so.
      */
     public function notifyIfChangesDetected(?string $host = null): void
     {
-        $flashBag = $this->getFlashBag();
-        if (! $flashBag instanceof FlashBagInterface) {
-            return;
-        }
+        $changedHosts = array_filter(
+            $this->getWatchedHosts($host),
+            fn (string $watchedHost): bool => $this->changeDetector->checkForChanges($watchedHost)['hasChanges']
+                && null === $this->getActiveLock($watchedHost),
+        );
 
-        $resolvedHost = $host ?? $this->apps->getMainHost();
-        $changes = $this->changeDetector->checkForChanges($resolvedHost);
-
-        if ($changes['hasChanges']) {
-            $this->addFlashOnce($flashBag, 'info', 'flatFilesModifiedNotification');
+        if ([] !== $changedHosts) {
+            $this->addFlashOnce('info', $this->translator->trans('flatFilesModifiedNotification'), $changedHosts);
         }
     }
 
@@ -52,25 +53,17 @@ final readonly class FlatSyncNotifier
      */
     public function notifyIfLocked(?string $host = null): void
     {
-        $flashBag = $this->getFlashBag();
-        if (! $flashBag instanceof FlashBagInterface) {
-            return;
+        $lockedHosts = [];
+        foreach ($this->getWatchedHosts($host) as $watchedHost) {
+            $lock = $this->getActiveLock($watchedHost);
+            if (null !== $lock) {
+                $lockedHosts[$this->describeLock($lock, $watchedHost)][] = $watchedHost;
+            }
         }
 
-        $resolvedHost = $host ?? $this->apps->getMainHost();
-
-        if (! $this->lockManager->isLocked($resolvedHost)) {
-            return;
+        foreach ($lockedHosts as $message => $hosts) {
+            $this->addFlashOnce('warning', $message, $hosts);
         }
-
-        $lockInfo = $this->lockManager->getLockInfo($resolvedHost);
-        if (null === $lockInfo) {
-            return;
-        }
-
-        $this->addFlashOnce($flashBag, 'warning', 'flatLockWarning', [
-            '%reason%' => $this->translator->trans($lockInfo['reason'], [], 'messages'),
-        ]);
     }
 
     /**
@@ -78,38 +71,35 @@ final readonly class FlatSyncNotifier
      */
     public function notifyIfUnresolvedConflicts(?string $host = null): void
     {
-        $flashBag = $this->getFlashBag();
-        if (! $flashBag instanceof FlashBagInterface) {
-            return;
+        $conflicts = [];
+        foreach ($this->getWatchedHosts($host) as $watchedHost) {
+            $hostConflicts = $this->conflictResolver->findUnresolvedConflicts($watchedHost);
+            if ([] !== $hostConflicts) {
+                $conflicts[$watchedHost] = $hostConflicts;
+            }
         }
-
-        $resolvedHost = $host ?? $this->apps->getMainHost();
-        $conflicts = $this->conflictResolver->findUnresolvedConflicts($resolvedHost);
 
         if ([] === $conflicts) {
             return;
         }
 
-        $filenames = array_map(basename(...), $conflicts);
-        $preview = implode(', ', \array_slice($filenames, 0, 3));
-        if (\count($conflicts) > 3) {
-            $preview .= ', …';
-        }
+        $files = array_unique(array_merge(...array_values($conflicts)));
 
-        $this->addFlashOnce($flashBag, 'error', 'flatUnresolvedConflicts', [
-            '%count%' => \count($conflicts),
-            '%files%' => $preview,
-        ]);
+        $this->addFlashOnce('error', $this->translator->trans('flatUnresolvedConflicts', [
+            '%count%' => \count($files),
+            '%files%' => $this->preview(array_map(basename(...), $files)),
+        ]), array_keys($conflicts));
     }
 
     /**
-     * Run all notifications (changes, lock, conflicts).
+     * Run all notifications (conflicts, changes, lock).
      */
     public function notifyAll(?string $host = null): void
     {
         $this->notifyIfUnresolvedConflicts($host);
-        $this->notifyIfLocked($host);
+        // Before the locks: finding a change puts one.
         $this->notifyIfChangesDetected($host);
+        $this->notifyIfLocked($host);
     }
 
     /**
@@ -133,14 +123,73 @@ final readonly class FlatSyncNotifier
     }
 
     /**
-     * @param array<string, string|int> $parameters
+     * @return string[] the given host, or every host mirrored in flat files
      */
-    private function addFlashOnce(FlashBagInterface $flashBag, string $type, string $key, array $parameters = []): void
+    private function getWatchedHosts(?string $host): array
     {
-        $message = $this->translator->trans($key, $parameters, 'messages');
+        return null !== $host ? [$host] : array_filter($this->apps->getHosts(), $this->contentDirFinder->has(...));
+    }
+
+    /**
+     * The lock of the host or, failing that, the one taken without naming any host.
+     *
+     * @return array{locked: bool, lockedAt: int, lockedBy: string, ttl: int, reason: string, lockedByUser?: string}|null
+     */
+    private function getActiveLock(string $host): ?array
+    {
+        foreach ([$host, null] as $lockedHost) {
+            if ($this->lockManager->isLocked($lockedHost)) {
+                return $this->lockManager->getLockInfo($lockedHost);
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param array{locked: bool, lockedAt: int, lockedBy: string, ttl: int, reason: string, lockedByUser?: string} $lock
+     */
+    private function describeLock(array $lock, string $host): string
+    {
+        if ($this->lockManager->isWebhookLocked($host)) {
+            return $this->translator->trans('flatWebhookLockTitle').'. '.$this->translator->trans('flatWebhookLockMessage', [
+                '%user%' => $lock['lockedByUser'] ?? '',
+                '%reason%' => $lock['reason'],
+            ]);
+        }
+
+        $reason = FlatLockManager::LOCK_TYPE_MANUAL === $lock['reason'] ? 'flatLockReasonManual' : $lock['reason'];
+
+        return $this->translator->trans('flatLockWarning', ['%reason%' => $this->translator->trans($reason)]);
+    }
+
+    /**
+     * @param string[] $hosts the hosts the message is about, named unless it is about all of them
+     */
+    private function addFlashOnce(string $type, string $message, array $hosts): void
+    {
+        $flashBag = $this->getFlashBag();
+        if (! $flashBag instanceof FlashBagInterface) {
+            return;
+        }
+
+        if (\count($hosts) < \count($this->apps->getHosts())) {
+            $message = $this->preview($hosts).' – '.$message;
+        }
+
+        // EasyAdmin prints a flash message as HTML; a lock reason and a file name are free text.
+        $message = htmlspecialchars($message);
         if (! \in_array($message, $flashBag->peek($type), true)) {
             $flashBag->add($type, $message);
         }
+    }
+
+    /**
+     * @param string[] $names
+     */
+    private function preview(array $names): string
+    {
+        return implode(', ', \array_slice($names, 0, 3)).(\count($names) > 3 ? ', …' : '');
     }
 
     private function getFlashBag(): ?FlashBagInterface

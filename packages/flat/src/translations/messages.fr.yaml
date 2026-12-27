@@ -2,6 +2,7 @@ flatConflictDetected: "Conflit détecté sur %entity%. Fichier de sauvegarde cr�
 flatFilesModified: "Fichiers flat modifiés"
 flatFilesModifiedNotification: "Des fichiers flat ont été modifiés. Synchronisation recommandée."
 flatLockAcquired: "Lock flat activé."
+flatLockReasonManual: "verrou manuel"
 flatLockReleased: "Lock flat libéré."
 flatLockWarning: "Édition flat en cours (%reason%) - Risque de conflit si vous sauvegardez."
 flatNotificationDateLabel: Date

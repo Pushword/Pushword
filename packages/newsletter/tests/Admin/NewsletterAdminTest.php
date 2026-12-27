@@ -1573,7 +1573,7 @@ final class NewsletterAdminTest extends AbstractAdminTestClass
             $client->request('GET', '/admin/newsletter/statistics/campaign/'.$id);
             $client->submitForm('Pause sending');
             $client->followRedirect();
-            self::assertSelectorTextContains('.alert-warning', 'A delivery run is in progress.');
+            self::assertAnySelectorTextContains('.alert-warning', 'A delivery run is in progress.');
             self::assertSelectorExists('form[action$="/pause"]');
         } finally {
             $lock->release();
@@ -2290,7 +2290,7 @@ final class NewsletterAdminTest extends AbstractAdminTestClass
         self::assertCount(1, $offer);
         self::assertStringContainsString(
             'admin-contact@example.tld',
-            $crawler->filter('.alert-warning')->text(),
+            $offer->closest('.alert-warning')?->text() ?? '',
             'the row that stays is named, and it is not the one being edited',
         );
 
