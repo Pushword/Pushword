@@ -33,6 +33,7 @@ class VersionLogCrudController extends AbstractCrudController
     public function __construct(
         private readonly TranslatorInterface $translator,
         private readonly EntityManagerInterface $entityManager,
+        private readonly Versionner $versionner,
     ) {
     }
 
@@ -62,7 +63,10 @@ class VersionLogCrudController extends AbstractCrudController
                 'versionLeft' => $log->version,
                 'versionRight' => 'current',
             ]))
-            ->displayIf(static fn (VersionLog $log): bool => null !== $log->version);
+            // The journal outlives what it tells about: a version is erased with time, a page gets deleted.
+            ->displayIf(fn (VersionLog $log): bool => null !== $log->version
+                && $this->entityExists($log)
+                && $this->versionner->hasVersion($log->type, $log->entityId, $log->version));
 
         return $actions
             ->disable(Action::NEW, Action::EDIT, Action::DELETE, Action::BATCH_DELETE, Action::DETAIL)
@@ -115,19 +119,23 @@ class VersionLogCrudController extends AbstractCrudController
 
     private function editUrlIfExists(VersionLog $log): ?string
     {
-        $class = Versionner::versionableTypes()[$log->type] ?? null;
-        if (null === $class) {
-            return null;
-        }
-
-        $key = $log->type.':'.$log->entityId;
-        $this->existsCache[$key] ??= null !== $this->entityManager->getRepository($class)->find($log->entityId);
-        if (! $this->existsCache[$key]) {
+        if (! $this->entityExists($log)) {
             return null;
         }
 
         $route = 'page' === $log->type ? 'admin_page_edit' : 'admin_snippet_edit';
 
         return $this->generateUrl($route, ['entityId' => $log->entityId]);
+    }
+
+    private function entityExists(VersionLog $log): bool
+    {
+        $class = Versionner::versionableTypes()[$log->type] ?? null;
+
+        if (null === $class) {
+            return false;
+        }
+
+        return $this->existsCache[$log->type.':'.$log->entityId] ??= null !== $this->entityManager->getRepository($class)->find($log->entityId);
     }
 }

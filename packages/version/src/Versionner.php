@@ -436,6 +436,12 @@ class Versionner
         return $compressed;
     }
 
+    /** False once the retention rules or a reset have erased it. */
+    public function hasVersion(string $type, int|string $id, string $version): bool
+    {
+        return $this->fileSystem->exists($this->getVersionFile($type, $id, $version));
+    }
+
     /**
      * @return string[]
      */

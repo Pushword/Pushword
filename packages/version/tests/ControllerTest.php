@@ -581,6 +581,35 @@ final class ControllerTest extends AbstractAdminTestClass
         $em->flush();
     }
 
+    /** The journal keeps telling of versions the retention rules erased, and of pages since deleted. */
+    public function testTheJournalOnlyLinksToVersionsThatCanStillBeCompared(): void
+    {
+        $client = $this->loginUser();
+        [$id, $version] = $this->pageWithTwoVersions('before', 'after');
+        $versionner = self::getContainer()->get(Versionner::class);
+        self::assertTrue($versionner->hasVersion('page', $id, $version));
+        self::assertFalse($versionner->hasVersion('page', $id, 'gone'));
+
+        $links = static fn (): int => $client->request(Request::METHOD_GET, '/admin/version-log?sort[id]=DESC')
+            ->filter('a.action-versionLogDiff[href*="/page/'.$id.'/"]')->count();
+        self::assertSame(2, $links());
+
+        $versionner->reset('page', $id);
+        self::assertSame(0, $links());
+
+        $em = self::getContainer()->get('doctrine.orm.default_entity_manager');
+        $page = $em->getRepository(Page::class)->find($id);
+        self::assertInstanceOf(Page::class, $page);
+        $page->mainContent = 'after all';
+        $em->flush();
+        self::assertSame(1, $links());
+
+        $em->getConnection()->executeStatement('DELETE FROM page WHERE id = :id', ['id' => $id]);
+        self::assertSame(0, $links(), 'the snapshot is there, the page is not');
+
+        $versionner->reset('page', $id);
+    }
+
     /** The labels over the compared images are CSS strings: a JSON escape prints as is there. */
     public function testAccentedImageLabelsAreEscapedForCss(): void
     {
