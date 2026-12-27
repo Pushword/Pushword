@@ -120,6 +120,12 @@
 }
 
 @media (pointer: coarse) {
+  /* A finger never hovers, and once hidden the Editor.js tooltip keeps the place it had:
+     left past the edge of a screen turned to portrait, it made the browser zoom out. */
+  .ct {
+    display: none;
+  }
+
   .pw-editor-mode {
     min-height: 44px;
   }
