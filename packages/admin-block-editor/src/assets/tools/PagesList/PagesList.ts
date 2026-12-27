@@ -135,10 +135,10 @@ export default class PagesList extends BaseTool implements StateBlockToolInterfa
     // @ts-ignore
     new Suggest.LocalMulti(this.nodes.kwInput, this.nodes.suggester, list, options)
 
-    this.nodes.displaySelect = document.createElement('select')
-    this.nodes.displaySelect.classList.add('cdx-select')
-    this.nodes.displaySelect.classList.add('mr-5px')
-    make.option(this.nodes.displaySelect, '', this.api.i18n.t('Format'), { disabled: true })
+    const displaySelect = document.createElement('select')
+    displaySelect.classList.add('cdx-select')
+    displaySelect.classList.add('mr-5px')
+    make.option(displaySelect, '', this.api.i18n.t('Format'), { disabled: true })
     // The stored display comes last so a variant the site stopped declaring stays
     // selectable instead of being silently rewritten on the next save.
     const displays = new Set([
@@ -153,8 +153,9 @@ export default class PagesList extends BaseTool implements StateBlockToolInterfa
       card: this.api.i18n.t('Cards'),
       horizontalScroll: this.api.i18n.t('Scrolling row of cards'),
     }
-    displays.forEach((display) => make.option(this.nodes.displaySelect, display, displayNames[display]))
-    this.nodes.displaySelect.value = this.data.display
+    displays.forEach((display) => make.option(displaySelect, display, displayNames[display]))
+    displaySelect.value = this.data.display
+    this.nodes.displaySelect = displaySelect
 
     const detailsWrapper = make.element('div', ['flex'])
     detailsWrapper.style.marginBottom = '12px'
@@ -186,7 +187,7 @@ export default class PagesList extends BaseTool implements StateBlockToolInterfa
     )
     this.nodes.maxPagesInput.title = this.api.i18n.t('Number of pagination pages')
 
-    detailsWrapper.appendChild(this.nodes.displaySelect)
+    detailsWrapper.appendChild(displaySelect)
     detailsWrapper.appendChild(this.createOrderSelect())
     detailsWrapper.appendChild(this.nodes.maxInput)
     detailsWrapper.appendChild(this.nodes.maxPagesInput)

@@ -160,7 +160,7 @@ test('touch navigation keeps its toggle reachable and its last item scrollable',
       elements.every((el) => el.getBoundingClientRect().height >= 44),
     ),
   ).toBe(true)
-  const lastLink = sidebar.getByRole('link', { name: 'Template Editor' })
+  const lastLink = sidebar.getByRole('link', { name: 'Templates' })
   await lastLink.scrollIntoViewIfNeeded()
   await expect(lastLink).toBeInViewport()
   await toggle.tap()

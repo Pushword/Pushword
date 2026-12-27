@@ -419,7 +419,7 @@ test('converting a rich paragraph to a list splits explicit breaks and keeps inl
   await inline.getByRole('button', { name: 'Convert to', exact: true }).click()
   await inline
     .locator('.ce-popover--nested > .ce-popover__container')
-    .getByLabel('Unordered List', { exact: true })
+    .getByLabel('Bullet list', { exact: true })
     .click()
 
   const items = page.locator('.cdx-list__item-content')
