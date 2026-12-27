@@ -386,7 +386,7 @@ users:
 
 - **YAML is the source of truth** — users not in YAML are **deleted** from the database
 - **Passwords are never synced** — new users are created without one (use magic link auth); existing users keep theirs
-- Roles, locale and username of existing users are updated
+- Roles and username of existing users are updated, and their locale when the file gives one
 - Delete `config/users.yaml` to disable user sync: no user is created, updated or deleted
 
 ### Idempotency

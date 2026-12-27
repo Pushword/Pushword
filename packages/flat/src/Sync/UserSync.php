@@ -121,7 +121,7 @@ final class UserSync
         $user = new ($this->userClass)();
         $user->email = $userData['email'];
         $user->setRoles($userData['roles'] ?? [User::ROLE_DEFAULT]);
-        $user->locale = $userData['locale'] ?? 'en';
+        $user->locale = $userData['locale'] ?? '';
         $user->username = $userData['username'] ?? null;
 
         // Important: No password is set - user will use magic link
@@ -150,9 +150,9 @@ final class UserSync
             $changed = true;
         }
 
-        // Update locale if different
-        $newLocale = $userData['locale'] ?? 'en';
-        if ($user->locale !== $newLocale) {
+        // Update locale if provided and different
+        $newLocale = $userData['locale'] ?? null;
+        if (null !== $newLocale && $user->locale !== $newLocale) {
             $user->locale = $newLocale;
             $changed = true;
         }

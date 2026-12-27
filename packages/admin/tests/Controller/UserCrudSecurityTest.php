@@ -118,6 +118,29 @@ final class UserCrudSecurityTest extends AbstractAdminTestClass
         }
     }
 
+    public function testTheLanguageIsChosenOrLeftToTheSite(): void
+    {
+        $client = $this->loginUser();
+        $entityManager = self::getContainer()->get(EntityManagerInterface::class);
+        $user = new User();
+        $user->email = 'language-'.uniqid().'@example.tld';
+        $entityManager->persist($user);
+        $entityManager->flush();
+        $url = $this->generateAdminUrl('admin_user_edit', ['id' => $user->id]);
+
+        self::assertSame('Default language', $client->request(Request::METHOD_GET, $url)->filter('#User_locale option[selected]')->text());
+
+        foreach (['fr', ''] as $locale) {
+            $form = $client->request(Request::METHOD_GET, $url)->selectButton('Save changes')->form();
+            $form['User[locale]'] = $locale;
+            $client->submit($form);
+            self::assertResponseRedirects();
+
+            $saved = $client->request(Request::METHOD_GET, $url)->selectButton('Save changes')->form();
+            self::assertSame($locale, $saved->getValues()['User[locale]'] ?? null);
+        }
+    }
+
     public function testCreatingUserStillRejectsAShortPassword(): void
     {
         $client = $this->loginUser();

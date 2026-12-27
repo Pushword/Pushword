@@ -45,8 +45,14 @@ php bin/console pw:flat:sync        # pages, media and users
 
 - **The file is the source of truth**: database users missing from it are deleted.
 - New users are created **without password** (they log in by magic link or OAuth).
-- Existing users get their roles, locale and username updated; **passwords are never synced**.
+- Existing users get their roles and username updated, and their locale when the file gives one; **passwords are never synced**.
 - Without `config/users.yaml`, user sync is skipped and no user is touched.
+
+## Admin language {id=admin-language}
+
+The admin speaks the language set on the account, **Interface language** in the user form or `locale` in
+`config/users.yaml`. Left empty, it follows the `default_locale` of the app. The language of
+the pages themselves never depends on it.
 
 ## Magic Link (Passwordless) {id=magic-link}
 

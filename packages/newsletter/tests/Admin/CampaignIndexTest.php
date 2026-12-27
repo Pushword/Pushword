@@ -27,8 +27,6 @@ use Pushword\Newsletter\Tests\AbstractNewsletterTestCase;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpKernel\Event\RequestEvent;
-use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 #[Group('integration')]
@@ -189,9 +187,8 @@ final class CampaignIndexTest extends AbstractNewsletterTestCase
             self::assertCount(0, $crawler->filter('[data-column="recipientCount"], [data-column="sentCount"]'));
         }
 
-        self::getContainer()->get(EventDispatcherInterface::class)->addListener(KernelEvents::REQUEST, static function (RequestEvent $event): void {
-            $event->getRequest()->attributes->set('_locale', 'fr');
-        }, 17);
+        $connection = $this->entityManager->getConnection();
+        $connection->update($connection->quoteIdentifier('user'), ['locale' => 'fr'], ['id' => $this->user->id]);
         $crawler = $this->client->request(Request::METHOD_GET, '/admin/newsletter/campaign?query=Progress');
         self::assertResponseIsSuccessful();
         $smsRow = $crawler->filter('tr[data-id="'.$smsOnly->id.'"] [data-delivery-channel="sms"]');

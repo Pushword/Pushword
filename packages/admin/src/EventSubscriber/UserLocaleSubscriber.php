@@ -10,6 +10,7 @@ use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
+use Symfony\Component\Translation\LocaleSwitcher;
 
 /**
  * Sets the Symfony locale based on the authenticated user's locale preference.
@@ -24,16 +25,20 @@ final readonly class UserLocaleSubscriber implements EventSubscriberInterface
 {
     public function __construct(
         private Security $security,
+        private LocaleSwitcher $localeSwitcher,
     ) {
     }
 
     /**
+     * The user is known once the firewall (8) has run. Symfony has given the
+     * request locale to its services by then, hence the switcher.
+     *
      * @return array<string, list<array{0: string, 1?: int}|int|string>|string>
      */
     public static function getSubscribedEvents(): array
     {
         return [
-            KernelEvents::REQUEST => [['onKernelRequest', 20]],
+            KernelEvents::REQUEST => [['onKernelRequest', 7]],
         ];
     }
 
@@ -62,5 +67,6 @@ final readonly class UserLocaleSubscriber implements EventSubscriberInterface
         }
 
         $request->setLocale($locale);
+        $this->localeSwitcher->setLocale($locale);
     }
 }

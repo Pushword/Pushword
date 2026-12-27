@@ -1,5 +1,5 @@
 ---
-title: 'internal links are prefetched on hover; compressed assets get their one-year cache on Apache and LiteSpeed; generated Open Graph images show the H1 as plain text; versions are compared block by block, and open to editors, like the carousel studio and the media multi-upload; pushword-deploy publish asks before deleting on production, and push can require a clean pushed branch; pw:page-scan uses up to four processes and may report more findings; the native HTML minifier has to be rebuilt'
+title: 'internal links are prefetched on hover; compressed assets get their one-year cache on Apache and LiteSpeed; generated Open Graph images show the H1 as plain text; versions are compared block by block, and open to editors, like the carousel studio and the media multi-upload; the admin speaks the language chosen by each user, and accounts that never chose have to be reset where the site is not in English; pushword-deploy publish asks before deleting on production, and push can require a clean pushed branch; pw:page-scan uses up to four processes and may report more findings; the native HTML minifier has to be rebuilt'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 run: pw:static
@@ -83,6 +83,14 @@ studio with its history; restoring a carousel version whole still takes
 leave the menu of those they refuse. **Sites that keep these screens from their editors:**
 refuse their controllers in a `kernel.controller` listener. **Sites with their own menu
 items:** [pass the role of the route](/extension/admin-menu#adding-an-item).
+
+## The admin speaks the language chosen by each user
+
+The [language of an account](/authentication#admin-language) was stored and never applied; an
+empty one now follows `default_locale`. **Sites whose `default_locale` is not `en`:** accounts
+that never chose were stored as `en` and would turn to English, reset them once with
+`php bin/console doctrine:query:dql "UPDATE App\Entity\User u SET u.locale = '' WHERE u.locale = 'en'"`,
+and drop `locale: en` from `config/users.yaml` for whoever should follow the site.
 
 ## Newsletter rules and carousel versions are told in words
 

@@ -58,7 +58,7 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, Stringa
     public ?string $username = null;
 
     #[ORM\Column(type: Types::STRING, length: 5, options: ['default' => 'en'])]
-    public string $locale = 'en';
+    public string $locale = ''; // empty follows the default_locale of the app
 
     #[Assert\Length(min: 7, max: 100, minMessage: 'userPasswordShort')]
     private ?string $plainPassword = null;

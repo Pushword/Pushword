@@ -125,6 +125,31 @@ final class UserSyncTest extends KernelTestCase
         self::assertSame(1, $userSync->getUpdatedCount());
     }
 
+    public function testImportKeepsTheLanguageTheFileDoesNotTell(): void
+    {
+        $this->createTestUser('test-update@example.tld', 'fr', ['ROLE_USER']);
+        $this->createUsersYamlWithExisting([
+            ['email' => 'test-update@example.tld', 'roles' => ['ROLE_EDITOR']],
+            ['email' => 'test-new@example.tld', 'roles' => ['ROLE_EDITOR']],
+        ]);
+
+        self::getContainer()->get(UserSync::class)->import();
+
+        $users = self::getContainer()->get(UserRepository::class);
+        self::assertSame('fr', $users->findOneBy(['email' => 'test-update@example.tld'])?->locale);
+        self::assertSame('', $users->findOneBy(['email' => 'test-new@example.tld'])?->locale);
+    }
+
+    public function testAnEmptyLanguageInTheFileGivesBackTheDefaultOne(): void
+    {
+        $this->createTestUser('test-update@example.tld', 'fr', ['ROLE_USER']);
+        $this->createUsersYamlWithExisting([['email' => 'test-update@example.tld', 'locale' => "''"]]);
+
+        self::getContainer()->get(UserSync::class)->import();
+
+        self::assertSame('', self::getContainer()->get(UserRepository::class)->findOneBy(['email' => 'test-update@example.tld'])?->locale);
+    }
+
     public function testImportSkipsUnchangedUsers(): void
     {
         // Create user with same data as YAML

@@ -364,6 +364,7 @@ adminUserLabelId: Identifiants
 adminUserLabelProfile: Profil
 adminUserLabelSecurity: "Sécurité"
 adminUserLastnameLabel: Nom
+adminUserLocaleDefault: "Langue par défaut"
 adminUserLocaleLabel: "Langue de l’interface"
 adminUserPasswordHelp: "Laissez vide pour conserver le mot de passe actuel."
 adminUserPasswordLabel: 'Mot de passe'

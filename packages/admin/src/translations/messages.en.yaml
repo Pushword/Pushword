@@ -363,6 +363,7 @@ adminUserLabelId: Identifiers
 adminUserLabelProfile: Profile
 adminUserLabelSecurity: Security
 adminUserLastnameLabel: Name
+adminUserLocaleDefault: "Default language"
 adminUserLocaleLabel: "Interface language"
 adminUserPasswordHelp: "Leave blank to keep the current password."
 adminUserPasswordLabel: Password

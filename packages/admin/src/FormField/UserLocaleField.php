@@ -19,7 +19,7 @@ class UserLocaleField extends AbstractField
             ->onlyOnForms()
             ->setChoices($this->getLocaleChoices())
             ->renderAsNativeWidget()
-            ->setFormTypeOption('required', true);
+            ->setFormTypeOption('required', false);
     }
 
     /**
@@ -36,6 +36,6 @@ class UserLocaleField extends AbstractField
 
         ksort($choices);
 
-        return $choices;
+        return ['adminUserLocaleDefault' => '', ...$choices];
     }
 }
