@@ -4,14 +4,21 @@ declare(strict_types=1);
 
 namespace Pushword\Newsletter\Admin;
 
+use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\OptimisticLockException;
 use EasyCorp\Bundle\EasyAdminBundle\Attribute\AdminRoute;
+use InvalidArgumentException;
 use Pushword\Core\Service\EditorialTimezone;
+use Pushword\Newsletter\Block\BlockMarkup;
+use Pushword\Newsletter\Controller\CriteriaController;
+use Pushword\Newsletter\Criteria\RuleReader;
 use Pushword\Newsletter\Entity\Audience;
 use Pushword\Newsletter\Entity\Automation;
 use Pushword\Newsletter\Entity\AutomationRevision;
 use Pushword\Newsletter\Repository\AutomationRevisionRepository;
+use Pushword\Newsletter\Service\EmailMarkdownRenderer;
+use Pushword\Version\Compare\HtmlDiff;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -25,6 +32,8 @@ final class AutomationHistoryController extends AbstractController
     public function __construct(
         private readonly AutomationRevisionRepository $revisions,
         private readonly EntityManagerInterface $manager,
+        private readonly RuleReader $rules,
+        private readonly EmailMarkdownRenderer $markdown,
     ) {
     }
 
@@ -94,7 +103,7 @@ final class AutomationHistoryController extends AbstractController
         return null === $id ? null : $this->manager->find(Audience::class, $id);
     }
 
-    /** @return list<array{label: string, step: ?int, left: mixed, right: mixed}> */
+    /** @return list<array{label: string, step: ?int, left: mixed, right: mixed, diff: ?HtmlDiff}> */
     private function differences(AutomationRevision $left, AutomationRevision $right): array
     {
         $changes = [];
@@ -103,22 +112,69 @@ final class AutomationHistoryController extends AbstractController
                 $changes[] = [
                     'label' => 'newsletter.automation.field.'.$key,
                     'step' => null,
-                    'left' => 'audience' === $key ? $this->audience($left)?->name : $value,
-                    'right' => 'audience' === $key ? $this->audience($right)?->name : $right->settings[$key],
+                    'left' => $this->setting($left, $key),
+                    'right' => $this->setting($right, $key),
+                    'diff' => null,
                 ];
             }
         }
 
+        $host = $right->automation->audience->mainHost ?? '';
         foreach (array_keys($left->steps + $right->steps) as $index) {
-            foreach (['position' => 'position', 'delayMinutes' => 'delay', 'subject' => 'subject', 'bodyMarkdown' => 'body'] as $key => $label) {
+            foreach (['position' => 'position', 'delayMinutes' => 'wait', 'subject' => 'subject', 'bodyMarkdown' => 'body'] as $key => $label) {
                 $before = $left->steps[$index][$key] ?? null;
                 $after = $right->steps[$index][$key] ?? null;
                 if ($before !== $after) {
-                    $changes[] = ['label' => 'newsletter.step.field.'.$label, 'step' => $index + 1, 'left' => $before, 'right' => $after];
+                    $changes[] = [
+                        'label' => 'newsletter.step.field.'.$label,
+                        'step' => $index + 1,
+                        'left' => $before,
+                        'right' => $after,
+                        'diff' => 'body' === $label ? $this->compareEmails((string) $before, (string) $after, $host) : null,
+                    ];
                 }
             }
         }
 
         return $changes;
+    }
+
+    /** A setting as the form tells it. */
+    private function setting(AutomationRevision $revision, string $key): mixed
+    {
+        $settings = $revision->settings;
+
+        return match ($key) {
+            'audience' => $this->audience($revision)?->name,
+            'activeFrom' => new DateTimeImmutable($settings['activeFrom']),
+            'hosts' => implode(', ', $settings['hosts']),
+            'triggerWhen' => $this->rules->read(CriteriaController::SIDE_TRIGGER, $settings['triggerWhen'], $settings['source']) ?? $settings['triggerWhen'],
+            'recipientWhen', 'stopWhen' => $this->rules->read(CriteriaController::SIDE_CONTACT, $settings[$key]) ?? $settings[$key],
+            default => $settings[$key] ?? null,
+        };
+    }
+
+    /**
+     * What a reader of the email would see change, when pushword/version is there
+     * to tell it.
+     *
+     * @return HtmlDiff|null null when only the source can
+     */
+    private function compareEmails(string $before, string $after, string $host): ?HtmlDiff
+    {
+        if (! class_exists(HtmlDiff::class)) {
+            return null;
+        }
+
+        try {
+            $diff = new HtmlDiff(
+                $this->markdown->transform(BlockMarkup::expand($before), $host),
+                $this->markdown->transform(BlockMarkup::expand($after), $host),
+            );
+        } catch (InvalidArgumentException) {
+            return null;
+        }
+
+        return $diff->changed || [] !== $diff->links || [] !== $diff->captions ? $diff : null;
     }
 }

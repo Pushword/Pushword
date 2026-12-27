@@ -1,0 +1,3 @@
+{# A rule in a sentence, or as it is stored when its language no longer reads it. #}
+{% set rule = newsletter_rule(field.customOption('side'), entity.instance.(field.property|replace({AsJson: ''})), entity.instance.source ?? '') %}
+{% if rule is null %}<pre class="mb-0">{{ field.value }}</pre>{% else %}{{ rule }}{% endif %}

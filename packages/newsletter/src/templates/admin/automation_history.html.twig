@@ -1,14 +1,27 @@
 {% extends '@PushwordNewsletter/admin/layout.html.twig' %}
 
-{% macro fieldValue(field, value) %}
+{% macro delay(minutes) %}
+  {%- set parts = {days: minutes // 1440, hours: minutes % 1440 // 60, minutes: minutes % 60}|filter(amount => amount > 0) -%}
+  {{ parts|map((amount, unit) => amount ~ ' ' ~ ('newsletter.step.' ~ unit)|trans)|join(' ') ?: 'newsletter.step.immediate'|trans }}
+{%- endmacro %}
+
+{% macro fieldValue(field, value, timezone) %}
   {% if value is null %}
     <em class="text-muted">{{ 'newsletter.automation.history.absent'|trans }}</em>
+  {% elseif value is same as('') and field == 'newsletter.automation.field.hosts' %}
+    <em class="text-muted">{{ 'newsletter.automation.history.everySite'|trans }}</em>
   {% elseif value is same as('') %}
     <em class="text-muted">{{ 'newsletter.automation.history.blank'|trans }}</em>
   {% elseif value is same as(true) or value is same as(false) %}
     {{ (value ? 'label.true' : 'label.false')|trans({}, 'EasyAdminBundle') }}
   {% elseif field == 'newsletter.step.field.position' %}
     {{ value + 1 }}
+  {% elseif field == 'newsletter.step.field.wait' %}
+    {{ _self.delay(value) }}
+  {% elseif field == 'newsletter.automation.field.activeFrom' %}
+    {{ value|format_datetime('long', 'short', timezone: timezone, locale: app.request.locale) }}
+  {% elseif field == 'newsletter.automation.field.source' and value in ['contact', 'page'] %}
+    {{ ('newsletter.automation.source.' ~ value)|trans }}
   {% elseif value is iterable %}
     {% set flags = constant('JSON_PRETTY_PRINT') b-or constant('JSON_UNESCAPED_UNICODE') b-or constant('JSON_UNESCAPED_SLASHES') %}
     <pre>{{ value|json_encode(flags) }}</pre>
@@ -50,6 +63,9 @@
     </form>
 
     {% if differences %}
+      {% if differences|filter(change => change.diff) %}
+        {{ include('@PushwordVersion/_changes_styles.html.twig') }}
+      {% endif %}
       {% set headings = [
         'newsletter.automation.history.version'|trans({'%number%': selected.version}),
         compared ? 'newsletter.automation.history.version'|trans({'%number%': compared.version}) : 'newsletter.automation.history.current'|trans,
@@ -69,12 +85,32 @@
               <th scope="row">
                 {% if change.step %}{{ 'newsletter.step.email'|trans }} {{ change.step }} · {% endif %}{{ change.label|trans }}
               </th>
-              {% for column, value in [change.left, change.right] %}
-                <td>
-                  <span class="d-md-none text-muted" aria-hidden="true">{{ headings[column] }}</span>
-                  {{ _self.fieldValue(change.label, value) }}
+              {% if change.diff %}
+                <td colspan="2">
+                  <div class="version-page">{{ change.diff.html|raw }}</div>
+                  {% for link in change.diff.links %}
+                    <p class="version-page small mb-0">{{ 'versionLinkChanged'|trans({'%link%': link.text}) }}{{ include('@PushwordVersion/_edit.html.twig', link, with_context: false) }}</p>
+                  {% endfor %}
+                  {% for caption in change.diff.captions %}
+                    <p class="version-page small mb-0">{{ 'versionImageText'|trans }}{{ include('@PushwordVersion/_edit.html.twig', caption, with_context: false) }}</p>
+                  {% endfor %}
+                  <details class="mt-2">
+                    <summary>{{ 'newsletter.campaign.review.source'|trans }}</summary>
+                    <div class="row g-3 mt-0">
+                      {% for column, value in [change.left, change.right] %}
+                        <div class="col-12 col-md-6"><strong>{{ headings[column] }}</strong>{{ _self.fieldValue(change.label, value, timezone) }}</div>
+                      {% endfor %}
+                    </div>
+                  </details>
                 </td>
-              {% endfor %}
+              {% else %}
+                {% for column, value in [change.left, change.right] %}
+                  <td>
+                    <span class="d-md-none text-muted" aria-hidden="true">{{ headings[column] }}</span>
+                    {{ _self.fieldValue(change.label, value, timezone) }}
+                  </td>
+                {% endfor %}
+              {% endif %}
             </tr>
           {% endfor %}
         </tbody>

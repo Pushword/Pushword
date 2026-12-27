@@ -1,0 +1,14 @@
+<ul class="list-unstyled mb-0">
+  {% for locale, translation in entity.instance.translations %}
+    <li>
+      <strong>{{ locale }}</strong> {{ translation.subject ?? '' }}
+      {% if translation.preheader ?? '' %}<div class="text-muted">{{ translation.preheader }}</div>{% endif %}
+      {% if translation.bodyMarkdown ?? '' %}
+        <details>
+          <summary>{{ 'newsletter.campaign.review.source'|trans }}</summary>
+          <pre class="mb-0">{{ translation.bodyMarkdown }}</pre>
+        </details>
+      {% endif %}
+    </li>
+  {% endfor %}
+</ul>

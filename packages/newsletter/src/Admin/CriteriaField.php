@@ -41,6 +41,8 @@ final class CriteriaField
 
         return TextareaField::new($property, $label)
             ->hideOnIndex()
+            ->setTemplatePath('@PushwordNewsletter/admin/field/rule.html.twig')
+            ->setCustomOption('side', $side)
             ->setFormTypeOption('attr', $attributes);
     }
 }

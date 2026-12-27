@@ -978,6 +978,10 @@ current one or another saved version. Each edit in the admin or through the API
 archives the previous settings and the entire ordered sequence, including delays,
 subjects and Markdown. Existing automations start their history on the first edit.
 
+Rules, delays and dates are told in words. With `pushword/version` installed, an email
+shows as its subscribers read it, with what was removed and added marked in the text;
+without it, the two Markdown sources stand side by side.
+
 New revisions compress settings and emails when that saves space. Earlier JSON
 revisions remain readable. Each new revision trims this automation's history.
 All versions younger than 30 days are kept, then the latest per day up to 90 days,
@@ -1353,6 +1357,10 @@ the error messages come for free. Its `FieldRegistry` says how each field
 compiles. The admin's condition builder reads `FIELD_OPERATORS` to build rows and
 dropdowns, and `DURATION_OPERATORS` to ask for an amount and a unit instead of
 `7d`.
+
+The builder, the detail pages and the history show each field and operator by its name
+until you translate it, in the `messages` domain: `newsletter.criteria.fields.<field>` and
+`newsletter.criteria.operators.<operator>` (`is` and `isNot` for `=` and `!=`).
 
 To suggest values your application already holds (statuses in use, products
 bought), implement `CriteriaSuggestions` for your criteria class and tag it

@@ -78,6 +78,7 @@ newsletter:
       conflict: "Cette automatisation a changé. Rechargez-la avant de réessayer."
       current: "Version actuelle"
       empty: "Les versions précédentes apparaîtront ici après la première modification."
+      everySite: "Tous les sites"
       field: "Champ modifié"
       hint: "La restauration remplace les réglages actuels et tous les e-mails. Les contacts gardent leur place dans la séquence. La version actuelle reste dans l’historique."
       identical: "Ces versions sont identiques."
@@ -370,18 +371,49 @@ newsletter:
     addCondition: Ajouter une condition
     addGroup: Ajouter un groupe
     all: Toutes
+    and: 'et'
     any: Au moins une
     duration: Durée
+    durationDays: '%count% jour|%count% jours'
+    durationHours: '%count% heure|%count% heures'
+    durationMinutes: '%count% minute|%count% minutes'
+    durationWeeks: '%count% semaine|%count% semaines'
     empty: Aucune condition — tout correspond.
     field: Champ
+    fields:
+      ancestor: 'Rubrique'
+      confirmedAt: 'Date de confirmation'
+      createdAt: 'Date d’inscription'
+      email: 'Email'
+      locale: 'Langue'
+      parent: 'Page parente'
+      phone: 'Téléphone'
+      prop: 'Propriété personnalisée'
+      slug: 'Adresse de la page'
+      tag: 'Tags'
+      template: 'Gabarit'
     help: "Aide sur la syntaxe"
     operator: Opérateur
+    operators:
+      has: 'comprennent'
+      hasNot: 'ne comprennent pas'
+      is: 'est'
+      isNot: 'n’est pas'
+      isNotSet: 'n’a pas de valeur'
+      isSet: 'a une valeur'
+      newerThan: 'remonte à moins de'
+      notStartsWith: 'ne commence pas par'
+      olderThan: 'remonte à plus de'
+      startsWith: 'commence par'
+    or: 'ou'
     previewContacts: contact(s) inscrit(s)
     previewFailed: Cette règle n'a pas pu être comptée.
     previewNeedsAudience: Choisissez une audience pour compter cette règle.
     previewSaveFirst: "Enregistrez l’automatisation pour voir combien d’événements correspondent."
     previewTrigger: en attente
     property: Clé de propriété
+    propertyNamed: 'Propriété « %name% »'
+    quoted: '« %value% »'
     raw: Éditer en texte
     rawHint: La règle telle qu'elle est stockée. Laissez vide pour tout faire correspondre.
     rawInvalid: L'éditeur ne peut pas afficher cette règle, elle est laissée telle quelle.

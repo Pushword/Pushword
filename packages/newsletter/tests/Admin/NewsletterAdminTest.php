@@ -950,6 +950,41 @@ final class NewsletterAdminTest extends AbstractAdminTestClass
         yield 'whitespace' => [" \n\t "];
     }
 
+    public function testDetailPagesTellRulesAndTranslationsInWords(): void
+    {
+        $client = $this->loginUser();
+        $audience = $this->seed();
+        $campaign = $this->campaign($audience, 'Told in words');
+        $campaign->segment = [['field' => 'tag', 'op' => 'has', 'value' => 'Hiking']];
+        $campaign->translations = ['de' => ['subject' => 'Hallo <b>alle</b>', 'preheader' => 'Kurz', 'bodyMarkdown' => '**Lies das.**'], 'es' => ['subject' => 'Hola']];
+
+        $automation = new Automation();
+        $automation->name = 'Told in words';
+        $automation->audience = $audience;
+        $automation->triggerWhen = [['field' => 'createdAt', 'op' => 'olderThan', 'value' => '2d']];
+        $automation->stopWhen = [['field' => 'forgotten', 'op' => 'has', 'value' => 'x']];
+        $this->entityManager()->persist($automation);
+        $this->entityManager()->flush();
+
+        $crawler = $client->request(Request::METHOD_GET, '/admin/newsletter/campaign/'.$campaign->id);
+        self::assertResponseIsSuccessful();
+        $summary = $crawler->filter('.pw-campaign-summary')->text();
+        self::assertStringContainsString('Tags include “Hiking”', $summary);
+        self::assertStringContainsString('de Hallo <b>alle</b> Kurz', $summary);
+        self::assertStringContainsString('es Hola', $summary);
+        self::assertStringNotContainsString('"field"', $summary);
+        self::assertCount(1, $crawler->filter('.pw-campaign-summary details pre:contains("**Lies das.**")'));
+
+        $crawler = $client->request(Request::METHOD_GET, '/admin/newsletter/automation/'.$automation->id);
+        self::assertResponseIsSuccessful();
+        $main = $crawler->filter('#main')->text();
+        self::assertStringContainsString('Sign-up date goes back more than 2 days', $main);
+        self::assertStringContainsString('"field": "forgotten"', $main, 'a rule nothing reads any more is shown as stored');
+
+        $this->entityManager()->getConnection()->executeStatement('DELETE FROM newsletter_campaign WHERE id = :id', ['id' => $campaign->id]);
+        $this->entityManager()->getConnection()->executeStatement('DELETE FROM newsletter_automation WHERE id = :id', ['id' => $automation->id]);
+    }
+
     public function testCampaignReviewKeepsScheduledRecipientsAndAudienceDesignVisible(): void
     {
         $client = $this->loginUser();
@@ -1859,11 +1894,11 @@ final class NewsletterAdminTest extends AbstractAdminTestClass
         $fields = $this->subArray($this->vocabulary($client, 'contact', ''), 'fields');
 
         self::assertContains(
-            ['name' => 'olderThan', 'valueless' => false, 'duration' => true],
+            ['name' => 'olderThan', 'label' => 'goes back more than', 'valueless' => false, 'duration' => true],
             $this->subArray($this->subArray($fields, 'createdAt'), 'operators'),
         );
         self::assertContains(
-            ['name' => 'isSet', 'valueless' => true, 'duration' => false],
+            ['name' => 'isSet', 'label' => 'has a value', 'valueless' => true, 'duration' => false],
             $this->subArray($this->subArray($fields, 'prop.'), 'operators'),
         );
     }

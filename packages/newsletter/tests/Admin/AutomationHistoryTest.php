@@ -129,7 +129,7 @@ final class AutomationHistoryTest extends AbstractNewsletterTestCase
         self::assertSelectorExists('.pw-newsletter-nav a[aria-current="page"][href$="/automation"]');
         self::assertSelectorTextContains('#main', 'Email 1 · Subject');
         self::assertSelectorTextContains('#main', 'Email 2 · Email number');
-        self::assertSelectorTextContains('#main', 'Email 2 · Delay (minutes)');
+        self::assertSelectorTextSame('#main th[scope="row"]:contains("Email 2 · Delay") + td', 'Version 2 1 h');
         $this->client->submitForm('Compare', ['version' => '1', 'compare' => '2'], Request::METHOD_GET);
         self::assertSelectorTextContains('#main th[scope="col"]:nth-child(2)', 'Version 1');
         self::assertSelectorTextContains('#main th[scope="col"]:nth-child(3)', 'Version 2');
@@ -154,6 +154,79 @@ final class AutomationHistoryTest extends AbstractNewsletterTestCase
         self::assertSelectorTextContains('#main', 'These versions are identical');
         self::assertSelectorNotExists('#main table');
         self::assertSelectorNotExists('#main form[method="post"]');
+    }
+
+    public function testAnEditedEmailIsReadAsItsSubscribersSeeIt(): void
+    {
+        $this->loginEditor();
+        $automation = $this->createAutomation($this->createAudience(), [['delay' => 0, 'subject' => 'Welcome']]);
+        $step = $automation->getStep(0);
+        self::assertNotNull($step);
+        foreach ([
+            2 => "We walk **every Saturday**.\n\n[See the dates](/old)",
+            3 => "We walk **every Sunday**.\n\n[See the dates](/new)",
+            4 => "```newsletter-block\nbroken\n```",
+            5 => '*Hello*',
+            6 => '_Hello_',
+            7 => 'Bye [now](/a)',
+            8 => 'Bye [now](/b)',
+        ] as $version => $body) {
+            $step->bodyMarkdown = $body;
+            $step->delayMinutes = 2 === $version ? 0 : 3 * 1440 + 2 * 60 + 15;
+            $this->entityManager->flush();
+            self::assertSame($version, $automation->version);
+        }
+
+        $history = '/admin/newsletter/automation/'.$automation->id.'/history';
+        $this->client->request(Request::METHOD_GET, $history.'?version=2&compare=3');
+        self::assertSelectorTextSame('.version-page del strong', 'Saturday');
+        self::assertSelectorTextSame('.version-page ins strong', 'Sunday');
+        self::assertAnySelectorTextContains('.version-page', '/new');
+        self::assertAnySelectorTextContains('details', '**every Saturday**');
+        $delay = '#main th[scope="row"]:contains("Email 1 · Delay")';
+        self::assertSelectorTextSame($delay.' + td', 'Version 2 Send immediately');
+        self::assertSelectorTextSame($delay.' + td + td', 'Version 3 3 d 2 h 15 min');
+
+        // A block that no longer reads leaves both sources side by side.
+        $body = '#main th[scope="row"]:contains("Email 1 · Body")';
+        $this->client->request(Request::METHOD_GET, $history.'?version=3&compare=4');
+        self::assertResponseIsSuccessful();
+        self::assertSelectorNotExists('.version-page');
+        self::assertSelectorTextContains($body.' + td', '**every Sunday**');
+        self::assertSelectorTextContains($body.' + td + td', 'broken');
+
+        // So does an edit that changes nothing to read.
+        $this->client->request(Request::METHOD_GET, $history.'?version=5&compare=6');
+        self::assertSelectorNotExists('.version-page');
+        self::assertSelectorTextSame($body.' + td', 'Version 5 *Hello*');
+        self::assertSelectorTextSame($body.' + td + td', 'Version 6 _Hello_');
+
+        $this->client->request(Request::METHOD_GET, $history.'?version=6&compare=7');
+        self::assertSelectorTextSame('.version-page del', 'Hello');
+        self::assertSelectorCount(1, '.version-page');
+
+        // The text reads the same, the address behind it does not.
+        $this->client->request(Request::METHOD_GET, $history.'?version=7');
+        self::assertSelectorTextSame('.version-page', 'Bye now');
+        self::assertAnySelectorTextContains('.version-page', '/b');
+    }
+
+    public function testAChangedImageTextAndARuleNoLongerReadAreStillShown(): void
+    {
+        $this->loginEditor();
+        $automation = $this->createAutomation($this->createAudience(), [['delay' => 0, 'subject' => 'Welcome']]);
+        $step = $automation->getStep(0);
+        self::assertNotNull($step);
+        $step->bodyMarkdown = '![Old view](https://example.tld/view.jpg)';
+        $this->entityManager->flush();
+        $step->bodyMarkdown = '![New view](https://example.tld/view.jpg)';
+        $automation->stopWhen = [['field' => 'forgotten', 'op' => 'has', 'value' => 'x']];
+        $this->entityManager->flush();
+
+        $this->client->request(Request::METHOD_GET, '/admin/newsletter/automation/'.$automation->id.'/history?version=2');
+        self::assertResponseIsSuccessful();
+        self::assertAnySelectorTextContains('p.version-page', 'New view');
+        self::assertSelectorTextContains('#main th[scope="row"]:contains("Stop when") + td + td pre', '"field": "forgotten"');
     }
 
     public function testStepEditsAreGroupedAndRestoringKeepsDeliveryProgress(): void
@@ -241,9 +314,16 @@ final class AutomationHistoryTest extends AbstractNewsletterTestCase
         self::assertSelectorTextContains('#main', 'Original audience');
         self::assertSelectorTextContains('#main', 'Test audience');
         self::assertSelectorTextContains('#main', 'Trigger when');
-        self::assertSelectorTextContains('#main', 'contact');
-        self::assertSelectorTextContains('#main', 'tips/');
-        self::assertSelectorTextContains('#main', '2024-01-03 14:15:16');
+        self::assertSelectorTextSame('#main th[scope="row"]:contains("Event") + td', 'Version 2 Page publication');
+        self::assertSelectorTextSame('#main th[scope="row"]:contains("Event") + td + td', 'Current version Contact event');
+        self::assertSelectorTextContains('#main', 'January 3, 2024');
+        self::assertSelectorTextSame('#main th[scope="row"]:contains("Trigger when") + td', 'Version 2 Page address starts with “tips/”');
+        self::assertSelectorTextSame('#main th[scope="row"]:contains("Subscriber filters") + td', 'Version 2 Language is “fr”');
+        self::assertSelectorTextSame('#main th[scope="row"]:contains("Subscriber filters") + td + td', 'Current version No condition — everything matches.');
+        self::assertSelectorTextSame('#main th[scope="row"]:contains("Stop when") + td', 'Version 2 Tags include “finished”');
+        self::assertSelectorTextSame('#main th[scope="row"]:contains("Hosts") + td', 'Version 2 localhost.dev');
+        self::assertSelectorTextSame('#main th[scope="row"]:contains("Hosts") + td + td', 'Current version Every site');
+        self::assertSelectorNotExists('#main td pre');
         self::assertSelectorTextContains('#main', 'Yes');
         self::assertSelectorTextContains('#main', 'No');
         self::assertSelectorTextContains('#restore-hint', 'The automation will be paused.');
@@ -319,7 +399,7 @@ final class AutomationHistoryTest extends AbstractNewsletterTestCase
         $body = '#main th[scope="row"]:contains("Email 1 · Body")';
         self::assertSelectorTextSame($body.' + td', 'Version 1 Not present');
         self::assertSelectorTextSame($body.' + td + td', 'Current version Empty');
-        self::assertSelectorTextSame('#main th:contains("Delay (minutes)") + td + td', 'Current version 0');
+        self::assertSelectorTextSame('#main th:contains("Delay") + td + td', 'Current version Send immediately');
         $this->client->submitForm('Restore version 1');
         $saved = $this->reload($automation);
         self::assertSame(0, $saved->countSteps());

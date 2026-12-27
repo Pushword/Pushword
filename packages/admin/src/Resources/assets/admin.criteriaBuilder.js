@@ -293,7 +293,7 @@ class CriteriaBuilder {
     for (const [name, field] of Object.entries(this.vocabulary.fields)) {
       const option = element('option')
       option.value = name
-      option.textContent = field.property ? `${name}…` : name
+      option.textContent = `${field.label || name}${field.property ? '…' : ''}`
       option.selected = name === this.fieldName(condition.field)
       select.append(option)
     }
@@ -333,7 +333,7 @@ class CriteriaBuilder {
     for (const operator of field?.operators || []) {
       const option = element('option')
       option.value = operator.name
-      option.textContent = operator.name
+      option.textContent = operator.label || operator.name
       option.selected = operator.name === condition.op
       select.append(option)
     }

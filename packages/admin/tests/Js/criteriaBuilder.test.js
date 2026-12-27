@@ -27,6 +27,35 @@ it('exposes the selected conjunction and history scope to assistive technology',
   }
 })
 
+it('offers fields and operators in words, and by name when they have none', async () => {
+  vi.useFakeTimers()
+  document.body.innerHTML = '<form><textarea name="Automation[triggerWhen]" data-pw-criteria="trigger" data-pw-criteria-vocabulary="/vocabulary" data-pw-criteria-preview="/preview">[{"field":"createdAt","op":"olderThan","value":"1w"}]</textarea></form>'
+  const vocabulary = {
+    fields: {
+      createdAt: { label: 'Sign-up date', operators: [{ name: 'olderThan', label: 'goes back more than', duration: true }, { name: 'near' }] },
+      weather: { operators: [{ name: '=' }] },
+      'prop.': { label: 'Custom property', property: true, operators: [{ name: '=' }] },
+    },
+    labels: {},
+    propertyPrefix: 'prop.',
+  }
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => vocabulary }))
+  try {
+    initCriteriaBuilder()
+    await vi.advanceTimersByTimeAsync(0)
+    const choices = (select) => Array.from(select.options, (option) => [option.value, option.textContent])
+    const [field, operator] = document.querySelectorAll('.pw-criteria select')
+    expect(choices(field)).toEqual([['createdAt', 'Sign-up date'], ['weather', 'weather'], ['prop.', 'Custom property…']])
+    expect(choices(operator)).toEqual([['olderThan', 'goes back more than'], ['near', 'near']])
+    expect(JSON.parse(document.querySelector('textarea').value)).toEqual([{ field: 'createdAt', op: 'olderThan', value: '1w' }])
+  } finally {
+    vi.clearAllTimers()
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    document.body.innerHTML = ''
+  }
+})
+
 describe('parseRule', () => {
   it('reads a bare list as an "all"', () => {
     expect(parseRule('[{"field":"tag","op":"has","value":"Hiking"}]')).toEqual({

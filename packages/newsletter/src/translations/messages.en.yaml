@@ -78,6 +78,7 @@ newsletter:
       conflict: "This automation has changed. Reload it before trying again."
       current: "Current version"
       empty: "Previous versions will appear here after the first edit."
+      everySite: "Every site"
       field: "Changed field"
       hint: "Restoring replaces the current settings and all emails. Contacts keep their place. The current version stays in the history."
       identical: "These versions are identical."
@@ -370,18 +371,49 @@ newsletter:
     addCondition: Add a condition
     addGroup: Add a group
     all: All
+    and: 'and'
     any: Any
     duration: Duration
+    durationDays: '%count% day|%count% days'
+    durationHours: '%count% hour|%count% hours'
+    durationMinutes: '%count% minute|%count% minutes'
+    durationWeeks: '%count% week|%count% weeks'
     empty: No condition — everything matches.
     field: Field
+    fields:
+      ancestor: 'Section'
+      confirmedAt: 'Confirmation date'
+      createdAt: 'Sign-up date'
+      email: 'Email'
+      locale: 'Language'
+      parent: 'Parent page'
+      phone: 'Phone'
+      prop: 'Custom property'
+      slug: 'Page address'
+      tag: 'Tags'
+      template: 'Template'
     help: "Syntax help"
     operator: Operator
+    operators:
+      has: 'include'
+      hasNot: 'do not include'
+      is: 'is'
+      isNot: 'is not'
+      isNotSet: 'has no value'
+      isSet: 'has a value'
+      newerThan: 'goes back less than'
+      notStartsWith: 'does not start with'
+      olderThan: 'goes back more than'
+      startsWith: 'starts with'
+    or: 'or'
     previewContacts: subscribed contact(s)
     previewFailed: This rule could not be counted.
     previewNeedsAudience: Pick an audience to count this rule.
     previewSaveFirst: "Save the automation to see how many events match."
     previewTrigger: waiting
     property: Property key
+    propertyNamed: 'Property “%name%”'
+    quoted: '“%value%”'
     raw: Edit as text
     rawHint: The rule as it is stored. Leave it empty to match everything.
     rawInvalid: The builder cannot show this rule, so it is left as written.

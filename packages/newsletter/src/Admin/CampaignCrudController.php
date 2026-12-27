@@ -493,6 +493,7 @@ class CampaignCrudController extends RevisionedNewsletterCrudController
             ->hideOnIndex()
             ->setRequired(false)
             ->setNumOfRows(10)
+            ->setTemplatePath('@PushwordNewsletter/admin/field/translations.html.twig')
             ->setHelp('newsletter.campaign.field.translations.help');
 
         yield FormField::addFieldset('newsletter.campaign.fieldset.advanced')->setIcon('fa fa-gear')

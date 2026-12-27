@@ -5,14 +5,13 @@ declare(strict_types=1);
 namespace Pushword\Newsletter\Controller;
 
 use DateTimeImmutable;
-use Pushword\Newsletter\Criteria\AbstractCriteria;
 use Pushword\Newsletter\Criteria\CriteriaVocabulary;
+use Pushword\Newsletter\Criteria\RuleReader;
 use Pushword\Newsletter\Entity\Audience;
 use Pushword\Newsletter\Entity\Automation;
 use Pushword\Newsletter\Entity\Contact;
 use Pushword\Newsletter\Repository\AudienceRepository;
 use Pushword\Newsletter\Repository\AutomationRepository;
-use Pushword\Newsletter\Segment\SegmentCriteria;
 use Pushword\Newsletter\Segment\SegmentException;
 use Pushword\Newsletter\Segment\SegmentResolver;
 use Pushword\Newsletter\Trigger\TriggerOccurrence;
@@ -54,6 +53,7 @@ final class CriteriaController extends AbstractController
 
     public function __construct(
         private readonly CriteriaVocabulary $vocabulary,
+        private readonly RuleReader $rules,
         private readonly TriggerSourceRegistry $sources,
         private readonly SegmentResolver $segmentResolver,
         private readonly AutomationRepository $automationRepository,
@@ -64,7 +64,7 @@ final class CriteriaController extends AbstractController
     #[Route('/admin/newsletter/criteria/vocabulary', name: 'pushword_newsletter_criteria_vocabulary', methods: ['GET'])]
     public function vocabulary(Request $request): JsonResponse
     {
-        $criteria = $this->criteriaFor(
+        $criteria = $this->rules->languageOf(
             $request->query->getString('side'),
             $request->query->getString('source'),
         );
@@ -95,7 +95,7 @@ final class CriteriaController extends AbstractController
 
         $side = \is_string($payload['side'] ?? null) ? $payload['side'] : '';
         $source = \is_string($payload['source'] ?? null) ? $payload['source'] : '';
-        $criteria = $this->criteriaFor($side, $source);
+        $criteria = $this->rules->languageOf($side, $source);
 
         if (null === $criteria) {
             return $this->cannotRead($side, $source);
@@ -198,21 +198,6 @@ final class CriteriaController extends AbstractController
                 $this->segmentResolver->contacts($audience, $rule, self::PREVIEW_LIMIT),
             ),
         ];
-    }
-
-    /**
-     * Which vocabulary the rule is written in: the source's own for the trigger,
-     * the contact language for the two rules that select who receives.
-     *
-     * @return class-string<AbstractCriteria>|null null when nothing answers to the source's name
-     */
-    private function criteriaFor(string $side, string $source): ?string
-    {
-        return match ($side) {
-            self::SIDE_CONTACT => SegmentCriteria::class,
-            self::SIDE_TRIGGER => $this->sources->find($source)?->criteria(),
-            default => null,
-        };
     }
 
     private function cannotRead(string $side, string $source): JsonResponse
