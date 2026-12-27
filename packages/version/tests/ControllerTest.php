@@ -7,6 +7,7 @@ namespace Pushword\Version\Tests;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\Group;
 use Pushword\Admin\Tests\AbstractAdminTestClass;
+use Pushword\Core\Entity\EntityClassRegistry;
 use Pushword\Core\Entity\Page;
 use Pushword\Core\Entity\User;
 use Pushword\Core\Service\RevisionCalculator;
@@ -527,6 +528,57 @@ final class ControllerTest extends AbstractAdminTestClass
         self::assertStringNotContainsString('<script>alert(1)', (string) $client->getResponse()->getContent());
 
         $this->deletePage($id);
+    }
+
+    public function testAnEditorTakesPassagesBackButOnlyAnAdminReplacesOrErases(): void
+    {
+        $client = $this->loginUser();
+        [$id, $version] = $this->pageWithTwoVersions("one\n\nthe old blue door", "one\n\nthe new blue door");
+        $em = self::getContainer()->get('doctrine.orm.default_entity_manager');
+        $userClass = EntityClassRegistry::getUserClass();
+        $editor = new $userClass();
+        $editor->email = 'editor-'.uniqid().'@example.test';
+        $editor->setRoles(['ROLE_EDITOR']);
+        $em->persist($editor);
+        $em->flush();
+        $client->loginUser($editor);
+
+        $route = static fn (string $name, array $parameters = []): string => self::getContainer()->get('router')
+            ->generate('admin_version_'.$name, ['type' => 'page', 'id' => $id, ...$parameters]);
+
+        $crawler = $client->request(Request::METHOD_GET, $route('list'));
+        self::assertResponseIsSuccessful();
+        self::assertCount(0, $crawler->filter('form[action="'.$route('load', ['version' => $version]).'"]'));
+
+        $client->request(Request::METHOD_GET, $route('review', ['previous' => 1]));
+        self::assertResponseRedirects($route('compare', ['versionLeft' => $version, 'versionRight' => 'current']));
+        $crawler = $client->followRedirect();
+        self::assertResponseIsSuccessful();
+        self::assertCount(1, $crawler->filter('[data-version-restore]'));
+        self::assertCount(0, $crawler->filter('#restore-version-modal, [data-bs-target="#restore-version-modal"]'));
+
+        $payload = $this->postChanges($client, 'page', $id, $version, ['restore' => '1']);
+        self::assertSame("one\n\nthe old blue door", $payload['fields']['mainContent']);
+        $client->request(Request::METHOD_POST, $route('save_compare'), [
+            ...$payload['fields'],
+            '_token' => $this->csrfToken($client, 'version_save_page_'.$id),
+        ]);
+        self::assertResponseRedirects();
+        $em->clear();
+        self::assertSame("one\n\nthe old blue door", $em->getRepository(Page::class)->find($id)?->mainContent);
+
+        foreach (['load' => ['version' => $version], 'reset' => []] as $name => $parameters) {
+            $client->request(Request::METHOD_POST, $route($name, $parameters), ['_token' => $this->csrfToken($client, 'version_'.$name.'_page_'.$id)]);
+            self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN, $name);
+        }
+
+        self::assertNotEmpty(self::getContainer()->get(Versionner::class)->getVersions('page', $id));
+
+        $this->deletePage($id);
+        $stored = $em->find($userClass, $editor->id);
+        self::assertInstanceOf($userClass, $stored);
+        $em->remove($stored);
+        $em->flush();
     }
 
     /** The labels over the compared images are CSS strings: a JSON escape prints as is there. */

@@ -35,8 +35,9 @@ did not move. A switch shows it in two ways, and your browser remembers the last
 - **Blocks** shows the text as the page renders it, cut into the same blocks as the
   [block editor](/extension/admin-block-editor), with removed and added words marked. What
   the text does not show is listed below it: anchor, class, link target, attached file,
-  pages to list. A quiz reads as its questions and answers. Only a difference that fits
-  none of these shows as code.
+  pages to list. A quiz reads as its questions and answers. Your own components read the
+  same way ([name them](#name-your-own-components)). Only a difference that fits none of
+  these shows as code.
 - **Markdown** shows the source side by side, and lets you edit it.
 
 Against the current version, each change has a button that takes that block or field back
@@ -44,6 +45,10 @@ without touching the others; the start and the end of a group go together. Nothi
 written until **Save changes**, and **Undo** steps back. If someone saves the page in the
 meantime, your save is refused rather than overwriting theirs. **Go back to this version**
 restores the whole page.
+
+Whoever can edit a page or a snippet can compare its versions and take passages back
+(`ROLE_EDITOR`). Going back to a version whole, or erasing the history, takes
+`ROLE_PUSHWORD_ADMIN`.
 
 Restoring leaves the page's current relations (main image, parent, translations and
 inherited-from page) unchanged. Restoring an older slug creates no redirect from the
@@ -55,6 +60,20 @@ version younger than 30 days is kept, then one per day up to 90 days, then one p
 
 When [`pushword/snippet`](/extension/snippet) is installed, snippets are versioned too
 (a **Versions** action in the Snippet admin).
+
+### Name your own components
+
+A Twig function or an included template that is yours, such as
+`{{ weather('Chamonix', maxDays: 5) }}` or
+`{% include view('/component/newsletterCta.html.twig') with {title: 'News'} %}`, shows as
+*Component “weather”*, with each argument that changed under its own name, down to the
+entry of a list. Give them names your editors know in your `translations/messages.en.yaml`:
+
+```yaml
+versionComponentNewsletterCta: 'Newsletter sign-up' # the template, without its path nor leading _
+versionComponentWeather: 'Weather forecast'
+versionSettingMaxDays: 'Number of days'
+```
 
 ### Request a page review
 

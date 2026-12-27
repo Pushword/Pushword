@@ -18,7 +18,7 @@
       })
     }
 
-    async function createDiff(container, { original, modified, language, readOnly, labels }) {
+    const createDiff = async (container, { original, modified, language, readOnly, labels }) => {
       const monaco = await loadMonaco()
       const layout = () => ({ compactMode: compactViewport.matches, renderOverviewRuler: !compactViewport.matches })
       const editor = monaco.editor.createDiffEditor(container, {
@@ -40,8 +40,19 @@
         modified: monaco.editor.createModel(modified, language),
       })
       compactViewport.addEventListener('change', () => editor.updateOptions(layout()))
+      nameInput(monaco, editor.getOriginalEditor(), labels.before)
+      nameInput(monaco, editor.getModifiedEditor(), labels.after)
 
       return editor
+    }
+
+    // Monaco drops the names given above whenever it lays the two sides out.
+    function nameInput(monaco, input, ariaLabel) {
+      const name = () => {
+        if (input.getOption(monaco.editor.EditorOption.ariaLabel) !== ariaLabel) input.updateOptions({ ariaLabel })
+      }
+      input.onDidChangeConfiguration(name)
+      name()
     }
 
     function start({ openMarkdown, leaveMarkdown = () => {} }) {

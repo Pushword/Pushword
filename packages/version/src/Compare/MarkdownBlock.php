@@ -8,6 +8,7 @@ use Pushword\Core\Utils\MarkdownUtils;
 
 use function Safe\preg_match;
 use function Safe\preg_match_all;
+use function Safe\preg_replace;
 
 /**
  * One block of a Markdown body, with the byte range it covers in its source, so
@@ -21,7 +22,17 @@ final readonly class MarkdownBlock
 
     public const string GROUP_END = 'groupEnd';
 
-    private const array COMPONENTS = [
+    /** What an author wrote for the other authors: the page never shows it. */
+    public const string NOTE = 'note';
+
+    /** A Twig call or an included template the editor ships no tool for. */
+    public const string COMPONENT = 'component';
+
+    /** `{% include … with {…} %}` and `{{ include(…, {…}) }}`, which a site often builds its own blocks from. */
+    public const string INCLUDED = '/^(?:\{%-?\s*include\s+|\{\{-?\s*include\s*\(\s*)(?<template>(?:view\s*\(\s*)?(["\'])(?<path>[^"\']+)\2\s*\)?)\s*(?:(?:with|,)\s*\{(?<variables>.*)\})?(?<options>[^{}]*)[%}]\}$/s';
+
+    /** The editor's own components. */
+    private const array TOOLS = [
         'attaches' => 'attaches',
         'card_list' => 'cardList',
         'endShowMore' => self::GROUP_END,
@@ -38,6 +49,7 @@ final readonly class MarkdownBlock
         self::GROUP_START => '/^(?:<div(?:\s+(?:id|class)="[^"]*")*\s*>|<!--start-show-more-->)$/',
         self::GROUP_END => '/^(?:<\/div>|<!--end-show-more-->)$/',
         'diagram' => '/^(?:`{3,}|~{3,})\s*mermaid\b/',
+        self::NOTE => '/^(?:\{#(?:(?!#\}).)*#\}|<!--(?:(?!-->).)*-->)$/s',
         'image' => '/^(?:!\[[^\]]*\]\([^)]+\)|#?\[!\[[^\]]*\]\([^)]+\)\]\([^)]+\)(?:\{[^}]*\})?)$/',
         'notice' => '/^>[ \t]*\[![a-zA-Z]/',
         'quiz' => '/^\{%\s*quiz\s*%\}/',
@@ -87,11 +99,14 @@ final readonly class MarkdownBlock
     /** Named after the block editor's tools, so a comparison speaks of the blocks an author inserted. */
     public function kind(): string
     {
+        if (null !== $this->component()) {
+            return self::COMPONENT;
+        }
+
         [, $text] = $this->parts();
-        preg_match('/^\{\{\s*(?<name>\w+)\s*\(.*\}\}$/s', $text, $call);
-        $component = self::COMPONENTS[$call['name'] ?? ''] ?? null;
-        if (null !== $component) {
-            return $component;
+        $tool = self::TOOLS[$this->call()] ?? null;
+        if (null !== $tool) {
+            return $tool;
         }
 
         foreach (self::SYNTAXES as $kind => $syntax) {
@@ -101,6 +116,24 @@ final readonly class MarkdownBlock
         }
 
         return MarkdownUtils::detectMarkdownBlockType($text);
+    }
+
+    /** The name of the function a site wrote, or of the template it includes. */
+    public function component(): ?string
+    {
+        if (1 === preg_match(self::INCLUDED, $this->code(), $include)) {
+            return ltrim(explode('.', basename($include['path'] ?? ''))[0], '_');
+        }
+
+        $call = $this->call();
+
+        return '' === $call || isset(self::TOOLS[$call]) ? null : $call;
+    }
+
+    /** The block without the attributes and the Twig comments above it. */
+    public function code(): string
+    {
+        return preg_replace('/^(?:\{#(?:(?!#\}).)*#\}\s*)+(?=\{)/s', '', $this->parts()[1]);
     }
 
     public function isGroupBoundary(): bool
@@ -116,6 +149,13 @@ final readonly class MarkdownBlock
         return isset($lines[1]) && MarkdownUtils::startWithAttribute($lines[0])
             ? [$lines[0], trim($lines[1])]
             : ['', trim($this->text)];
+    }
+
+    private function call(): string
+    {
+        preg_match('/^\{\{-?\s*(?<name>\w+)\s*\(.*\}\}$/s', $this->code(), $call);
+
+        return $call['name'] ?? '';
     }
 
     private static function between(string $markdown, int $start, int $end): ?self

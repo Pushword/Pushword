@@ -32,9 +32,13 @@ use Symfony\Contracts\Service\Attribute\Required;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
+ * Whoever edits a page or a snippet compares its versions and takes passages
+ * back. Only an admin replaces it whole or erases its history.
+ *
  * @phpstan-import-type SnapshotMetadata from Versionner
  */
 #[AutoconfigureTag('controller.service_arguments')]
+#[IsGranted('ROLE_EDITOR')]
 class VersionController extends AbstractController
 {
     /**
@@ -105,7 +109,6 @@ class VersionController extends AbstractController
     }
 
     #[AdminRoute(path: '/version/{type}/{id}/list', name: 'version_list')]
-    #[IsGranted('ROLE_PUSHWORD_ADMIN')]
     public function listVersion(string $type, string $id): Response
     {
         $entity = $this->versionner->find($type, $id);
@@ -122,7 +125,6 @@ class VersionController extends AbstractController
     }
 
     #[AdminRoute(path: '/version/{type}/{id}/compare/{versionLeft}/{versionRight}', name: 'version_compare')]
-    #[IsGranted('ROLE_PUSHWORD_ADMIN')]
     public function compareVersion(string $type, string $id, string $versionLeft, string $versionRight = 'current'): Response
     {
         $entity = $this->versionner->find($type, $id);
@@ -155,7 +157,6 @@ class VersionController extends AbstractController
      * browser until it is saved.
      */
     #[AdminRoute(path: '/version/{type}/{id}/changes/{version}', name: 'version_changes', options: ['methods' => ['POST']])]
-    #[IsGranted('ROLE_PUSHWORD_ADMIN')]
     public function compareWorkingCopy(Request $request, string $type, string $id, string $version): JsonResponse
     {
         $this->assertCsrfToken($request, 'version_save_'.$type.'_'.$id);
@@ -179,7 +180,6 @@ class VersionController extends AbstractController
     }
 
     #[AdminRoute(path: '/version/{type}/{id}/save-compare', name: 'version_save_compare', options: ['methods' => ['POST']])]
-    #[IsGranted('ROLE_PUSHWORD_ADMIN')]
     public function saveCompare(Request $request, string $type, int $id): Response
     {
         $this->assertCsrfToken($request, 'version_save_'.$type.'_'.$id);
@@ -290,7 +290,6 @@ class VersionController extends AbstractController
      * version list when the entity has no history yet.
      */
     #[AdminRoute(path: '/version/{type}/{id}/review', name: 'version_review')]
-    #[IsGranted('ROLE_PUSHWORD_ADMIN')]
     public function reviewVersion(Request $request, string $type, string $id): RedirectResponse
     {
         $versionLeft = $this->versionner->pickComparisonVersion(

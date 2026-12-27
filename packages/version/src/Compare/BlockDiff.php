@@ -169,9 +169,10 @@ final readonly class BlockDiff
     {
         $changes = [];
         [$i, $j] = [0, 0];
-        // However alike they are written, the start of a group never becomes its end.
+        // However alike they are written, the start of a group never becomes its end, nor a component another one.
         $edited = static fn (MarkdownBlock $before, MarkdownBlock $after): bool => $before->isGroupBoundary() || $after->isGroupBoundary()
-            ? $before->kind() === $after->kind()
+            || null !== $before->component() || null !== $after->component()
+            ? $before->kind() === $after->kind() && $before->component() === $after->component()
             : Sequence::similar($before->text, $after->text);
         foreach ([...Sequence::matches($removed, $added, $edited), [\count($removed), \count($added)]] as [$nextBefore, $nextAfter]) {
             for (; $i < $nextBefore; ++$i) {

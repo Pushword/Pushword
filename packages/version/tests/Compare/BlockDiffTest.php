@@ -34,6 +34,11 @@ final class BlockDiffTest extends TestCase
         yield 'moved' => ["one\n\ntwo\n\nthree", "two\n\nthree\n\none", ['unchanged:two', 'unchanged:three', 'moved:one']];
         yield 'moved past a new block' => ["one\n\ntwo\n\nthree", "two\n\nnew here\n\nthree\n\none", ['unchanged:two', 'added:new here', 'unchanged:three', 'moved:one']];
         yield 'two blocks moved' => ["one\n\ntwo\n\nthree\n\nfour\n\nfive", "three\n\nfour\n\nfive\n\ntwo\n\none", ['unchanged:three', 'unchanged:four', 'unchanged:five', 'moved:two', 'moved:one']];
+        yield 'component given something else entirely' => ["{{ weather('Chamonix') }}", "{{ weather('Zermatt', 7) }}", ["changed:{{ weather('Zermatt', 7) }}"]];
+        yield 'component swapped for one written alike' => ["{{ weather('Chamonix', 7) }}", "{{ snowfall('Chamonix', 7) }}", ["removed:{{ weather('Chamonix', 7) }}", "added:{{ snowfall('Chamonix', 7) }}"]];
+        yield 'component rewritten as text written alike' => ["{{ weather('Chamonix') }}", "weather('Chamonix')", ["removed:{{ weather('Chamonix') }}", "added:weather('Chamonix')"]];
+        yield 'text rewritten as a component written alike' => ["weather('Chamonix')", "{{ weather('Chamonix') }}", ["removed:weather('Chamonix')", "added:{{ weather('Chamonix') }}"]];
+        yield 'group rewritten as text written alike' => ['<div class="weather">', 'div class="weather"', ['removed:<div class="weather">', 'added:div class="weather"']];
         yield 'edited after an insertion' => ['the old blue door', "intro\n\nthe new blue door", ['added:intro', 'changed:the new blue door']];
     }
 
@@ -47,6 +52,7 @@ final class BlockDiffTest extends TestCase
     public static function restorations(): iterable
     {
         yield 'edited, with odd spacing around' => ["a\n\nthe old blue door\n\nb", "a\n\n\n\nthe new blue door\r\n\r\nb\n", 1, "a\n\n\n\nthe old blue door\r\n\r\nb\n"];
+        yield 'edited, under a blank line' => ["\nthe old blue door\n\nb", "\nthe new blue door\n\nb", 0, "\nthe old blue door\n\nb"];
         yield 'added first' => ['a', "new\n\na", 0, 'a'];
         yield 'added in the middle' => ["a\n\nb", "a\n\nnew\n\nb\n", 1, "a\n\nb\n"];
         yield 'added last' => ['a', "a\n\nnew\n", 1, "a\n"];
@@ -55,6 +61,7 @@ final class BlockDiffTest extends TestCase
         yield 'removed in the middle' => ["a\n\nold\n\nb", "a\n\nb\n", 1, "a\n\nold\n\nb\n"];
         yield 'removed last' => ["a\n\nold", "a\n", 1, "a\n\nold\n"];
         yield 'removed alone' => ['old', '', 0, 'old'];
+        yield 'removed alone, leaving only line breaks' => ['old', "\n", 0, "old\n"];
         yield 'moved down' => ["one\n\ntwo\n\nthree", "two\n\nthree\n\none", 2, "one\n\ntwo\n\nthree"];
         yield 'moved up' => ["one\n\ntwo\n\nthree", "three\n\none\n\ntwo", 0, "one\n\ntwo\n\nthree"];
         yield 'unchanged' => ["a\n\nb", "a\n\nb", 0, "a\n\nb"];

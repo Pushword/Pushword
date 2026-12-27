@@ -113,6 +113,8 @@ final class EditorBlocksTest extends KernelTestCase
         yield 'code' => ['codeBlock', 'code', "```php\necho 'old';\n```", "```php\necho 'new';\n```", ['old', 'new', '<ins>']];
         yield 'code language' => ['codeBlock', 'code', "```php\necho 1;\n```", "```js\necho 1;\n```", ['versionSettingLanguage: php > js']];
         yield 'diagram' => ['codeBlock', 'diagram', "```mermaid\nflowchart LR\nA[old]\n```", "```mermaid\nflowchart LR\nA[new]\n```", ['old', 'new', '<ins>']];
+        yield 'pages to list beside what only the page knows' => ['pages_list', 'pagesList', "{{ pages_list('type:old', '9', page.locale) }}", "{{ pages_list('type:new', '9', page.locale) }}", ['versionSettingSearch: type:old > type:new']];
+        yield 'raw attributes and text' => ['raw', 'raw', '<section id="old"><p>The old door</p></section>', '<section id="new"><p>The new door</p></section>', [$edited, 'versionSettingAnchor: old > new']];
         yield 'raw' => ['raw', 'raw', '<section><p>The old door</p></section>', '<section><p>The new door</p></section>', [$edited]];
         yield 'quiz question' => ['quiz', 'quiz', self::quiz('Is the old door open?', true), self::quiz('Is the new door open?', true), [$edited]];
         yield 'quiz right answer' => ['quiz', 'quiz', self::quiz('Is it open?', true), self::quiz('Is it open?', false), ['<del>☑ </del>Yes', '<ins>☑ </ins>No']];
@@ -135,7 +137,7 @@ final class EditorBlocksTest extends KernelTestCase
         self::assertSame(['pagesList', '', false], [$list['kind'], $list['html'], $list['source']]);
 
         $comment = $this->compare('{# a note #}', '{# a note #}');
-        self::assertSame(['raw', '<pre>{# a note #}</pre>', true], [$comment['kind'], $comment['html'], $comment['source']]);
+        self::assertSame(['note', '<pre>{# a note #}</pre>', true], [$comment['kind'], $comment['html'], $comment['source']]);
     }
 
     public function testASettingNamedLikeAWordOfTheTextIsStillTold(): void
@@ -160,8 +162,8 @@ final class EditorBlocksTest extends KernelTestCase
     public function testAnEditTheSettingsDoNotTellFallsBackToTheCode(): void
     {
         $block = $this->compare(
-            "{{ pages_list('type:old', '9', page.locale) }}",
-            "{{ pages_list('type:new', '9', page.locale) }}",
+            "{{ pages_list('type:old', '9')|raw }}",
+            "{{ pages_list('type:new', '9')|raw }}",
         );
 
         self::assertTrue($block['source']);

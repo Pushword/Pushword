@@ -94,7 +94,7 @@ final class HtmlReader
     private function readElement(Element $element, array $marks, ?string $href): void
     {
         $tag = strtolower($element->localName);
-        if (\in_array($tag, self::DROPPED, true)) {
+        if (\in_array($tag, self::DROPPED, true) || $element->hasAttribute('hidden') || 'true' === $element->getAttribute('aria-hidden')) {
             return;
         }
 

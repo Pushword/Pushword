@@ -50,6 +50,7 @@ final class HtmlDiffTest extends TestCase
         yield 'text around a nested block' => ['<div>a<p>b</p>c</div>', '<div>a<p>b</p>d</div>', '<div>a<p>b</p><del>c</del><ins>d</ins></div>'];
         yield 'alternative text, on an image shown once' => ['<img src="/1.jpg" alt="a">', '<img src="/1.jpg" alt="b">', '<span class="version-image"><img src="/1.jpg" alt="b" loading="lazy"></span>'];
         yield 'an image leaves its link' => ['<p>a</p>', '<p>a<a href="/big.jpg"><img src="/1.jpg" alt=""></a></p>', '<p>a<ins><span class="version-image"><img src="/1.jpg" alt="" loading="lazy"></span></ins></p>'];
+        yield 'what stays announced' => ['<p aria-hidden="false">a</p>', '<p aria-hidden="false">b</p>', '<p><del>a</del><ins>b</ins></p>'];
         yield 'video' => ['<video><source src="/a.mp4"></video>', '<object data="/b.pdf"></object>', '<del><span class="version-media">/a.mp4</span></del><ins><span class="version-media">/b.pdf</span></ins>'];
         yield 'rule alone' => ['', '<hr>', '<ins><span class="version-rule"></span></ins>'];
         yield 'rule' => ['<p>a</p>', '<p>a</p><hr>', '<p>a</p><ins><span class="version-rule"></span></ins>'];
@@ -102,6 +103,8 @@ final class HtmlDiffTest extends TestCase
     /** @return iterable<string, array{string}> */
     public static function emptyRenderings(): iterable
     {
+        yield 'hidden from everyone' => ['<div hidden><p>All stages</p></div>'];
+        yield 'decoration' => ['<div aria-hidden="true"><img src="/logo.svg" alt=""></div>'];
         yield 'nothing' => [''];
         yield 'comment' => ['<!-- note -->'];
         yield 'empty container' => ['<div><p> </p></div>'];

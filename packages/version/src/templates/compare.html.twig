@@ -3,6 +3,7 @@
 {% set contentField = fields|keys|first %}
 {% set smallFields = fields|filter((label, name) => name != contentField and name != 'unmanagedPropertiesAsYaml') %}
 {% set editable = versionRight == 'current' %}
+{% set canRestore = is_granted('ROLE_PUSHWORD_ADMIN') %}
 {% set title = attribute(entity, 'h1')|default('') ?: attribute(entity, 'name')|default('') ?: entity.slug %}
 
 {% block page_title %}{{ entity.slug }} › {{ 'versionCompare'|trans }}{% endblock %}
@@ -37,9 +38,11 @@
   <a class="btn btn-secondary" href="{{ editUrl }}">
     <i class="fa fa-pen-to-square" aria-hidden="true"></i> {{ (type == 'snippet' ? 'versionEditSnippet' : 'versionEditPage')|trans }}
   </a>
-  <button type="button" class="btn btn-secondary" data-bs-toggle="modal" data-bs-target="#restore-version-modal">
-    <i class="fa fa-undo" aria-hidden="true"></i> {{ 'versionRestoreFull'|trans }}
-  </button>
+  {% if canRestore %}
+    <button type="button" class="btn btn-secondary" data-bs-toggle="modal" data-bs-target="#restore-version-modal">
+      <i class="fa fa-undo" aria-hidden="true"></i> {{ 'versionRestoreFull'|trans }}
+    </button>
+  {% endif %}
 {% endblock %}
 
 {% block content_title %}
@@ -138,6 +141,7 @@
   </div>
 </div>
 
+{% if canRestore %}
 <div class="modal" id="restore-version-modal" tabindex="-1" aria-labelledby="restore-version-heading" aria-hidden="true">
   <div class="modal-dialog">
     <form class="modal-content" method="post" id="restore-version-form" action="{{ path('admin_version_load', {type: type, id: entity.id, version: versionLeft}) }}">
@@ -154,6 +158,7 @@
     </form>
   </div>
 </div>
+{% endif %}
 {% endblock %}
 
 {% block body_javascript %}
@@ -356,7 +361,7 @@
   window.addEventListener('beforeunload', (event) => {
     if (!leaving && differs(current(), config.after)) event.preventDefault()
   })
-  document.getElementById('restore-version-modal').addEventListener('shown.bs.modal', (event) => {
+  document.getElementById('restore-version-modal')?.addEventListener('shown.bs.modal', (event) => {
     event.target.querySelector('[data-bs-dismiss="modal"]').focus()
   })
 })()

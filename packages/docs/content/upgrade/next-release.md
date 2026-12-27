@@ -1,5 +1,5 @@
 ---
-title: 'internal links are prefetched on hover; compressed assets get their one-year cache on Apache and LiteSpeed; generated Open Graph images show the H1 as plain text; versions are compared block by block; pushword-deploy publish asks before deleting on production, and push can require a clean pushed branch'
+title: 'internal links are prefetched on hover; compressed assets get their one-year cache on Apache and LiteSpeed; generated Open Graph images show the H1 as plain text; versions are compared block by block, and open to editors; pushword-deploy publish asks before deleting on production, and push can require a clean pushed branch'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 run: pw:static
@@ -63,8 +63,17 @@ an existing image is redrawn when its page is next saved, so save the affected p
 The [comparison and review screens](/extension/version#compare-and-take-back) show the
 rendered text first, with the Markdown one click away. **Sites that override
 `@PushwordVersion/compare.html.twig` or `review.html.twig`:** copy the new templates.
-**Sites that call the `admin_version_data` route:** it is gone, `admin_version_changes`
-(`POST`) returns the fields and the comparison.
+**Sites that extend `compare.html.twig` and patch its JavaScript:** drop the patch, both
+Monaco inputs are now named. **Sites that call the `admin_version_data` route:** it is gone,
+`admin_version_changes` (`POST`) returns the fields and the comparison. **Sites with their
+own Twig components:** [name them](/extension/version#name-your-own-components).
+
+## Editors can compare versions
+
+`ROLE_EDITOR` now opens the version list and the comparison, and takes passages back; going
+back to a version whole and erasing the history still take `ROLE_PUSHWORD_ADMIN`. **Sites
+that keep versions from their editors:** refuse `VersionController` to them in a
+`kernel.controller` listener.
 
 ## `pushword-deploy publish` asks before deleting on production
 

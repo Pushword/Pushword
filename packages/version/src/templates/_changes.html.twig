@@ -1,15 +1,22 @@
 {# What changed between two revisions, as RevisionComparator::compare() returns it.
    `restorable` adds the buttons that take one change back. `first` is a text with
    nothing to compare it with: it shows whole, as it will read. The compared HTML
-   is safe to print raw: HtmlDiff rebuilds it from an allowlist. #}
+   is safe to print raw: HtmlDiff rebuilds it from an allowlist.
+   A site names its own components and their arguments with a translation:
+   `versionComponentWeather` for `weather()`, `versionSettingButtonText` for `buttonText`. #}
 {% set changed = [] %}
+{% set names = {} %}
+{% set within = constant('Pushword\\Version\\Compare\\SettingDiff::WITHIN') %}
 {% for name, field in changes.fields %}
   {% set changed = changed|merge([{anchor: 'field-' ~ name, label: field.label|trans}]) %}
 {% endfor %}
 {% for section in changes.sections %}
   {% for block in section.blocks %}
+    {% set name = block.label|trans %}
+    {% set name = name == block.label ? 'versionComponent'|trans({'%name%': block.component}) : name %}
+    {% set names = names|merge({('b' ~ block.index): name}) %}
     {% if block.type != 'unchanged' %}
-      {% set changed = changed|merge([{anchor: 'block-' ~ block.index, label: block.label|trans}]) %}
+      {% set changed = changed|merge([{anchor: 'block-' ~ block.index, label: name}]) %}
     {% endif %}
   {% endfor %}
 {% endfor %}
@@ -49,14 +56,14 @@
   {% for block in section.blocks %}
     {% if block.type == 'unchanged' %}
       {% if block.html is empty %}
-        <p class="version-marker">{{ block.label|trans }}</p>
+        <p class="version-marker">{{ names['b' ~ block.index] }}</p>
       {% else %}
         <div class="version-page {{ first ? 'version-whole' : 'version-same' }}">{{ block.html|raw }}</div>
       {% endif %}
     {% else %}
       <section class="version-change" id="version-block-{{ block.index }}" tabindex="-1" data-version-change aria-labelledby="version-block-{{ block.index }}-title">
         <header>
-          <h3 id="version-block-{{ block.index }}-title">{{ block.label|trans }} <small>{{ ('versionBlock' ~ block.type|capitalize)|trans }}</small></h3>
+          <h3 id="version-block-{{ block.index }}-title">{{ names['b' ~ block.index] }} <small>{{ ('versionBlock' ~ block.type|capitalize)|trans }}</small></h3>
           {% if restorable %}
             <button type="button" class="btn btn-secondary btn-sm" data-version-restore="{{ block.index }}" aria-describedby="version-block-{{ block.index }}-title">{{ ('versionRestore' ~ block.type|capitalize)|trans }}</button>
           {% endif %}
@@ -68,7 +75,11 @@
           <p class="small text-body-secondary mb-0">{{ 'versionSourceOnly'|trans }}</p>
         {% endif %}
         {% for setting in block.settings %}
-          <p class="version-page small mb-0">{{ 'versionSetting'|trans({'%setting%': setting.label|trans}) }}{{ include('@PushwordVersion/_edit.html.twig', setting|merge({gone: block.type == 'removed'}), with_context: false) }}</p>
+          {% set name = setting.label|split(within)
+            |map(part => {part: part, key: part starts with 'version' ? part : 'versionSetting' ~ part|first|upper ~ part|slice(1)})
+            |map(item => item.key|trans == item.key ? item.part : item.key|trans)
+            |join(within) %}
+          <p class="version-page small mb-0">{{ 'versionSetting'|trans({'%setting%': name}) }}{{ include('@PushwordVersion/_edit.html.twig', setting|merge({gone: block.type == 'removed'}), with_context: false) }}</p>
         {% endfor %}
         {% for caption in block.captions %}
           <p class="version-page small mb-0">{{ 'versionImageText'|trans }}{{ include('@PushwordVersion/_edit.html.twig', caption, with_context: false) }}</p>

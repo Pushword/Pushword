@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Pushword\Core\Entity\Page;
 use Pushword\Core\Site\RequestContext;
+use Pushword\Version\Compare\MarkdownBlock;
 use Pushword\Version\Compare\RevisionComparator;
 
 use function Safe\preg_replace;
@@ -183,6 +184,57 @@ final class RevisionComparatorTest extends KernelTestCase
 
         self::assertStringContainsString('Class: <del>wide</del>', $html);
         self::assertStringNotContainsString('Empty', $html);
+    }
+
+    public function testAComponentOfTheSiteIsNamedAndToldInWords(): void
+    {
+        $before = "{{ svg('sun', {'items': [{'title': 'Alps', 'n': 1}]}) }}\n\n{{ tel('01 02') }}";
+        $after = "{{ svg('sun', {'items': [{'title': 'Jura', 'n': 1}]}) }}\n\n{{ tel('01 02') }}\n\n{{ svg('moon') }}";
+        $html = $this->render($before, $after);
+        self::assertStringContainsString('Component “svg” <small>Changed</small>', $html);
+        self::assertStringContainsString('attr › items › 1 › Title: <del>Alps</del> <ins>Jura</ins>', $html);
+        self::assertStringContainsString('Component “svg” <small>Added</small>', $html);
+        self::assertStringContainsString('name: <ins>moon</ins>', $html);
+
+        $catalogue = self::getContainer()->get('translator')->getCatalogue('en');
+        $catalogue->set('versionComponentSvg', 'Icon');
+        $catalogue->set('versionSettingItems', 'Places');
+        $html = $this->render($before, $after);
+        self::assertStringContainsString('Icon <small>Changed</small>', $html);
+        self::assertStringContainsString('attr › Places › 1 › Title: <del>Alps</del>', $html);
+        self::assertStringNotContainsString('svg', $html);
+    }
+
+    /** @param list<string> $settings */
+    #[DataProvider('siteComponents')]
+    public function testAComponentOfTheSiteNeverShowsItsCode(string $before, string $after, string $html, array $settings): void
+    {
+        $block = $this->blocks($this->compare(['mainContent' => $before], ['mainContent' => $after]))[0];
+
+        self::assertSame(MarkdownBlock::COMPONENT, $block['kind']);
+        self::assertFalse($block['source'], $block['html']);
+        self::assertSame($html, trim(strip_tags($block['html'], '<del><ins>')));
+        self::assertSame($settings, array_map(
+            static fn (array $setting): string => $setting['label'].': '.$setting['before'].' > '.$setting['after'],
+            $block['settings'],
+        ));
+    }
+
+    /** @return iterable<string, array{string, string, string, list<string>}> before, after, what the page shows, the settings told below */
+    public static function siteComponents(): iterable
+    {
+        $link = static fn (string $anchor, string $path, string $attr = 'a'): string => "{{ link('".$anchor."', '".$path."', {'rel': '".$attr."'}) }}";
+
+        yield 'unchanged with nothing to show' => ["{{ svg('sun') }}", "{{ svg('sun') }}", '', []];
+        yield 'added with nothing to show nor to tell' => ['', "{% include '@Pushword/component/pager.html.twig' %}", '', []];
+        yield 'what the page shows is not repeated' => [$link('The hut', '/a'), $link('The pass', '/a'), 'The <del>hut</del><ins>pass</ins>', []];
+        yield 'a link is not repeated' => [$link('The hut', '/a'), $link('The pass', '/b'), 'The <del>hut</del><ins>pass</ins>', []];
+        yield 'what it hides is told beside what it shows' => [$link('The hut', '/a'), $link('The pass', '/a', 'b'), 'The <del>hut</del><ins>pass</ins>', ['attr › rel: a > b']];
+        yield 'a word already in the text is told' => [$link('The big hut', '/a'), $link('The big pass', '/a', 'big'), 'The big <del>hut</del><ins>pass</ins>', ['attr › rel: a > big']];
+        yield 'what it shows stays when only a hidden value differs' => [$link('The hut', '/a'), $link('The hut', '/a', 'b'), 'The hut', ['attr › rel: a > b']];
+        yield 'a value sharing one end with a link is told' => [$link('The hut', '/a', '/a'), $link('The hut', '/b', 'c'), 'The hut', ['attr › rel: /a > c']];
+        yield 'the end of a word is not the word' => [$link('The hut', '/a', 'The'), $link('A smart hut', '/a', 'art'), '<del>The</del><ins>A smart</ins> hut', ['attr › rel: The > art']];
+        yield 'a value taken out' => ["{{ tel('0102', 'red') }}", "{{ tel('0102') }}", '0102', ['versionSettingClass: red > ']];
     }
 
     private function render(string $before, string $after): string

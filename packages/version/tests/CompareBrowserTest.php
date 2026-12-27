@@ -36,6 +36,10 @@ final class CompareBrowserTest extends AbstractPantherAdminTest
 
         $this->scrollAndClick($client, '[data-version-view="markdown"]');
         self::assertTrue($this->pollUntilTrue($client, 'return Boolean(window.monaco?.editor.getDiffEditors?.()[0]?.getModel())'), 'the Markdown view must load');
+        self::assertTrue($this->pollUntilTrue($client, <<<'JS'
+            return [...document.querySelectorAll("#diff-container .native-edit-context, #diff-container textarea.inputarea")]
+                .map((input) => input.getAttribute("aria-label")).join() === "Before,After"
+            JS), 'a screen reader tells the two sides apart');
         $source = $client->executeScript('return window.monaco.editor.getDiffEditors()[0].getModel().modified.getValue()');
         self::assertSame("Intro stays here.\n\nThe old blue door.\n\n- Added", $source, 'the Markdown view starts from what the Blocks view did');
         $client->executeScript('const m = window.monaco.editor.getDiffEditors()[0].getModel().modified; m.setValue(m.getValue().replace("- Added", "- Edited in Markdown"))');

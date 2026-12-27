@@ -9,6 +9,9 @@ use Pushword\Core\Content\ContentPipelineFactory;
 use Pushword\Core\Entity\Page;
 use Pushword\Core\Service\EditorNotice\TwigErrorMarker;
 use Pushword\Core\Site\RequestContext;
+
+use function Safe\preg_replace;
+
 use Symfony\Component\Translation\LocaleSwitcher;
 use Throwable;
 
@@ -16,11 +19,12 @@ use Throwable;
  * Compares two revisions the way a reader would: block by block, on what the
  * page shows rather than on its Markdown.
  *
+ * @phpstan-import-type Setting from SettingDiff
+ *
  * @phpstan-type Link array{text: string, before: string, after: string}
  * @phpstan-type Edit array{before: string, after: string}
- * @phpstan-type Setting array{label: string, before: string, after: string}
  * @phpstan-type Comparison array{html: string, source: bool, links: list<Link>, captions: list<Edit>, settings: list<Setting>}
- * @phpstan-type ComparedBlock array{type: string, kind: string, label: string, index: int, html: string, source: bool, links: list<Link>, captions: list<Edit>, settings: list<Setting>}
+ * @phpstan-type ComparedBlock array{type: string, kind: string, label: string, component: string, index: int, html: string, source: bool, links: list<Link>, captions: list<Edit>, settings: list<Setting>}
  * @phpstan-type Section array{folded: bool, blocks: non-empty-list<ComparedBlock>}
  * @phpstan-type ComparedField array{label: string, html: string, source: bool, links: list<Link>, captions: list<Edit>, settings: list<Setting>}
  * @phpstan-type RevisionChanges array{fields: array<string, ComparedField>, sameFields: array<string, string>, sections: list<Section>, count: int}
@@ -102,11 +106,14 @@ final readonly class RevisionComparator
         }
 
         $kind = ($after ?? $before)?->kind() ?? '';
+        $component = ($after ?? $before)?->component() ?? '';
 
         return [
             'type' => $change->type,
             'kind' => $kind,
-            'label' => 'versionKind'.ucfirst($kind),
+            // A site names its own components by translating this key.
+            'label' => '' === $component ? 'versionKind'.ucfirst($kind) : 'versionComponent'.ucfirst($component),
+            'component' => $component,
             'index' => $index,
             ...$this->compareBlocks($page, $kind, $before, $after),
         ];
@@ -123,9 +130,12 @@ final readonly class RevisionComparator
 
         $old = $this->settings->read($before);
         $new = $this->settings->read($after);
-        $settings = $this->changedSettings($old['settings'], $new['settings']);
+        $settings = SettingDiff::between($old['settings'], $new['settings']);
+        // A component added or removed whole is told by its name and its settings, unless they cannot be read.
+        $isWhole = ! $before instanceof MarkdownBlock || ! $after instanceof MarkdownBlock;
+        $isNamed = $isWhole && MarkdownBlock::COMPONENT === $kind && $old['rest'].$new['rest'] !== ($after ?? $before)?->parts()[1];
         // Whether the settings alone tell all that differs.
-        $explained = $old['rest'] === $new['rest'] && (! $before instanceof MarkdownBlock || $before->kind() === $kind);
+        $explained = $isNamed || ($old['rest'] === $new['rest'] && (! $before instanceof MarkdownBlock || $before->kind() === $kind));
 
         if (true === $diff?->visible && ($diff->changed || $before === $after || ($explained && [] !== $settings))) {
             return [
@@ -141,16 +151,16 @@ final readonly class RevisionComparator
                     ), true),
                 )),
                 // A block added or removed whole already shows.
-                'settings' => ! $before instanceof MarkdownBlock || ! $after instanceof MarkdownBlock ? [] : array_values(array_filter(
+                'settings' => $isWhole ? [] : array_values(array_filter(
                     $settings,
-                    // The title of an attachment is its text, where its change is marked.
-                    static fn (array $setting): bool => ! $diff->changed || BlockSettings::TITLE !== $setting['label']
-                        || ! str_contains(html_entity_decode(strip_tags($renderedAfter)), $setting['after']),
+                    fn (array $setting): bool => ! $diff->changed || ! str_starts_with($after->code(), '{')
+                        || ! $this->isShown($setting, $diff, $renderedBefore, $renderedAfter),
                 )),
             ];
         }
 
-        if ($explained && ([] !== $settings || $isGroup || ($before === $after && 'raw' !== $kind))) {
+        $isMarker = $isGroup || ($before === $after && ! \in_array($kind, ['raw', MarkdownBlock::NOTE], true));
+        if ($explained && ([] !== $settings || $isNamed || $isMarker)) {
             return ['html' => '', 'source' => false, 'links' => [], 'captions' => [], 'settings' => $settings];
         }
 
@@ -158,22 +168,28 @@ final readonly class RevisionComparator
     }
 
     /**
-     * @param array<string, string> $before
-     * @param array<string, string> $after
+     * Whether the text or its links already show what a component was given: the button of a banner, the page it opens.
      *
-     * @return list<Setting>
+     * @param Setting $setting
      */
-    private function changedSettings(array $before, array $after): array
+    private function isShown(array $setting, HtmlDiff $diff, string $before, string $after): bool
     {
-        $changed = [];
-        foreach (array_keys($before + $after) as $label) {
-            [$old, $new] = [$before[$label] ?? '', $after[$label] ?? ''];
-            if ($old !== $new) {
-                $changed[] = ['label' => $label, 'before' => $old, 'after' => $new];
-            }
+        if (array_any($diff->links, static fn (array $link): bool => $link['before'] === $setting['before'] && $link['after'] === $setting['after'])) {
+            return true;
         }
 
-        return $changed;
+        $words = static fn (string $text): string => ' '.trim(preg_replace('/[^\p{L}\p{N}]+/u', ' ', $text)).' ';
+        [$shownBefore, $shownAfter] = array_map(
+            static fn (string $html): string => $words(html_entity_decode(preg_replace('/<[^>]*>/', ' ', $html))),
+            [$before, $after],
+        );
+        [$old, $new] = [$words($setting['before']), $words($setting['after'])];
+        $isOldShown = str_contains($shownBefore, $old);
+        if ('' === trim($new)) {
+            return $isOldShown && ! str_contains($shownAfter, $old);
+        }
+
+        return ('' === trim($old) || $isOldShown) && str_contains($shownAfter, $new) && ! str_contains($shownBefore, $new);
     }
 
     /** @return Comparison */
