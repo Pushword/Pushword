@@ -396,76 +396,35 @@ tr:hover .pw-row-menu .dropdown-toggle,
   padding-top: 30px;
 }
 
-/* When expanded, a host submenu (Pages / Redirection) becomes a bounded,
-   recessed scroll panel so a long list of sites stays contained and reads as
-   a distinct group, clearly detached from the following top-level menu items.
-   Scoped to .expanded so the accordion still collapses cleanly (no leftover
-   border sliver) and the !important cap overrides EasyAdmin's inline
-   max-height (set to scrollHeight in app.js, which otherwise lets the list
-   grow unbounded). */
-#main-menu .menu-item.has-submenu.expanded > .submenu {
-  max-height: min(45vh, 19rem) !important;
+/* A long host submenu (Pages / Redirections) scrolls on its own under its filter,
+   so that the list of sites does not push the rest of the menu out of the screen. */
+#main-menu .ea-sidebar-submenu-items:has(> .submenu-filter) {
+  max-block-size: min(45vh, 19rem);
   overflow-y: auto;
   scrollbar-width: thin;
-  margin: 4px 8px 14px;
-  padding: 2px 0;
-  border: 1px solid #e2e8f0; /* slate-200 */
-  border-radius: var(--pw-radius-md);
-  background: #f1f5f9; /* slate-100, recessed below the slate-50 sidebar */
 }
 
-#main-menu .menu .submenu .submenu-filter {
+#main-menu .submenu-filter {
   position: sticky;
-  top: 0;
+  inset-block-start: 0;
   z-index: 1;
-  margin: 0;
-  padding: 6px 8px;
+  padding-block-end: 6px;
   list-style: none;
-  background: #f1f5f9; /* match panel so scrolled items don't bleed through */
+  background: var(--sidebar-bg);
 }
 
-#main-menu .menu .submenu .submenu-filter input {
-  width: 100%;
+.ea-sidebar-width-compact #main-menu .submenu-filter {
+  background: var(--dropdown-bg);
+}
+
+#main-menu .submenu-filter input {
+  inline-size: 100%;
   padding: 5px 9px;
-  border: 1px solid #cbd5e1; /* slate-300 */
+  border: 1px solid var(--form-input-border-color);
   border-radius: var(--pw-radius-sm);
   font-size: var(--pw-text-sm);
-  background: #fff;
-}
-
-#main-menu .menu .submenu > li.menu-item > a {
-  padding: 4px 10px;
-  border-radius: var(--pw-radius-sm);
-}
-
-/* Keep long hostnames on a single line; ellipsis instead of wrapping. */
-#main-menu .menu .submenu > li.menu-item > a .menu-item-label {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-#main-menu .menu .submenu > li.menu-item > a:hover {
-  background: #e2e8f0; /* slate-200 */
-}
-
-#main-menu .menu-item.has-submenu.expanded > .submenu {
-  padding: 0;
-}
-#main-menu .menu .submenu .menu-item {
-  margin: 0;
-}
-
-#main-menu .menu .menu-item,
-#main-menu .menu .submenu .menu-item.active {
-  margin-inline-start: 0;
-  padding-inline-start: 0;
-}
-
-#main-menu .menu .submenu > li.menu-item.active > a {
-  background: #e0f2fe; /* sky-100, current site */
+  color: var(--form-input-text-color);
+  background: var(--form-input-bg);
 }
 
 [data-pw-ctrl-s-state='saving'] {
