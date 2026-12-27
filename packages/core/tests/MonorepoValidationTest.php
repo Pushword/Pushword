@@ -15,8 +15,10 @@ final class MonorepoValidationTest extends TestCase
     /** @return iterable<string, array{string, string, string}> */
     public static function coreRequirements(): iterable
     {
-        yield 'static publication visibility' => ['static-generator', '1.0.170', '1.0.171'];
-        yield 'scan pagination' => ['page-scanner', '1.0.163', '1.0.164'];
+        foreach (['page-scanner', 'static-generator'] as $bundle) {
+            yield $bundle.' shared worker count' => [$bundle, '1.0.184', '1.0.185'];
+        }
+
         yield 'admin list pins' => ['admin', '1.0.166', '1.0.167'];
         foreach (['newsletter', 'repurpose', 'version'] as $bundle) {
             yield $bundle.' revision retention' => [$bundle, '1.0.164', '1.0.165'];
