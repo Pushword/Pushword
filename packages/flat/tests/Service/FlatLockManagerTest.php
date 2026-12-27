@@ -250,6 +250,21 @@ final class FlatLockManagerTest extends TestCase
         self::assertFalse($this->manager->isWebhookLocked('test.example.com'));
     }
 
+    public function testOnlyALockTakenOnPurposeHoldsTheAutomaticSyncs(): void
+    {
+        self::assertFalse($this->manager->holdsAutomaticSync('test.example.com'));
+
+        $this->manager->acquireLock('test.example.com', 'flatFilesModified');
+        self::assertFalse($this->manager->holdsAutomaticSync('test.example.com'));
+
+        $this->manager->acquireManualLock('test.example.com', 'Migration');
+        self::assertTrue($this->manager->holdsAutomaticSync('test.example.com'));
+        self::assertFalse($this->manager->holdsAutomaticSync('other.example.com'));
+
+        $this->manager->acquireWebhookLock(null, 'Deploy');
+        self::assertTrue($this->manager->holdsAutomaticSync('other.example.com'));
+    }
+
     public function testTheLockOfAHostCoversNoOther(): void
     {
         $this->manager->acquireWebhookLock('test.example.com', 'Deploy');

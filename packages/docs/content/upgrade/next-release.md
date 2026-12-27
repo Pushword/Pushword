@@ -1,5 +1,5 @@
 ---
-title: 'internal links are prefetched on hover; compressed assets get their one-year cache on Apache and LiteSpeed; generated Open Graph images show the H1 as plain text; versions are compared block by block, and open to editors, like the carousel studio and the media multi-upload; a restoration is saved as a version that says where it comes from, and new columns have to be created; the admin speaks the language chosen by each user, and accounts that never chose have to be reset where the site is not in English; the words of its scripts come from a template a layout override has to include; the admin shows the flat file locks, conflicts and pending changes, on every site; a flat file lock with a reason lasts until it is unlocked, and an API lock without a host covers every site; pushword-deploy publish asks before deleting on production, and push can require a clean pushed branch; pw:page-scan uses up to four processes and may report more findings; the native HTML minifier has to be rebuilt'
+title: 'internal links are prefetched on hover; compressed assets get their one-year cache on Apache and LiteSpeed; generated Open Graph images show the H1 as plain text; versions are compared block by block, and open to editors, like the carousel studio and the media multi-upload; a restoration is saved as a version that says where it comes from, and new columns have to be created; the admin speaks the language chosen by each user, and accounts that never chose have to be reset where the site is not in English; the words of its scripts come from a template a layout override has to include; the admin shows the flat file locks, conflicts and pending changes, on every site; a flat file lock with a reason lasts until it is unlocked, and an API lock without a host covers every site; syncs and deferred exports leave the locked sites alone; pushword-deploy publish asks before deleting on production, and push can require a clean pushed branch; pw:page-scan uses up to four processes and may report more findings; the native HTML minifier has to be rebuilt'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 run:
@@ -136,6 +136,13 @@ A lock taken with `pw:flat:lock --reason="…"` is now a manual one: `pw:flat:sy
 it, so end the script that takes it with `pw:flat:unlock`. A lock taken through `/api/flat/lock`
 without a `host` now [covers every site](/extension/flat#webhook-lock-api): it refuses the saves of
 the admin and `pw:flat:sync <host>`. **Scripts that sync one site under that lock:** unlock first.
+
+## Syncs leave the locked sites alone
+
+`pw:flat:sync` without a host now [leaves out the sites](/extension/flat#webhook-lock-api) under a
+webhook lock, and still ends with `0`. The deferred export of a site under a manual or webhook lock
+waits for the lock to end. **Sites that run it without a Messenger worker:** it goes with the next
+save, or run `pw:flat:sync --consume-pending` after unlocking.
 
 ## The carousel studio is translated, and places its errors in the words of its form
 

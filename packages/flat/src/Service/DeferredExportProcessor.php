@@ -13,6 +13,9 @@ use Symfony\Component\Messenger\Stamp\DelayStamp;
 
 final class DeferredExportProcessor
 {
+    /** Never 0: a message handled at once would find the same lock, and postpone itself for ever. */
+    private const int MIN_RETRY_DELAY = 60;
+
     /** @var array<string, array{type: string, id: int|null, host: string|null, action: string}> */
     private array $queue = [];
 
@@ -61,16 +64,33 @@ final class DeferredExportProcessor
 
         $this->queue = [];
 
-        $this->writePendingFlag(array_values($entityTypes), array_values($hosts));
+        $this->writePendingFlag(array_values($entityTypes), array_values($hosts), $this->debounceDelay);
 
         if ($this->messageBus instanceof MessageBusInterface) {
-            $this->messageBus->dispatch(new ConsumePendingExportMessage(), [new DelayStamp($this->debounceDelay * 1000)]);
+            $this->dispatchMessage($this->messageBus, $this->debounceDelay);
         } else {
             $this->backgroundTaskDispatcher->dispatch(
                 'flat-deferred-export',
                 ['pw:flat:sync', '--consume-pending'],
                 'pw:flat:sync --consume-pending',
             );
+        }
+    }
+
+    /**
+     * Keeps the export of locked hosts for later. Messenger tries again on its own; without it,
+     * the next save or `--consume-pending` does.
+     *
+     * @param string[] $entityTypes
+     * @param string[] $hosts
+     */
+    public function postpone(array $entityTypes, array $hosts): void
+    {
+        $delay = max($this->debounceDelay, self::MIN_RETRY_DELAY);
+        $this->writePendingFlag($entityTypes, $hosts, $delay);
+
+        if ($this->messageBus instanceof MessageBusInterface) {
+            $this->dispatchMessage($this->messageBus, $delay);
         }
     }
 
@@ -119,11 +139,16 @@ final class DeferredExportProcessor
         }
     }
 
+    private function dispatchMessage(MessageBusInterface $messageBus, int $delay): void
+    {
+        $messageBus->dispatch(new ConsumePendingExportMessage(), [new DelayStamp($delay * 1000)]);
+    }
+
     /**
      * @param string[] $entityTypes
      * @param string[] $hosts
      */
-    private function writePendingFlag(array $entityTypes, array $hosts): void
+    private function writePendingFlag(array $entityTypes, array $hosts, int $delay): void
     {
         $path = $this->getPendingFlagPath();
         $dir = \dirname($path);
@@ -142,7 +167,7 @@ final class DeferredExportProcessor
         file_put_contents($path, json_encode([
             'entityTypes' => $entityTypes,
             'hosts' => $hosts,
-            'dispatchAt' => time() + $this->debounceDelay,
+            'dispatchAt' => time() + $delay,
         ], \JSON_THROW_ON_ERROR));
     }
 

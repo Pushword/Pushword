@@ -118,7 +118,7 @@ final class ConsumePendingTest extends KernelTestCase
             $tester->execute(['--consume-pending' => true, '--format' => 'text']);
 
             self::assertSame(1, $tester->getStatusCode());
-            self::assertStringContainsString('Sync blocked: webhook lock active.', $tester->getDisplay());
+            self::assertStringContainsString('Export postponed: lock active.', $tester->getDisplay());
             self::assertStringContainsString('Locked by: ci@example.tld | Reason: Deploy | Remaining: 3', $tester->getDisplay());
             self::assertSame(['localhost.dev'], $processor->readPendingFlag()['hosts'] ?? null);
         } finally {
@@ -128,36 +128,65 @@ final class ConsumePendingTest extends KernelTestCase
     }
 
     /**
-     * Every pending site is checked before the flag is cleared; a flag naming none stands for all.
+     * The export is forced: under a manual lock, it would write over the files being edited.
      *
-     * @param string[] $hosts
+     * @param string[] $pendingHosts
      */
-    #[TestWith([[], null])]
-    #[TestWith([['localhost.dev', 'admin-block-editor.test'], 'admin-block-editor.test'])]
-    public function testNothingIsConsumedWhenOnePendingExportIsLocked(array $hosts, ?string $lockedHost): void
+    #[TestWith([[], FlatLockManager::LOCK_TYPE_WEBHOOK])]
+    #[TestWith([['localhost.dev', 'admin-block-editor.test'], FlatLockManager::LOCK_TYPE_MANUAL])]
+    public function testOnlyTheExportOfALockedSiteWaits(array $pendingHosts, string $lockType): void
     {
         $processor = self::getContainer()->get(DeferredExportProcessor::class);
         new Filesystem()->dumpFile($processor->getPendingFlagPath(), (string) json_encode([
             'entityTypes' => ['page'],
-            'hosts' => $hosts,
+            'hosts' => $pendingHosts,
         ]));
         $lockManager = self::getContainer()->get(FlatLockManager::class);
-        $lockManager->acquireWebhookLock($lockedHost, 'Deploy');
+        $lockManager->acquireLock('localhost.dev', $lockType);
 
         $tester = new CommandTester($this->application->find('pw:flat:sync'));
 
         try {
             $tester->execute(['--consume-pending' => true, '--format' => 'agent']);
 
-            self::assertSame(1, $tester->getStatusCode());
-            self::assertSame(
-                ['tool' => 'pw:flat:sync', 'result' => 'blocked', 'message' => 'webhook lock active'],
-                json_decode($tester->getDisplay(), true),
-            );
-            self::assertSame($hosts, $processor->readPendingFlag()['hosts'] ?? null);
+            $summary = json_decode($tester->getDisplay(), true);
+            self::assertIsArray($summary);
+            self::assertSame('passed', $summary['result']);
+            self::assertIsArray($summary['hosts']);
+            self::assertContains('admin-block-editor.test', $summary['hosts']);
+            self::assertNotContains('localhost.dev', $summary['hosts']);
+            self::assertSame(['localhost.dev'], $summary['locked_hosts']);
+
+            $pending = $processor->readPendingFlag();
+            self::assertSame(['localhost.dev'], $pending['hosts'] ?? null);
+            self::assertSame(['page'], $pending['entityTypes']);
         } finally {
-            $lockManager->releaseLock($lockedHost);
+            $lockManager->releaseLock('localhost.dev');
             $processor->clearPendingFlag();
         }
+    }
+
+    public function testTheSiteWhoseExportWaitsIsNamed(): void
+    {
+        $processor = self::getContainer()->get(DeferredExportProcessor::class);
+        new Filesystem()->dumpFile($processor->getPendingFlagPath(), (string) json_encode([
+            'entityTypes' => ['page'],
+            'hosts' => ['localhost.dev', 'admin-block-editor.test'],
+        ]));
+        $lockManager = self::getContainer()->get(FlatLockManager::class);
+        $lockManager->acquireManualLock('localhost.dev', 'Migration');
+
+        $tester = new CommandTester($this->application->find('pw:flat:sync'));
+
+        try {
+            $tester->execute(['--consume-pending' => true, '--format' => 'text']);
+        } finally {
+            $lockManager->releaseLock('localhost.dev');
+            $processor->clearPendingFlag();
+        }
+
+        self::assertSame(0, $tester->getStatusCode());
+        self::assertStringContainsString('localhost.dev left out, lock active. Locked by: manual | Reason: Migration', $tester->getDisplay());
+        self::assertStringNotContainsString('admin-block-editor.test left out', $tester->getDisplay());
     }
 }

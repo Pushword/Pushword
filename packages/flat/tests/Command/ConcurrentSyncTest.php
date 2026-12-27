@@ -7,12 +7,14 @@ namespace Pushword\Flat\Tests\Command;
 use Override;
 use PHPUnit\Framework\Attributes\Group;
 use Pushword\Core\Service\BackgroundProcessManager;
+use Pushword\Core\Site\SiteRegistry;
 use Pushword\Flat\Service\FlatLockManager;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Contracts\Cache\CacheInterface;
 
 #[Group('integration')]
 final class ConcurrentSyncTest extends KernelTestCase
@@ -124,6 +126,64 @@ final class ConcurrentSyncTest extends KernelTestCase
             ['tool' => 'pw:flat:sync', 'result' => 'blocked', 'message' => 'webhook lock active'],
             json_decode($commandTester->getDisplay(), true),
         );
+    }
+
+    /** Named, the locked site was refused; left unnamed, it was synced with the others. */
+    public function testASyncOfEverySiteLeavesOutTheOneUnderAWebhookLock(): void
+    {
+        $commandTester = new CommandTester(new Application(self::bootKernel())->find('pw:flat:sync'));
+        $this->lockManager->acquireWebhookLock('localhost.dev', 'Deploy', userEmail: 'ci@example.tld');
+        $this->lockManager->acquireLock('admin-block-editor.test', 'flatFilesModified');
+        $cache = self::getContainer()->get(CacheInterface::class);
+        $keys = ['flat_changes_localhost_dev', 'flat_changes_admin-block-editor_test'];
+        foreach ($keys as $key) {
+            $cache->save($cache->getItem($key)->set('before the sync'));
+        }
+
+        try {
+            $commandTester->execute(['--entity' => 'page', '--mode' => 'export', '--format' => 'text']);
+            $output = $commandTester->getDisplay();
+            $commandTester->execute(['--entity' => 'page', '--mode' => 'export', '--format' => 'agent']);
+
+            self::assertTrue($this->lockManager->isWebhookLocked('localhost.dev'));
+            self::assertFalse($this->lockManager->isLocked('admin-block-editor.test'));
+            // Its changes are still to be synced: what was detected is not forgotten.
+            self::assertTrue($cache->hasItem($keys[0]));
+            self::assertFalse($cache->hasItem($keys[1]));
+        } finally {
+            $cache->deleteItems($keys);
+            $this->lockManager->releaseLock('localhost.dev');
+            $this->lockManager->releaseLock('admin-block-editor.test');
+        }
+
+        self::assertSame(Command::SUCCESS, $commandTester->getStatusCode());
+        self::assertStringNotContainsString('Syncing localhost.dev', $output);
+        self::assertStringContainsString('Syncing admin-block-editor.test', $output);
+        self::assertStringContainsString('localhost.dev left out, webhook lock active. Locked by: ci@example.tld | Reason: Deploy', $output);
+
+        $summary = json_decode($commandTester->getDisplay(), true);
+        self::assertIsArray($summary);
+        self::assertSame('passed', $summary['result']);
+        self::assertSame(['localhost.dev'], $summary['locked_hosts']);
+    }
+
+    public function testASyncOfEverySiteIsBlockedWhenAWebhookLockHoldsEachOfThem(): void
+    {
+        $commandTester = new CommandTester(new Application(self::bootKernel())->find('pw:flat:sync'));
+        $hosts = self::getContainer()->get(SiteRegistry::class)->getHosts();
+        foreach ($hosts as $host) {
+            $this->lockManager->acquireWebhookLock($host, 'Deploy');
+        }
+
+        try {
+            $commandTester->execute(['--format' => 'text']);
+        } finally {
+            array_map($this->lockManager->releaseLock(...), $hosts);
+        }
+
+        self::assertSame(Command::FAILURE, $commandTester->getStatusCode());
+        self::assertStringContainsString('Sync blocked: webhook lock active.', $commandTester->getDisplay());
+        self::assertSame(1, substr_count($commandTester->getDisplay(), 'Locked by: webhook | Reason: Deploy | Remaining: 3'));
     }
 
     public function testProcessRegistrationAndUnregistration(): void

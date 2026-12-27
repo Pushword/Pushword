@@ -239,6 +239,15 @@ final readonly class FlatLockManager
     }
 
     /**
+     * Check if a lock taken on purpose covers the given host: what syncs or exports on its own
+     * would write over the files being edited. An auto lock only warns the editors.
+     */
+    public function holdsAutomaticSync(?string $host = null): bool
+    {
+        return $this->isWebhookLocked($host) || $this->isManualLock($host);
+    }
+
+    /**
      * Get the remaining time, in seconds, of the active lock.
      */
     public function getRemainingTime(?string $host = null): int

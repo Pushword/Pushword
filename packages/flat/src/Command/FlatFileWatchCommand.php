@@ -58,11 +58,7 @@ final readonly class FlatFileWatchCommand
             $this->flatFileSync->reset();
 
             foreach ($hosts as $host) {
-                if ($this->lockManager->isWebhookLocked($host)) {
-                    continue;
-                }
-
-                if ($this->lockManager->isManualLock($host)) {
+                if ($this->lockManager->holdsAutomaticSync($host)) {
                     continue;
                 }
 

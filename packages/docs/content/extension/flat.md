@@ -186,6 +186,9 @@ Or consume pending exports manually:
 php bin/console pw:flat:sync --consume-pending
 ```
 
+The export of a site under a manual or webhook lock waits. The worker tries again until the lock
+ends; without a worker, the export goes with the next save or `--consume-pending`.
+
 With `auto_git_commit: true`, each batched export is committed, pulled and pushed. The
 content directory (or its parent) must be a git repository.
 
@@ -208,6 +211,8 @@ php bin/console pw:flat:unlock [host]
 - **Admin warning**: on every admin page, users see which sites are locked but can still edit
   (risk of conflict)
 - **Without `[host]`**: the lock covers every site
+- **Automatic syncs**: `pw:flat:watch` and the [deferred export](#deferred-export-git-auto-commit) leave
+  a site alone under a manual or webhook lock, so they never write over the files you edit
 
 The admin also tells, site by site, about the conflicts left to resolve and, where nothing
 locks the site, about the files waiting for a sync.
@@ -226,8 +231,9 @@ admin saves entirely**. Authentication uses the user's `apiToken` as a Bearer to
 - Default TTL is `webhook_lock_default_ttl` (1 hour)
 - Without a `host`, the lock covers every site and the media library
 - Admin saves on locked content throw an `AccessDeniedHttpException`
-- `pw:flat:sync` is blocked entirely while a webhook lock is active; an export already waiting
-  for `--consume-pending` is kept for the next run
+- `pw:flat:sync <host>` is refused while a webhook lock covers the host. Without `<host>`, the locked
+  sites are left out and named at the end of the run (`locked_hosts` in the
+  [agent output](/agent-output)), the others are synced; it is refused when all of them are locked
 - An existing non-expired webhook lock cannot be overridden, not even by `pw:flat:lock`
 - Only webhook locks can be released via the API (not manual/CLI locks)
 
@@ -270,7 +276,7 @@ its DB page is **not deleted**, and a final warning counts the skipped files.
 
 ### Execution Pipeline
 
-1. **Webhook lock check** — an active webhook lock for the host, or taken without a host, blocks the sync
+1. **Webhook lock check** — a host covered by an active webhook lock is left out; the sync is blocked when no other is left
 2. **PID check** — only one sync runs at a time (PID file in `var/`; a stale one is cleaned up)
 3. **Optional database backup** — see [Database Backup](#database-backup)
 4. **Host resolution** — without a `host` argument, every configured host is synced sequentially, each with its own content directory, lock and sync state. The media library, `media.csv` and `config/users.yaml` belong to all of them and are synced once per run. The final summary adds up every host

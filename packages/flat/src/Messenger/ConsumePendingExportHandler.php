@@ -7,6 +7,7 @@ namespace Pushword\Flat\Messenger;
 use Psr\Log\LoggerInterface;
 use Pushword\Flat\FlatFileSync;
 use Pushword\Flat\Service\DeferredExportProcessor;
+use Pushword\Flat\Service\FlatLockManager;
 use Pushword\Flat\Service\GitAutoCommitter;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
@@ -16,6 +17,7 @@ final readonly class ConsumePendingExportHandler
     public function __construct(
         private DeferredExportProcessor $deferredExportProcessor,
         private FlatFileSync $flatFileSync,
+        private FlatLockManager $lockManager,
         private GitAutoCommitter $gitAutoCommitter,
         private LoggerInterface $logger,
     ) {
@@ -47,7 +49,18 @@ final readonly class ConsumePendingExportHandler
         // Clear flag before export to avoid losing flags written during export
         $this->deferredExportProcessor->clearPendingFlag();
 
-        $hostsToExport = [] !== $hosts ? $hosts : $this->flatFileSync->getHosts();
+        $pendingHosts = [] !== $hosts ? $hosts : $this->flatFileSync->getHosts();
+        $lockedHosts = array_values(array_filter($pendingHosts, $this->lockManager->holdsAutomaticSync(...)));
+        if ([] !== $lockedHosts) {
+            $this->deferredExportProcessor->postpone($entityTypes, $lockedHosts);
+            $this->logger->info('ConsumePendingExport: {hosts} locked, export postponed', ['hosts' => implode(',', $lockedHosts)]);
+        }
+
+        $hostsToExport = array_diff($pendingHosts, $lockedHosts);
+        if ([] === $hostsToExport) {
+            return;
+        }
+
         foreach ($hostsToExport as $host) {
             $this->flatFileSync->export($host, force: true, entity: $entity);
         }

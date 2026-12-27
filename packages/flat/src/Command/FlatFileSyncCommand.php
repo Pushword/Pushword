@@ -108,9 +108,13 @@ final class FlatFileSyncCommand
             return Command::FAILURE;
         }
 
-        if ($this->isBlockedByWebhookLock($host, $output)) {
-            return Command::FAILURE;
+        $hosts = null !== $host ? [$host] : $this->flatFileSync->getHosts();
+        $lockedHosts = array_values(array_filter($hosts, $this->lockManager->isWebhookLocked(...)));
+        if ($lockedHosts === $hosts) {
+            return $this->refuse('Sync blocked', 'webhook lock active', $lockedHosts, $output);
         }
+
+        $syncedHosts = array_diff($hosts, $lockedHosts);
 
         // Check if same process type is already running (via PID file)
         $pidFile = $this->processManager->getPidFilePath(self::PROCESS_TYPE);
@@ -168,7 +172,7 @@ final class FlatFileSyncCommand
                 $this->syncHost($host, $force, $entity, $mode, $page);
                 $this->reportHost();
             } else {
-                foreach ($this->flatFileSync->getHosts() as $appHost) {
+                foreach ($syncedHosts as $appHost) {
                     if (! $this->agentMode) {
                         $teeOutput->writeln(\sprintf('<info>Syncing %s...</info>', $appHost));
                     }
@@ -183,7 +187,7 @@ final class FlatFileSyncCommand
 
             if ($this->agentMode) {
                 if (! $this->silent) {
-                    $this->writeAgentJson($teeOutput, $this->buildSyncSummary($duration, $mode));
+                    $this->writeAgentJson($teeOutput, $this->buildSyncSummary($duration, $mode, $lockedHosts));
                 }
             } else {
                 $this->displaySummary(new SymfonyStyle($input, $teeOutput), $duration, $mode);
@@ -191,8 +195,9 @@ final class FlatFileSyncCommand
                 $teeOutput->writeln(\sprintf('<comment>:: peak memory: %.1f MB</comment>', memory_get_peak_usage(true) / 1024 / 1024));
             }
 
+            $this->reportLeftOutHosts($lockedHosts, 'webhook lock active', $teeOutput);
+
             // Release auto-lock and invalidate change detector cache for synced hosts
-            $syncedHosts = null !== $host ? [$host] : $this->flatFileSync->getHosts();
             foreach ($syncedHosts as $syncedHost) {
                 $this->lockManager->releaseAutoLock($syncedHost);
                 $this->changeDetector->invalidateCache($syncedHost);
@@ -207,32 +212,49 @@ final class FlatFileSyncCommand
         }
     }
 
-    /** A webhook lock blocks the sync during an external editing workflow. */
-    private function isBlockedByWebhookLock(?string $host, OutputInterface $output): bool
+    /**
+     * Every host of the run is locked.
+     *
+     * @param string[] $lockedHosts
+     */
+    private function refuse(string $outcome, string $cause, array $lockedHosts, OutputInterface $output): int
     {
-        if (! $this->lockManager->isWebhookLocked($host)) {
-            return false;
-        }
-
-        if ($this->agentMode) {
-            if (! $this->silent) {
-                $this->writeAgentJson($output, ['tool' => 'pw:flat:sync', 'result' => 'blocked', 'message' => 'webhook lock active']);
+        if (! $this->agentMode) {
+            $output->writeln(\sprintf('<error>%s: %s.</error>', $outcome, $cause));
+            foreach (array_unique(array_map($this->describeLock(...), $lockedHosts)) as $lock) {
+                $output->writeln(\sprintf('<comment>%s</comment>', $lock));
             }
 
-            return true;
+            $output->writeln('<info>CI/CD should retry after lock is released.</info>');
+        } elseif (! $this->silent) {
+            $this->writeAgentJson($output, ['tool' => 'pw:flat:sync', 'result' => 'blocked', 'message' => $cause]);
         }
 
+        return Command::FAILURE;
+    }
+
+    /** @param string[] $lockedHosts */
+    private function reportLeftOutHosts(array $lockedHosts, string $cause, OutputInterface $output): void
+    {
+        if ($this->agentMode) {
+            return;
+        }
+
+        foreach ($lockedHosts as $lockedHost) {
+            $output->writeln(\sprintf('<comment>%s left out, %s. %s</comment>', $lockedHost, $cause, $this->describeLock($lockedHost)));
+        }
+    }
+
+    private function describeLock(string $host): string
+    {
         $lockInfo = $this->lockManager->getActiveLock($host);
-        $output->writeln('<error>Sync blocked: webhook lock active.</error>');
-        $output->writeln(\sprintf(
-            '<comment>Locked by: %s | Reason: %s | Remaining: %ds</comment>',
-            $lockInfo['lockedByUser'] ?? 'unknown',
+
+        return \sprintf(
+            'Locked by: %s | Reason: %s | Remaining: %ds',
+            $lockInfo['lockedByUser'] ?? $lockInfo['lockedBy'] ?? 'unknown',
             $lockInfo['reason'] ?? 'N/A',
             $this->lockManager->getRemainingTime($host),
-        ));
-        $output->writeln('<info>CI/CD should retry after lock is released.</info>');
-
-        return true;
+        );
     }
 
     private function handleConsumePending(InputInterface $input, OutputInterface $output): int
@@ -262,15 +284,21 @@ final class FlatFileSyncCommand
             ));
         }
 
-        $hostsToExport = [] !== $hosts ? $hosts : [null];
-        foreach ($hostsToExport as $host) {
-            if ($this->isBlockedByWebhookLock($host, $output)) {
-                return Command::FAILURE;
-            }
-        }
+        $pendingHosts = [] !== $hosts ? $hosts : $this->flatFileSync->getHosts();
+        $lockedHosts = array_values(array_filter($pendingHosts, $this->lockManager->holdsAutomaticSync(...)));
+        $hostsToExport = array_values(array_diff($pendingHosts, $lockedHosts));
 
         // Clear flag before export to avoid losing flags written during export
         $this->deferredExportProcessor->clearPendingFlag();
+
+        if ([] !== $lockedHosts) {
+            $this->deferredExportProcessor->postpone($entityTypes, $lockedHosts);
+            if ([] === $hostsToExport) {
+                return $this->refuse('Export postponed', 'lock active', $lockedHosts, $output);
+            }
+
+            $this->reportLeftOutHosts($lockedHosts, 'lock active', $output);
+        }
 
         // Suppress the nested invocations' own output; emit a single summary here.
         $innerFormat = $this->agentMode ? 'agent' : 'text';
@@ -305,9 +333,10 @@ final class FlatFileSyncCommand
                 'tool' => 'pw:flat:sync',
                 'result' => 'passed',
                 'mode' => 'consume-pending',
-                'hosts' => $hosts,
+                'hosts' => $hostsToExport,
                 'entities' => $entityTypes,
                 'committed' => $committed,
+                ...$this->lockedHostsSummary($lockedHosts),
             ]);
         }
 
@@ -315,9 +344,21 @@ final class FlatFileSyncCommand
     }
 
     /**
+     * @param string[] $lockedHosts
+     *
+     * @return array{locked_hosts?: string[]}
+     */
+    private function lockedHostsSummary(array $lockedHosts): array
+    {
+        return [] !== $lockedHosts ? ['locked_hosts' => $lockedHosts] : [];
+    }
+
+    /**
+     * @param string[] $lockedHosts
+     *
      * @return array<string, mixed>
      */
-    private function buildSyncSummary(float $duration, string $mode): array
+    private function buildSyncSummary(float $duration, string $mode, array $lockedHosts): array
     {
         $imported = array_sum(array_column($this->counts, 'imported'));
         $exported = array_sum(array_column($this->counts, 'exported'));
@@ -339,6 +380,7 @@ final class FlatFileSyncCommand
             'deleted' => $deleted,
             'yaml_errors' => $this->counts['page']['yamlErrors'] ?? 0,
             'duration_ms' => (int) $duration,
+            ...$this->lockedHostsSummary($lockedHosts),
         ];
 
         // Import and report, never block: schema findings ride along without

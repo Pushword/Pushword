@@ -6,15 +6,19 @@ namespace Pushword\Flat\Tests\Service;
 
 use Override;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\TestWith;
 use Pushword\Core\BackgroundTask\BackgroundTaskDispatcherInterface;
 use Pushword\Core\Entity\Media;
 use Pushword\Core\Entity\Page;
+use Pushword\Flat\Messenger\ConsumePendingExportMessage;
 use Pushword\Flat\Service\DeferredExportProcessor;
 use ReflectionClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBus;
 use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Messenger\Stamp\DelayStamp;
 
 #[Group('integration')]
 final class DeferredExportProcessorTest extends KernelTestCase
@@ -282,11 +286,16 @@ final class DeferredExportProcessorTest extends KernelTestCase
     {
         $dispatcher = $this->createMock(BackgroundTaskDispatcherInterface::class);
         $dispatcher->expects(self::never())->method('dispatch');
+        $messageBus = $this->createMock(MessageBusInterface::class);
+        $messageBus->expects(self::once())
+            ->method('dispatch')
+            ->with(new ConsumePendingExportMessage(), [new DelayStamp(120_000)])
+            ->willReturn(new Envelope(new ConsumePendingExportMessage()));
 
         $processor = new DeferredExportProcessor(
             $this->tempDir,
             $dispatcher,
-            $this->messageBus,
+            $messageBus,
         );
 
         $processor->queue($this->createPage(1, 'example.com'), 'update');
@@ -309,5 +318,38 @@ final class DeferredExportProcessorTest extends KernelTestCase
         self::assertNotNull($flag);
         self::assertEqualsCanonicalizing(['page', 'media'], $flag['entityTypes']);
         self::assertEqualsCanonicalizing(['example.com', 'other.com'], $flag['hosts']);
+    }
+
+    /** With no debounce, a message handled at once would postpone itself for ever. */
+    #[TestWith([0, 60])]
+    #[TestWith([120, 120])]
+    public function testAPostponedExportIsTriedAgainLater(int $debounceDelay, int $expectedDelay): void
+    {
+        $messageBus = $this->createMock(MessageBusInterface::class);
+        $messageBus->expects(self::once())
+            ->method('dispatch')
+            ->with(new ConsumePendingExportMessage(), [new DelayStamp($expectedDelay * 1000)])
+            ->willReturn(new Envelope(new ConsumePendingExportMessage()));
+
+        $processor = new DeferredExportProcessor($this->tempDir, $this->backgroundTaskDispatcher, $messageBus, debounceDelay: $debounceDelay);
+        $processor->postpone(['page'], ['example.com']);
+
+        $pending = $processor->readPendingFlag();
+        self::assertNotNull($pending);
+        self::assertSame(['page'], $pending['entityTypes']);
+        self::assertSame(['example.com'], $pending['hosts']);
+        self::assertEqualsWithDelta(time() + $expectedDelay, $pending['dispatchAt'], 2);
+    }
+
+    /** A process starts at once: it would find the lock again, and start another. */
+    public function testWithoutMessengerAPostponedExportStartsNoProcess(): void
+    {
+        $dispatcher = $this->createMock(BackgroundTaskDispatcherInterface::class);
+        $dispatcher->expects(self::never())->method('dispatch');
+
+        $processor = new DeferredExportProcessor($this->tempDir, $dispatcher);
+        $processor->postpone(['page'], ['example.com']);
+
+        self::assertSame(['example.com'], $processor->readPendingFlag()['hosts'] ?? null);
     }
 }
