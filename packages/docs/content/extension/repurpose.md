@@ -59,7 +59,9 @@ your edits to the latest version.
 Open **Version history** to compare saved versions with one another or with the
 current carousel. Each slide that differs is drawn as it was and as it is, above the
 fields that changed. **Restore version** restores the full specification, including its
-source page and publishing settings, and archives the previous state. History
+source page and publishing settings, and archives the previous state. The history then
+says *Restored from version 3* until the next edit, and **Undo**, back in Studio, returns
+to the state you left. The label stays out of the specification and its exports. History
 includes edits from Studio, the API and flat-file imports. Versions reference media
 in the library. Deleting a carousel also deletes its history.
 

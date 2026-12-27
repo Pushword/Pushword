@@ -1,0 +1,7 @@
+{# Flash message: what it undoes is one more restoration, of the version just replaced. #}
+{{ 'newsletter.automation.history.restored'|trans }}
+<form method="post" class="d-inline" action="{{ path('admin_newsletter_automation_restore', {id: automation.id, version: replaced}) }}">
+  <input type="hidden" name="_token" value="{{ csrf_token('automation_restore_' ~ automation.id ~ '_' ~ replaced) }}">
+  <input type="hidden" name="revision" value="{{ automation.version }}">
+  <button type="submit" class="btn btn-link alert-link p-0 align-baseline text-decoration-underline">{{ 'newsletter.automation.history.undo'|trans }}</button>
+</form>

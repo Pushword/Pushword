@@ -47,11 +47,11 @@
           <label class="form-label" for="{{ name }}">{{ (name == 'version' ? 'newsletter.automation.history.saved' : 'newsletter.automation.history.compareWith')|trans }}</label>
           <select class="form-select" name="{{ name }}" id="{{ name }}">
             {% if name == 'compare' %}
-              <option value="">{{ 'newsletter.automation.history.current'|trans }}</option>
+              <option value="">{{ 'newsletter.automation.history.current'|trans }}{% if automation.restoredFrom %} · {{ 'newsletter.automation.history.restoredFrom'|trans({'%number%': automation.restoredFrom}) }}{% endif %}</option>
             {% endif %}
             {% for number, savedAt in versions %}
               <option value="{{ number }}"{% if revision and revision.version == number %} selected{% endif %}>
-                #{{ number }} · {{ savedAt|format_datetime('short', 'medium', timezone: timezone, locale: app.request.locale) }}
+                #{{ number }} · {{ savedAt|format_datetime('short', 'medium', timezone: timezone, locale: app.request.locale) }}{% if restorations[number] is defined %} · {{ 'newsletter.automation.history.restoredFrom'|trans({'%number%': restorations[number]}) }}{% endif %}
               </option>
             {% endfor %}
           </select>
@@ -119,7 +119,7 @@
       <p>{{ 'newsletter.automation.history.identical'|trans }}</p>
     {% endif %}
 
-    {% if differences or compared %}
+    {% if restorable %}
       <form class="pw-history-restore mt-4" method="post" action="{{ path('admin_newsletter_automation_restore', {id: automation.id, version: selected.version}) }}">
         <input type="hidden" name="_token" value="{{ csrf_token('automation_restore_' ~ automation.id ~ '_' ~ selected.version) }}">
         <input type="hidden" name="revision" value="{{ automation.version }}">

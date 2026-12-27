@@ -1,8 +1,10 @@
 ---
-title: 'internal links are prefetched on hover; compressed assets get their one-year cache on Apache and LiteSpeed; generated Open Graph images show the H1 as plain text; versions are compared block by block, and open to editors, like the carousel studio and the media multi-upload; the admin speaks the language chosen by each user, and accounts that never chose have to be reset where the site is not in English; pushword-deploy publish asks before deleting on production, and push can require a clean pushed branch; pw:page-scan uses up to four processes and may report more findings; the native HTML minifier has to be rebuilt'
+title: 'internal links are prefetched on hover; compressed assets get their one-year cache on Apache and LiteSpeed; generated Open Graph images show the H1 as plain text; versions are compared block by block, and open to editors, like the carousel studio and the media multi-upload; a restoration is saved as a version that says where it comes from, and new columns have to be created; the admin speaks the language chosen by each user, and accounts that never chose have to be reset where the site is not in English; pushword-deploy publish asks before deleting on production, and push can require a clean pushed branch; pw:page-scan uses up to four processes and may report more findings; the native HTML minifier has to be rebuilt'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
-run: pw:static
+run:
+  - doctrine:schema:update --force
+  - pw:static
 ---
 
 <!--
@@ -86,7 +88,16 @@ The template no longer reads `leftEntity`, `rightEntity` and `allVersions`. Requ
 
 `ROLE_EDITOR` now opens the version list and the comparison, takes passages back and restores
 a version whole; only `ROLE_PUSHWORD_ADMIN` erases a history. **Sites that keep versions from
-their editors:** refuse `VersionController` to them in a `kernel.controller` listener.
+their editors:** refuse `VersionController` and `PageVersionApiController` to them in a
+`kernel.controller` listener.
+
+## Restoring a version says so in the history
+
+Pages, snippets, carousels and automations now keep
+[where a restored version comes from](/extension/version#go-back-to-a-version), in a new column:
+run `php bin/console doctrine:schema:update --force`. Earlier restorations stay unlabelled.
+**Sites that override `list.html.twig` or `compare.html.twig` of Version, `studio.html.twig` or
+`history.html.twig` of Repurpose, or `automation_history.html.twig`:** copy the new templates.
 
 ## Editors open every screen the admin links them to
 

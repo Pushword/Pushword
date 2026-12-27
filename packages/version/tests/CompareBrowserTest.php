@@ -53,6 +53,31 @@ final class CompareBrowserTest extends AbstractPantherAdminTest
         self::assertSame("Intro stays here.\n\nThe old blue door.\n\n- Edited in Markdown", $this->storedContent($page));
     }
 
+    public function testRestoringAsksFirstAndIsUndoneFromItsMessage(): void
+    {
+        $page = $this->pageWithTwoVersions();
+        $client = $this->openComparison($page);
+        $client->request('GET', self::getContainer()->get('router')->generate('admin_version_list', ['type' => 'page', 'id' => $page->id]));
+        $shown = 'return document.getElementById("restore-version-modal").classList.contains("show") && document.activeElement?.dataset.bsDismiss === "modal"';
+
+        $this->scrollAndClick($client, 'form[data-version-load] button');
+        self::assertTrue($this->pollUntilTrue($client, $shown), 'the safe button has the focus');
+        self::assertSame(self::AFTER, $this->storedContent($page), 'nothing is restored before confirming');
+        $dialog = $client->executeScript('return document.getElementById("restore-version-modal").innerText');
+        self::assertIsString($dialog);
+        self::assertStringContainsString('This version will be online.', $dialog);
+        self::assertStringContainsString('The current version stays in the history.', $dialog);
+        self::assertTrue($client->executeScript('return document.getElementById("restore-version-date").textContent === document.querySelector("tr:has(form[data-version-load]) time").textContent'), 'the dialog names the version of its row');
+
+        $this->scrollAndClick($client, '#restore-version-confirm');
+        self::assertTrue($this->pollUntilTrue($client, 'return Boolean(document.querySelector("#flash-messages form"))'));
+        self::assertSame(self::BEFORE, $this->storedContent($page));
+
+        $this->scrollAndClick($client, '#flash-messages form button');
+        self::assertTrue($this->pollUntilTrue($client, 'return document.readyState === "complete" && document.querySelector("#flash-messages form")?.action.endsWith(arguments[0])', [$this->latestBut($page, 1)]));
+        self::assertSame(self::AFTER, $this->storedContent($page));
+    }
+
     public function testSavingOverSomeoneElsesChangeIsRefusedOnScreen(): void
     {
         $page = $this->pageWithTwoVersions();
@@ -101,6 +126,14 @@ final class CompareBrowserTest extends AbstractPantherAdminTest
         $entityManager->flush();
 
         return $page;
+    }
+
+    private function latestBut(Page $page, int $skipped): string
+    {
+        $versions = self::getContainer()->get(Versionner::class)->getVersions('page', (int) $page->id);
+        rsort($versions);
+
+        return $versions[$skipped];
     }
 
     private function openComparison(Page $page): Client

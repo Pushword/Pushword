@@ -1,0 +1,6 @@
+{# Asks through _restore_modal.html.twig. Without JavaScript, or from the API, it restores at once. #}
+<form method="post" action="{{ path('admin_version_load', {type: type, id: id, version: version}) }}" data-version-load="{{ version }}" data-version-effect="{{ effect|trans }}">
+  <input type="hidden" name="_token" value="{{ csrf_token('version_load_' ~ type ~ '_' ~ id) }}">
+  <input type="hidden" name="revision" value="{{ revision }}">
+  <button type="submit" class="{{ class }}" data-bs-toggle="modal" data-bs-target="#restore-version-modal">{{ label }}</button>
+</form>

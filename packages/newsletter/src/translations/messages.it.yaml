@@ -87,8 +87,10 @@ newsletter:
       restoreActive: "L’automazione sarà attiva."
       restorePaused: "L’automazione sarà in pausa."
       restored: "Versione ripristinata."
+      restoredFrom: "Ripristinata dalla versione %number%"
       saved: "Versione salvata"
       title: "Cronologia delle versioni"
+      undo: "Annulla"
       version: "Versione %number%"
     source:
       contact: "Evento di contatto"

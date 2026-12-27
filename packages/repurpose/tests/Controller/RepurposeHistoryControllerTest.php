@@ -158,6 +158,58 @@ final class RepurposeHistoryControllerTest extends WebTestCase
         self::assertSelectorTextContains('summary', 'View source of version 1');
     }
 
+    public function testARestorationSaysWhereItComesFromUntilTheNextEditAndCanBeUndone(): void
+    {
+        $post = $this->createPost('article');
+        $studio = '/admin/repurpose/studio/'.$post->id;
+        $second = [...$post->spec, 'caption' => 'Second'];
+        $this->save($studio.'/save', $second, $post->revision());
+
+        $this->client->request(Request::METHOD_GET, $studio.'/history');
+        self::assertSelectorTextNotContains('.versions', 'Restored from');
+        $this->client->submitForm('Restore version 1');
+        $this->client->followRedirect();
+        $undo = $this->client->getCrawler()->filter('form.studio-restored')->form();
+
+        $this->client->request(Request::METHOD_GET, $studio.'/history');
+        self::assertSelectorTextContains('.versions li:first-child', 'Restored from version 1');
+        self::assertSelectorCount(1, '.versions small');
+
+        $this->client->submit($undo);
+        self::assertResponseRedirects($studio, Response::HTTP_SEE_OTHER);
+        $restored = $this->entityManager()->find(SocialPost::class, $post->id);
+        self::assertInstanceOf(SocialPost::class, $restored);
+        self::assertSame($second, $restored->spec);
+        self::assertSame(2, $restored->restoredFrom);
+        self::assertArrayNotHasKey('restoredFrom', $restored->spec);
+
+        $this->save($studio.'/save', [...$second, 'caption' => 'Fifth'], $restored->revision());
+        $this->client->request(Request::METHOD_GET, $studio.'/history');
+        self::assertSame(
+            ['Restored from version 2', 'Restored from version 1'],
+            $this->client->getCrawler()->filter('.versions small')->each(static fn (Crawler $label): string => $label->text()),
+        );
+        self::assertSelectorNotExists('.versions li:first-child small');
+        self::assertNull($this->entityManager()->find(SocialPost::class, $post->id)?->restoredFrom);
+    }
+
+    public function testRestoringTheSameValuesWritesNothing(): void
+    {
+        $post = $this->createPost('article');
+        $studio = '/admin/repurpose/studio/'.$post->id;
+        $original = $post->spec;
+        $revision = $this->save($studio.'/save', [...$original, 'caption' => 'Second'], $post->revision());
+        $this->client->request(Request::METHOD_GET, $studio.'/history');
+        $form = $this->client->getCrawler()->selectButton('Restore version 1')->form();
+        $form['revision'] = $this->save($studio.'/save', $original, $revision);
+
+        $this->client->submit($form);
+        self::assertResponseRedirects($studio.'/history?version=1', Response::HTTP_SEE_OTHER);
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('[role="alert"]', 'These versions contain the same values.');
+        self::assertSame(3, $this->entityManager()->find(SocialPost::class, $post->id)?->version);
+    }
+
     public function testTheComparisonDistinguishesMissingAndEmptyValuesAndShowsTheRestoredStatus(): void
     {
         $post = $this->createPost('article');

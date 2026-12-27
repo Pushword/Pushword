@@ -12,6 +12,7 @@ use EasyCorp\Bundle\EasyAdminBundle\Config\Filters;
 use EasyCorp\Bundle\EasyAdminBundle\Controller\AbstractCrudController;
 use EasyCorp\Bundle\EasyAdminBundle\Field\DateTimeField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\TextField;
+use IntlDateFormatter;
 use Override;
 use Pushword\Version\Entity\VersionLog;
 use Pushword\Version\Versionner;
@@ -95,9 +96,21 @@ class VersionLogCrudController extends AbstractCrudController
         yield TextField::new('type', 'versionLogType');
         yield TextField::new('host', 'versionLogHost');
         yield TextField::new('action', 'versionAction')
-            ->formatValue(fn (string $value): string => $this->translator->trans('versionLogAction'.ucfirst($value)));
+            ->formatValue(fn (string $value, VersionLog $log): string => $this->actionLabel($log));
         yield TextField::new('editor', 'versionEditor')
             ->setTemplatePath('@PushwordVersion/field/actor.html.twig');
+    }
+
+    private function actionLabel(VersionLog $log): string
+    {
+        $savedAt = null === $log->restoredFrom ? null : $this->versionner->timestampOf($log->restoredFrom);
+        if (null === $savedAt) {
+            return $this->translator->trans('versionLogAction'.ucfirst($log->action));
+        }
+
+        $date = new IntlDateFormatter($this->translator->getLocale(), IntlDateFormatter::MEDIUM, IntlDateFormatter::SHORT)->format($savedAt);
+
+        return $this->translator->trans('versionRestoredFrom', ['%date%' => $date]);
     }
 
     /**

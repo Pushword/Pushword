@@ -12,6 +12,7 @@ use Doctrine\ORM\Event\PostUpdateEventArgs;
 use Doctrine\ORM\Events;
 use Doctrine\ORM\PersistentCollection;
 use Pushword\Core\Entity\Media;
+use Pushword\Core\Entity\SharedTrait\RestorableInterface;
 use Pushword\Version\Entity\ChangeLog;
 use Pushword\Version\MediaArchive\MediaArchive;
 use Stringable;
@@ -115,9 +116,15 @@ final class ChangeListener implements ResetInterface
         $entities = $event->getObjectManager();
         /** @var array<string, array{mixed, mixed}> $changeSet */
         $changeSet = $entities->getUnitOfWork()->getEntityChangeSet($entity);
+        $action = ChangeLog::UPDATED;
+        if ($entity instanceof RestorableInterface) {
+            $action = isset($changeSet['restoredFrom']) && null !== $entity->restoredFrom ? ChangeLog::RESTORED : $action;
+            unset($changeSet['restoredFrom']);
+        }
+
         $changes = $this->snapshot->differences($entities->getClassMetadata($entity::class), $changeSet);
         if ([] !== $changes) {
-            $this->add($entity, ChangeLog::UPDATED, $changes);
+            $this->add($entity, $action, $changes);
         }
     }
 

@@ -42,6 +42,7 @@ final class RepurposeHistoryController extends AbstractController
         return $this->render('@PushwordRepurpose/history.html.twig', [
             'post' => $post,
             'versions' => $versions,
+            'restorations' => $this->revisions->restorationsFor($post),
             'selected' => $selected,
             'compared' => $compared,
             'sizes' => [
@@ -64,7 +65,12 @@ final class RepurposeHistoryController extends AbstractController
             return $this->restoreFailed($selected, 'repurposeHistoryConflict');
         }
 
-        $post->spec = $selected->spec;
+        if ($selected->spec === $post->spec) {
+            return $this->restoreFailed($selected, 'repurposeHistoryNoChanges');
+        }
+
+        $replaced = $post->version;
+        $post->restore($selected);
 
         try {
             $this->entityManager->flush();
@@ -74,7 +80,7 @@ final class RepurposeHistoryController extends AbstractController
             return $this->restoreFailed($selected, 'repurposeHistoryPageConflict');
         }
 
-        $this->addFlash('repurpose_history_restored', 'repurposeHistoryRestored');
+        $this->addFlash('repurpose_history_restored', ['message' => 'repurposeHistoryRestored', 'replaced' => $replaced]);
 
         return $this->redirectToRoute('repurpose_studio', ['id' => $post->id], Response::HTTP_SEE_OTHER);
     }

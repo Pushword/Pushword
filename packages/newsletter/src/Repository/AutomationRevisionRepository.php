@@ -29,16 +29,17 @@ final class AutomationRevisionRepository extends ServiceEntityRepository
     public function snapshot(Automation $automation): AutomationRevision
     {
         $manager = $this->getEntityManager();
-        /** @var array{audience: ?int, name: string, enabled: bool, transactional: bool, omitPostalAddress: bool, source: string, triggerWhen: array<mixed>, hosts: string[], recipientWhen: array<mixed>, stopWhen: array<mixed>, activeFrom: DateTimeImmutable, updatedAt: DateTimeInterface} $settings */
+        /** @var array{audience: ?int, name: string, enabled: bool, transactional: bool, omitPostalAddress: bool, source: string, triggerWhen: array<mixed>, hosts: string[], recipientWhen: array<mixed>, stopWhen: array<mixed>, activeFrom: DateTimeImmutable, updatedAt: DateTimeInterface, restoredFrom: ?int} $settings */
         $settings = $manager->createQueryBuilder()
             ->select('IDENTITY(a.audience) AS audience, a.name, a.enabled, a.transactional, a.omitPostalAddress')
-            ->addSelect('a.source, a.triggerWhen, a.hosts, a.recipientWhen, a.stopWhen, a.activeFrom, a.updatedAt')
+            ->addSelect('a.source, a.triggerWhen, a.hosts, a.recipientWhen, a.stopWhen, a.activeFrom, a.updatedAt, a.restoredFrom')
             ->from(Automation::class, 'a')
             ->where('a.id = :id')
             ->setParameter('id', $automation->id)
             ->getQuery()->getSingleResult(AbstractQuery::HYDRATE_ARRAY);
         $savedAt = DateTimeImmutable::createFromInterface($settings['updatedAt']);
-        unset($settings['updatedAt']);
+        $restoredFrom = $settings['restoredFrom'];
+        unset($settings['updatedAt'], $settings['restoredFrom']);
         $settings['activeFrom'] = $settings['activeFrom']->format('Y-m-d H:i:s');
 
         /** @var list<Step> $steps */
@@ -51,7 +52,7 @@ final class AutomationRevisionRepository extends ServiceEntityRepository
             ->addOrderBy('s.id', 'ASC')
             ->getQuery()->getArrayResult();
 
-        return new AutomationRevision($automation, $automation->version, $savedAt, $settings, $steps);
+        return new AutomationRevision($automation, $automation->version, $savedAt, $settings, $steps, $restoredFrom);
     }
 
     /** @return array<int, DateTimeImmutable> */
@@ -67,6 +68,19 @@ final class AutomationRevisionRepository extends ServiceEntityRepository
             ->getQuery()->getArrayResult();
 
         return array_column($rows, 'savedAt', 'version');
+    }
+
+    /** @return array<int, int> version => the version it was restored from */
+    public function restorationsFor(Automation $automation): array
+    {
+        /** @var list<array{version: int, restoredFrom: int}> $rows */
+        $rows = $this->createQueryBuilder('r')
+            ->select('r.version, r.restoredFrom')
+            ->where('r.automation = :automation AND r.restoredFrom IS NOT NULL')
+            ->setParameter('automation', $automation)
+            ->getQuery()->getArrayResult();
+
+        return array_column($rows, 'restoredFrom', 'version');
     }
 
     public function findFor(Automation $automation, int $version): ?AutomationRevision

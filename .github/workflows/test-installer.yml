@@ -78,7 +78,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [base, api, flat, conversation, snippet]
+        profile: [base, api, flat, conversation, snippet, version]
 
     name: Partial install - ${{ matrix.profile }}
 

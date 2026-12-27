@@ -10,6 +10,7 @@ use Doctrine\ORM\Mapping as ORM;
 use Pushword\Core\Entity\SharedTrait\HostTrait;
 use Pushword\Core\Entity\SharedTrait\IdInterface;
 use Pushword\Core\Entity\SharedTrait\IdTrait;
+use Pushword\Core\Entity\SharedTrait\RestorableInterface;
 use Pushword\Core\Entity\SharedTrait\TimestampableTrait;
 use Pushword\Repurpose\Repository\SocialPostRepository;
 use Stringable;
@@ -33,7 +34,7 @@ use Stringable;
 #[ORM\Table(name: 'social_post')]
 #[ORM\UniqueConstraint(name: 'unique_social_post', columns: ['host', 'page', 'network'])]
 #[ORM\Index(name: 'idx_social_post_status', columns: ['status'])]
-class SocialPost implements IdInterface, Stringable
+class SocialPost implements IdInterface, RestorableInterface, Stringable
 {
     use HostTrait;
     use IdTrait;
@@ -42,6 +43,10 @@ class SocialPost implements IdInterface, Stringable
     #[ORM\Version]
     #[ORM\Column(type: Types::INTEGER, options: ['default' => 1])]
     public private(set) int $version = 1;
+
+    /** Beside the spec, which is exported: only the history of this site knows its numbers. */
+    #[ORM\Column(type: Types::INTEGER, nullable: true)]
+    public ?int $restoredFrom = null;
 
     #[ORM\Column(type: Types::STRING, length: 255)]
     public string $page = '';
@@ -84,6 +89,12 @@ class SocialPost implements IdInterface, Stringable
     public function __construct()
     {
         $this->initTimestampableProperties();
+    }
+
+    public function restore(SocialPostRevision $revision): void
+    {
+        $this->spec = $revision->spec;
+        $this->restoredFrom = $revision->version;
     }
 
     public function revision(): string

@@ -11,6 +11,7 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Pushword\Core\Entity\SharedTrait\IdInterface;
 use Pushword\Core\Entity\SharedTrait\IdTrait;
+use Pushword\Core\Entity\SharedTrait\RestorableInterface;
 use Pushword\Core\Entity\SharedTrait\TimestampableTrait;
 use Pushword\Newsletter\Repository\AutomationRepository;
 use Pushword\Newsletter\Segment\SegmentCriteria;
@@ -50,7 +51,7 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
 #[ORM\Entity(repositoryClass: AutomationRepository::class)]
 #[ORM\Table(name: 'newsletter_automation')]
 #[ValidTriggerWhen]
-class Automation implements IdInterface, Stringable
+class Automation implements IdInterface, RestorableInterface, Stringable
 {
     use IdTrait;
     use StableUtmIdentity;
@@ -59,6 +60,9 @@ class Automation implements IdInterface, Stringable
     #[ORM\Version]
     #[ORM\Column(type: Types::INTEGER, options: ['default' => 1])]
     public private(set) int $version = 1;
+
+    #[ORM\Column(type: Types::INTEGER, nullable: true)]
+    public ?int $restoredFrom = null;
 
     #[Assert\NotNull]
     #[ORM\ManyToOne(targetEntity: Audience::class)]

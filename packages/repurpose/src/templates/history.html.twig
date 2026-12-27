@@ -67,6 +67,7 @@
     .versions a:hover { background: var(--bg); text-decoration: underline; }
     .versions a[aria-current] { background: #eaf2ff; color: #084298; font-weight: 600; }
     time { font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .versions small { font-size: .8rem; font-weight: 400; }
     .comparison { container-type: inline-size; }
     .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: 1rem; }
     .toolbar label { font-size: .875rem; }
@@ -127,12 +128,13 @@
       <nav class="versions" aria-labelledby="versions-title">
         <h2 id="versions-title">{{ 'repurposeHistoryVersions'|trans }}</h2>
         <ul>
-          <li><span><strong>{{ 'repurposeHistoryCurrent'|trans }}</strong><time datetime="{{ post.updatedAt|date('c') }}">{{ post.updatedAt|format_datetime('medium', 'medium', locale: app.request.locale) }}</time></span></li>
+          <li><span><strong>{{ 'repurposeHistoryCurrent'|trans }}</strong><time datetime="{{ post.updatedAt|date('c') }}">{{ post.updatedAt|format_datetime('medium', 'medium', locale: app.request.locale) }}</time>{% if post.restoredFrom %}<small>{{ 'repurposeHistoryRestoredFrom'|trans({'%number%': post.restoredFrom}) }}</small>{% endif %}</span></li>
           {% for version, savedAt in versions %}
             <li>
               <a href="{{ path('repurpose_history_index', {id: post.id, version: version}) }}"{% if selected and version == selected.version %} aria-current="page"{% endif %}>
                 {{ 'repurposeHistoryVersion'|trans({'%number%': version}) }}
                 <time datetime="{{ savedAt|date('c') }}">{{ savedAt|format_datetime('medium', 'medium', locale: app.request.locale) }}</time>
+                {% if restorations[version] is defined %}<small>{{ 'repurposeHistoryRestoredFrom'|trans({'%number%': restorations[version]}) }}</small>{% endif %}
               </a>
             </li>
           {% endfor %}

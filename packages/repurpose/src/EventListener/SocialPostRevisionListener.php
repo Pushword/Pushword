@@ -27,8 +27,13 @@ final readonly class SocialPostRevisionListener
 
     public function preUpdate(SocialPost $post, PreUpdateEventArgs $event): void
     {
-        if ($event->hasChangedField('spec')) {
-            $post->updatedAt = new DateTime();
+        if (! $event->hasChangedField('spec')) {
+            return;
+        }
+
+        $post->updatedAt = new DateTime();
+        if (! $event->hasChangedField('restoredFrom')) {
+            $post->restoredFrom = null;
         }
     }
 
@@ -53,6 +58,7 @@ final readonly class SocialPostRevisionListener
             'post_id' => $post->id,
             'version' => $post->version - 1,
             'saved_at' => DateTimeImmutable::createFromInterface($savedAt),
+            'restored_from' => $changes['restoredFrom'][0] ?? null,
             'spec' => $changes['spec'][0],
         ], ['saved_at' => Types::DATETIME_IMMUTABLE, 'spec' => CompressedJsonType::NAME]);
         RevisionRetention::prune($connection, 'social_post_revision', 'post_id', (int) $post->id);

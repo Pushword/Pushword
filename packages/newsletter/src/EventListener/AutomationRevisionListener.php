@@ -10,6 +10,7 @@ use Doctrine\Bundle\DoctrineBundle\Attribute\AsEntityListener;
 use Doctrine\ORM\Event\OnFlushEventArgs;
 use Doctrine\ORM\Event\PostPersistEventArgs;
 use Doctrine\ORM\Events;
+use Doctrine\ORM\UnitOfWork;
 use Pushword\Core\Service\RevisionRetention;
 use Pushword\Newsletter\Entity\Automation;
 use Pushword\Newsletter\Entity\AutomationRevision;
@@ -50,20 +51,32 @@ final readonly class AutomationRevisionListener
             }
 
             $previous = $this->revisions->snapshot($automation);
-            if ([] === array_intersect_key($work->getEntityChangeSet($automation), $previous->settings) && $previous->matchesSteps()) {
+            $changes = $work->getEntityChangeSet($automation);
+            if ([] === array_intersect_key($changes, $previous->settings) && $previous->matchesSteps()) {
                 continue;
             }
 
             // Even two step-only edits in the same second must lock and advance the parent.
             $now = new DateTime();
-            $work->propertyChanged($automation, 'updatedAt', $automation->updatedAt, $now);
+            $this->record($work, $automation, 'updatedAt', $automation->updatedAt, $now);
             $automation->updatedAt = $now;
-            $work->setOriginalEntityProperty(spl_object_id($automation), 'updatedAt', $now);
+            if (null !== $automation->restoredFrom && ! isset($changes['restoredFrom'])) {
+                $this->record($work, $automation, 'restoredFrom', $automation->restoredFrom, null);
+                $automation->restoredFrom = null;
+            }
+
             $work->scheduleForUpdate($automation);
 
             $manager->persist($previous);
             $work->computeChangeSet($manager->getClassMetadata(AutomationRevision::class), $previous);
         }
+    }
+
+    /** Doctrine has already looked for changes by the time onFlush runs. */
+    private function record(UnitOfWork $work, Automation $automation, string $field, mixed $before, mixed $after): void
+    {
+        $work->propertyChanged($automation, $field, $before, $after);
+        $work->setOriginalEntityProperty(spl_object_id($automation), $field, $after);
     }
 
     public function postPersist(AutomationRevision $revision, PostPersistEventArgs $event): void

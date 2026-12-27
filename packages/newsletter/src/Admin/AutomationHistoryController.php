@@ -44,15 +44,18 @@ final class AutomationHistoryController extends AbstractController
         $version = $request->query->has('version') ? $request->query->getInt('version') : array_key_first($versions);
         $selected = null === $version ? null : $this->revision($automation, $version);
         $compared = '' === $request->query->getString('compare') ? null : $this->revision($automation, $request->query->getInt('compare'));
+        $current = $this->revisions->snapshot($automation);
 
         return $this->render('@PushwordNewsletter/admin/automation_history.html.twig', [
             'newsletterSection' => 'automation',
             'automation' => $automation,
             'versions' => $versions,
+            'restorations' => $this->revisions->restorationsFor($automation),
             'selected' => $selected,
             'compared' => $compared,
             'timezone' => $timezone->timezone->getName(),
-            'differences' => $selected instanceof AutomationRevision ? $this->differences($selected, $compared ?? $this->revisions->snapshot($automation)) : [],
+            'differences' => $selected instanceof AutomationRevision ? $this->differences($selected, $compared ?? $current) : [],
+            'restorable' => $selected instanceof AutomationRevision && ! $selected->matches($current),
         ], new Response(headers: ['Cache-Control' => 'no-store']));
     }
 
@@ -68,6 +71,11 @@ final class AutomationHistoryController extends AbstractController
             return $this->failed($selected, 'newsletter.automation.history.conflict');
         }
 
+        if ($selected->matches($this->revisions->snapshot($automation))) {
+            return $this->failed($selected, 'newsletter.automation.history.identical');
+        }
+
+        $replaced = $automation->version;
         $selected->restore($this->audience($selected));
         if (\count($validator->validate($automation)) > 0) {
             return $this->failed($selected, 'newsletter.automation.history.invalid');
@@ -79,7 +87,10 @@ final class AutomationHistoryController extends AbstractController
             return $this->failed($selected, 'newsletter.automation.history.conflict');
         }
 
-        $this->addFlash('success', 'newsletter.automation.history.restored');
+        $this->addFlash('success', $this->renderView('@PushwordNewsletter/admin/automation_restored.html.twig', [
+            'automation' => $automation,
+            'replaced' => $replaced,
+        ]));
 
         return $this->redirectToRoute('admin_newsletter_automation_edit', ['entityId' => $automation->id], Response::HTTP_SEE_OTHER);
     }

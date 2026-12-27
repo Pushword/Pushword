@@ -1,0 +1,33 @@
+{# One dialog for every form of _restore_form.html.twig: the button that opens it says which version. #}
+<div class="modal" id="restore-version-modal" tabindex="-1" aria-labelledby="restore-version-heading" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-body">
+        <h2 id="restore-version-heading" class="fs-5">{{ 'versionRestoreFull'|trans }}</h2>
+        <p class="small text-body-secondary"><time id="restore-version-date"></time></p>
+        <p class="mb-0"><strong id="restore-version-effect"></strong> {{ 'versionRestoreDescription'|trans }}</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">{{ 'versionCancel'|trans }}</button>
+        <button type="button" class="btn btn-danger" id="restore-version-confirm">{{ 'versionRestoreFull'|trans }}</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  const modal = document.getElementById('restore-version-modal')
+  let form = null
+  document.querySelectorAll('form[data-version-load]').forEach((element) => {
+    element.addEventListener('submit', (event) => event.preventDefault())
+  })
+  modal.addEventListener('show.bs.modal', (event) => {
+    form = event.relatedTarget.form
+    document.getElementById('restore-version-date').textContent = window.pwVersionLabel(form.dataset.versionLoad)
+    document.getElementById('restore-version-effect').textContent = form.dataset.versionEffect
+  })
+  modal.addEventListener('shown.bs.modal', () => modal.querySelector('[data-bs-dismiss="modal"]').focus())
+  // submit() skips the listener above.
+  document.getElementById('restore-version-confirm').addEventListener('click', () => form.submit())
+})()
+</script>

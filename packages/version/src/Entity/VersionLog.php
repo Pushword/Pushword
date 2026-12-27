@@ -50,6 +50,10 @@ class VersionLog
     #[ORM\Column(type: Types::STRING, length: 64, nullable: true)]
     public ?string $version = null;
 
+    /** The version a restoration took back; null on the rows older releases wrote, whose `version` it was. */
+    #[ORM\Column(type: Types::STRING, length: 64, nullable: true)]
+    public ?string $restoredFrom = null;
+
     /** One of the ACTION_* constants. */
     #[ORM\Column(type: Types::STRING, length: 20)]
     public string $action = self::ACTION_UPDATED;

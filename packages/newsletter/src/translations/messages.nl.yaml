@@ -87,8 +87,10 @@ newsletter:
       restoreActive: "Na het herstellen is de automatisering actief."
       restorePaused: "Na het herstellen is de automatisering gepauzeerd."
       restored: "Versie hersteld."
+      restoredFrom: "Hersteld vanaf versie %number%"
       saved: "Opgeslagen versie"
       title: "Versiegeschiedenis"
+      undo: "Ongedaan maken"
       version: "Versie %number%"
     source:
       contact: "Contactgebeurtenis"

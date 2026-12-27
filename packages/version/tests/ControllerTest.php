@@ -150,7 +150,7 @@ final class ControllerTest extends AbstractAdminTestClass
         self::assertSelectorTextContains('tbody', 'Archive test edit');
         self::assertSelectorTextContains('tbody', 'admin@example.tld');
         self::assertSelectorExists('tbody .badge');
-        self::assertSelectorTextContains('tbody button[type="submit"]', 'Restore #3');
+        self::assertSelectorTextContains('tbody button[type="submit"]', 'Restore #2');
 
         $editUrl = $this->generateAdminUrl('admin_page_edit', ['id' => $id]);
         $client->request(Request::METHOD_GET, $editUrl);

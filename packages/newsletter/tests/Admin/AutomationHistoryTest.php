@@ -156,6 +156,50 @@ final class AutomationHistoryTest extends AbstractNewsletterTestCase
         self::assertSelectorNotExists('#main form[method="post"]');
     }
 
+    public function testARestorationSaysWhereItComesFromUntilTheNextEditAndCanBeUndone(): void
+    {
+        $this->loginEditor();
+        $automation = $this->createAutomation($this->createAudience(), [['delay' => 10, 'subject' => 'First']]);
+        $step = $automation->getStep(0);
+        self::assertNotNull($step);
+        $step->subject = 'Second';
+        $this->entityManager->flush();
+
+        $history = '/admin/newsletter/automation/'.$automation->id.'/history';
+        $this->client->request(Request::METHOD_GET, $history);
+        self::assertSelectorTextNotContains('#main', 'Restored from');
+        $stale = $this->client->getCrawler()->selectButton('Restore version 1')->form();
+        $this->client->submit($stale);
+        $this->client->followRedirect();
+        $undo = $this->client->getCrawler()->filter('#flash-messages form')->form();
+        self::assertSame(1, $this->reload($automation)->restoredFrom);
+
+        $this->client->request(Request::METHOD_GET, $history);
+        self::assertSelectorTextContains('#compare option[value=""]', 'Current version · Restored from version 1');
+        $stale['revision'] = '3';
+        $this->client->submit($stale);
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('#flash-messages', 'These versions are identical');
+        self::assertSame(3, $this->reload($automation)->version);
+
+        $this->client->submit($undo);
+        self::assertResponseRedirects('/admin/newsletter/automation/'.$automation->id.'/edit', Response::HTTP_SEE_OTHER);
+        $undone = $this->reload($automation);
+        self::assertSame(['Second', 2, 4], [$undone->getStep(0)?->subject, $undone->restoredFrom, $undone->version]);
+
+        // Only a step changes: the automation itself has nothing else to write.
+        $step = $undone->getStep(0);
+        self::assertNotNull($step);
+        $step->subject = 'Fifth';
+        $this->entityManager->flush();
+        self::assertNull($this->reload($automation)->restoredFrom);
+        $crawler = $this->client->request(Request::METHOD_GET, $history);
+        self::assertSelectorTextSame('#compare option[value=""]', 'Current version');
+        self::assertStringEndsWith('Restored from version 2', $crawler->filter('#version option[value="4"]')->text());
+        self::assertStringEndsWith('Restored from version 1', $crawler->filter('#version option[value="3"]')->text());
+        self::assertStringNotContainsString('Restored', $crawler->filter('#version option[value="2"]')->text());
+    }
+
     public function testAnEditedEmailIsReadAsItsSubscribersSeeIt(): void
     {
         $this->loginEditor();

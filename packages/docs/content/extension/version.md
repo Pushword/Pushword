@@ -48,8 +48,21 @@ meantime, your save is refused rather than overwriting theirs. **Go back to this
 restores the whole page.
 
 Whoever can edit a page or a snippet can compare its versions, take passages back and go
-back to any version whole (`ROLE_EDITOR`): the state it replaces stays in the history.
-Erasing the history takes `ROLE_PUSHWORD_ADMIN`.
+back to any version whole (`ROLE_EDITOR`). Erasing the history takes `ROLE_PUSHWORD_ADMIN`.
+
+### Go back to a version
+
+A confirmation says what visitors will see: the page online, unpublished, on hold, or
+still offline. The restoration is then saved as a new version, on top of the history. It
+names who restored, and reads *Restored from the version of 12 March at 14:05* in place of
+the edit message, with a link to that version as long as it is kept. The version you leave
+stays in the history, and **Undo** in the message that follows goes back to it. The label
+goes with the next save. If someone saves in the meantime, nothing is restored.
+
+Taking a single block back is an ordinary edit and carries no label.
+
+Through the [API](/extension/api#version-history), list the versions of a page and restore
+one with `If-Match`.
 
 Restoring leaves the page's current relations (main image, parent, translations and
 inherited-from page) unchanged. Restoring an older slug creates no redirect from the
@@ -97,7 +110,8 @@ editor. Use a configured mail transport to send review links automatically.
 
 Every create, update and restore is also recorded, with its author, in the
 `version_log` table, shown newest first in the read-only **Activity log** admin page
-(filters: type, editor, action, host). The author is empty for `pw:flat:sync` and other
+(filters: type, editor, action, host). A restore also gives the date of the version it
+took back. The author is empty for `pw:flat:sync` and other
 CLI writes. [`pw:version:prune`](#retention) drops the entries of deleted pages; the others
 stay until you clear them:
 
@@ -171,5 +185,5 @@ Besides the journal entries and archived media past their retention, it:
 
 ### With [Flat](/extension/flat)
 
-Versioning works alongside flat files; restoring a version needs the admin. Without it,
-use Git history.
+Versioning works alongside flat files; restoring a version needs the admin or the
+[API](/extension/api#version-history). Without them, use Git history.

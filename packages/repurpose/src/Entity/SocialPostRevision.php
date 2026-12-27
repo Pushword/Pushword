@@ -27,6 +27,9 @@ class SocialPostRevision
     #[ORM\Column(name: 'saved_at', type: Types::DATETIME_IMMUTABLE)]
     public DateTimeImmutable $savedAt;
 
+    #[ORM\Column(type: Types::INTEGER, nullable: true)]
+    public ?int $restoredFrom = null;
+
     /** @var array<string, mixed> */
     #[ORM\Column(type: CompressedJsonType::NAME)]
     public array $spec;

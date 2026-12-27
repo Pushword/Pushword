@@ -20,8 +20,9 @@ final class MonorepoValidationTest extends TestCase
         }
 
         yield 'admin list pins' => ['admin', '1.0.166', '1.0.167'];
-        foreach (['newsletter', 'repurpose', 'version'] as $bundle) {
-            yield $bundle.' revision retention' => [$bundle, '1.0.164', '1.0.165'];
+        yield 'version revision retention' => ['version', '1.0.164', '1.0.165'];
+        foreach (['newsletter', 'repurpose'] as $bundle) {
+            yield $bundle.' restorable versions' => [$bundle, '1.0.184', '1.0.185'];
         }
     }
 

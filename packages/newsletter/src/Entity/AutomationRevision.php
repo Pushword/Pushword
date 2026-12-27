@@ -40,7 +40,16 @@ class AutomationRevision
         public private(set) array $settings,
         #[ORM\Column(type: AutomationRevisionJsonType::NAME)]
         public private(set) array $steps,
+        #[ORM\Column(type: Types::INTEGER, nullable: true)]
+        public private(set) ?int $restoredFrom = null,
     ) {
+    }
+
+    /** Whether the automation is back to this version, or never left it. */
+    public function matches(self $current): bool
+    {
+        return array_all($current->settings, fn (mixed $value, string $key): bool => $value === $this->settings[$key])
+            && $this->matchesSteps();
     }
 
     public function matchesSteps(): bool
@@ -66,6 +75,7 @@ class AutomationRevision
     public function restore(?Audience $audience): void
     {
         $automation = $this->automation;
+        $automation->restoredFrom = $this->version;
         $automation->audience = $audience;
         $automation->name = $this->settings['name'];
         $automation->enabled = $this->settings['enabled'];

@@ -33,6 +33,19 @@ final class SocialPostRevisionRepository extends ServiceEntityRepository
         return array_column($rows, 'savedAt', 'version');
     }
 
+    /** @return array<int, int> version => the version it was restored from */
+    public function restorationsFor(SocialPost $post): array
+    {
+        /** @var list<array{version: int, restoredFrom: int}> $rows */
+        $rows = $this->createQueryBuilder('revision')
+            ->select('revision.version', 'revision.restoredFrom')
+            ->where('revision.post = :post AND revision.restoredFrom IS NOT NULL')
+            ->setParameter('post', $post)
+            ->getQuery()->getArrayResult();
+
+        return array_column($rows, 'restoredFrom', 'version');
+    }
+
     public function findFor(SocialPost $post, int $version): ?SocialPostRevision
     {
         return $version < $post->version ? $this->findOneBy(['post' => $post, 'version' => $version]) : null;

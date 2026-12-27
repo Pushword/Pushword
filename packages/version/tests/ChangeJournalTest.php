@@ -18,6 +18,8 @@ use Pushword\Conversation\Entity\Review;
 use Pushword\Core\Entity\Media;
 use Pushword\Core\Entity\Page;
 use Pushword\Core\Service\MediaStorageAdapter;
+use Pushword\Repurpose\Entity\SocialPost;
+use Pushword\Repurpose\Entity\SocialPostRevision;
 use Pushword\Version\Change\ChangeJournal;
 use Pushword\Version\Change\ChangeRestorer;
 use Pushword\Version\Change\EntitySnapshot;
@@ -65,6 +67,35 @@ final class ChangeJournalTest extends AbstractAdminTestClass
         self::assertSame('After', $user->username);
         self::assertSame(ChangeLog::RESTORED, $this->last()->action);
         self::assertFalse($this->restorer()->restore($log), 'the subject changed since');
+    }
+
+    public function testGoingBackToACarouselVersionIsJournaledAsARestoration(): void
+    {
+        $post = new SocialPost();
+        $post->host = 'journal-restore.example';
+        $post->spec = ['page' => 'article', 'network' => 'linkedin', 'format' => 'linkedin-4-5', 'slides' => [['title' => 'First']]];
+
+        $this->em->persist($post);
+        $this->em->flush();
+        $this->actAs('boss@example.test');
+        $post->spec = [...$post->spec, 'caption' => 'Second'];
+        $this->em->flush();
+        self::assertSame(ChangeLog::UPDATED, $this->last()->action);
+
+        $first = $this->em->getRepository(SocialPostRevision::class)->findFor($post, 1);
+        self::assertNotNull($first);
+        $post->restore($first);
+        $this->em->flush();
+        self::assertSame(ChangeLog::RESTORED, $this->last()->action);
+        self::assertArrayNotHasKey('restoredFrom', $this->last()->changes());
+
+        $post->spec = [...$post->spec, 'caption' => 'Third'];
+        $this->em->flush();
+        self::assertSame(ChangeLog::UPDATED, $this->last()->action);
+        self::assertArrayNotHasKey('restoredFrom', $this->last()->changes());
+
+        $this->em->remove($post);
+        $this->em->flush();
     }
 
     public function testNothingIsWrittenWithoutATeamMember(): void

@@ -37,9 +37,10 @@
   <a class="btn btn-secondary" href="{{ editUrl }}">
     <i class="fa fa-pen-to-square" aria-hidden="true"></i> {{ (type == 'snippet' ? 'versionEditSnippet' : 'versionEditPage')|trans }}
   </a>
-  <button type="button" class="btn btn-secondary" data-bs-toggle="modal" data-bs-target="#restore-version-modal">
-    <i class="fa fa-undo" aria-hidden="true"></i> {{ 'versionRestoreFull'|trans }}
-  </button>
+  {% if versionLeft != current %}
+    {% set label %}<i class="fa fa-undo" aria-hidden="true"></i> {{ 'versionRestoreFull'|trans }}{% endset %}
+    {{ include('@PushwordVersion/_restore_form.html.twig', {type: type, id: entity.id, version: versionLeft, revision: revision, effect: effect, class: 'btn btn-secondary', label: label}, with_context: false) }}
+  {% endif %}
 {% endblock %}
 
 {% block content_title %}
@@ -58,7 +59,12 @@
           <a href="{{ path('admin_version_compare', {type: type, id: entity.id, versionLeft: version, versionRight: versionRight}) }}"{% if version == versionLeft %} aria-current="true"{% endif %}>
             <time class="fw-semibold" data-version-id="{{ version }}">{{ version|slice(0, 13) }}</time>
             <span class="d-block small text-body-secondary">{{ editor ?: 'versionEditorUnknown'|trans }}</span>
-            {% if metadata.editMessage|default('') %}<span class="d-block small">{{ metadata.editMessage }}</span>{% endif %}
+            {% if version == current %}<span class="badge text-bg-success">{{ 'versionCurrent'|trans }}</span>{% endif %}
+            {% if metadata.restoredFrom|default('') %}
+              <span class="d-block small">{{ include('@PushwordVersion/_restored_from.html.twig', {source: metadata.restoredFrom, url: null}, with_context: false) }}</span>
+            {% elseif metadata.editMessage|default('') %}
+              <span class="d-block small">{{ metadata.editMessage }}</span>
+            {% endif %}
             {% if metadata.holdPublicationAt|default(null) %}<span class="badge bg-warning text-dark">{{ 'versionHold'|trans }}</span>{% endif %}
           </a>
         </li>
@@ -138,22 +144,7 @@
   </div>
 </div>
 
-<div class="modal" id="restore-version-modal" tabindex="-1" aria-labelledby="restore-version-heading" aria-hidden="true">
-  <div class="modal-dialog">
-    <form class="modal-content" method="post" id="restore-version-form" action="{{ path('admin_version_load', {type: type, id: entity.id, version: versionLeft}) }}">
-      <div class="modal-body">
-        <h2 id="restore-version-heading" class="fs-5">{{ 'versionRestoreFull'|trans }}</h2>
-        <p class="small text-body-secondary"><time data-version-id="{{ versionLeft }}">{{ versionLeft|slice(0, 13) }}</time></p>
-        <p class="mb-0">{{ 'versionRestoreDescription'|trans }}</p>
-        <input type="hidden" name="_token" value="{{ csrf_token('version_load_' ~ type ~ '_' ~ entity.id) }}">
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">{{ 'versionCancel'|trans }}</button>
-        <button type="submit" class="btn btn-danger">{{ 'versionRestoreFull'|trans }}</button>
-      </div>
-    </form>
-  </div>
-</div>
+{{ include('@PushwordVersion/_restore_modal.html.twig', with_context: false) }}
 {% endblock %}
 
 {% block body_javascript %}
@@ -355,9 +346,6 @@
 
   window.addEventListener('beforeunload', (event) => {
     if (!leaving && differs(current(), config.after)) event.preventDefault()
-  })
-  document.getElementById('restore-version-modal')?.addEventListener('shown.bs.modal', (event) => {
-    event.target.querySelector('[data-bs-dismiss="modal"]').focus()
   })
 })()
 </script>

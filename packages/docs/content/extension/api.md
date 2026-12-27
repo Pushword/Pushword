@@ -130,7 +130,7 @@ action --json "$(jq -nc --arg token "$token" '{_token: $token}')" \
 | --- | --- |
 | Inline weight or tags | Read `page_inline_ID` in the page list, POST `_token`, `field`, `value` to `/api/admin/page/ID/inline-update`. |
 | Full page preview | Read `page-preview-ID` in the edit form, POST JSON with `mainContent`, `title` or `h1` and an `X-CSRF-Token` header to `/api/admin/page/ID/preview`. |
-| History and reviews | Read `/api/admin/version/page/ID/list` or `/api/admin/version/page-reviews/ID` and use the returned forms. |
+| History and reviews | For pages, use the [version history](#version-history). Read `/api/admin/version/snippet/ID/list` or `/api/admin/version/page-reviews/ID` and use the returned forms. |
 | Upload media | Read `media_multi_upload` from `/api/admin/multi-upload`, POST it as `_token` with `file` to `/api/admin/multi-upload/upload`. |
 | Users and access | Use `/api/admin/user`, `/api/admin/user/new`, `/api/admin/api-access` and the returned impersonation and revocation forms. |
 | Templates | Start at `/api/admin/template/list` or `/api/admin/template/create`. |
@@ -432,6 +432,36 @@ With `delete_strategy: soft` the page is also unpublished (kept out of listings 
 sitemaps). Soft delete does not preserve the body — use the
 [Version](/extension/version) extension if you need the old content back.
 
+### Version history
+
+With [Version](/extension/version) installed, `GET /api/pages/{id}/versions` lists the
+saved versions of a page, newest first (`page`, `per_page`). `{id}` is the numeric page id.
+A named token needs the Version section or full admin access.
+
+```json
+{
+  "items": [
+    {
+      "version": "6931a2f04c1de_…",
+      "savedAt": "2026-12-04T14:21:52+01:00",
+      "editor": "editor@example.com",
+      "action": "restored",
+      "editMessage": "",
+      "current": true,
+      "restoredFrom": {"version": "692f0b1e7a2c4_…", "savedAt": "2026-12-02T16:52:14+01:00"}
+    }
+  ],
+  "total": 12, "page": 1, "per_page": 25
+}
+```
+
+`action` is `created`, `updated` or `restored`, and `null` once the activity log was
+cleared. No version is `current` while a co-editing session has text that none holds yet.
+
+`POST /api/pages/{id}/versions/{version}/restore` goes back to a version, its publication
+date and hold included. Send the `ETag` of the list as `If-Match`. The answer holds the new
+`version` and `revision`: to undo, restore the version that was `current`.
+
 ### Search
 
 ```bash
@@ -719,6 +749,6 @@ curl -H "Authorization: Bearer $TOKEN" \
 | `401`  | Missing or invalid token                                            |
 | `403`  | Token valid but user lacks `ROLE_EDITOR`                            |
 | `404`  | Resource not found                                                  |
-| `409`  | Slug already exists (create) or revision mismatch (`revision_mismatch`) |
+| `409`  | Slug already exists (create, version restore) or revision mismatch (`revision_mismatch`) |
 | `422`  | `validation` (constraint violations) or `patch_failed` (find not_found/ambiguous) |
 | `428`  | Missing `If-Match` header on a write                                |

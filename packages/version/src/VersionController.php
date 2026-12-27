@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Pushword\Version;
 
+use DateTimeImmutable;
+use DateTimeInterface;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Doctrine\ORM\OptimisticLockException;
 use EasyCorp\Bundle\EasyAdminBundle\Attribute\AdminRoute;
 use EasyCorp\Bundle\EasyAdminBundle\Contracts\Provider\AdminContextProviderInterface;
 use Exception;
@@ -120,6 +124,9 @@ class VersionController extends AbstractController
             'entity' => $entity,
             'versions' => $versions,
             'editors' => array_map($this->editorIn(...), $versions),
+            'current' => $this->currentVersion($type, $entity),
+            'effects' => array_map(fn (array $metadata): string => $this->restoreEffect($entity, $metadata), $versions),
+            'revision' => $this->revisions->compute($entity),
             'editUrl' => $this->generateUrl(self::TYPES[$type]['editRoute'], ['entityId' => $id]),
         ]);
     }
@@ -141,6 +148,8 @@ class VersionController extends AbstractController
             'versions' => $versions,
             'versionLeft' => $versionLeft,
             'versionRight' => $versionRight,
+            'current' => $this->currentVersion($type, $entity),
+            'effect' => $this->restoreEffect($entity, $versions[$versionLeft] ?? []),
             'leftEditor' => $this->editorIn($versions[$versionLeft] ?? []),
             'rightEditor' => 'current' === $versionRight
                 ? ($entity instanceof Page ? $entity->editedBy?->getUserIdentifier() : null)
@@ -285,6 +294,50 @@ class VersionController extends AbstractController
         return $metadata['editedBy']['username'] ?? null;
     }
 
+    private function currentVersion(string $type, object $entity): ?string
+    {
+        \assert($entity instanceof IdInterface);
+
+        return $this->versionner->currentVersion($type, $entity);
+    }
+
+    /**
+     * What going back to a version does to the page visitors see, as a translation key.
+     *
+     * @param SnapshotMetadata $metadata
+     */
+    private function restoreEffect(object $entity, array $metadata): string
+    {
+        if (! $entity instanceof Page) {
+            return 'versionRestoreLive';
+        }
+
+        $target = new Page(false);
+        $target->publishedAt = $this->dateIn($metadata, 'publishedAt', $entity->publishedAt);
+        $target->holdPublicationAt = $this->dateIn($metadata, 'holdPublicationAt', $entity->holdPublicationAt);
+
+        return match (true) {
+            ! $target->isPublished() => $entity->isPublished() ? 'versionRestoreUnpublishes' : 'versionRestoreStaysOffline',
+            $target->isHoldPublication() => 'versionRestoreHolds',
+            default => $entity->isPublished() ? 'versionRestoreLive' : 'versionRestorePublishes',
+        };
+    }
+
+    /**
+     * A snapshot older than the field leaves the page as it is.
+     *
+     * @param SnapshotMetadata                  $metadata
+     * @param 'holdPublicationAt'|'publishedAt' $field
+     */
+    private function dateIn(array $metadata, string $field, ?DateTimeInterface $current): ?DateTimeInterface
+    {
+        if (! \array_key_exists($field, $metadata)) {
+            return $current;
+        }
+
+        return null === $metadata[$field] ? null : new DateTimeImmutable($metadata[$field]);
+    }
+
     /**
      * Open the compare view from the page list or edit form. Fall back to the
      * version list when the entity has no history yet.
@@ -314,12 +367,35 @@ class VersionController extends AbstractController
     public function loadVersion(Request $request, string $type, string $id, string $version): RedirectResponse
     {
         $this->assertCsrfToken($request, 'version_load_'.$type.'_'.$id);
-        $this->versionner->loadVersion($type, $id, $version);
+        $entity = $this->versionner->find($type, $id);
+        $revision = $request->request->get('revision');
+        if (null !== $revision && $revision !== $this->revisions->compute($entity)) {
+            return $this->restoreRefused($request, $type, $id, 'versionRestoreConflict');
+        }
 
-        // Restores don't write a new snapshot, so record the action explicitly.
-        $this->logActivity($request, $type, $id, $version, VersionLog::ACTION_RESTORED);
+        try {
+            $replaced = $this->versionner->loadVersion($type, $id, $version, $this->getUser()?->getUserIdentifier());
+        } catch (OptimisticLockException) {
+            return $this->restoreRefused($request, $type, $id, 'versionRestoreConflict');
+        } catch (UniqueConstraintViolationException) {
+            return $this->restoreRefused($request, $type, $id, 'versionRestoreSlugTaken');
+        }
+
+        $this->getFlashBagFromRequest($request)->add('success', $this->renderView('@PushwordVersion/_restored.html.twig', [
+            'type' => $type,
+            'id' => $id,
+            'replaced' => $replaced,
+            'revision' => $this->revisions->compute($entity),
+        ]));
 
         return $this->redirectToEdit($type, (int) $id);
+    }
+
+    private function restoreRefused(Request $request, string $type, string $id, string $message): RedirectResponse
+    {
+        $this->getFlashBagFromRequest($request)->add('warning', $this->translator->trans($message));
+
+        return $this->redirectToRoute('admin_version_list', ['type' => $type, 'id' => $id]);
     }
 
     /** Looks the entity up after the write, so the entry reflects its current content and host. */

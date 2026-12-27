@@ -33,7 +33,7 @@ use Symfony\Component\Serializer\SerializerInterface;
 use UnexpectedValueException;
 
 /**
- * @phpstan-type SnapshotMetadata array{h1?: string, title?: string, name?: string, slug?: string, editMessage?: string|null, holdPublicationAt?: string|null, editedBy?: array{username?: string}}
+ * @phpstan-type SnapshotMetadata array{h1?: string, title?: string, name?: string, slug?: string, editMessage?: string|null, publishedAt?: string|null, holdPublicationAt?: string|null, editedBy?: array{username?: string}, restoredFrom?: string}
  */
 #[AsDoctrineListener(event: Events::postPersist)]
 #[AsDoctrineListener(event: Events::postUpdate)]
@@ -42,6 +42,14 @@ class Versionner
     private readonly Filesystem $fileSystem;
 
     public static bool $version = true;
+
+    /**
+     * The restoration being flushed: what it writes, the state it replaces, the version
+     * it takes back and who asked for it.
+     *
+     * @var array{entity: object, replaced: string, replacedEditor: ?string, from: string, editor: ?string}|null
+     */
+    private ?array $restoration = null;
 
     public function __construct(
         private readonly string $storageDir,
@@ -104,6 +112,24 @@ class Versionner
 
         \assert($entity instanceof IdInterface); // every versionable type uses IdTrait
         $credentials = ApiTokenCredentials::fromRequest($this->requests?->getMainRequest());
+        $restoration = $this->restoration;
+        if (null !== $restoration && $restoration['entity'] === $entity) {
+            // A collaborative session only saves its checkpoints: what it wrote since is
+            // in no version yet.
+            $this->archive($type, (int) $entity->id, $restoration['replaced'], $restoration['replacedEditor']);
+            $this->createVersion(
+                $type,
+                $entity,
+                VersionLog::ACTION_RESTORED,
+                $this->revisions->serialize($entity),
+                $restoration['editor'],
+                $credentials,
+                $restoration['from'],
+            );
+
+            return;
+        }
+
         if (true === $this->liveWrite?->isActive($entity)) {
             $previous = $this->liveWrite->previousPage();
             if (null !== $previous) {
@@ -133,30 +159,39 @@ class Versionner
         return null;
     }
 
-    private function createVersion(string $type, IdInterface $entity, string $action, string $jsonContent, ?string $editor, ?ApiTokenCredentials $credentials = null): void
+    private function createVersion(string $type, IdInterface $entity, string $action, string $jsonContent, ?string $editor, ?ApiTokenCredentials $credentials = null, ?string $restoredFrom = null): void
     {
-        $id = (int) $entity->id;
-        $hash = sha1($jsonContent);
+        $version = $this->archive($type, (int) $entity->id, $jsonContent, $credentials?->actorLabel() ?? $editor, $restoredFrom);
+        if (null !== $version) {
+            $this->logActivity($type, $entity, $version, $action, $editor, $credentials, $restoredFrom);
+        }
+    }
 
-        // Idempotency: if the most recent snapshot already carries this hash,
-        // the entity's column-mapped state did not change. Skip writing a
-        // duplicate (e.g. flushes triggered by listeners that don't actually
-        // change a column).
+    /**
+     * Idempotent: if the most recent snapshot already carries this hash, the entity's
+     * column-mapped state did not change. Skip writing a duplicate (e.g. flushes
+     * triggered by listeners that don't actually change a column).
+     *
+     * @return string|null the version written, if any
+     */
+    private function archive(string $type, int $id, string $jsonContent, ?string $editor, ?string $restoredFrom = null): ?string
+    {
+        $hash = sha1($jsonContent);
         $latest = $this->getLatestVersion($type, $id);
         if (null !== $latest && str_ends_with($latest, '_'.$hash)) {
-            return;
+            return null;
         }
 
-        $filename = $this->buildVersionFilename($hash);
-        $snapshot = $this->snapshotWithEditor($jsonContent, $credentials?->actorLabel() ?? $editor);
+        $version = $this->buildVersionFilename($hash);
+        $snapshot = $this->snapshotWithProvenance($jsonContent, $editor, $restoredFrom);
         $this->fileSystem->dumpFile(
-            $this->getVersionFile($type, $id, $filename),
+            $this->getVersionFile($type, $id, $version),
             gzencode($snapshot, 1) ?: $snapshot,
         );
 
         $this->pruneOldVersions($type, $id);
 
-        $this->logActivity($type, $entity, $filename, $action, $editor, $credentials);
+        return $version;
     }
 
     /**
@@ -166,12 +201,13 @@ class Versionner
      * UnitOfWork. Title/host are denormalized so the admin journal renders
      * without reopening snapshot files or hydrating the entity.
      */
-    public function logActivity(string $type, IdInterface $entity, ?string $version, string $action, ?string $editor, ?ApiTokenCredentials $credentials = null): void
+    public function logActivity(string $type, IdInterface $entity, ?string $version, string $action, ?string $editor, ?ApiTokenCredentials $credentials = null, ?string $restoredFrom = null): void
     {
         $this->entityManager->getConnection()->insert('version_log', [
             'type' => $type,
             'entity_id' => (int) $entity->id,
             'version' => $version,
+            'restored_from' => $restoredFrom,
             'action' => $action,
             'editor' => $editor,
             'api_actor' => $credentials?->actorLabel(),
@@ -212,23 +248,26 @@ class Versionner
 
     /**
      * The hash-backed snapshot only covers `#[Column]` properties, so the
-     * editor (a ManyToOne association) is absent. Inject it for display in the
-     * version list without touching the revision hash. populate() restricts
-     * deserialization to column properties, so this extra key is ignored on
-     * restore (no phantom User is created). Flat imports have no authenticated
-     * editor, so editedBy stays null and nothing is injected.
+     * editor (a ManyToOne association) is absent, as is the version a restoration
+     * took back. Inject them for display in the version list without touching the
+     * revision hash. populate() restricts deserialization to column properties, so
+     * these extra keys are ignored on restore (no phantom User is created). Flat
+     * imports have no authenticated editor, so nothing is injected for them.
      */
-    private function snapshotWithEditor(string $jsonContent, ?string $editor): string
+    private function snapshotWithProvenance(string $jsonContent, ?string $editor, ?string $restoredFrom): string
     {
-        if (null === $editor) {
+        $provenance = array_filter([
+            'editedBy' => null === $editor ? null : ['username' => $editor],
+            'restoredFrom' => $restoredFrom,
+        ], static fn (mixed $value): bool => null !== $value);
+        if ([] === $provenance) {
             return $jsonContent;
         }
 
         /** @var array<string, mixed> $data */
         $data = json_decode($jsonContent, true, 512, \JSON_THROW_ON_ERROR);
-        $data['editedBy'] = ['username' => $editor];
 
-        return json_encode($data, \JSON_THROW_ON_ERROR);
+        return json_encode($provenance + $data, \JSON_THROW_ON_ERROR);
     }
 
     /**
@@ -295,14 +334,26 @@ class Versionner
         return ctype_xdigit($hex) ? (int) hexdec($hex) : null;
     }
 
-    public function loadVersion(string $type, string $id, string $version): void
+    /**
+     * Goes back to a version by writing a new one on top of the history, which says
+     * where it comes from.
+     *
+     * @return string|null the version holding the state it replaced
+     */
+    public function loadVersion(string $type, string $id, string $version, ?string $editor = null): ?string
     {
-        static::$version = false;
+        $entity = $this->find($type, $id);
+        $replaced = $this->revisions->serialize($entity);
+        $this->restoration = [
+            'entity' => $entity,
+            'replaced' => $replaced,
+            'replacedEditor' => $entity instanceof Page ? $entity->editedBy?->getUserIdentifier() : null,
+            'from' => $version,
+            'editor' => $editor,
+        ];
         PageListener::$skipSlugChangeDetection = true;
 
         try {
-            $entity = $this->find($type, $id);
-
             if ($entity instanceof Page) {
                 $this->loadPageVersion($entity, $type, $id, $version);
             } else {
@@ -311,15 +362,19 @@ class Versionner
 
             $this->entityManager->flush();
         } finally {
-            static::$version = true;
+            $this->restoration = null;
             PageListener::$skipSlugChangeDetection = false;
         }
+
+        return array_find($this->getVersions($type, $id), static fn (string $candidate): bool => str_ends_with($candidate, '_'.sha1($replaced)));
     }
 
     private function loadPageVersion(Page $page, string $type, string $id, string $version): void
     {
         $oldSlug = $page->slug;
         $this->populate($page, $type, $id, $version);
+        // It told why that version was saved, not why it comes back.
+        $page->editMessage = '';
 
         // If slug changed, remove any redirect page that would conflict
         if ($page->slug !== $oldSlug) {
@@ -368,8 +423,10 @@ class Versionner
             'name' => true,
             'slug' => true,
             'editMessage' => true,
+            'publishedAt' => true,
             'holdPublicationAt' => true,
             'editedBy' => true,
+            'restoredFrom' => true,
         ]);
     }
 
@@ -470,6 +527,17 @@ class Versionner
         sort($versions); // uniqid prefix is chronological
 
         return array_last($versions);
+    }
+
+    /**
+     * The version holding the current state. Null when none does: a collaborative session
+     * writes ahead of its next checkpoint.
+     */
+    public function currentVersion(string $type, IdInterface $entity): ?string
+    {
+        $latest = $this->getLatestVersion($type, (int) $entity->id);
+
+        return null !== $latest && str_ends_with($latest, '_'.$this->revisions->compute($entity)) ? $latest : null;
     }
 
     /**

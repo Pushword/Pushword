@@ -51,11 +51,20 @@
             {% for version, v in versions|reverse(true) %}
                 {% set compareUrl = path('admin_version_compare', {type: type, id: entity.id, versionLeft: version, versionRight: 'current'}) %}
                 {% set editor = editors[version]|default('') %}
-                {% set reason = attribute(v, 'editMessage')|default('') %}
+                {% set reason %}
+                    {%- if v.restoredFrom|default('') -%}
+                        {{ include('@PushwordVersion/_restored_from.html.twig', {
+                            source: v.restoredFrom,
+                            url: versions[v.restoredFrom] is defined ? path('admin_version_compare', {type: type, id: entity.id, versionLeft: v.restoredFrom, versionRight: 'current'}) : null,
+                        }, with_context: false) }}
+                    {%- else -%}
+                        {{ attribute(v, 'editMessage')|default('') }}
+                    {%- endif -%}
+                {% endset %}
                 {% set isHeld = attribute(v, 'holdPublicationAt')|default(null) %}
                 {% set date %}<span class="text-nowrap">#{{ loop.revindex }} ·</span> <time data-version-id="{{ version }}">{{ version|slice(0, 13) }}</time>{% endset %}
                 {% set metadata %}
-                    <div>{{ date }}</div>
+                    <div>{{ date }}{% if version == current %} <span class="badge text-bg-success">{{ 'versionCurrent'|trans }}</span>{% endif %}</div>
                     {% if editor %}<div class="mt-1" style="overflow-wrap: anywhere">{{ editor }}</div>{% endif %}
                 {% endset %}
                 {% set hold %}<span class="badge bg-warning text-dark">{{ 'versionHold'|trans }}</span>{% endset %}
@@ -78,10 +87,10 @@
                     <td class="text-end">
                         <div class="version-actions d-flex flex-column flex-lg-row align-items-end justify-content-end gap-1 text-nowrap">
                             <a href="{{ compareUrl }}" class="btn btn-outline-primary btn-sm px-2">{{ 'versionCompare'|trans }}<span class="visually-hidden"> #{{ loop.revindex }}</span></a>
-                            <form method="post" action="{{ path('admin_version_load', {type: type, id: entity.id, version: version}) }}">
-                                <input type="hidden" name="_token" value="{{ csrf_token('version_load_' ~ type ~ '_' ~ entity.id) }}">
-                                <button type="submit" class="btn btn-outline-secondary btn-sm px-2">{{ 'versionRestore'|trans }}<span class="visually-hidden"> #{{ loop.revindex }}</span></button>
-                            </form>
+                            {% if version != current %}
+                                {% set label %}{{ 'versionRestore'|trans }}<span class="visually-hidden"> #{{ loop.revindex }}</span>{% endset %}
+                                {{ include('@PushwordVersion/_restore_form.html.twig', {type: type, id: entity.id, version: version, revision: revision, effect: effects[version], class: 'btn btn-outline-secondary btn-sm px-2', label: label}, with_context: false) }}
+                            {% endif %}
                         </div>
                     </td>
                 </tr>
@@ -90,6 +99,7 @@
         </table>
     </div>
 </div>
+{{ include('@PushwordVersion/_restore_modal.html.twig', with_context: false) }}
 {% endif %}
 {% endblock %}
 

@@ -31,6 +31,7 @@ declare -A PROFILES=(
     [conversation]="conversation"   # conversation WITHOUT api -> Api controllers excluded
     [snippet]="snippet"             # snippet WITHOUT api -> Api controller excluded
     [newsletter]="newsletter"       # newsletter WITHOUT api/admin-block-editor -> Api controllers + block editor excluded
+    [version]="version"             # version WITHOUT api -> PageVersionApiController excluded
 )
 
 # pushword short name -> bundle FQCN, asserted after the install: each bundle registers
@@ -42,6 +43,7 @@ declare -A BUNDLES=(
     [conversation]="Pushword\\Conversation\\PushwordConversationBundle"
     [snippet]="Pushword\\Snippet\\PushwordSnippetBundle"
     [newsletter]="Pushword\\Newsletter\\PushwordNewsletterBundle"
+    [version]="Pushword\\Version\\PushwordVersionBundle"
     [admin]="Pushword\\Admin\\PushwordAdminBundle"
 )
 

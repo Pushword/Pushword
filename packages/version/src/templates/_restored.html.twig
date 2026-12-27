@@ -1,0 +1,9 @@
+{# Flash message: what it undoes is one more restoration, of the version just replaced. #}
+{{ 'versionRestored'|trans }}
+{% if replaced %}
+  <form method="post" class="d-inline" action="{{ path('admin_version_load', {type: type, id: id, version: replaced}) }}">
+    <input type="hidden" name="_token" value="{{ csrf_token('version_load_' ~ type ~ '_' ~ id) }}">
+    <input type="hidden" name="revision" value="{{ revision }}">
+    <button type="submit" class="btn btn-link alert-link p-0 align-baseline text-decoration-underline">{{ 'versionUndo'|trans }}</button>
+  </form>
+{% endif %}

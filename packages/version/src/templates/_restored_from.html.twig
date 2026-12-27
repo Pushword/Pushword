@@ -1,0 +1,7 @@
+{# Which version a restoration took back. `url` is null once that version was pruned. #}
+{%- set date -%}
+  {%- if url -%}<a href="{{ url }}">{%- endif -%}
+  <time data-version-id="{{ source }}">{{ source|slice(0, 13) }}</time>
+  {%- if url -%}</a>{%- endif -%}
+{%- endset -%}
+<span data-version-restored-from="{{ source }}"><i class="fa fa-undo" aria-hidden="true"></i> {{ 'versionRestoredFrom'|trans({'%date%': date})|raw }}</span>

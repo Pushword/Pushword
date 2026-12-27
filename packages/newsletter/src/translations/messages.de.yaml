@@ -87,8 +87,10 @@ newsletter:
       restoreActive: "Die Automatisierung wird nach der Wiederherstellung aktiv sein."
       restorePaused: "Die Automatisierung wird nach der Wiederherstellung pausiert sein."
       restored: "Version wiederhergestellt."
+      restoredFrom: "Aus Version %number% wiederhergestellt"
       saved: "Gespeicherte Version"
       title: "Versionsverlauf"
+      undo: "Rückgängig machen"
       version: "Version %number%"
     source:
       contact: "Kontaktereignis"
