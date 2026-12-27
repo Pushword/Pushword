@@ -14,7 +14,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
-#[IsGranted('ROLE_PUSHWORD_ADMIN')]
+#[IsGranted('ROLE_EDITOR')]
 final class RepurposeDraftController extends AbstractController
 {
     #[Route('/admin/repurpose/studio/{id}/draft', name: 'repurpose_studio_draft', requirements: ['id' => '\d+'], methods: ['POST', 'DELETE'])]

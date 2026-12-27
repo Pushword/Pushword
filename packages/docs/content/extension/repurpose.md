@@ -57,8 +57,10 @@ browser's unsaved draft if its revision still matches, or download it to reapply
 your edits to the latest version.
 
 Open **Version history** to compare saved versions with one another or with the
-current carousel. **Restore version** restores the full specification, including
-its source page and publishing settings, and archives the previous state. History
+current carousel. Each slide that differs is drawn as it was and as it is, above the
+fields that changed. **Restore version**, offered to `ROLE_PUSHWORD_ADMIN` only, restores
+the full specification, including its source page and publishing settings, and archives
+the previous state. History
 includes edits from Studio, the API and flat-file imports. Versions reference media
 in the library. Deleting a carousel also deletes its history.
 

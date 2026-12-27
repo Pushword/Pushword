@@ -70,7 +70,7 @@ final class RepurposeStudioControllerTest extends WebTestCase
         $user = new $userClass();
         $user->email = $this->testUserEmail;
         $user->setPassword('hashed-password');
-        $user->setRoles(['ROLE_ADMIN', 'ROLE_EDITOR']);
+        $user->setRoles(['ROLE_EDITOR']);
 
         $this->testToken = bin2hex(random_bytes(32));
         $user->apiToken = $this->testToken;

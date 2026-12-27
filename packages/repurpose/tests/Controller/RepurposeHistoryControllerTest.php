@@ -20,6 +20,7 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 
 #[Group('integration')]
 final class RepurposeHistoryControllerTest extends WebTestCase
@@ -103,18 +104,27 @@ final class RepurposeHistoryControllerTest extends WebTestCase
         self::assertSelectorTextContains('[aria-current="page"] time', '2024');
         self::assertSelectorTextSame('th[scope="col"]#selected-version', 'Version 1');
         self::assertSelectorTextSame('th[scope="col"]#compared-version', 'Current version');
-        self::assertEqualsCanonicalizing(['slides[1].title', 'slides[2]', 'status', 'caption'], $original->filter('.field-name')->each(static fn (Crawler $field): string => $field->text()));
+        self::assertSame(['Slide 1 Changed', 'Title', 'Slide 2 Added', 'Status', 'Caption'], $original->filter('.field-name')->each(static fn (Crawler $field): string => $field->text()));
         self::assertSelectorTextContains('.comparison', 'Edited <script>headline</script>');
         self::assertSelectorNotExists('.values script');
-        self::assertSelectorTextContains('.missing', 'Field absent');
-        $diffValues = $original->filter('.values pre')->each(static fn (Crawler $value): string => $value->text(normalizeWhitespace: false));
-        self::assertContains("{\n    \"title\": \"Café / chalet\"\n}", $diffValues);
+        self::assertSelectorTextContains('.missing', 'No slide');
+        self::assertSelectorNotExists('.values pre');
+        $pictures = $original->filter('.values img')->each(static fn (Crawler $image): ?string => $image->attr('src'));
+        self::assertSame([
+            '/admin/repurpose/'.$post->id.'/1/slide-0.svg',
+            '/admin/repurpose/'.$post->id.'/current/slide-0.svg',
+            '/admin/repurpose/'.$post->id.'/current/slide-1.svg',
+        ], $pictures);
+        self::assertSelectorExists('img[alt="Slide 2, Current version"][width="1080"][height="1350"]');
+        self::assertSame(['Original', 'Edited', 'chalet'], array_map($this->wordOfThePicture(...), $pictures));
+        $this->client->request(Request::METHOD_GET, $history.'?version=1');
 
         $this->client->submitForm('Compare', ['compare' => '2'], Request::METHOD_GET);
         self::assertSelectorTextContains('#compared-version', 'Version 2');
-        self::assertSelectorTextSame('th[scope="row"] + td', 'Version 1 Original headline');
-        self::assertSelectorTextSame('th[scope="row"] + td + td', 'Version 2 Edited <script>headline</script>');
-        self::assertSelectorCount(1, 'th[scope="row"]');
+        $title = 'th[scope="row"]:contains("Title")';
+        self::assertSelectorTextSame($title.' + td', 'Version 1 Original headline');
+        self::assertSelectorTextSame($title.' + td + td', 'Version 2 Edited <script>headline</script>');
+        self::assertSelectorCount(2, 'th[scope="row"]');
         self::assertSelectorTextContains('#restore-hint', 'Draft');
 
         $this->client->submitForm('Restore version 1');
@@ -159,13 +169,107 @@ final class RepurposeHistoryControllerTest extends WebTestCase
 
         $history = '/admin/repurpose/studio/'.$post->id.'/history?version=2';
         $this->client->request(Request::METHOD_GET, $history.'&compare=1');
-        $caption = 'th[scope="row"]:contains("caption")';
+        $caption = 'th[scope="row"]:contains("Caption")';
         self::assertSelectorTextSame($caption.' + td', 'Version 2 Empty');
-        self::assertSelectorTextSame($caption.' + td + td', 'Version 1 Field absent');
+        self::assertSelectorTextSame($caption.' + td + td', 'Version 1 Not set');
         self::assertSelectorTextContains('#restore-hint', 'Planned');
 
         $this->client->request(Request::METHOD_GET, $history);
         self::assertSelectorTextSame($caption.' + td + td', 'Current version 0');
+    }
+
+    public function testValuesAreToldAsTheStudioNamesThem(): void
+    {
+        $post = $this->createPost('article');
+        $post->spec = [
+            ...$post->spec,
+            'plannedAt' => '2027-01-12T09:30',
+            'creatorOnSlides' => 'intro-outro',
+            'palette' => ['bg' => '#0b5ed7'],
+            'unheardOf' => 'kept as it is',
+            'slides' => [['title' => 'Original headline', 'swipe' => true, 'textScale' => 1.2, 'image' => ['media' => '1.jpg', 'zoom' => 1.8]]],
+        ];
+        $this->entityManager()->flush();
+
+        $this->client->request(Request::METHOD_GET, '/admin/repurpose/studio/'.$post->id.'/history');
+        self::assertResponseIsSuccessful();
+        foreach ([
+            'Planned for' => 'Tuesday, January 12, 2027 at 9:30',
+            'Author shown on' => 'First and last slides',
+            'Colours · Background' => '#0b5ed7',
+            'unheardOf' => 'kept as it is',
+            'Swipe hint' => 'Yes',
+            'Image · File' => '1.jpg',
+            'Fine tuning' => 'Text scale: 1.2 Image · Zoom: 1.8',
+        ] as $field => $value) {
+            $row = 'th[scope="row"]:contains("'.$field.'")';
+            self::assertStringStartsWith('Version 1 ', $this->textOf($row.' + td'));
+            self::assertStringStartsWith('Current version '.$value, $this->textOf($row.' + td + td'));
+        }
+
+        self::assertSelectorExists('.swatch[style="background: #0b5ed7"]');
+    }
+
+    public function testAnEditorComparesVersionsButOnlyAnAdminReplacesTheCarousel(): void
+    {
+        $post = $this->createPost('article');
+        $post->spec = [...$post->spec, 'caption' => 'Second'];
+        $this->entityManager()->flush();
+        $user = $this->entityManager()->getRepository(User::class)->findOneBy(['email' => $this->email]);
+        self::assertInstanceOf(User::class, $user);
+        $user->setRoles(['ROLE_EDITOR']);
+        $this->entityManager()->flush();
+        $this->client->loginUser($user);
+
+        $history = '/admin/repurpose/studio/'.$post->id.'/history';
+        $this->client->request(Request::METHOD_GET, $history);
+        self::assertSelectorTextContains('.comparison', 'Second');
+        self::assertSelectorNotExists('form[method="post"]');
+
+        // A valid token, so the role alone refuses.
+        $requests = self::getContainer()->get('request_stack');
+        $requests->push($this->client->getRequest());
+        $token = self::getContainer()->get(CsrfTokenManagerInterface::class)->getToken('repurpose_restore_'.$post->id.'_1')->getValue();
+        $this->client->getRequest()->getSession()->save();
+        $requests->pop();
+        $this->client->request(Request::METHOD_POST, $history.'/1/restore', ['_token' => $token, 'revision' => $post->revision()]);
+        self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
+        self::assertSame('Second', $this->entityManager()->find(SocialPost::class, $post->id)?->spec['caption'] ?? null);
+    }
+
+    public function testARemovedSlideAndANewLookAreShownAsSuch(): void
+    {
+        $post = $this->createPost('article');
+        $post->spec = [...$post->spec, 'slides' => [['title' => 'Kept'], ['title' => 'Dropped']]];
+        $this->entityManager()->flush();
+        $post->spec = [...$post->spec, 'format' => 'linkedin-1-1', 'slides' => [['title' => 'Kept']]];
+        $this->entityManager()->flush();
+
+        $history = '/admin/repurpose/studio/'.$post->id.'/history';
+        $crawler = $this->client->request(Request::METHOD_GET, $history.'?version=2');
+        self::assertResponseIsSuccessful();
+        self::assertSame(
+            ['Slide 1 Shows the new settings', 'Slide 2 Removed'],
+            $crawler->filter('.slide .field-name')->each(static fn (Crawler $field): string => $field->text()),
+        );
+        self::assertSelectorTextSame('th[scope="row"]:contains("Removed") + td + td', 'Current version No slide');
+
+        // Each picture keeps the room its own version needs.
+        $heights = static fn (Crawler $page): array => $page->filter('.slide img')->each(static fn (Crawler $image): ?string => $image->attr('height'));
+        self::assertSame(['1350', '1080', '1350'], $heights($crawler));
+        self::assertSame(['1350', '1350', '1350'], $heights($this->client->request(Request::METHOD_GET, $history.'?version=1&compare=2')));
+    }
+
+    public function testASlideThatIsNotThereHasNoPicture(): void
+    {
+        $post = $this->createPost('article');
+        foreach (['current/slide-1', '7/slide-0'] as $missing) {
+            $this->client->request(Request::METHOD_GET, '/admin/repurpose/'.$post->id.'/'.$missing.'.svg');
+            self::assertResponseStatusCodeSame(Response::HTTP_NOT_FOUND, $missing);
+        }
+
+        $this->client->request(Request::METHOD_GET, '/admin/repurpose/0/current/slide-0.svg');
+        self::assertResponseStatusCodeSame(Response::HTTP_NOT_FOUND);
     }
 
     public function testRestoreAvailabilityDependsOnTheCurrentCarouselWhenComparingArchives(): void
@@ -365,6 +469,22 @@ final class RepurposeHistoryControllerTest extends WebTestCase
         self::assertIsString($payload['revision']);
 
         return $payload['revision'];
+    }
+
+    /** Which slide a picture shows: each word is drawn apart, so one of its own tells it. */
+    private function wordOfThePicture(?string $url): string
+    {
+        $this->client->request(Request::METHOD_GET, (string) $url);
+        self::assertResponseHeaderSame('Content-Type', 'image/svg+xml');
+        $svg = (string) $this->client->getResponse()->getContent();
+        $words = array_values(array_filter(['Original', 'Edited', 'chalet'], static fn (string $word): bool => str_contains($svg, $word)));
+
+        return implode(' ', $words);
+    }
+
+    private function textOf(string $selector): string
+    {
+        return $this->client->getCrawler()->filter($selector)->first()->text();
     }
 
     private function entityManager(): EntityManagerInterface

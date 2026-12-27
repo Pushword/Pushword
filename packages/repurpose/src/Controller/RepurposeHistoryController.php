@@ -9,7 +9,9 @@ use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\OptimisticLockException;
 use Pushword\Repurpose\Entity\SocialPost;
 use Pushword\Repurpose\Entity\SocialPostRevision;
+use Pushword\Repurpose\Model\SpecDiff;
 use Pushword\Repurpose\Repository\SocialPostRevisionRepository;
+use Pushword\Repurpose\Service\FormatRegistry;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\RedirectResponse;
@@ -18,13 +20,14 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
-#[IsGranted('ROLE_PUSHWORD_ADMIN')]
+#[IsGranted('ROLE_EDITOR')]
 #[Route('/admin/repurpose/studio/{id}/history', name: 'repurpose_history_', requirements: ['id' => '\d+'])]
 final class RepurposeHistoryController extends AbstractController
 {
     public function __construct(
         private readonly SocialPostRevisionRepository $revisions,
         private readonly EntityManagerInterface $entityManager,
+        private readonly FormatRegistry $formats,
     ) {
     }
 
@@ -41,11 +44,17 @@ final class RepurposeHistoryController extends AbstractController
             'versions' => $versions,
             'selected' => $selected,
             'compared' => $compared,
-            'differences' => $selected instanceof SocialPostRevision ? $this->differences($selected->spec, $compared->spec ?? $post->spec) : [],
+            'sizes' => [
+                'selected' => $this->sizeOf($selected->spec ?? []),
+                'compared' => $this->sizeOf($compared->spec ?? $post->spec),
+            ],
+            'diff' => $selected instanceof SocialPostRevision ? new SpecDiff($selected->spec, $compared->spec ?? $post->spec) : null,
         ], new Response(headers: ['Cache-Control' => 'no-store']));
     }
 
+    /** An editor changes a carousel in the studio; only an admin replaces it whole. */
     #[Route('/{version}/restore', name: 'restore', requirements: ['version' => '\d+'], methods: ['POST'])]
+    #[IsGranted('ROLE_PUSHWORD_ADMIN')]
     public function restore(#[MapEntity(id: 'id')] SocialPost $post, int $version, Request $request): RedirectResponse
     {
         if (! $this->isCsrfTokenValid('repurpose_restore_'.$post->id.'_'.$version, $request->request->getString('_token'))) {
@@ -72,6 +81,19 @@ final class RepurposeHistoryController extends AbstractController
         return $this->redirectToRoute('repurpose_studio', ['id' => $post->id], Response::HTTP_SEE_OTHER);
     }
 
+    /**
+     * @param array<array-key, mixed> $spec
+     *
+     * @return array{width: int, height: int}
+     */
+    private function sizeOf(array $spec): array
+    {
+        $format = $spec['format'] ?? null;
+        $format = \is_string($format) ? $format : '';
+
+        return ['width' => $this->formats->width($format), 'height' => $this->formats->height($format)];
+    }
+
     private function restoreFailed(SocialPostRevision $revision, string $message): RedirectResponse
     {
         $this->addFlash('repurpose_history_error', $message);
@@ -82,45 +104,5 @@ final class RepurposeHistoryController extends AbstractController
     private function findRevision(SocialPost $post, int $version): SocialPostRevision
     {
         return $this->revisions->findFor($post, $version) ?? throw $this->createNotFoundException('Carousel revision not found.');
-    }
-
-    /**
-     * @param array<array-key, mixed> $left
-     * @param array<array-key, mixed> $right
-     *
-     * @return list<array{field: string, left: ?string, right: ?string}>
-     */
-    private function differences(array $left, array $right, string $prefix = ''): array
-    {
-        $changes = [];
-        foreach (array_keys($left + $right) as $key) {
-            $previous = $left[$key] ?? null;
-            $current = $right[$key] ?? null;
-            $hasPrevious = array_key_exists($key, $left);
-            $hasCurrent = array_key_exists($key, $right);
-            if ($previous === $current && $hasPrevious === $hasCurrent) {
-                continue;
-            }
-
-            $field = \is_int($key) ? $prefix.'['.($key + 1).']' : ltrim($prefix.'.'.$key, '.');
-            if (\is_array($previous) && \is_array($current)) {
-                array_push($changes, ...$this->differences($previous, $current, $field));
-
-                continue;
-            }
-
-            $changes[] = [
-                'field' => $field,
-                'left' => $hasPrevious ? $this->displayValue($previous) : null,
-                'right' => $hasCurrent ? $this->displayValue($current) : null,
-            ];
-        }
-
-        return $changes;
-    }
-
-    private function displayValue(mixed $value): string
-    {
-        return \is_string($value) ? $value : json_encode($value, \JSON_THROW_ON_ERROR | \JSON_PRETTY_PRINT | \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE);
     }
 }

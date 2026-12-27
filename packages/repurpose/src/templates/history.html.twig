@@ -1,3 +1,47 @@
+{# A field and its value in the words of the studio. One it does not know yet keeps its own name. #}
+{% macro name(path) %}
+  {%- for part in path -%}
+    {%- if part matches '/^\\d+$/' -%}
+      {{ ' ' ~ (part + 1) }}
+    {%- else -%}
+      {%- set key = 'repurposeField' ~ part|first|upper ~ part|slice(1) -%}
+      {{ loop.first ? '' : ' · ' }}{{ key|trans == key ? part : key|trans }}
+    {%- endif -%}
+  {%- endfor -%}
+{% endmacro %}
+
+{% macro value(change, value) %}
+  {%- if value is null -%}
+    <em class="missing">{{ 'repurposeHistoryMissing'|trans }}</em>
+  {%- elseif value is same as('') -%}
+    <em class="missing">{{ 'repurposeHistoryBlank'|trans }}</em>
+  {%- elseif change.type == constant('Pushword\\Repurpose\\Model\\SpecDiff::COLOR') and value matches '/^#[0-9a-f]{3,8}$/i' -%}
+    <span class="swatch" style="background: {{ value }}"></span> {{ value }}
+  {%- elseif change.type == constant('Pushword\\Repurpose\\Model\\SpecDiff::DATE') -%}
+    {{ editorial_timezone.parse(value)|format_datetime('full', 'short', timezone: editorial_timezone.timezone, locale: app.request.locale) }}
+  {%- elseif change.type == constant('Pushword\\Repurpose\\Model\\SpecDiff::WORD') -%}
+    {%- set key = (change.path|last == 'status' ? 'repurposeStatus' : 'repurposeWord') ~ value|replace({'-': ' '})|title|replace({' ': ''}) -%}
+    {{ key|trans == key ? value : key|trans }}
+  {%- else -%}
+    <span class="text">{{ value }}</span>
+  {%- endif -%}
+{% endmacro %}
+
+{# Several changes share a row when `label` says what they are about. #}
+{% macro row(changes, sides, label) %}
+  <tr class="values">
+    <th scope="row" class="field-name">{{ label ?? _self.name((changes|first).path) }}</th>
+    {% for side, key in {selected: 'before', compared: 'after'} %}
+      <td>
+        <span class="version-label" aria-hidden="true">{{ sides[side].heading }}</span>
+        {% for change in changes %}
+          {% if label %}<span class="measure">{{ _self.name(change.path) }}{{ 'repurposeHistoryColon'|trans }} {{ _self.value(change, change[key]) }}</span>{% else %}{{ _self.value(change, change[key]) }}{% endif %}
+        {% endfor %}
+      </td>
+    {% endfor %}
+  </tr>
+{% endmacro %}
+
 <!doctype html>
 <html lang="{{ app.request.locale|replace({_: '-'}) }}">
 <head>
@@ -36,10 +80,15 @@
     thead th:first-child { width: 25%; }
     th, td { padding: .75rem 1rem; vertical-align: top; }
     th { text-align: start; font-weight: 600; }
-    .values + .values { border-top: 1px solid var(--line); }
+    .values + .values, tbody + tbody { border-top: 1px solid var(--line); }
     .version-label { display: none; }
     pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .875rem; }
-    td pre { font: inherit; max-inline-size: 70ch; }
+    td .text { display: block; white-space: pre-wrap; max-inline-size: 70ch; }
+    td img { display: block; max-width: min(100%, 18rem); height: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
+    .slide small { display: block; color: var(--muted); font-size: .8rem; font-weight: 400; }
+    .swatch { display: inline-block; width: 1em; height: 1em; border: 1px solid #a7b0ba; border-radius: 3px; vertical-align: -.125em; }
+    .measure { display: block; font-variant-numeric: tabular-nums; }
+    .measure .text { display: inline; }
     .missing, .version-label { color: var(--muted); }
     .restore { padding: 1rem; border-top: 1px solid var(--line); }
     .restore p { margin: 0 0 .75rem; max-inline-size: 70ch; }
@@ -110,39 +159,60 @@
             </form>
           {% endif %}
 
-          {% if differences %}
-            {% set headings = {
-              selected: 'repurposeHistoryVersion'|trans({'%number%': selected.version}),
-              compared: compared ? 'repurposeHistoryVersion'|trans({'%number%': compared.version}) : 'repurposeHistoryCurrent'|trans,
+          {% if diff.slides or diff.settings %}
+            {% set sides = {
+              selected: {heading: 'repurposeHistoryVersion'|trans({'%number%': selected.version}), version: selected.version},
+              compared: {heading: compared ? 'repurposeHistoryVersion'|trans({'%number%': compared.version}) : 'repurposeHistoryCurrent'|trans, version: compared ? compared.version : 'current'},
             } %}
             <table>
               <thead>
                 <tr>
                   <th scope="col">{{ 'repurposeHistoryField'|trans }}</th>
-                  {% for side, heading in headings %}
-                    <th scope="col" id="{{ side }}-version">{{ heading }}</th>
+                  {% for side, version in sides %}
+                    <th scope="col" id="{{ side }}-version">{{ version.heading }}</th>
                   {% endfor %}
                 </tr>
               </thead>
-              <tbody>
-                {% for change in differences %}
+              {% for slide in diff.slides %}
+                {% set number = (slide.after ?? slide.before) + 1 %}
+                {% if slide.before is null %}
+                  {% set state = 'Added' %}
+                {% elseif slide.after is null %}
+                  {% set state = 'Removed' %}
+                {% else %}
+                  {% set state = slide.changes ? 'Changed' : 'Sample' %}
+                {% endif %}
+                <tbody class="slide">
                   <tr class="values">
-                    <th scope="row" class="field-name">{{ change.field }}</th>
-                    {% for side, value in {selected: change.left, compared: change.right} %}
+                    <th scope="row" class="field-name">{{ 'repurposeHistorySlide'|trans({'%number%': number}) }} <small>{{ ('repurposeHistorySlide' ~ state)|trans }}</small></th>
+                    {% for side, index in {selected: slide.before, compared: slide.after} %}
                       <td>
-                        <span class="version-label" aria-hidden="true">{{ headings[side] }}</span>
-                        {% if value is null %}
-                          <em class="missing">{{ 'repurposeHistoryMissing'|trans }}</em>
-                        {% elseif value is same as('') %}
-                          <em class="missing">{{ 'repurposeHistoryBlank'|trans }}</em>
+                        <span class="version-label" aria-hidden="true">{{ sides[side].heading }}</span>
+                        {% if index is null %}
+                          <em class="missing">{{ 'repurposeHistoryNoSlide'|trans }}</em>
                         {% else %}
-                          <pre>{{ value }}</pre>
+                          <img src="{{ path('repurpose_version_slide', {id: post.id, version: sides[side].version, slide: index}) }}" alt="{{ 'repurposeHistorySlideAlt'|trans({'%number%': number, '%version%': sides[side].heading}) }}" loading="lazy" width="{{ sizes[side].width }}" height="{{ sizes[side].height }}">
                         {% endif %}
                       </td>
                     {% endfor %}
                   </tr>
-                {% endfor %}
-              </tbody>
+                  {% set measure = constant('Pushword\\Repurpose\\Model\\SpecDiff::MEASURE') %}
+                  {% for change in slide.changes|filter(change => change.type != measure) %}
+                    {{ _self.row([change], sides) }}
+                  {% endfor %}
+                  {% set measures = slide.changes|filter(change => change.type == measure) %}
+                  {% if measures %}
+                    {{ _self.row(measures, sides, 'repurposeHistoryMeasures'|trans) }}
+                  {% endif %}
+                </tbody>
+              {% endfor %}
+              {% if diff.settings %}
+                <tbody>
+                  {% for change in diff.settings %}
+                    {{ _self.row([change], sides) }}
+                  {% endfor %}
+                </tbody>
+              {% endif %}
             </table>
           {% else %}
             <p class="empty">{{ 'repurposeHistoryNoChanges'|trans }}</p>
@@ -152,7 +222,7 @@
             <pre>{{ selected.spec|json_encode(constant('JSON_PRETTY_PRINT') b-or constant('JSON_UNESCAPED_SLASHES') b-or constant('JSON_UNESCAPED_UNICODE')) }}</pre>
           </details>
 
-          {% if selected.spec is not same as(post.spec) %}
+          {% if is_granted('ROLE_PUSHWORD_ADMIN') and selected.spec is not same as(post.spec) %}
             {% set status = selected.spec.status ?? post.status %}
             <form class="restore" method="post" action="{{ path('repurpose_history_restore', {id: post.id, version: selected.version}) }}">
               <input type="hidden" name="_token" value="{{ csrf_token('repurpose_restore_' ~ post.id ~ '_' ~ selected.version) }}">

@@ -48,7 +48,7 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
  * for preview and export. The SVGs are the canonical artifact — the same bytes an
  * agent reads and the exporter rasterises.
  */
-#[IsGranted('ROLE_PUSHWORD_ADMIN')]
+#[IsGranted('ROLE_EDITOR')]
 final class RepurposeStudioController extends AbstractController
 {
     public function __construct(

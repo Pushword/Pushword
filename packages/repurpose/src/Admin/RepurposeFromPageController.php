@@ -25,7 +25,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
  * list its carousels (one row per network). Also links back to a source page.
  * Wired only when EasyAdmin is present.
  */
-#[IsGranted('ROLE_PUSHWORD_ADMIN')]
+#[IsGranted('ROLE_EDITOR')]
 final class RepurposeFromPageController extends AbstractController
 {
     public function __construct(
