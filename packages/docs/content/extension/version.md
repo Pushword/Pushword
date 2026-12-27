@@ -36,8 +36,9 @@ did not move. A switch shows it in two ways, and your browser remembers the last
   [block editor](/extension/admin-block-editor), with removed and added words marked. What
   the text does not show is listed below it: anchor, class, link target, attached file,
   pages to list. A quiz reads as its questions and answers. Your own components read the
-  same way ([name them](#name-your-own-components)). Only a difference that fits none of
-  these shows as code.
+  same way ([name them](#name-your-own-components)). A Raw block shows its text with its
+  code one click away, and says so when that code changes too: an attribute, a script, a
+  condition. Only a difference that fits none of these shows as code.
 - **Markdown** shows the source side by side, and lets you edit it.
 
 Against the current version, each change has a button that takes that block or field back

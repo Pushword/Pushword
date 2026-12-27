@@ -10,6 +10,7 @@ use Pushword\Core\Entity\Page;
 use Pushword\Core\Service\EditorNotice\TwigErrorMarker;
 use Pushword\Core\Site\RequestContext;
 
+use function Safe\preg_match_all;
 use function Safe\preg_replace;
 
 use Symfony\Component\Translation\LocaleSwitcher;
@@ -24,7 +25,8 @@ use Throwable;
  * @phpstan-type Link array{text: string, before: string, after: string}
  * @phpstan-type Edit array{before: string, after: string}
  * @phpstan-type Comparison array{html: string, source: bool, links: list<Link>, captions: list<Edit>, settings: list<Setting>}
- * @phpstan-type ComparedBlock array{type: string, kind: string, label: string, component: string, index: int, html: string, source: bool, links: list<Link>, captions: list<Edit>, settings: list<Setting>}
+ * @phpstan-type Code array{label: string, html: string}
+ * @phpstan-type ComparedBlock array{type: string, kind: string, label: string, component: string, index: int, html: string, source: bool, links: list<Link>, captions: list<Edit>, settings: list<Setting>, code: Code|null}
  * @phpstan-type Section array{folded: bool, blocks: non-empty-list<ComparedBlock>}
  * @phpstan-type ComparedField array{label: string, html: string, source: bool, links: list<Link>, captions: list<Edit>, settings: list<Setting>}
  * @phpstan-type RevisionChanges array{fields: array<string, ComparedField>, sameFields: array<string, string>, sections: list<Section>, count: int}
@@ -33,6 +35,11 @@ final readonly class RevisionComparator
 {
     /** Fields a template prints as HTML. The others show their characters as they are. */
     private const array HTML_FIELDS = ['h1', 'title', 'name'];
+
+    private const string RAW = 'raw';
+
+    /** Text someone may have slipped HTML or Twig into. */
+    private const array TEXTS = ['paragraph', 'header', 'list', 'quote', 'table', 'notice'];
 
     public function __construct(
         private ContentPipelineFactory $pipelines,
@@ -107,6 +114,7 @@ final readonly class RevisionComparator
 
         $kind = ($after ?? $before)?->kind() ?? '';
         $component = ($after ?? $before)?->component() ?? '';
+        $comparison = $this->compareBlocks($page, $kind, $before, $after);
 
         return [
             'type' => $change->type,
@@ -115,8 +123,39 @@ final readonly class RevisionComparator
             'label' => '' === $component ? 'versionKind'.ucfirst($kind) : 'versionComponent'.ucfirst($component),
             'component' => $component,
             'index' => $index,
-            ...$this->compareBlocks($page, $kind, $before, $after),
+            ...$comparison,
+            'code' => $comparison['source'] || $before === $after ? null : $this->compareCode($before, $after),
         ];
+    }
+
+    /**
+     * The code of a block that shows its text: a script, a condition or a style
+     * can change behind it.
+     *
+     * @return Code|null
+     */
+    private function compareCode(?MarkdownBlock $before, ?MarkdownBlock $after): ?array
+    {
+        $kinds = [$before?->kind(), $after?->kind()];
+        [$old, $new] = [$before->text ?? '', $after->text ?? ''];
+        $isEdited = $before instanceof MarkdownBlock && $after instanceof MarkdownBlock && self::markup($old) !== self::markup($new);
+        $isRaw = \in_array(self::RAW, $kinds, true);
+        $isEditedText = $isEdited && [] === array_diff($kinds, self::TEXTS);
+        if (! $isRaw && ! $isEditedText) {
+            return null;
+        }
+
+        return ['label' => $isEdited ? 'versionCodeEdited' : 'versionCodeShow', 'html' => $this->compareSource($old, $new)['html']];
+    }
+
+    /** @return list<string> what a block holds beside its text */
+    private static function markup(string $code): array
+    {
+        $hidden = implode('|', HtmlReader::DROPPED);
+        preg_match_all('~<('.$hidden.')\b.*?</\1\s*>|<!--.*?-->|\{[%#{].*?[%#}]\}|</?[a-z](?:[^>"\']|"[^"]*"|\'[^\']*\')*+>~is', $code, $matches);
+
+        /** @var list<string> */
+        return $matches[0] ?? [];
     }
 
     /** @return Comparison */
@@ -159,7 +198,7 @@ final readonly class RevisionComparator
             ];
         }
 
-        $isMarker = $isGroup || ($before === $after && ! \in_array($kind, ['raw', MarkdownBlock::NOTE], true));
+        $isMarker = $isGroup || ($before === $after && ! \in_array($kind, [self::RAW, MarkdownBlock::NOTE], true));
         if ($explained && ([] !== $settings || $isNamed || $isMarker)) {
             return ['html' => '', 'source' => false, 'links' => [], 'captions' => [], 'settings' => $settings];
         }

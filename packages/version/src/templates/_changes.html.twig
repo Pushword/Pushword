@@ -87,6 +87,12 @@
         {% for link in block.links %}
           <p class="version-page small mb-0">{{ 'versionLinkChanged'|trans({'%link%': link.text}) }}{{ include('@PushwordVersion/_edit.html.twig', link, with_context: false) }}</p>
         {% endfor %}
+        {% if block.code is not null %}
+          <details class="version-code">
+            <summary>{{ block.code.label|trans }}</summary>
+            <div class="version-page">{{ block.code.html|raw }}</div>
+          </details>
+        {% endif %}
       </section>
     {% endif %}
   {% endfor %}

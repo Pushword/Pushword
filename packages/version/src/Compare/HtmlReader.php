@@ -35,7 +35,7 @@ final class HtmlReader
 
     private const array MEDIA = ['iframe', 'video', 'audio', 'embed', 'object'];
 
-    private const array DROPPED = [
+    public const array DROPPED = [
         'script', 'style', 'template', 'noscript', 'svg', 'math', 'select', 'datalist', 'textarea', 'title',
     ];
 

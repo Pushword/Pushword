@@ -205,6 +205,57 @@ final class RevisionComparatorTest extends KernelTestCase
         self::assertStringNotContainsString('svg', $html);
     }
 
+    #[DataProvider('codeBehindText')]
+    public function testCodeChangingBehindTheTextIsTold(string $before, string $after, ?string $label, string $code = ''): void
+    {
+        $block = $this->blocks($this->compare(['mainContent' => $before], ['mainContent' => $after]))[0];
+
+        self::assertFalse($block['source'], $block['html']);
+        self::assertSame($label, $block['code']['label'] ?? null);
+        self::assertStringContainsString($code, html_entity_decode($block['code']['html'] ?? ''));
+    }
+
+    /** @return iterable<string, array{0: string, 1: string, 2: string|null, 3?: string}> before, after, what is said of the code, what it marks */
+    public static function codeBehindText(): iterable
+    {
+        yield 'raw, its text alone' => ['<div><p>The old door</p></div>', '<div><p>The new door</p></div>', 'versionCodeShow', 'The <del>old</del><ins>new</ins> door</p>'];
+        yield 'raw, an attribute' => ['<div><p class="a">The old door</p></div>', '<div><p class="b">The new door</p></div>', 'versionCodeEdited', 'class="<del>a</del><ins>b</ins>"'];
+        yield 'raw, past a sign in an attribute' => ['<div><p title="1 > 2">The old door</p></div>', '<div><p title="1 > 3">The new door</p></div>', 'versionCodeEdited'];
+        yield 'raw, past a sign in a single quoted attribute' => ["<div><p title='1 > 2'>The old door</p></div>", "<div><p title='1 > 3'>The new door</p></div>", 'versionCodeEdited'];
+        yield 'raw, a script over several lines' => ["<div><p>The old door</p><SCRIPT>\ngo(1)\n</SCRIPT></div>", "<div><p>The new door</p><SCRIPT>\ngo(2)\n</SCRIPT></div>", 'versionCodeEdited', 'go(<del>1</del><ins>2</ins>)'];
+        yield 'raw, a comment' => ['<div><p>The old door</p><!-- a --></div>', '<div><p>The new door</p><!-- b --></div>', 'versionCodeEdited'];
+        yield 'raw, a condition' => ['{% if 1 == 1 %}<p>The old door</p>{% endif %}', '{% if 2 == 2 %}<p>The new door</p>{% endif %}', 'versionCodeEdited'];
+        yield 'raw, added' => ['', '<div><p>The door</p></div>', 'versionCodeShow', '<ins><div><p>The door</p></div></ins>'];
+        yield 'raw, removed' => ['<div><p>The door</p></div>', '', 'versionCodeShow', '<del><div><p>The door</p></div></del>'];
+        yield 'raw, unchanged' => ['<div><p>The door</p></div>', '<div><p>The door</p></div>', null];
+        yield 'raw, a style alone' => ['<div><p>The old door</p><style>p { color: red }</style></div>', '<div><p>The new door</p><style>p { color: tan }</style></div>', 'versionCodeEdited', 'color: <del>red</del><ins>tan</ins>'];
+        yield 'raw, a Twig comment' => ['<div><p>The old door</p>{# a #}</div>', '<div><p>The new door</p>{# b #}</div>', 'versionCodeEdited'];
+        yield 'text, its words alone' => ['The <b class="a">old</b> door', 'The <b class="a">new</b> door', null];
+        yield 'text, an attribute' => ['The old <b class="a">door</b>', 'The new <b class="b">door</b>', 'versionCodeEdited', 'class="<del>a</del><ins>b</ins>"'];
+        yield 'header, an attribute' => ['## The old <b class="a">door</b>', '## The new <b class="b">door</b>', 'versionCodeEdited'];
+        yield 'list, an attribute' => ['- The old <b class="a">door</b>', '- The new <b class="b">door</b>', 'versionCodeEdited'];
+        yield 'quote, an attribute' => ['> The old <b class="a">door</b>', '> The new <b class="b">door</b>', 'versionCodeEdited'];
+        yield 'table, an attribute' => ["| a |\n| --- |\n| The old <b class=\"a\">door</b> |", "| a |\n| --- |\n| The new <b class=\"b\">door</b> |", 'versionCodeEdited'];
+        yield 'notice, an attribute' => ["> [!note]\n> The old <b class=\"a\">door</b>", "> [!note]\n> The new <b class=\"b\">door</b>", 'versionCodeEdited'];
+        yield 'text, an expression' => ['The old door, {{ 1 + 1 }}', 'The new door, {{ 1 + 2 }}', 'versionCodeEdited'];
+        yield 'text, signs that are no tag' => ['If 1 < 2 the old door > 0', 'If 1 < 2 the new door > 0', null];
+        yield 'text, added' => ['', 'The <b class="a">door</b>', null];
+        yield 'a component is told by its settings' => ["{{ link('The hut', '/a', {'rel': 'a'}) }}", "{{ link('The pass', '/a', {'rel': 'b'}) }}", null];
+    }
+
+    public function testTheCodeOfARawBlockIsOneClickAway(): void
+    {
+        $html = $this->render('<div><p class="a">The old door</p></div>', '<div><p class="b">The new door</p></div>');
+
+        self::assertStringContainsString('The <del>old</del><ins>new</ins> door', $html);
+        self::assertStringContainsString('<summary>This block’s code changes too</summary>', $html);
+        self::assertStringContainsString('class=&quot;<del>a</del><ins>b</ins>&quot;', $html);
+        self::assertStringNotContainsString('<details class="version-code"', $this->render('The old door', 'The new door'));
+        self::assertStringContainsString('<summary>Show this block’s code</summary>', $this->render('<div><p>The old door</p></div>', '<div><p>The new door</p></div>'));
+        // A block already shown as code does not repeat it.
+        self::assertStringNotContainsString('<details class="version-code"', $this->render('<div><p class="a">The door</p></div>', '<div><p class="b">The door</p></div>'));
+    }
+
     /** @param list<string> $settings */
     #[DataProvider('siteComponents')]
     public function testAComponentOfTheSiteNeverShowsItsCode(string $before, string $after, string $html, array $settings): void
