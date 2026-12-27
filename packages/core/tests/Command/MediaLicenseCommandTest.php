@@ -39,6 +39,9 @@ final class MediaLicenseCommandTest extends KernelTestCase
     /** @var string[] */
     private array $writtenFiles = [];
 
+    /** @var list<array<string, mixed>> the media of the other tests, which the command licenses too */
+    private array $otherMedia = [];
+
     protected function setUp(): void
     {
         self::bootKernel();
@@ -51,6 +54,7 @@ final class MediaLicenseCommandTest extends KernelTestCase
         $mediaStorage = self::getContainer()->get(MediaStorageAdapter::class);
         $this->mediaStorage = $mediaStorage;
 
+        $this->otherMedia = $em->getConnection()->fetchAllAssociative('SELECT id, custom_properties, license_state, updated_at FROM media');
         $this->configureSeed(self::SEED);
     }
 
@@ -63,6 +67,9 @@ final class MediaLicenseCommandTest extends KernelTestCase
         }
 
         $this->em->flush();
+        foreach ($this->otherMedia as $row) {
+            $this->em->getConnection()->update('media', $row, ['id' => $row['id']]);
+        }
 
         foreach ($this->writtenFiles as $fileName) {
             if ($this->mediaStorage->fileExists($fileName)) {
