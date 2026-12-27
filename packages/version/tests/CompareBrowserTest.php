@@ -73,8 +73,14 @@ final class CompareBrowserTest extends AbstractPantherAdminTest
         self::assertTrue($this->pollUntilTrue($client, 'return Boolean(document.querySelector("#flash-messages form"))'));
         self::assertSame(self::BEFORE, $this->storedContent($page));
 
+        $undone = $client->executeScript('return document.querySelector("#flash-messages form").action');
+        self::assertIsString($undone);
         $this->scrollAndClick($client, '#flash-messages form button');
-        self::assertTrue($this->pollUntilTrue($client, 'return document.readyState === "complete" && document.querySelector("#flash-messages form")?.action.endsWith(arguments[0])', [$this->latestBut($page, 1)]));
+        self::assertTrue($this->pollUntilTrue($client, 'const undo = document.querySelector("#flash-messages form"); return document.readyState === "complete" && undo !== null && undo.action !== arguments[0]', [$undone]));
+        // By its hash: a restoration made in the second the page was created writes a snapshot identical to the first.
+        $replacedHash = strrchr($this->latestBut($page, 1), '_');
+        self::assertIsString($replacedHash);
+        self::assertTrue($client->executeScript('return document.querySelector("#flash-messages form").action.endsWith(arguments[0])', [$replacedHash]));
         self::assertSame(self::AFTER, $this->storedContent($page));
     }
 
