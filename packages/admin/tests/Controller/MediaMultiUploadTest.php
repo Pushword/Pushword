@@ -216,6 +216,8 @@ final class MediaMultiUploadTest extends AbstractAdminTestClass
 
         $fileName = 'test-editor-'.uniqid().'.jpg';
         $tempFile = ImageMetadataFixture::write(sys_get_temp_dir().'/'.$fileName);
+        // Unique bytes past the EOI: another test's copy of the same image would be reused.
+        file_put_contents($tempFile, uniqid(), \FILE_APPEND);
         $client->request(Request::METHOD_POST, '/admin/multi-upload/upload', ['_token' => $csrfToken, 'originalHash' => sha1_file($tempFile)], [
             'file' => new UploadedFile($tempFile, $fileName, 'image/jpeg', null, true),
         ]);
