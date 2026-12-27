@@ -29,6 +29,7 @@ return static function (ContainerConfigurator $containerConfigurator): void {
         ->bind('$skipExternalUrlCheck', '%pw.pushword_page_scanner.skip_external_url_check%')
         ->bind('$nativePageFacts', '%pw.pushword_page_scanner.native_page_facts%')
         ->bind('$nativePageFactsTimeout', '%pw.pushword_page_scanner.native_page_facts_timeout%')
+        ->bind('$maxWorkers', '%pw.pushword_page_scanner.max_workers%')
         ->bind('$errorsToIgnore', '%pw.pushword_page_scanner.errors_to_ignore%');
 
     // The JSON API controller requires the optional pushword/api package.

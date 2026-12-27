@@ -2,29 +2,41 @@
 
 declare(strict_types=1);
 
-namespace Pushword\StaticGenerator;
+namespace Pushword\Core\Service;
 
 use Symfony\Component\Process\Process;
 
+/** How many processes a command may split its pages over. */
 final class WorkerCountResolver
 {
     private const int MEMORY_PER_WORKER_MB = 100;
 
     private const int MIN_PAGES_FOR_PARALLEL = 10;
 
-    public static function resolve(int $requested, int $pageCount, int $maximum = 0): int
-    {
+    /**
+     * @param int $requested         zero detects the count from the CPU and the available memory
+     * @param int $maximum           zero sets no limit
+     * @param int $minPages          below this, starting workers costs more than it saves
+     * @param int $memoryPerWorkerMb what one worker is expected to use
+     */
+    public static function resolve(
+        int $requested,
+        int $pageCount,
+        int $maximum = 0,
+        int $minPages = self::MIN_PAGES_FOR_PARALLEL,
+        int $memoryPerWorkerMb = self::MEMORY_PER_WORKER_MB,
+    ): int {
         $limit = $maximum > 0 ? min($maximum, $pageCount) : $pageCount;
         if ($requested > 0) {
             return min($requested, $limit);
         }
 
-        if ($pageCount < self::MIN_PAGES_FOR_PARALLEL) {
+        if ($pageCount < $minPages) {
             return 1;
         }
 
         $cpuLimit = self::detectCpuCount();
-        $memoryLimit = max(1, (int) floor(self::detectAvailableMemoryMb() / self::MEMORY_PER_WORKER_MB));
+        $memoryLimit = max(1, (int) floor(self::detectAvailableMemoryMb() / $memoryPerWorkerMb));
 
         return min($cpuLimit, $memoryLimit, $limit);
     }

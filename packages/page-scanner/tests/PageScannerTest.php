@@ -68,6 +68,50 @@ final class PageScannerTest extends KernelTestCase
         self::assertStringContainsString('/plain/2', implode("\n", array_column($errors, 'message')));
     }
 
+    public function testAPageIsRenderedWithoutTheLinksOfThePreviousOne(): void
+    {
+        $scanner = self::getContainer()->get(PageScannerService::class);
+        self::getContainer()->get(RequestContext::class)->currentSite->setStatic(true);
+
+        $previous = $this->getPage();
+        $previous->host = 'localhost.dev';
+        $previous->slug = 'links-the-kitchen-sink';
+        $previous->mainContent = '[Kitchen sink](/kitchen-sink)';
+
+        // The registry pages_list(excludeAlreadyLinked: true) reads to drop a page.
+        $page = $this->getPage();
+        $page->host = 'localhost.dev';
+        $page->slug = 'lists-the-kitchen-sink';
+        $page->mainContent = "{% if is_slug_linked('kitchen-sink') %}<a href='/dropped'>Dropped</a>{% else %}<a href='/listed'>Listed</a>{% endif %}";
+
+        $scanner->scan($previous);
+        $errors = $scanner->scan($page);
+
+        self::assertIsArray($errors);
+        $messages = array_column($errors, 'message');
+        self::assertContains('<code>/listed</code> not found', $messages);
+        self::assertNotContains('<code>/dropped</code> not found', $messages);
+    }
+
+    public function testARedirectionIsReportedInItsOwnLanguage(): void
+    {
+        $scanner = self::getContainer()->get(PageScannerService::class);
+        $previous = $this->getPage();
+        $previous->host = 'localhost.dev';
+        $previous->locale = 'fr';
+
+        $redirection = $this->getPage();
+        $redirection->host = 'localhost.dev';
+        $redirection->locale = 'en';
+        $redirection->mainContent = 'Location: /nowhere-to-be-found';
+
+        $scanner->scan($previous);
+        $errors = $scanner->scan($redirection);
+
+        self::assertIsArray($errors);
+        self::assertSame(['<code>/nowhere-to-be-found</code> not found'], array_column($errors, 'message'));
+    }
+
     public function testTwoPageHomepageAcceptsItsPagerOnlyWhenRendered(): void
     {
         $scanner = self::getContainer()->get(PageScannerService::class)->linkedDocsScanner;

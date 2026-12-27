@@ -100,7 +100,7 @@ class PageRepository extends ServiceEntityRepository implements ObjectRepository
     /** @var array<int, true> Held pages without a published file, scoped to one static render batch. */
     private array $missingStaticPages = [];
 
-    /** The dedicated static render kernel reads an immutable corpus during one build. */
+    /** A static build or a page scan reads one immutable corpus from start to end. */
     private bool $lightCachePinned = false;
 
     /** @var array<string, bool> host => whether any variant page exists */
@@ -439,6 +439,16 @@ class PageRepository extends ServiceEntityRepository implements ObjectRepository
         $this->pinnedPageRequests = [];
         $this->pinnedPages = [];
         $this->lightCachePinned = true;
+    }
+
+    /**
+     * End the batch started by {@see pinLightCache()}. A command whose process outlives
+     * its batch must call it, or later reads would describe the corpus as it was then.
+     */
+    public function releaseLightCache(): void
+    {
+        $this->pinLightCache();
+        $this->lightCachePinned = false;
     }
 
     /**
@@ -855,6 +865,21 @@ class PageRepository extends ServiceEntityRepository implements ObjectRepository
             ->getSingleColumnResult();
 
         return $slugs;
+    }
+
+    /**
+     * What a batch needs to split its work before loading any page.
+     *
+     * @return array<int, string> page id => host, in id order
+     */
+    public function findPublishedHostsById(string $host = ''): array
+    {
+        $queryBuilder = $this->andHost($this->buildPublishedPageQuery('p')->resetDQLPart('join'), $host);
+
+        /** @var list<array{id: int, host: string}> $pages */
+        $pages = $queryBuilder->select('p.id AS id', 'p.host AS host')->orderBy('p.id', 'ASC')->getQuery()->getArrayResult();
+
+        return array_column($pages, 'host', 'id');
     }
 
     /**

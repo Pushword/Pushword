@@ -12,7 +12,9 @@ use Pushword\Core\Repository\PageRepository;
 use Pushword\Core\Service\BackgroundProcessManager;
 use Pushword\Core\Service\ProcessOutputStorage;
 use Pushword\PageScanner\Command\PageScannerCommand;
+use Pushword\PageScanner\Scanner\PageBatchScanner;
 use Pushword\PageScanner\Scanner\PageScannerService;
+use Pushword\PageScanner\Scanner\ParallelPageScanner;
 use Pushword\PageScanner\Scanner\ParallelUrlChecker;
 use Pushword\PageScanner\Service\LinkGraphStorage;
 use Pushword\PageScanner\Service\PageScanCoordinator;
@@ -24,6 +26,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\HttpKernel\KernelInterface;
 
 #[Group('integration')]
 final class PageScannerCommandTest extends KernelTestCase
@@ -205,6 +208,52 @@ final class PageScannerCommandTest extends KernelTestCase
         }
     }
 
+    public function testAParallelScanReportsWhatASequentialOneDoes(): void
+    {
+        $kernel = self::bootKernel();
+        $page = $this->persistPageWithBrokenLinks(3);
+
+        try {
+            $sequential = $this->scanWith($kernel, 1);
+            $parallel = $this->scanWith($kernel, 3);
+        } finally {
+            $this->remove($page);
+        }
+
+        self::assertStringNotContainsString('Using', $sequential['display']);
+        self::assertStringContainsString('Using 3 workers', $parallel['display']);
+        self::assertStringContainsString('/limit-probe-missing-3', $parallel['display']);
+        self::assertNotSame([], $sequential['errors']);
+        self::assertSame($sequential['errors'], $parallel['errors'], 'same findings, in the same order');
+        self::assertNotNull($sequential['graph']);
+        self::assertNotNull($parallel['graph']);
+        self::assertNotSame([], $sequential['graph']['edges']);
+        self::assertSame($sequential['graph']['nodes'], $parallel['graph']['nodes']);
+        self::assertSame($sequential['graph']['edges'], $parallel['graph']['edges']);
+    }
+
+    public function testALimitedScanStaysInOneProcess(): void
+    {
+        $kernel = self::bootKernel();
+        $commandTester = new CommandTester(new Application($kernel)->find('pw:page-scan'));
+        $commandTester->execute(['localhost.dev', '--format' => 'text', '--skip-external' => true, '--limit' => 100000, '--workers' => 3]);
+
+        self::assertStringNotContainsString('Using 3 workers', $commandTester->getDisplay());
+    }
+
+    /** @return array{display: string, errors: array<int, array<mixed>>, graph: ?array<string, mixed>} */
+    private function scanWith(KernelInterface $kernel, int $workers): array
+    {
+        $commandTester = new CommandTester(new Application($kernel)->find('pw:page-scan'));
+        $commandTester->execute(['localhost.dev', '--format' => 'text', '--skip-external' => true, '--workers' => $workers]);
+
+        return [
+            'display' => $commandTester->getDisplay(),
+            'errors' => self::getContainer()->get(PageScanCoordinator::class)->readResults('localhost.dev')['errorsByPages'],
+            'graph' => self::getContainer()->get(LinkGraphStorage::class)->read('localhost.dev'),
+        ];
+    }
+
     /**
      * @param string[] $errorsToIgnore
      */
@@ -222,7 +271,10 @@ final class PageScannerCommandTest extends KernelTestCase
             $container->get(BackgroundProcessManager::class),
             $container->get(ProcessOutputStorage::class),
             $container->get(LinkGraphStorage::class),
+            $container->get(PageBatchScanner::class),
+            $container->get(ParallelPageScanner::class),
             $errorsToIgnore,
+            1,
             $varDir,
         );
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Pushword\PageScanner\Scanner;
 
+use DateTimeInterface;
 use Doctrine\ORM\EntityManagerInterface;
 use Dom\HTMLDocument;
 use Dom\XPath;
@@ -28,6 +29,8 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * Permit to find error in image or link.
  *
  * @phpstan-import-type UrlCheckResult from ParallelUrlChecker
+ *
+ * @phpstan-type DeferredExternalCheck array{url: string, pageId: int, pageHost: string, pageSlug: string, pageH1: string, pageMetaRobots: string, pageIgnorePatterns: string[]}
  */
 final class LinkedDocsScanner extends AbstractScanner
 {
@@ -63,9 +66,10 @@ final class LinkedDocsScanner extends AbstractScanner
     private array $urlExistCache = [];
 
     /**
-     * Cache of all pages indexed by "host/slug" for fast lookup.
+     * What a link can reach, by host then slug, once {@see preloadPageCache()} allows
+     * to answer from memory. Those pages carry only what the link check reads.
      *
-     * @var array<string, Page>|null
+     * @var array<string, array<string, Page>>|null
      */
     private ?array $pageCache = null;
 
@@ -81,7 +85,7 @@ final class LinkedDocsScanner extends AbstractScanner
     /** @var array<string, UrlCheckResult> */
     private array $externalUrlResults = [];
 
-    /** @var array<int, array{url: string, pageId: int, pageHost: string, pageSlug: string, pageH1: string, pageMetaRobots: string, pageIgnorePatterns: string[]}> */
+    /** @var list<DeferredExternalCheck> */
     private array $deferredExternalChecks = [];
 
     /**
@@ -119,6 +123,23 @@ final class LinkedDocsScanner extends AbstractScanner
         $this->deferredExternalMode = true;
         $this->collectedExternalUrls = [];
         $this->deferredExternalChecks = [];
+    }
+
+    /** @return list<DeferredExternalCheck> */
+    public function getDeferredExternalChecks(): array
+    {
+        return $this->deferredExternalChecks;
+    }
+
+    /**
+     * What a whole scan deferred, page after page, before {@see resolveDeferredExternalErrors()}.
+     *
+     * @param list<DeferredExternalCheck> $checks
+     */
+    public function setDeferredExternalChecks(array $checks): void
+    {
+        $this->collectedExternalUrls = array_column($checks, 'url');
+        $this->deferredExternalChecks = $checks;
     }
 
     public function disableDeferredExternalMode(): void
@@ -192,26 +213,44 @@ final class LinkedDocsScanner extends AbstractScanner
     }
 
     /**
-     * Preload pages into cache for fast internal link checking.
-     * Always loads all pages (all hosts) to support cross-host internal link resolution.
+     * Resolve internal links from memory: each host is read once, at the first link
+     * that points to it.
      */
     public function preloadPageCache(): void
     {
-        if (null !== $this->pageCache) {
-            return;
-        }
+        $this->pageCache ??= [];
+    }
 
-        $this->pageCache = [];
-
-        /** @var Page[] $pages */
-        $pages = $this->entityManager->getRepository(Page::class)
+    /**
+     * A projection, because the link check reads a date, a redirection and a robots
+     * directive: no reason to hydrate every page of a host with its content.
+     *
+     * @return array<string, Page>
+     */
+    private function loadLinkTargets(string $host): array
+    {
+        /** @var list<array{slug: string, publishedAt: ?DateTimeInterface, metaRobots: string, redirectContent: string}> $rows */
+        $rows = $this->entityManager->getRepository(Page::class)
             ->createQueryBuilder('p')
+            ->select('p.slug', 'p.publishedAt', 'p.metaRobots')
+            ->addSelect("CASE WHEN p.mainContent LIKE 'Location:%' THEN p.mainContent ELSE '' END AS redirectContent")
+            ->where('p.host = :host')
+            ->setParameter('host', $host)
             ->getQuery()
-            ->getResult();
+            ->getArrayResult();
 
-        foreach ($pages as $page) {
-            $this->pageCache[$page->host.'/'.$page->slug] = $page;
+        $targets = [];
+        foreach ($rows as $row) {
+            $page = new Page();
+            $page->host = $host;
+            $page->slug = $row['slug'];
+            $page->publishedAt = $row['publishedAt'];
+            $page->metaRobots = $row['metaRobots'];
+            $page->mainContent = $row['redirectContent'];
+            $targets[$row['slug']] = $page;
         }
+
+        return $targets;
     }
 
     /**
@@ -781,7 +820,9 @@ final class LinkedDocsScanner extends AbstractScanner
     {
         // Use cache if available
         if (null !== $this->pageCache) {
-            return $this->pageCache[$host.'/'.$slug] ?? null;
+            $this->pageCache[$host] ??= $this->loadLinkTargets($host);
+
+            return $this->pageCache[$host][$slug] ?? null;
         }
 
         // Fall back to database query

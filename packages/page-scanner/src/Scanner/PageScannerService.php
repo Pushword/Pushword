@@ -8,6 +8,7 @@ use LogicException;
 use Pushword\Core\Controller\PageController;
 use Pushword\Core\Entity\Page;
 use Pushword\Core\Router\PushwordRouteGenerator;
+use Pushword\Core\Service\LinkCollectorService;
 use Pushword\Core\Site\RequestContext;
 use Pushword\Core\Twig\MediaExtension;
 use Pushword\Core\Utils\TwigErrorExtractor;
@@ -72,6 +73,7 @@ final class PageScannerService
         private readonly MediaExtension $mediaExtension,
         private readonly RequestContext $requestContext,
         private readonly RenderedPageFactsExtractor $renderedPageFactsExtractor,
+        private readonly LinkCollectorService $linkCollector,
         TranslatorInterface $translator,
     ) {
         if (! $translator instanceof DataCollectorTranslator && ! $translator instanceof Translator) {
@@ -100,8 +102,13 @@ final class PageScannerService
         $this->errors = [];
         $this->pageIgnorePatterns = ErrorIgnoreRules::forPage($page);
 
+        // A list skips the pages already linked above it. Kept from one page to the
+        // next, that memory would shorten every list, and the links it dropped would
+        // go unchecked.
+        $this->linkCollector->reset();
+
         $this->requestContext->setPager($page->getRealSlug(), 1);
-        $pageHtml = $page->hasRedirection() ? '' : $this->getHtml($page);
+        $pageHtml = $this->getHtml($page);
         $facts = $this->renderedPageFactsExtractor->extract($pageHtml);
 
         $this->addErrors($page, $this->linkedDocsScanner->scan($page, $pageHtml, $facts, $this->requestContext->lastPager ?? 1));
@@ -126,6 +133,13 @@ final class PageScannerService
             $this->pageController->setHost($page->host);
             $this->requestContext->currentPage = $page;
             $this->translator->setLocale('' !== $page->locale ? $page->locale : $this->requestContext->currentSite->locale);
+
+            // Nothing to render, but its findings are still worded in its own language,
+            // not in the one of the page scanned before it.
+            if ($page->hasRedirection()) {
+                return '';
+            }
+
             $response = $this->pageController->showPage($page);
 
             if ($response->isRedirect()) {

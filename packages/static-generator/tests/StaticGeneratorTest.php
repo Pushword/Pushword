@@ -2482,24 +2482,6 @@ final class StaticGeneratorTest extends KernelTestCase
         self::assertSame($originalMtime, $newMtime, 'File should not be rewritten when content is unchanged in incremental mode');
     }
 
-    public function testWorkerCountResolverExplicitOverride(): void
-    {
-        self::assertSame(3, WorkerCountResolver::resolve(3, 100));
-        self::assertSame(5, WorkerCountResolver::resolve(10, 5)); // capped by page count
-    }
-
-    public function testWorkerCountResolverSmallPageCount(): void
-    {
-        self::assertSame(1, WorkerCountResolver::resolve(0, 5));
-        self::assertSame(1, WorkerCountResolver::resolve(0, 9));
-    }
-
-    public function testWorkerCountResolverAutoDetectsAboveThreshold(): void
-    {
-        $workers = WorkerCountResolver::resolve(0, 1000);
-        self::assertGreaterThan(1, $workers);
-    }
-
     #[Group('serial')]
     public function testParallelGenerationProducesSameOutput(): void
     {

@@ -23,6 +23,7 @@ php bin/console pw:page-scan localhost.dev # scan a specific host
 php bin/console pw:page-scan --skip-external  # skip external URL checks
 php bin/console pw:page-scan --recheck        # re-check every external URL
 php bin/console pw:page-scan --limit=100      # stop after 100 errors
+php bin/console pw:page-scan --workers=1      # scan in a single process
 php bin/console pw:page-scan --check-unpublished  # also report links to unpublished pages
 ```
 
@@ -32,6 +33,15 @@ pass it. An [ignored](#ignoring-a-finding) error does not count toward the limit
 An external URL's verdict is cached (`external_url_cache_ttl`, 24 h; failures 1 h).
 `--recheck` drops the cached verdicts — after fixing a batch of links, or after a scan
 that ran without a working connection.
+
+### Parallel scan
+
+From 100 pages up, a scan is split over several processes: as many as the CPU, the
+free memory and `max_workers` (4 by default) allow. The report and the link graph are
+the same as those of a single process, in the same order. `--workers=N` asks for a
+number, still capped by `max_workers`; `max_workers: 0` leaves only the CPU and memory
+limits, and `max_workers: 1` keeps every scan in one process. A scan with a `--limit`
+always runs in one process, since it stops at the first error past it.
 
 ### AI agents
 
@@ -340,6 +350,7 @@ pushword_page_scanner:
   parallel_batch_size: 50                  # URLs checked in parallel per batch
   url_check_timeout_ms: 10000             # timeout per external URL check (ms)
   skip_external_url_check: false           # skip external URL validation
+  max_workers: 4                           # most processes a scan may use, see below
   native_page_facts: null                  # optional Rust worker executable path
   native_page_facts_timeout: 5.0          # worker timeout in seconds
   links_to_ignore:                         # glob patterns for links to skip

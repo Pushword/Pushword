@@ -868,6 +868,53 @@ final class PageRepositoryTest extends KernelTestCase
         self::assertFalse($pageRepository->isHostLightWarmed('localhost.dev'));
     }
 
+    public function testPublishedHostsByIdListsTheCorpusABatchWillLoad(): void
+    {
+        $pageRepository = $this->pageRepository();
+
+        foreach (['localhost.dev', ''] as $host) {
+            $expected = [];
+            foreach ($pageRepository->getPublishedPages($host, orderBy: ['id ASC']) as $page) {
+                $expected[(int) $page->id] = $page->host;
+            }
+
+            self::assertNotSame([], $expected);
+            self::assertSame($expected, $pageRepository->findPublishedHostsById($host));
+        }
+    }
+
+    public function testAReleasedLightCacheReadsTheCorpusAgain(): void
+    {
+        $pageRepository = $this->pageRepository();
+        $entityManager = self::getContainer()->get('doctrine.orm.default_entity_manager');
+        $pageRepository->pinLightCache();
+        $pageRepository->warmupSlugCacheLight('localhost.dev');
+        $pinned = $pageRepository->getPublishedCorpusState('localhost.dev');
+
+        $page = $pageRepository->create('localhost.dev');
+        $page->locale = 'en';
+        $page->slug = 'published-after-the-pin';
+        $page->h1 = 'Published after the pin';
+        $page->publishedAt = new DateTime('-1 hour');
+
+        $entityManager->persist($page);
+        $entityManager->flush();
+
+        try {
+            self::assertSame($pinned, $pageRepository->getPublishedCorpusState('localhost.dev'));
+
+            $pageRepository->releaseLightCache();
+            self::assertFalse($pageRepository->isHostLightWarmed('localhost.dev'));
+            self::assertSame($pinned['pages'] + 1, $pageRepository->getPublishedCorpusState('localhost.dev')['pages']);
+
+            $this->startCountingQueries($entityManager->getConnection());
+            self::assertSame(1, $this->countQueries(static fn (): array => $pageRepository->getPublishedCorpusState('localhost.dev')), 'nothing stays pinned');
+        } finally {
+            $entityManager->remove($page);
+            $entityManager->flush();
+        }
+    }
+
     public function testAPinnedBuildFindsNeitherDraftsNorRedirections(): void
     {
         $pageRepository = $this->pageRepository();

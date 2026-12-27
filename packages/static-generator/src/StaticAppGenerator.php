@@ -13,6 +13,7 @@ use Pushword\Core\Entity\ValueObject\PageRedirection;
 use Pushword\Core\Image\ImageCachePolicy;
 use Pushword\Core\Repository\PageRepository;
 use Pushword\Core\Service\EditorialTimezone;
+use Pushword\Core\Service\WorkerCountResolver;
 use Pushword\Core\Site\SiteConfig;
 use Pushword\Core\Site\SiteRegistry;
 use Pushword\Core\Utils\PathGuard;

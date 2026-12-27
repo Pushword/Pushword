@@ -5,14 +5,17 @@ declare(strict_types=1);
 namespace Pushword\PageScanner\Command;
 
 use Pushword\Core\Command\AgentOutputTrait;
-use Pushword\Core\Entity\Page;
 use Pushword\Core\Repository\PageRepository;
 use Pushword\Core\Service\BackgroundProcessManager;
 use Pushword\Core\Service\ProcessOutputStorage;
 use Pushword\Core\Service\SharedOutputInterface;
 use Pushword\Core\Service\TeeOutput;
+use Pushword\Core\Service\WorkerCountResolver;
 use Pushword\PageScanner\Controller\PageScannerController;
+use Pushword\PageScanner\Scanner\PageBatchScanner;
 use Pushword\PageScanner\Scanner\PageScannerService;
+use Pushword\PageScanner\Scanner\PageScanResult;
+use Pushword\PageScanner\Scanner\ParallelPageScanner;
 use Pushword\PageScanner\Scanner\ParallelUrlChecker;
 use Pushword\PageScanner\Service\ErrorIgnoreRules;
 use Pushword\PageScanner\Service\LinkGraphStorage;
@@ -26,7 +29,6 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Stopwatch\Stopwatch;
-use Symfony\Component\Stopwatch\StopwatchEvent;
 
 /**
  * @phpstan-import-type CorpusState from PageRepository
@@ -45,6 +47,12 @@ final class PageScannerCommand
 
     private const string COMMAND_PATTERN = 'pw:page-scan';
 
+    /** Below this, starting workers, each loading the corpus, costs more than it saves. */
+    private const int MIN_PAGES_FOR_WORKERS = 100;
+
+    /** Peak measured on hosts of 450 and 760 pages, rounded up. */
+    private const int MEMORY_PER_WORKER_MB = 200;
+
     /**
      * @param string[] $errorsToIgnore
      */
@@ -56,7 +64,10 @@ final class PageScannerCommand
         private readonly BackgroundProcessManager $processManager,
         private readonly ProcessOutputStorage $outputStorage,
         private readonly LinkGraphStorage $linkGraphStorage,
+        private readonly PageBatchScanner $batchScanner,
+        private readonly ParallelPageScanner $parallelScanner,
         private readonly array $errorsToIgnore,
+        private readonly int $maxWorkers,
         string $varDir,
     ) {
         PageScannerController::setFileCache($varDir);
@@ -65,56 +76,52 @@ final class PageScannerCommand
     /**
      * @return array<int, array<ScanError>>
      */
-    private function scanAll(string $host): array
+    private function scanAll(string $host, int $requestedWorkers, bool $checkUnpublished): array
     {
-        $this->stopwatch?->start('preload.caches');
-        $this->scanner->preloadCaches();
-        $this->stopwatch?->stop('preload.caches');
-
-        // Edges accumulate across the loop below, so start from a clean slate.
-        $this->scanner->linkGraphScanner->reset();
         $this->scannedNodes = [];
+        $this->edges = [];
+        $this->pagesScanned = 0;
         $this->scanCompleted = true;
-
-        /** @var Page[] $pages */
-        $pages = $this->pageRepo->getPublishedPages($host);
-        $this->pageRepo->preloadTranslations($pages);
-        $pagesCount = \count($pages);
 
         // Fingerprint each corpus BEFORE rendering it, so that a page edited while
         // the scan runs reads as stale afterwards rather than as scanned. The hosts
         // come from the corpus itself: an all-hosts scan writes one snapshot per
         // host, and every node it can produce belongs to a page in this list.
+        $corpus = $this->pageRepo->findPublishedHostsById($host);
         $this->corpusAtScanStart = [];
-        foreach ($pages as $page) {
-            $this->pageRepo->warmupSlugCache($page->host);
-            $this->corpusAtScanStart[$page->host ?? ''] ??= $this->pageRepo->getPublishedCorpusState($page->host ?? '');
+        foreach (array_unique($corpus) as $pageHost) {
+            $this->corpusAtScanStart[$pageHost] = $this->pageRepo->getPublishedCorpusState($pageHost);
         }
 
-        // Single pass: scan all pages, collect internal errors AND external URLs
-        $this->human(\sprintf('Scanning %d pages...', $pagesCount));
-        $this->scanner->linkedDocsScanner->enableDeferredExternalMode();
+        $pagesCount = \count($corpus);
+        // A limit stops at the first page past it, which only one process can tell.
+        $workers = $this->limit > 0 ? 1 : WorkerCountResolver::resolve(
+            $requestedWorkers,
+            $pagesCount,
+            $this->maxWorkers,
+            self::MIN_PAGES_FOR_WORKERS,
+            self::MEMORY_PER_WORKER_MB,
+        );
 
+        $this->human(\sprintf('Scanning %d pages...', $pagesCount));
+
+        $externalChecks = [];
         $errors = [];
         $errorNbr = 0;
-        $currentPage = 0;
         $lastLineWasError = false;
 
-        foreach ($pages as $page) {
-            ++$currentPage;
-            $pageSlug = $page->slug ?: 'index';
-            $pageHost = $page->host ?? '';
+        foreach ($this->scanPages($host, array_keys($corpus), $workers, $checkUnpublished) as $result) {
+            ++$this->pagesScanned;
+            $route = $result->host.'/'.($result->slug ?: 'index');
 
             // Progress indicator: overwrite line unless previous was an error
-            if (! $this->agentMode) {
-                if ($lastLineWasError) {
-                    $this->output?->write(\sprintf('Scanning... [%d/%d]', $currentPage, $pagesCount));
-                } else {
-                    $this->output?->write(\sprintf("\rScanning... [%d/%d]", $currentPage, $pagesCount));
-                }
+            if (! $this->agentMode && 1 === $workers) {
+                $this->output?->write(($lastLineWasError ? '' : "\r").\sprintf('Scanning... [%d/%d]', $this->pagesScanned, $pagesCount));
             }
 
             $lastLineWasError = false;
+            array_push($externalChecks, ...$result->externalChecks);
+            $this->edges += $result->edges;
 
             // The graph is the indexable graph, the corpus pages_list() builds by
             // default. A noindex page is scanned like any other — it still has links
@@ -122,28 +129,21 @@ final class PageScannerCommand
             // (search, checkout, guest post), and as a source it hands out inbound
             // links no editor chose. A redirection is not a node either: a 301 is not
             // a page, and it renders no HTML to take links from.
-            if ($page->isIndexable()) {
-                $this->scannedNodes[] = $pageHost.'/'.$page->slug;
+            if ($result->indexable) {
+                $this->scannedNodes[] = $result->host.'/'.$result->slug;
             }
 
-            $this->stopwatch?->start('scanPage');
-            $this->stopwatch?->start('scan:'.$page->slug);
-            $scan = $this->scanner->scan($page);
-            $event = $this->stopwatch?->stop('scan:'.$page->slug);
-            $this->stopwatch?->stop('scanPage');
-
-            if (! $this->agentMode && $event instanceof StopwatchEvent && $event->getDuration() > 500 && $this->output instanceof OutputInterface && $this->output->isVerbose()) {
-                $this->output->writeln("\n".\sprintf('<comment>⏱ %s/%s: %dms (slow)</comment>', $pageHost, $pageSlug, $event->getDuration()));
+            if (! $this->agentMode && $result->durationMs > 500 && $this->output instanceof OutputInterface && $this->output->isVerbose()) {
+                $this->output->writeln("\n".\sprintf('<comment>⏱ %s: %dms (slow)</comment>', $route, $result->durationMs));
                 $lastLineWasError = true;
             }
 
-            if (true !== $scan) {
-                $pageId = (int) $page->id;
-                $errors[$pageId] = $scan;
-                $visibleErrors = array_filter($scan, fn (array $error): bool => ! $this->mustIgnoreError($error));
+            if ([] !== $result->errors) {
+                $errors[$result->id] = $result->errors;
+                $visibleErrors = array_filter($result->errors, fn (array $error): bool => ! $this->mustIgnoreError($error));
 
                 if (! $this->agentMode && [] !== $visibleErrors) {
-                    $this->output?->writeln("\n".$pageHost.'/'.$pageSlug);
+                    $this->output?->writeln("\n".$route);
                     foreach ($visibleErrors as $error) {
                         $this->output?->writeln('  <error>➜ '.$this->formatErrorForCli($error['message']).'</error> <comment>['.$error['code'].']</comment>');
                     }
@@ -163,28 +163,30 @@ final class PageScannerCommand
             }
         }
 
-        $this->pagesScanned = $currentPage;
-
         if (! $this->agentMode && ! $lastLineWasError) {
             $this->output?->writeln('');
         }
 
+        if ($this->skipExternal) {
+            return $errors;
+        }
+
+        $linkedDocsScanner = $this->scanner->linkedDocsScanner;
+        $linkedDocsScanner->setDeferredExternalChecks($externalChecks);
+
         // Parallel external URL validation
-        if (! $this->skipExternal) {
-            $externalUrls = $this->scanner->linkedDocsScanner->getCollectedExternalUrls();
-            $urlCount = \count($externalUrls);
-            if ($urlCount > 0) {
-                $this->human(\sprintf('Checking %d external URLs in parallel...', $urlCount));
-                $this->stopwatch?->start('external.urls');
-                $urlResults = $this->parallelUrlChecker->checkUrls($externalUrls, $this->recheck);
-                $this->stopwatch?->stop('external.urls');
-                $this->scanner->linkedDocsScanner->setExternalUrlResults($urlResults);
-            }
+        $externalUrls = $linkedDocsScanner->getCollectedExternalUrls();
+        $urlCount = \count($externalUrls);
+        if ($urlCount > 0) {
+            $this->human(\sprintf('Checking %d external URLs in parallel...', $urlCount));
+            $this->stopwatch?->start('external.urls');
+            $urlResults = $this->parallelUrlChecker->checkUrls($externalUrls, $this->recheck);
+            $this->stopwatch?->stop('external.urls');
+            $linkedDocsScanner->setExternalUrlResults($urlResults);
         }
 
         // Resolve deferred external URL errors
-        $externalErrors = $this->skipExternal ? [] : $this->scanner->linkedDocsScanner->resolveDeferredExternalErrors();
-        foreach ($externalErrors as $pageId => $pageErrors) {
+        foreach ($linkedDocsScanner->resolveDeferredExternalErrors() as $pageId => $pageErrors) {
             foreach ($pageErrors as $error) {
                 if (! $this->agentMode && ! $this->mustIgnoreError($error)) {
                     $route = $error['page']['host'].'/'.$error['page']['slug'];
@@ -195,9 +197,27 @@ final class PageScannerCommand
             $errors[$pageId] = [...($errors[$pageId] ?? []), ...$pageErrors];
         }
 
-        $this->scanner->linkedDocsScanner->disableDeferredExternalMode();
-
         return $errors;
+    }
+
+    /**
+     * @param list<int> $ids
+     *
+     * @return iterable<PageScanResult> in the order of the ids, whatever the number of workers
+     */
+    private function scanPages(string $host, array $ids, int $workers, bool $checkUnpublished): iterable
+    {
+        if (1 >= $workers) {
+            return $this->batchScanner->scan($this->pageRepo->getPublishedPages($host, orderBy: ['id ASC']), $checkUnpublished, $this->stopwatch);
+        }
+
+        $this->human(\sprintf('Using %d workers', $workers));
+
+        return $this->parallelScanner->scan($ids, $workers, $checkUnpublished, function (int $scanned) use ($ids): void {
+            if (! $this->agentMode) {
+                $this->output?->write("\r".\sprintf('Scanning... [%d/%d]', $scanned, \count($ids)));
+            }
+        });
     }
 
     private ?OutputInterface $output = null;
@@ -214,6 +234,9 @@ final class PageScannerCommand
 
     /** @var list<string> `host/slug` of every page actually rendered, the link graph's nodes. */
     private array $scannedNodes = [];
+
+    /** @var array<string, list<string>> */
+    private array $edges = [];
 
     /** @var array<string, CorpusState> what each scanned host's corpus looked like when the loop started. */
     private array $corpusAtScanStart = [];
@@ -350,6 +373,8 @@ final class PageScannerCommand
         int $limit = 0,
         #[Option(description: 'Report links pointing to unpublished pages (off by default — those links are hidden at render time)', name: 'check-unpublished')]
         bool $checkUnpublished = false,
+        #[Option(description: 'Number of parallel workers (0=auto, 1=sequential)', name: 'workers', shortcut: 'w')]
+        int $workers = 0,
         #[Option(description: 'Output format: auto (compact JSON when an AI agent is detected), agent (force JSON), or text', name: 'format')]
         string $format = 'auto',
     ): int {
@@ -368,10 +393,6 @@ final class PageScannerCommand
             }
 
             return Command::FAILURE;
-        }
-
-        if ($checkUnpublished) {
-            $this->scanner->linkedDocsScanner->enableCheckUnpublished();
         }
 
         $processType = null === $host || '' === $host ? self::PROCESS_TYPE : self::PROCESS_TYPE.'--'.$host;
@@ -421,7 +442,7 @@ final class PageScannerCommand
             $this->stopwatch = new Stopwatch();
             $this->stopwatch->start('scan');
 
-            $errors = $this->scanAll($host ?? '');
+            $errors = $this->scanAll($host ?? '', $workers, $checkUnpublished);
             $cacheFile = null === $host || '' === $host
                 ? PageScannerController::fileCache()
                 : PageScannerController::fileCache().'--'.$host;
@@ -432,7 +453,7 @@ final class PageScannerCommand
             if ($this->scanCompleted) {
                 $this->linkGraphStorage->writeAll(
                     $this->scannedNodes,
-                    $this->scanner->linkGraphScanner->getEdges(),
+                    $this->edges,
                     $this->corpusAtScanStart,
                 );
             }

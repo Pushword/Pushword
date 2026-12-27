@@ -1,5 +1,5 @@
 ---
-title: 'internal links are prefetched on hover; compressed assets get their one-year cache on Apache and LiteSpeed; generated Open Graph images show the H1 as plain text; versions are compared block by block, and open to editors; pushword-deploy publish asks before deleting on production, and push can require a clean pushed branch'
+title: 'internal links are prefetched on hover; compressed assets get their one-year cache on Apache and LiteSpeed; generated Open Graph images show the H1 as plain text; versions are compared block by block, and open to editors; pushword-deploy publish asks before deleting on production, and push can require a clean pushed branch; pw:page-scan uses up to four processes and may report more findings'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 run: pw:static
@@ -36,7 +36,7 @@ belongs in the feature doc, which you link to instead.
 Several changes land here between two tags: append to the file, do not replace it.
 -->
 
-**Concerns:** `pushword/core`, `pushword/flat`, `pushword/static-generator`, `pushword/version`
+**Concerns:** `pushword/core`, `pushword/flat`, `pushword/page-scanner`, `pushword/static-generator`, `pushword/version`
 
 ## Internal links are prefetched on hover
 
@@ -82,3 +82,10 @@ that keep versions from their editors:** refuse `VersionController` to them in a
 runs it unattended stops there when something would be deleted. Set `DEPLOY_BRANCH=main` in
 `deploy.conf` to make `push` refuse uncommitted or unpushed code, and drop any copy of that
 check from `bin/deploy` ([details](/extension/flat#deploying-a-site-vendorbinpushword-deploy)).
+
+## `pw:page-scan` uses up to four processes and may report more findings
+
+A scan of 100 pages or more is [split over several processes](/extension/page-scanner#parallel-scan).
+It also checks the links that `pages_list(excludeAlreadyLinked: true)` used to hide from
+one page to the next, so a site can see findings it already had. **Small or shared
+servers:** set `pushword_page_scanner.max_workers: 1` to keep a single process.
