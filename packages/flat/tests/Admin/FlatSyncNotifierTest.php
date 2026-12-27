@@ -189,6 +189,20 @@ final class FlatSyncNotifierTest extends KernelTestCase
         );
     }
 
+    public function testAWebhookLockTakenWithoutAHostSaysThatEditingIsLockedEverywhere(): void
+    {
+        [$first] = $this->unlockedHosts();
+        $this->lockManager()->acquireLock($first);
+        $this->lockManager()->acquireWebhookLock(null, 'Deploy', userEmail: 'ci@example.tld');
+        $this->getNotifier()->notifyIfLocked();
+
+        self::assertSame(
+            ['Content editing locked. Locked by ci@example.tld: Deploy'],
+            $this->session->getFlashBag()->get('warning'),
+        );
+        self::assertTrue($this->getNotifier()->getStatus(self::TEST_HOST)['isLocked']);
+    }
+
     /** A changed site locks itself: told twice, or only from the next page on, the alert would confuse. */
     public function testAChangeIsToldOnceAndAtOnce(): void
     {

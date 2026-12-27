@@ -108,27 +108,7 @@ final class FlatFileSyncCommand
             return Command::FAILURE;
         }
 
-        // Check for webhook lock - blocks sync during external editing workflow
-        if ($this->lockManager->isWebhookLocked($host)) {
-            if ($this->agentMode) {
-                if (! $this->silent) {
-                    $this->writeAgentJson($output, ['tool' => 'pw:flat:sync', 'result' => 'blocked', 'message' => 'webhook lock active']);
-                }
-
-                return Command::FAILURE;
-            }
-
-            $lockInfo = $this->lockManager->getLockInfo($host);
-            $remainingTime = $this->lockManager->getRemainingTime($host);
-            $output->writeln('<error>Sync blocked: webhook lock active.</error>');
-            $output->writeln(\sprintf(
-                '<comment>Locked by: %s | Reason: %s | Remaining: %ds</comment>',
-                $lockInfo['lockedByUser'] ?? 'unknown',
-                $lockInfo['reason'] ?? 'N/A',
-                $remainingTime,
-            ));
-            $output->writeln('<info>CI/CD should retry after lock is released.</info>');
-
+        if ($this->isBlockedByWebhookLock($host, $output)) {
             return Command::FAILURE;
         }
 
@@ -227,6 +207,34 @@ final class FlatFileSyncCommand
         }
     }
 
+    /** A webhook lock blocks the sync during an external editing workflow. */
+    private function isBlockedByWebhookLock(?string $host, OutputInterface $output): bool
+    {
+        if (! $this->lockManager->isWebhookLocked($host)) {
+            return false;
+        }
+
+        if ($this->agentMode) {
+            if (! $this->silent) {
+                $this->writeAgentJson($output, ['tool' => 'pw:flat:sync', 'result' => 'blocked', 'message' => 'webhook lock active']);
+            }
+
+            return true;
+        }
+
+        $lockInfo = $this->lockManager->getActiveLock($host);
+        $output->writeln('<error>Sync blocked: webhook lock active.</error>');
+        $output->writeln(\sprintf(
+            '<comment>Locked by: %s | Reason: %s | Remaining: %ds</comment>',
+            $lockInfo['lockedByUser'] ?? 'unknown',
+            $lockInfo['reason'] ?? 'N/A',
+            $this->lockManager->getRemainingTime($host),
+        ));
+        $output->writeln('<info>CI/CD should retry after lock is released.</info>');
+
+        return true;
+    }
+
     private function handleConsumePending(InputInterface $input, OutputInterface $output): int
     {
         $pending = $this->deferredExportProcessor->readPendingFlag();
@@ -254,12 +262,18 @@ final class FlatFileSyncCommand
             ));
         }
 
+        $hostsToExport = [] !== $hosts ? $hosts : [null];
+        foreach ($hostsToExport as $host) {
+            if ($this->isBlockedByWebhookLock($host, $output)) {
+                return Command::FAILURE;
+            }
+        }
+
         // Clear flag before export to avoid losing flags written during export
         $this->deferredExportProcessor->clearPendingFlag();
 
         // Suppress the nested invocations' own output; emit a single summary here.
         $innerFormat = $this->agentMode ? 'agent' : 'text';
-        $hostsToExport = [] !== $hosts ? $hosts : [null];
         $this->silent = true;
 
         try {

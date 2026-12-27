@@ -260,6 +260,23 @@ final class FlatLockApiControllerTest extends WebTestCase
         self::assertTrue($this->lockManager->isLocked());
     }
 
+    public function testTheStatusOfAHostTellsTheGlobalLock(): void
+    {
+        $this->lockManager->acquireWebhookLock(null, 'Global lock', 3600);
+
+        $this->client->request(Request::METHOD_GET, '/api/flat/status?host=test.example.com', [], [], [
+            'HTTP_AUTHORIZATION' => 'Bearer '.$this->testToken,
+        ]);
+
+        self::assertResponseIsSuccessful();
+        /** @var array{locked: bool, isWebhookLock: bool, remainingSeconds: int, lockInfo: array{reason: string}|null} $response */
+        $response = json_decode((string) $this->client->getResponse()->getContent(), true);
+        self::assertTrue($response['locked']);
+        self::assertTrue($response['isWebhookLock']);
+        self::assertGreaterThan(3500, $response['remainingSeconds']);
+        self::assertSame('Global lock', $response['lockInfo']['reason'] ?? null);
+    }
+
     public function testLockWithCustomTtl(): void
     {
         $customTtl = 1800;

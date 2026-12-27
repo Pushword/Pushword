@@ -6,6 +6,7 @@ namespace Pushword\Flat\Tests\EventSubscriber;
 
 use EasyCorp\Bundle\EasyAdminBundle\Event\BeforeEntityPersistedEvent;
 use EasyCorp\Bundle\EasyAdminBundle\Event\BeforeEntityUpdatedEvent;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Pushword\Core\Entity\Media;
 use Pushword\Core\Entity\Page;
@@ -194,5 +195,35 @@ final class FlatWebhookLockSubscriberTest extends TestCase
         $subscriber->onBeforePersist($event);
 
         $this->expectNotToPerformAssertions();
+    }
+
+    /** @return iterable<string, array{object}> */
+    public static function provideContents(): iterable
+    {
+        $page = new Page();
+        $page->host = 'example.com';
+        yield 'a page' => [$page];
+
+        $hostlessPage = new Page();
+        $hostlessPage->host = null;
+        yield 'a page without a host' => [$hostlessPage];
+
+        yield 'a media, common to every site' => [new Media()];
+    }
+
+    /** Only the lock naming the host of the page was read: this one refused nothing. */
+    #[DataProvider('provideContents')]
+    public function testAWebhookLockTakenWithoutAHostRefusesEveryContent(object $content): void
+    {
+        $this->lockManager->acquireWebhookLock(null, 'Deploy', userEmail: 'ci@example.tld');
+        // Less strict, the own lock of the site does not lift the other one.
+        $this->lockManager->acquireLock('example.com', FlatLockManager::LOCK_TYPE_MANUAL);
+
+        $this->expectException(AccessDeniedHttpException::class);
+        $this->expectExceptionMessageIsOrContains('Content is locked by ci@example.tld: Deploy.');
+
+        /** @var BeforeEntityUpdatedEvent<object> $event */
+        $event = new BeforeEntityUpdatedEvent($content);
+        $this->createSubscriber()->onBeforeUpdate($event);
     }
 }

@@ -1,5 +1,5 @@
 {# Webhook lock banner - displayed when content is locked via external workflow #}
-{% set host = app.request.query.get('host', app.request.host) %}
+{% set host = entity.instance.host ?? app.request.query.get('host', app.request.host) %}
 {% set lockInfo = flat_lock_info(host) %}
 {% if lockInfo and lockInfo.lockedBy == 'webhook' %}
 <div id="pw-webhook-lock-banner"

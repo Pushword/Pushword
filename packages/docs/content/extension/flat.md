@@ -202,10 +202,12 @@ php bin/console pw:flat:unlock [host]
 ```
 
 - **Auto-lock**: acquired when flat files are modified (`auto_lock_on_flat_changes`)
-- **Manual lock**: `pw:flat:lock`, for extended editing sessions
+- **Manual lock**: `pw:flat:lock`, for extended editing sessions. Whatever its `--reason`, it outlives
+  `pw:flat:sync` and stays until `pw:flat:unlock` or the end of its TTL
 - **TTL**: `lock_ttl`, 30 minutes by default
 - **Admin warning**: on every admin page, users see which sites are locked but can still edit
-  (risk of conflict). Without `[host]`, the warning covers every site
+  (risk of conflict)
+- **Without `[host]`**: the lock covers every site
 
 The admin also tells, site by site, about the conflicts left to resolve and, where nothing
 locks the site, about the files waiting for a sync.
@@ -222,9 +224,11 @@ admin saves entirely**. Authentication uses the user's `apiToken` as a Bearer to
 | `/api/flat/status` | GET    | Check lock status      |
 
 - Default TTL is `webhook_lock_default_ttl` (1 hour)
-- Admin saves on locked pages throw an `AccessDeniedHttpException`
-- `pw:flat:sync` is blocked entirely while a webhook lock is active
-- An existing non-expired webhook lock cannot be overridden
+- Without a `host`, the lock covers every site and the media library
+- Admin saves on locked content throw an `AccessDeniedHttpException`
+- `pw:flat:sync` is blocked entirely while a webhook lock is active; an export already waiting
+  for `--consume-pending` is kept for the next run
+- An existing non-expired webhook lock cannot be overridden, not even by `pw:flat:lock`
 - Only webhook locks can be released via the API (not manual/CLI locks)
 
 Request examples, CI pipelines and the status response: [Git workflow](/extension/flat-git-workflow).
@@ -266,7 +270,7 @@ its DB page is **not deleted**, and a final warning counts the skipped files.
 
 ### Execution Pipeline
 
-1. **Webhook lock check** — an active webhook lock for the host blocks the sync
+1. **Webhook lock check** — an active webhook lock for the host, or taken without a host, blocks the sync
 2. **PID check** — only one sync runs at a time (PID file in `var/`; a stale one is cleaned up)
 3. **Optional database backup** — see [Database Backup](#database-backup)
 4. **Host resolution** — without a `host` argument, every configured host is synced sequentially, each with its own content directory, lock and sync state. The media library, `media.csv` and `config/users.yaml` belong to all of them and are synced once per run. The final summary adds up every host

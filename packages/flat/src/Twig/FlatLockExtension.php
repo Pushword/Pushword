@@ -25,11 +25,7 @@ final readonly class FlatLockExtension
     #[AsTwigFunction(name: 'flat_lock_info')]
     public function getLockInfo(?string $host = null): ?array
     {
-        if (! $this->lockManager->isLocked($host)) {
-            return null;
-        }
-
-        return $this->lockManager->getLockInfo($host);
+        return $this->lockManager->getActiveLock($host);
     }
 
     /**
@@ -47,6 +43,6 @@ final readonly class FlatLockExtension
     #[AsTwigFunction(name: 'is_flat_locked')]
     public function isLocked(?string $host = null): bool
     {
-        return $this->lockManager->isLocked($host);
+        return null !== $this->lockManager->getActiveLock($host);
     }
 }

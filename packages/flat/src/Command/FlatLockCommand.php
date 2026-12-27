@@ -43,17 +43,18 @@ final readonly class FlatLockCommand
                 $lockInfo['reason'] ?? 'unknown',
             ));
 
-            // Manual lock can override auto lock
-            if (FlatLockManager::LOCK_TYPE_MANUAL !== ($lockInfo['lockedBy'] ?? '')) {
-                $output->writeln('<info>Overriding auto-lock with manual lock...</info>');
-            } else {
-                $output->writeln('<error>Cannot override existing manual lock.</error>');
+            // Manual lock can only override auto lock
+            $lockType = $lockInfo['lockedBy'] ?? FlatLockManager::LOCK_TYPE_AUTO;
+            if (FlatLockManager::LOCK_TYPE_AUTO !== $lockType) {
+                $output->writeln(\sprintf('<error>Cannot override existing %s lock.</error>', $lockType));
 
                 return Command::FAILURE;
             }
+
+            $output->writeln('<info>Overriding auto-lock with manual lock...</info>');
         }
 
-        $acquired = $this->lockManager->acquireLock($host, $reason, $ttl);
+        $acquired = $this->lockManager->acquireManualLock($host, $reason, $ttl);
 
         if (! $acquired) {
             $output->writeln('<error>Failed to acquire lock.</error>');

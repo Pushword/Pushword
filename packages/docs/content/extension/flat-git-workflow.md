@@ -71,7 +71,8 @@ curl "https://prod.example.com/api/flat/status?host=example.com" \
   -H "Authorization: Bearer YOUR_API_TOKEN"
 ```
 
-Omit `host` for the global lock.
+The answer is about the lock that covers the host: its own or the global one. Omit `host` to read
+the global lock alone.
 
 ```json
 {
@@ -94,8 +95,8 @@ Omit `host` for the global lock.
 1. **Lock production** (`POST /api/flat/lock`)
 2. **Edit flat files** in your local content repository
 3. **Commit and push** to origin
-4. **CI/CD** pulls the changes and runs `pw:flat:sync`
-5. **Unlock production** (`POST /api/flat/unlock`)
+4. **Unlock production** (`POST /api/flat/unlock`)
+5. **CI/CD**, which waits for the unlock, pulls the changes and runs `pw:flat:sync`
 
 While a webhook lock is held, content stays visible in the admin, saves are refused
 (`403`), and a red banner shows the reason and who locked.

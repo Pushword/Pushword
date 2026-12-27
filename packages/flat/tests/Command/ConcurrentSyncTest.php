@@ -8,7 +8,10 @@ use Override;
 use PHPUnit\Framework\Attributes\Group;
 use Pushword\Core\Service\BackgroundProcessManager;
 use Pushword\Flat\Service\FlatLockManager;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Filesystem\Filesystem;
 
 #[Group('integration')]
@@ -103,6 +106,24 @@ final class ConcurrentSyncTest extends KernelTestCase
         self::assertSame('webhook', $lockInfo['lockedBy']);
         self::assertSame('Testing webhook lock', $lockInfo['reason']);
         self::assertGreaterThan(0, $this->lockManager->getRemainingTime($this->lockTestHost));
+    }
+
+    public function testAWebhookLockTakenWithoutAHostBlocksTheSyncOfASite(): void
+    {
+        $this->lockManager->acquireWebhookLock(null, 'Deploy');
+        $commandTester = new CommandTester(new Application(self::bootKernel())->find('pw:flat:sync'));
+
+        try {
+            $commandTester->execute(['host' => 'localhost.dev', '--format' => 'agent']);
+        } finally {
+            $this->lockManager->releaseLock();
+        }
+
+        self::assertSame(Command::FAILURE, $commandTester->getStatusCode());
+        self::assertSame(
+            ['tool' => 'pw:flat:sync', 'result' => 'blocked', 'message' => 'webhook lock active'],
+            json_decode($commandTester->getDisplay(), true),
+        );
     }
 
     public function testProcessRegistrationAndUnregistration(): void

@@ -8,6 +8,7 @@ use Override;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\TestWith;
 use Pushword\Core\Entity\EntityClassRegistry;
+use Pushword\Core\Entity\Page;
 use Pushword\Core\Entity\User;
 use Pushword\Core\Site\SiteRegistry;
 use Pushword\Flat\Service\FlatLockManager;
@@ -80,6 +81,28 @@ final class FlatAlertsTest extends WebTestCase
         $this->lockManager()->releaseLock(self::HOST);
 
         self::assertStringNotContainsString('manual lock', implode("\n", $this->warnings()));
+    }
+
+    /** The banner read the host of the address bar, one site out of all those the admin edits. */
+    #[TestWith([null])]
+    #[TestWith(['admin-block-editor.test'])]
+    public function testAWebhookLockShowsItsBannerAndRefusesToSave(?string $lockedHost): void
+    {
+        $this->logIn('en');
+        $em = self::getContainer()->get('doctrine.orm.default_entity_manager');
+        $page = $em->getRepository(Page::class)->findOneBy(['host' => 'admin-block-editor.test']);
+        self::assertNotNull($page);
+        $crawler = $this->client->request(Request::METHOD_GET, '/admin/page/'.$page->id.'/edit');
+        self::assertResponseIsSuccessful();
+        self::assertSelectorNotExists('#pw-webhook-lock-banner');
+
+        $this->lockManager()->acquireWebhookLock($lockedHost, 'Deploy', userEmail: 'ci@example.tld');
+        $this->client->catchExceptions(true);
+        $this->client->submit($crawler->filter('form[name="Page"]')->form());
+        self::assertResponseStatusCodeSame(403);
+
+        $this->client->request(Request::METHOD_GET, '/admin/page/'.$page->id.'/edit');
+        self::assertSelectorTextContains('#pw-webhook-lock-banner', 'Locked by ci@example.tld: Deploy');
     }
 
     /** @return string[] */

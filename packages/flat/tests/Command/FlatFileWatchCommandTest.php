@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace Pushword\Flat\Tests\Command;
 
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\TestWith;
 use Pushword\Core\Service\BackgroundProcessManager;
+use Pushword\Flat\FlatFileContentDirFinder;
+use Pushword\Flat\Service\FlatLockManager;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -59,5 +62,29 @@ final class FlatFileWatchCommandTest extends KernelTestCase
         self::assertFileExists($signalFile);
 
         @unlink($signalFile);
+    }
+
+    /** A lock without a host covers every site: the watcher imported under it all the same. */
+    #[TestWith([FlatLockManager::LOCK_TYPE_MANUAL])]
+    #[TestWith([FlatLockManager::LOCK_TYPE_WEBHOOK])]
+    public function testWatchLeavesTheSitesAloneUnderALockTakenWithoutAHost(string $type): void
+    {
+        $application = new Application(self::bootKernel());
+        $lockManager = self::getContainer()->get(FlatLockManager::class);
+        $file = self::getContainer()->get(FlatFileContentDirFinder::class)->get('localhost.dev').'/flat-watch-locked.md';
+        file_put_contents($file, 'changed');
+        touch($file, time() + 3600);
+        $lockManager->acquireLock(null, $type);
+
+        $commandTester = new CommandTester($application->find('pw:flat:watch'));
+
+        try {
+            $commandTester->execute(['--max-cycles' => 1]);
+        } finally {
+            unlink($file);
+            $lockManager->releaseLock();
+        }
+
+        self::assertStringNotContainsString('Changes detected', $commandTester->getDisplay());
     }
 }

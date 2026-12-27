@@ -40,7 +40,7 @@ final readonly class FlatSyncNotifier
         $changedHosts = array_filter(
             $this->getWatchedHosts($host),
             fn (string $watchedHost): bool => $this->changeDetector->checkForChanges($watchedHost)['hasChanges']
-                && null === $this->getActiveLock($watchedHost),
+                && null === $this->lockManager->getActiveLock($watchedHost),
         );
 
         if ([] !== $changedHosts) {
@@ -55,9 +55,9 @@ final readonly class FlatSyncNotifier
     {
         $lockedHosts = [];
         foreach ($this->getWatchedHosts($host) as $watchedHost) {
-            $lock = $this->getActiveLock($watchedHost);
+            $lock = $this->lockManager->getActiveLock($watchedHost);
             if (null !== $lock) {
-                $lockedHosts[$this->describeLock($lock, $watchedHost)][] = $watchedHost;
+                $lockedHosts[$this->describeLock($lock)][] = $watchedHost;
             }
         }
 
@@ -116,7 +116,7 @@ final readonly class FlatSyncNotifier
 
         return [
             'hasChanges' => $changes['hasChanges'],
-            'isLocked' => $this->lockManager->isLocked($resolvedHost),
+            'isLocked' => null !== $this->lockManager->getActiveLock($resolvedHost),
             'hasConflicts' => [] !== $conflicts,
             'conflictCount' => \count($conflicts),
         ];
@@ -131,27 +131,11 @@ final readonly class FlatSyncNotifier
     }
 
     /**
-     * The lock of the host or, failing that, the one taken without naming any host.
-     *
-     * @return array{locked: bool, lockedAt: int, lockedBy: string, ttl: int, reason: string, lockedByUser?: string}|null
-     */
-    private function getActiveLock(string $host): ?array
-    {
-        foreach ([$host, null] as $lockedHost) {
-            if ($this->lockManager->isLocked($lockedHost)) {
-                return $this->lockManager->getLockInfo($lockedHost);
-            }
-        }
-
-        return null;
-    }
-
-    /**
      * @param array{locked: bool, lockedAt: int, lockedBy: string, ttl: int, reason: string, lockedByUser?: string} $lock
      */
-    private function describeLock(array $lock, string $host): string
+    private function describeLock(array $lock): string
     {
-        if ($this->lockManager->isWebhookLocked($host)) {
+        if (FlatLockManager::LOCK_TYPE_WEBHOOK === $lock['lockedBy']) {
             return $this->translator->trans('flatWebhookLockTitle').'. '.$this->translator->trans('flatWebhookLockMessage', [
                 '%user%' => $lock['lockedByUser'] ?? '',
                 '%reason%' => $lock['reason'],

@@ -1,5 +1,5 @@
 ---
-title: 'internal links are prefetched on hover; compressed assets get their one-year cache on Apache and LiteSpeed; generated Open Graph images show the H1 as plain text; versions are compared block by block, and open to editors, like the carousel studio and the media multi-upload; a restoration is saved as a version that says where it comes from, and new columns have to be created; the admin speaks the language chosen by each user, and accounts that never chose have to be reset where the site is not in English; the words of its scripts come from a template a layout override has to include; the admin shows the flat file locks, conflicts and pending changes, on every site; pushword-deploy publish asks before deleting on production, and push can require a clean pushed branch; pw:page-scan uses up to four processes and may report more findings; the native HTML minifier has to be rebuilt'
+title: 'internal links are prefetched on hover; compressed assets get their one-year cache on Apache and LiteSpeed; generated Open Graph images show the H1 as plain text; versions are compared block by block, and open to editors, like the carousel studio and the media multi-upload; a restoration is saved as a version that says where it comes from, and new columns have to be created; the admin speaks the language chosen by each user, and accounts that never chose have to be reset where the site is not in English; the words of its scripts come from a template a layout override has to include; the admin shows the flat file locks, conflicts and pending changes, on every site; a flat file lock with a reason lasts until it is unlocked, and an API lock without a host covers every site; pushword-deploy publish asks before deleting on production, and push can require a clean pushed branch; pw:page-scan uses up to four processes and may report more findings; the native HTML minifier has to be rebuilt'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 run:
@@ -129,6 +129,13 @@ the files waiting for a sync. A file newer than the last sync
 [locks its site](/extension/flat#editorial-lock-system): run `pw:flat:sync` after a deployment,
 or set `auto_lock_on_flat_changes: false`. **Sites that test the admin:** the first `.alert` of a
 page may be one of these.
+
+## Flat file locks hold what they promise
+
+A lock taken with `pw:flat:lock --reason="…"` is now a manual one: `pw:flat:sync` no longer frees
+it, so end the script that takes it with `pw:flat:unlock`. A lock taken through `/api/flat/lock`
+without a `host` now [covers every site](/extension/flat#webhook-lock-api): it refuses the saves of
+the admin and `pw:flat:sync <host>`. **Scripts that sync one site under that lock:** unlock first.
 
 ## The carousel studio is translated, and places its errors in the words of its form
 

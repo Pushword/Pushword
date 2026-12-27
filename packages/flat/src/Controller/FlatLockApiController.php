@@ -115,12 +115,11 @@ final class FlatLockApiController extends AbstractController
 
         $host = $request->query->get('host');
 
-        $isLocked = $this->lockManager->isLocked($host);
-        $lockInfo = $this->lockManager->getLockInfo($host);
+        $lockInfo = $this->lockManager->getActiveLock($host);
         $remainingTime = $this->lockManager->getRemainingTime($host);
 
         return new JsonResponse([
-            'locked' => $isLocked,
+            'locked' => null !== $lockInfo,
             'isWebhookLock' => $this->lockManager->isWebhookLocked($host),
             'remainingSeconds' => $remainingTime,
             'lockInfo' => $lockInfo,

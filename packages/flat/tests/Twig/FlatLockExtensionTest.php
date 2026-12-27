@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pushword\Flat\Tests\Twig;
 
 use PHPUnit\Framework\Attributes\Group;
+use Pushword\Flat\Service\FlatLockManager;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Twig\Environment;
 
@@ -37,5 +38,21 @@ final class FlatLockExtensionTest extends KernelTestCase
             ->render();
 
         self::assertSame('free', $rendered);
+    }
+
+    public function testALockTakenWithoutAHostIsToldForEveryHost(): void
+    {
+        $lockManager = self::getContainer()->get(FlatLockManager::class);
+        $lockManager->acquireWebhookLock(null, 'Deploy');
+
+        try {
+            $rendered = $this->twig()
+                ->createTemplate('{{ is_flat_locked("localhost.dev") ? "locked" : "free" }} {{ is_webhook_locked("localhost.dev") ? "webhook" : "" }} {{ flat_lock_info("localhost.dev").reason }}')
+                ->render();
+        } finally {
+            $lockManager->releaseLock();
+        }
+
+        self::assertSame('locked webhook Deploy', $rendered);
     }
 }

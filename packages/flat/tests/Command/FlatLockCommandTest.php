@@ -6,6 +6,7 @@ namespace Pushword\Flat\Tests\Command;
 
 use Override;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\TestWith;
 use Pushword\Flat\Service\FlatLockManager;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -74,6 +75,37 @@ final class FlatLockCommandTest extends KernelTestCase
         $lockInfo = $this->lockManager->getLockInfo(self::HOST);
         self::assertNotNull($lockInfo);
         self::assertSame('editorial', $lockInfo['reason']);
+    }
+
+    /** `--reason` used to choose the type: a sync freed the lock, a changed file replaced it. */
+    #[TestWith(['Agent: rewrite pricing pages'])]
+    #[TestWith([FlatLockManager::LOCK_TYPE_WEBHOOK])]
+    #[TestWith([FlatLockManager::LOCK_TYPE_AUTO])]
+    public function testTheLockIsManualWhateverItsReason(string $reason): void
+    {
+        $this->runLockCommand(['host' => self::HOST, '--reason' => $reason, '--ttl' => 60]);
+
+        $this->lockManager->releaseAutoLock(self::HOST);
+        self::assertFalse($this->lockManager->acquireLock(self::HOST, 'flatFilesModified'));
+
+        $lockInfo = $this->lockManager->getLockInfo(self::HOST);
+        self::assertNotNull($lockInfo);
+        self::assertSame(FlatLockManager::LOCK_TYPE_MANUAL, $lockInfo['lockedBy']);
+        self::assertSame($reason, $lockInfo['reason']);
+        self::assertSame(60, $lockInfo['ttl']);
+    }
+
+    #[TestWith(['manual'])]
+    #[TestWith(['editorial'])]
+    public function testRefusesToOverrideAWebhookLock(string $reason): void
+    {
+        $this->lockManager->acquireWebhookLock(self::HOST, 'Deploy');
+
+        $commandTester = $this->runLockCommand(['host' => self::HOST, '--reason' => $reason]);
+
+        self::assertStringContainsString('Cannot override existing webhook lock', $commandTester->getDisplay());
+        self::assertSame(Command::FAILURE, $commandTester->getStatusCode());
+        self::assertTrue($this->lockManager->isWebhookLocked(self::HOST));
     }
 
     /** @param array<string, mixed> $args */

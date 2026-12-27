@@ -17,6 +17,9 @@ use Symfony\Component\Filesystem\Filesystem;
  * - manual: CLI command lock (pw:flat:lock)
  * - flat-auto: Automatic lock on flat file changes
  * - webhook: External lock via API for CI/CD workflows
+ *
+ * A lock taken without a host covers every host. `isLocked()`, `getLockInfo()` and the writing
+ * methods only know the lock named; the others answer for the locks covering the host.
  */
 final readonly class FlatLockManager
 {
@@ -75,7 +78,17 @@ final readonly class FlatLockManager
     }
 
     /**
-     * Acquire a lock for the given host.
+     * The lock to report for the given host: a webhook lock (it refuses saves) first, else its own, else the global one.
+     *
+     * @return array{locked: bool, lockedAt: int, lockedBy: string, ttl: int, reason: string, lockedByUser?: string}|null
+     */
+    public function getActiveLock(?string $host = null): ?array
+    {
+        return $this->findLock($host, self::LOCK_TYPE_WEBHOOK) ?? $this->findLock($host);
+    }
+
+    /**
+     * Acquire a lock for the given host. A reason that is not a lock type makes an auto lock.
      *
      * @return bool True if lock was acquired, false if already locked by another source
      */
@@ -107,6 +120,28 @@ final readonly class FlatLockManager
         ];
 
         $this->saveLock($lockData, $host);
+
+        return true;
+    }
+
+    /**
+     * Acquire a manual lock, whatever its reason.
+     *
+     * @return bool True if lock was acquired, false if a webhook lock is held
+     */
+    public function acquireManualLock(?string $host = null, string $reason = self::LOCK_TYPE_MANUAL, ?int $ttl = null): bool
+    {
+        if ($this->isLocked($host) && self::LOCK_TYPE_WEBHOOK === ($this->getLockInfo($host)['lockedBy'] ?? null)) {
+            return false;
+        }
+
+        $this->saveLock([
+            'locked' => true,
+            'lockedAt' => time(),
+            'lockedBy' => self::LOCK_TYPE_MANUAL,
+            'ttl' => $ttl ?? $this->defaultTtl,
+            'reason' => $reason,
+        ], $host);
 
         return true;
     }
@@ -187,36 +222,28 @@ final readonly class FlatLockManager
     }
 
     /**
-     * Check if the lock type is a manual lock.
+     * Check if a manual lock covers the given host.
      */
     public function isManualLock(?string $host = null): bool
     {
-        $lockInfo = $this->getLockInfo($host);
-
-        return null !== $lockInfo && self::LOCK_TYPE_MANUAL === $lockInfo['lockedBy'];
+        return null !== $this->findLock($host, self::LOCK_TYPE_MANUAL);
     }
 
     /**
-     * Check if the lock type is a webhook lock.
+     * Check if a webhook lock covers the given host.
      * Webhook locks block both admin editing and sync operations.
      */
     public function isWebhookLocked(?string $host = null): bool
     {
-        if (! $this->isLocked($host)) {
-            return false;
-        }
-
-        $lockInfo = $this->getLockInfo($host);
-
-        return null !== $lockInfo && self::LOCK_TYPE_WEBHOOK === $lockInfo['lockedBy'];
+        return null !== $this->findLock($host, self::LOCK_TYPE_WEBHOOK);
     }
 
     /**
-     * Get remaining lock time in seconds.
+     * Get the remaining time, in seconds, of the active lock.
      */
     public function getRemainingTime(?string $host = null): int
     {
-        $lockInfo = $this->getLockInfo($host);
+        $lockInfo = $this->getActiveLock($host);
 
         if (null === $lockInfo) {
             return 0;
@@ -226,6 +253,23 @@ final readonly class FlatLockManager
         $remaining = $expiresAt - time();
 
         return max(0, $remaining);
+    }
+
+    /**
+     * The lock of the host or, failing that, the one taken without a host.
+     *
+     * @return array{locked: bool, lockedAt: int, lockedBy: string, ttl: int, reason: string, lockedByUser?: string}|null
+     */
+    private function findLock(?string $host, ?string $type = null): ?array
+    {
+        foreach ([$host, null] as $lockedHost) {
+            $lockInfo = $this->isLocked($lockedHost) ? $this->getLockInfo($lockedHost) : null;
+            if (null !== $lockInfo && (null === $type || $type === $lockInfo['lockedBy'])) {
+                return $lockInfo;
+            }
+        }
+
+        return null;
     }
 
     /**

@@ -200,10 +200,99 @@ final class FlatLockManagerTest extends TestCase
         self::assertFalse($this->manager->isLocked('nonexistent.example.com'));
     }
 
+    public function testAManualLockKeepsItsReasonAndTheDefaultTtl(): void
+    {
+        self::assertTrue($this->manager->acquireManualLock('test.example.com', 'Migration'));
+
+        $lockInfo = $this->manager->getLockInfo('test.example.com');
+        self::assertNotNull($lockInfo);
+        self::assertTrue($lockInfo['locked']);
+        self::assertEqualsWithDelta(time(), $lockInfo['lockedAt'], 2);
+        self::assertSame(FlatLockManager::LOCK_TYPE_MANUAL, $lockInfo['lockedBy']);
+        self::assertSame('Migration', $lockInfo['reason']);
+        self::assertSame(60, $lockInfo['ttl']);
+    }
+
+    public function testAManualLockReplacesAnAutoLock(): void
+    {
+        $this->manager->acquireLock('test.example.com', 'flatFilesModified');
+
+        self::assertTrue($this->manager->acquireManualLock('test.example.com', 'Migration'));
+        self::assertTrue($this->manager->isManualLock('test.example.com'));
+    }
+
+    public function testAManualLockReplacesAWebhookLockOnlyOnceExpired(): void
+    {
+        $this->manager->acquireWebhookLock('test.example.com', 'Deploy', 60);
+        self::assertFalse($this->manager->acquireManualLock('test.example.com', 'Migration'));
+        self::assertTrue($this->manager->isWebhookLocked('test.example.com'));
+
+        $this->manager->releaseLock('test.example.com');
+        $this->manager->acquireWebhookLock('test.example.com', 'Deploy', -1);
+        self::assertTrue($this->manager->acquireManualLock('test.example.com', 'Migration'));
+        self::assertTrue($this->manager->isManualLock('test.example.com'));
+    }
+
+    /** Without a host, the API promises to lock them all. */
+    public function testALockTakenWithoutAHostCoversEveryHost(): void
+    {
+        $this->manager->acquireWebhookLock(null, 'Deploy', 120);
+
+        self::assertTrue($this->manager->isWebhookLocked('test.example.com'));
+        self::assertFalse($this->manager->isManualLock('test.example.com'));
+        self::assertSame('Deploy', $this->activeLockReason());
+        self::assertEqualsWithDelta(120, $this->manager->getRemainingTime('test.example.com'), 2);
+
+        $this->manager->releaseLock();
+        $this->manager->acquireManualLock(null, 'Migration');
+
+        self::assertTrue($this->manager->isManualLock('test.example.com'));
+        self::assertFalse($this->manager->isWebhookLocked('test.example.com'));
+    }
+
+    public function testTheLockOfAHostCoversNoOther(): void
+    {
+        $this->manager->acquireWebhookLock('test.example.com', 'Deploy');
+
+        self::assertFalse($this->manager->isWebhookLocked('other.example.com'));
+        self::assertFalse($this->manager->isWebhookLocked());
+        self::assertNull($this->manager->getActiveLock('other.example.com'));
+        self::assertSame(0, $this->manager->getRemainingTime('other.example.com'));
+    }
+
+    public function testTheActiveLockIsTheStrictestThenTheClosest(): void
+    {
+        $this->manager->acquireManualLock(null, 'Everywhere');
+        $this->manager->acquireLock('test.example.com', 'flatFilesModified');
+        self::assertSame('flatFilesModified', $this->activeLockReason());
+
+        $this->manager->releaseLock();
+        $this->manager->acquireWebhookLock(null, 'Deploy');
+        self::assertSame('Deploy', $this->activeLockReason());
+
+        $this->manager->acquireWebhookLock('test.example.com', 'Its own');
+        self::assertSame('Its own', $this->activeLockReason());
+    }
+
+    public function testAnExpiredLockCoversNothing(): void
+    {
+        $this->manager->acquireWebhookLock(null, 'Deploy', -1);
+        $this->manager->acquireManualLock('test.example.com', 'Migration', -1);
+
+        self::assertFalse($this->manager->isManualLock('test.example.com'));
+        self::assertFalse($this->manager->isWebhookLocked('test.example.com'));
+        self::assertNull($this->manager->getActiveLock('test.example.com'));
+    }
+
     public function testNullHostUsesDefault(): void
     {
         $this->manager->acquireLock(null, 'manual');
 
         self::assertTrue($this->manager->isLocked());
+    }
+
+    private function activeLockReason(): ?string
+    {
+        return $this->manager->getActiveLock('test.example.com')['reason'] ?? null;
     }
 }

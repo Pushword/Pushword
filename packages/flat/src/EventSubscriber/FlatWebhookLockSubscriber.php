@@ -53,33 +53,21 @@ final readonly class FlatWebhookLockSubscriber implements EventSubscriberInterfa
 
     private function checkWebhookLock(object $entity): void
     {
-        $host = $this->getHostFromEntity($entity);
-
-        if (null === $host) {
+        if (! $entity instanceof Page && ! $entity instanceof Media) {
             return;
         }
+
+        // A media belongs to every site: only the lock taken without a host covers it.
+        $host = $entity instanceof Page ? $entity->host : null;
 
         if (! $this->lockManager->isWebhookLocked($host)) {
             return;
         }
 
-        $lockInfo = $this->lockManager->getLockInfo($host);
+        $lockInfo = $this->lockManager->getActiveLock($host);
         $lockedBy = $lockInfo['lockedByUser'] ?? 'external system';
         $reason = $lockInfo['reason'] ?? 'External workflow in progress';
 
         throw new AccessDeniedHttpException(\sprintf('Content is locked by %s: %s. View-only mode active until lock is released.', $lockedBy, $reason));
-    }
-
-    private function getHostFromEntity(object $entity): ?string
-    {
-        if ($entity instanceof Page) {
-            return $entity->host;
-        }
-
-        if ($entity instanceof Media) {
-            return null; // Media is not host-specific, check default
-        }
-
-        return null;
     }
 }
