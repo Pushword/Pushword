@@ -53,7 +53,7 @@ abstract class RevisionedNewsletterCrudController extends AbstractCrudController
         return $response;
     }
 
-    /** @return FormBuilderInterface<T> */
+    /** @return FormBuilderInterface<mixed> */
     #[Override]
     public function createEditFormBuilder(EntityDto $entityDto, KeyValueStore $formOptions, AdminContext $context): FormBuilderInterface
     {

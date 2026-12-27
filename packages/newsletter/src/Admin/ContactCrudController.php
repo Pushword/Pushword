@@ -273,7 +273,7 @@ class ContactCrudController extends AbstractCrudController
         }
     }
 
-    /** @return FormBuilderInterface<Contact> */
+    /** @return FormBuilderInterface<mixed> */
     #[Override]
     public function createEditFormBuilder(EntityDto $entityDto, KeyValueStore $formOptions, AdminContext $context): FormBuilderInterface
     {

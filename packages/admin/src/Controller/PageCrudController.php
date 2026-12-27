@@ -178,7 +178,7 @@ class PageCrudController extends AbstractAdminCrudController
         return $responseParameters;
     }
 
-    /** @return FormBuilderInterface<Page> */
+    /** @return FormBuilderInterface<mixed> */
     #[Override]
     public function createEditFormBuilder(EntityDto $entityDto, KeyValueStore $formOptions, AdminContext $context): FormBuilderInterface
     {
@@ -625,7 +625,7 @@ class PageCrudController extends AbstractAdminCrudController
         return $this->pageViewUrlGenerator->generate($page);
     }
 
-    private function redirectToPage(AdminContext $context): ?RedirectResponse // @phpstan-ignore missingType.generics
+    private function redirectToPage(AdminContext $context): ?RedirectResponse
     {
         $page = $context->getEntity()->getInstance();
         if (! $page instanceof Page) {
