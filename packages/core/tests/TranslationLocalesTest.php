@@ -40,6 +40,36 @@ final class TranslationLocalesTest extends TestCase
         self::assertSame([], array_values(array_diff($actual, $expected)), 'Keys English does not have');
     }
 
+    /**
+     * A constraint names its message by a key: without a text, that key is what the
+     * editor or the visitor reads.
+     */
+    #[DataProvider('validatorLocales')]
+    public function testEveryViolationHasAText(string $locale): void
+    {
+        $packages = \dirname(__DIR__, 2);
+        $texts = [];
+        foreach (new Finder()->files()->in($packages.'/*/src')->path('#^(Resources/)?translations/validators\.'.$locale.'\.yaml$#') as $file) {
+            $texts = [...$texts, ...$this->keys(Yaml::parseFile($file->getPathname()))];
+        }
+
+        $used = [];
+        foreach (new Finder()->files()->in($packages.'/*/src')->name('*.php') as $file) {
+            preg_match_all("/(?:buildViolation\\(\\s*|(?<!success)[mM]essage(?::| =) )'([a-z]\\w*(?:\\.\\w+)+|[a-z]+[A-Z]\\w*)'/", $file->getContents(), $matches);
+            $used = [...$used, ...$matches[1]];
+        }
+
+        self::assertNotSame([], $used);
+        self::assertSame([], array_values(array_diff(array_unique($used), $texts)));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function validatorLocales(): iterable
+    {
+        yield 'en' => ['en'];
+        yield 'fr' => ['fr'];
+    }
+
     /** @return string[] */
     private function keys(mixed $messages, string $prefix = ''): array
     {

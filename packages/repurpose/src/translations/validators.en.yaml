@@ -62,6 +62,8 @@ repurpose:
     color:
       invalid: 'A palette colour must be a hex value like #0b1120.'
   slide:
+    imageLayout:
+      invalid: 'The image layout must be "full", "split-v", "split-h" or "free".'
     layout:
       invalid: 'Slide layout must be "top", "center" or "bottom".'
     align:
@@ -74,6 +76,8 @@ repurpose:
     textScale:
       range: 'The text scale must be between 0.5 and 2.'
     empty: 'A slide must show at least a text field or an image.'
+    split:
+      needsTwoImages: 'This layout shows two images side by side or stacked: add a second image.'
   text:
     content:
       empty: 'A free text needs content.'

@@ -1,4 +1,7 @@
+conversation.content.long: "Your message is too long: {{ limit }} characters at most."
+conversation.name.long: "This name is too long: {{ limit }} characters at most."
 conversationContentShort: 'Your message seems too short.'
 conversationEmailInvalid: 'Invalid email address'
 conversationSubmissionRateLimited: 'Too many messages were sent from your connection. Please try again later.'
 conversationSubmissionRejected: 'Your message could not be sent. Please try again.'
+user.phoneNumber.invalid: "Invalid phone number"
