@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use App\Kernel;
 use Pushword\Core\Entity\Page;
-use Pushword\Core\Site\SiteRegistry;
 use Pushword\Flat\Sync\SyncStateManager;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Input\ArrayInput;
@@ -39,8 +38,8 @@ foreach (['chrome', 'msedge', 'firefox', 'chrome-mobile'] as $browser) {
 }
 
 // The content of the demo was never synced: its alert would sit on top of every page and shift what is measured.
-$syncState = $kernel->getContainer()->get('test.service_container')->get(SyncStateManager::class);
-foreach ($kernel->getContainer()->get('test.service_container')->get(SiteRegistry::class)->getHosts() as $host) {
+$syncState = new SyncStateManager((string) getenv('PUSHWORD_TEST_VAR_DIR'));
+foreach (['localhost.dev', 'pushword.piedweb.com', 'admin-block-editor.test'] as $host) {
     $syncState->recordExport('page', $host);
 }
 
