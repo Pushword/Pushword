@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Pushword\Core\Tests\Controller;
 
 use DateTime;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Doctrine\ORM\PersistentCollection;
 use Iterator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\TestWith;
 use Pushword\Admin\Controller\PageCheatSheetCrudController;
 use Pushword\Core\Entity\Page;
 use Pushword\Core\Repository\PageRepository;
@@ -542,6 +544,44 @@ final class PageRepositoryTest extends KernelTestCase
         $afterClear = $homepage->translations;
         self::assertInstanceOf(PersistentCollection::class, $afterClear);
         self::assertTrue($afterClear->isInitialized());
+    }
+
+    /**
+     * The hreflang links and the scan's link graph follow this order: left to the
+     * database, it changes with the query plan, and with it the bytes of a page.
+     */
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testTranslationsKeepOneOrderHoweverTheyAreLoaded(bool $preloaded): void
+    {
+        self::bootKernel();
+        $em = self::getContainer()->get('doctrine.orm.default_entity_manager');
+        $pageRepo = $em->getRepository(Page::class);
+        $connection = $em->getConnection();
+        $isSqlite = $connection->getDatabasePlatform() instanceof SQLitePlatform;
+        if ($isSqlite) {
+            // SQLite reads by id anyway: this reverses whatever no ORDER BY asks for.
+            $connection->executeStatement('PRAGMA reverse_unordered_selects = ON');
+        }
+
+        try {
+            $homepage = $pageRepo->findOneBy(['slug' => 'homepage', 'host' => 'localhost.dev']);
+            self::assertInstanceOf(Page::class, $homepage);
+            if ($preloaded) {
+                $pageRepo->preloadTranslations([$homepage]);
+            }
+
+            $ids = array_values(array_map(static fn (Page $page): ?int => $page->id, $homepage->translations->toArray()));
+        } finally {
+            if ($isSqlite) {
+                $connection->executeStatement('PRAGMA reverse_unordered_selects = OFF');
+            }
+        }
+
+        $sorted = $ids;
+        sort($sorted);
+        self::assertGreaterThan(1, \count($ids));
+        self::assertSame($sorted, $ids);
     }
 
     /**

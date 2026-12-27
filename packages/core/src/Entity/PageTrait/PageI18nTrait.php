@@ -22,6 +22,7 @@ trait PageI18nTrait
      * @var Collection<int, Page>
      */
     #[ORM\ManyToMany(targetEntity: Page::class)]
+    #[ORM\OrderBy(['id' => 'ASC'])]
     public Collection $translations {
         get => $this->translations ??= new ArrayCollection();
     }
