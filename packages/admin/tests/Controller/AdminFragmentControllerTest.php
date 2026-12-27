@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pushword\Admin\Tests\Controller;
 
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\TestWith;
 use Pushword\Admin\Tests\AbstractAdminTestClass;
 use Pushword\Core\Entity\User;
 use Pushword\Core\EventListener\PwAuthCookieListener;
@@ -97,6 +98,31 @@ final class AdminFragmentControllerTest extends AbstractAdminTestClass
         self::assertNotEmpty((string) $client->getResponse()->getContent());
     }
 
+    /**
+     * The generator refuses an editor, who is not offered it: the last button closes the bar.
+     *
+     * @param list<string> $roles
+     * @param list<string> $buttons
+     */
+    #[TestWith([['ROLE_EDITOR'], ['edit', 'list', 'new']])]
+    #[TestWith([['ROLE_ADMIN'], ['edit', 'list', 'new', 'publish']])]
+    public function testPageButtonsOfferPublishingToWhoMayPublish(array $roles, array $buttons): void
+    {
+        $this->tearDown();
+        $client = self::createClient();
+        $client->loginUser($this->getOrCreateUser('fragment-buttons@example.tld', $roles));
+
+        $links = $client->request(Request::METHOD_GET, '/admin/fragment/page-buttons/1')->filter('a');
+
+        $translator = self::getContainer()->get('translator');
+        self::assertSame(array_map(static fn (string $key): string => $translator->trans($key), $buttons), $links->extract(['aria-label']));
+        self::assertStringContainsString('rounded-b-lg', (string) $links->last()->attr('class'));
+        self::assertCount(1, $links->filter('.rounded-b-lg'));
+
+        $client->request(Request::METHOD_GET, (string) $links->last()->attr('href'));
+        self::assertResponseIsSuccessful();
+    }
+
     public function testPageButtonsUnknownPageReturns404ForEditor(): void
     {
         $client = $this->loginUser();
@@ -108,21 +134,22 @@ final class AdminFragmentControllerTest extends AbstractAdminTestClass
 
     private function getOrCreateNonEditorUser(): User
     {
+        return $this->getOrCreateUser('fragment-customer@example.tld', []);
+    }
+
+    /** @param list<string> $roles */
+    private function getOrCreateUser(string $email, array $roles): User
+    {
         /** @var UserRepository $userRepo */
         $userRepo = self::getContainer()->get(UserRepository::class);
-
-        $existing = $userRepo->findOneBy(['email' => 'fragment-customer@example.tld']);
-        if ($existing instanceof User) {
-            return $existing;
-        }
 
         $em = self::getContainer()->get('doctrine.orm.entity_manager');
 
         /** @var class-string<User> $userClass */
         $userClass = self::getContainer()->getParameter('pw.entity_user');
-        $user = new $userClass();
-        $user->email = 'fragment-customer@example.tld';
-        $user->setRoles([]);
+        $user = $userRepo->findOneBy(['email' => $email]) ?? new $userClass();
+        $user->email = $email;
+        $user->setRoles($roles);
 
         $em->persist($user);
         $em->flush();

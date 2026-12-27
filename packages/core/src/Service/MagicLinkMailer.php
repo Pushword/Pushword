@@ -50,14 +50,16 @@ final readonly class MagicLinkMailer
             toConfigKey: [$user->email],
         );
 
+        $locale = $this->localeOf($user);
         $this->emailSender->sendTemplated(
             $envelope,
-            $this->translator->trans('forgotPasswordEmailSubject', ['%appName%' => $appName]),
+            $this->translator->trans('forgotPasswordEmailSubject', ['%appName%' => $appName], locale: $locale),
             '@Pushword/user/email/password_reset.html.twig',
             [
                 'user' => $user,
                 'resetUrl' => $resetUrl,
                 'appName' => $appName,
+                'locale' => $locale,
                 'expiresInMinutes' => LoginToken::TTL_SECONDS / 60,
             ],
         );
@@ -102,15 +104,17 @@ final readonly class MagicLinkMailer
             toConfigKey: [$user->email],
         );
 
+        $locale = $this->localeOf($user);
         $this->emailSender->sendTemplated(
             $envelope,
-            $this->translator->trans('magicLinkEmailSubject', ['%appName%' => $appName]),
+            $this->translator->trans('magicLinkEmailSubject', ['%appName%' => $appName], locale: $locale),
             '@Pushword/user/email/magic_link.html.twig',
             [
                 'user' => $user,
                 'loginUrl' => $loginUrl,
                 'setPasswordUrl' => $setPasswordUrl,
                 'appName' => $appName,
+                'locale' => $locale,
                 'expiresInMinutes' => LoginToken::TTL_SECONDS / 60,
             ],
         );
@@ -125,17 +129,24 @@ final readonly class MagicLinkMailer
         }
 
         $appName = $this->apps->get()->getStr('name') ?: $this->apps->get()->getMainHost();
+        $locale = $this->localeOf($token->user);
         $sent = $this->emailSender->sendTemplated(
             $this->emailSender->resolveEnvelope(toConfigKey: [$token->user->email]),
-            $this->translator->trans('magicLinkCodeEmailSubject', ['%appName%' => $appName], locale: $token->user->locale),
+            $this->translator->trans('magicLinkCodeEmailSubject', ['%appName%' => $appName], locale: $locale),
             '@Pushword/user/email/login_code.html.twig',
-            ['code' => $code, 'appName' => $appName, 'locale' => $token->user->locale, 'expiresInMinutes' => LoginToken::CODE_TTL_SECONDS / 60],
+            ['code' => $code, 'appName' => $appName, 'locale' => $locale, 'expiresInMinutes' => LoginToken::CODE_TTL_SECONDS / 60],
         );
         if (! $sent) {
             $this->tokenRepo->discardLoginCode($token, $codeHash);
         }
 
         return $sent;
+    }
+
+    /** The language chosen on the account, or the one of the site when none was. */
+    private function localeOf(User $user): string
+    {
+        return '' !== $user->locale ? $user->locale : $this->translator->getLocale();
     }
 
     /** @param array<string, string> $parameters */

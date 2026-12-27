@@ -6,6 +6,7 @@ namespace Pushword\Core\Tests\Service;
 
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\TestWith;
 use Pushword\Core\Entity\LoginToken;
 use Pushword\Core\Entity\User;
 use Pushword\Core\Repository\LoginTokenRepository;
@@ -38,6 +39,7 @@ final class MagicLinkMailerTest extends KernelTestCase
             'loginUrl' => 'https://example.test/login',
             'setPasswordUrl' => 'https://example.test/set',
             'resetUrl' => 'https://example.test/reset',
+            'locale' => 'en',
         ];
 
         $expectedLinks = [
@@ -104,6 +106,45 @@ final class MagicLinkMailerTest extends KernelTestCase
             self::assertNull($token->loginCodeExpiresAt);
             self::assertFalse($mailer->sendLoginCode($token));
             self::assertSame(2, $transport->attempts);
+        } finally {
+            $em->remove($user);
+            $em->flush();
+        }
+    }
+
+    /**
+     * Whoever is signed out has no request in their language: the account holds it.
+     *
+     * @param non-empty-string $reset
+     * @param non-empty-string $login
+     */
+    #[TestWith(['fr', 'fr', 'Réinitialiser votre mot de passe pour', 'Votre lien de connexion pour'])]
+    #[TestWith(['', 'en', 'Reset your password for', 'Your login link for'])]
+    public function testTheLinksAreSentInTheLanguageOfTheAccount(string $locale, string $lang, string $reset, string $login): void
+    {
+        self::bootKernel();
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        /** @var class-string<User> $userClass */
+        $userClass = self::getContainer()->getParameter('pw.entity_user');
+        $user = new $userClass();
+        $user->email = 'account-language-'.bin2hex(random_bytes(6)).'@example.tld';
+        $user->locale = $locale;
+
+        $em->persist($user);
+        $em->flush();
+
+        $mailer = self::getContainer()->get(MagicLinkMailer::class);
+
+        try {
+            $mailer->sendPasswordResetLink($user);
+            $mailer->sendMagicLink($user);
+            $messages = self::getMailerMessages();
+            foreach ([$reset, $login] as $index => $subject) {
+                $message = $messages[$index] ?? null;
+                self::assertInstanceOf(TemplatedEmail::class, $message);
+                self::assertStringStartsWith($subject, (string) $message->getSubject());
+                self::assertStringContainsString('<html lang="'.$lang.'">', (string) $message->getHtmlBody());
+            }
         } finally {
             $em->remove($user);
             $em->flush();
