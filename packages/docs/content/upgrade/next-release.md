@@ -1,5 +1,5 @@
 ---
-title: 'internal links are prefetched on hover; compressed assets get their one-year cache on Apache and LiteSpeed; generated Open Graph images show the H1 as plain text; versions are compared block by block'
+title: 'internal links are prefetched on hover; compressed assets get their one-year cache on Apache and LiteSpeed; generated Open Graph images show the H1 as plain text; versions are compared block by block; pushword-deploy publish asks before deleting on production, and push can require a clean pushed branch'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 run: pw:static
@@ -36,7 +36,7 @@ belongs in the feature doc, which you link to instead.
 Several changes land here between two tags: append to the file, do not replace it.
 -->
 
-**Concerns:** `pushword/core`, `pushword/static-generator`, `pushword/version`
+**Concerns:** `pushword/core`, `pushword/flat`, `pushword/static-generator`, `pushword/version`
 
 ## Internal links are prefetched on hover
 
@@ -65,3 +65,11 @@ rendered text first, with the Markdown one click away. **Sites that override
 `@PushwordVersion/compare.html.twig` or `review.html.twig`:** copy the new templates.
 **Sites that call the `admin_version_data` route:** it is gone, `admin_version_changes`
 (`POST`) returns the fields and the comparison.
+
+## `pushword-deploy publish` asks before deleting on production
+
+**Sites with `DELETE=1`:** `publish` now lists the files it would delete and waits for
+`delete`, like `push`, and refuses a missing or empty `content/` or `media/`. A script that
+runs it unattended stops there when something would be deleted. Set `DEPLOY_BRANCH=main` in
+`deploy.conf` to make `push` refuse uncommitted or unpushed code, and drop any copy of that
+check from `bin/deploy` ([details](/extension/flat#deploying-a-site-vendorbinpushword-deploy)).

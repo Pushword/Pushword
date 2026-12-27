@@ -449,11 +449,18 @@ migration.
 `pull-db` and `--ship-db` are SQLite-only. On PostgreSQL or MariaDB, `pull`, `push` and
 `publish` leave the server database untouched; use its native dump/restore tools.
 
-With `DELETE=1`, the push first probes (`--dry-run`, same excludes) what `--delete` would
-remove on production. Files that exist only there are usually prod-side work not yet
-pulled, so the push lists them and asks for confirmation before removing anything. rsync
-has no conflict detection — the last machine to sync wins — so this probe is what makes
-`--delete` safe to keep on.
+With `DELETE=1`, `push` and `publish` first probe (`--dry-run`, same excludes) what
+`--delete` would remove on production. Files that exist only there are usually prod-side
+work not yet pulled, so the script lists them and asks for confirmation before removing
+anything. rsync has no conflict detection — the last machine to sync wins — so this probe
+is what makes `--delete` safe to keep on. A probe that fails, or a prompt nobody answers,
+aborts. `publish` also refuses to start when one of the `PUBLISH_PATHS` is missing or
+empty locally: a fresh clone without `media/` would empty production's.
+
+With `DEPLOY_BRANCH=main`, `push` refuses anything but a clean `main` identical to
+`origin/main`, so production only ever runs pushed code. rsync ships the working tree, not
+a commit. `--dry-run` skips the check, `publish` never runs it, and the option is off by
+default.
 
 `DELETE=1` applies to `pull` too, with no probe: the pull removes every local file
 production lacks, outside `PULL_EXCLUDES`. A site keeping local-only files in the synced
@@ -467,6 +474,7 @@ Minimal `deploy.conf`:
 REMOTE="user@server"
 REMOTE_PATH="/home/user/mysite.com"
 # SSH_OPTS="-p 5022"                 # DELETE=1 for rsync --delete
+# DEPLOY_BRANCH=main                 # push only a clean, pushed main
 # PULL_EXCLUDES / PUSH_EXCLUDES      # arrays, sensible defaults provided
 # PRE_PUSH=('php bin/console pw:flat:sync')
 REMOTE_DEPLOY='composer update && php bin/console doctrine:schema:update --force && bin/console cache:clear && php bin/console pw:flat:sync && php bin/console pw:static'

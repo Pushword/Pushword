@@ -18,13 +18,16 @@
 # The push always protects prod's database and sync state (var/app.db*,
 # var/flat-sync/) whatever PUSH_EXCLUDES says; --ship-db sends the db file
 # explicitly instead of relaxing excludes, so it works with every topology.
-# With DELETE=1, the push first probes what --delete would remove on prod
-# (files that exist only there are usually unpulled prod-side work) and asks
+# With DELETE=1, push and publish first probe what --delete would remove on prod
+# (files that exist only there are usually unpulled prod-side work) and ask
 # before removing anything.
+#
+# With DEPLOY_BRANCH=main, the push refuses anything but a clean main identical
+# to origin/main: rsync ships the working tree, not a commit.
 
 set -euo pipefail
 
-usage() { sed -n '2,24p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 1; }
+usage() { sed -n '2,27p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 1; }
 
 MODE="${1:-}"
 case $MODE in ''|-h|--help) usage ;; esac
@@ -54,6 +57,7 @@ CONF="$ROOT/deploy.conf"
 GENERATED=('static/' 'public/assets/' 'public/bundles/' 'public/media/')
 SSH_OPTS=""
 DELETE=0
+DEPLOY_BRANCH=''
 PULL_EXCLUDES=('.git' 'vendor/' 'node_modules/' 'var/cache/' 'var/log/' 'var/static/' "${GENERATED[@]}")
 PUSH_EXCLUDES=('.git' 'vendor/' 'node_modules/' 'var/cache/' 'var/log/' 'var/static/' "${GENERATED[@]}")
 PUBLISH_PATHS=('content' 'media')
@@ -86,6 +90,52 @@ run_local_chain() {
     done
 }
 
+# Files existing only on prod are usually prod-side work the local copy has not
+# pulled; with DELETE=1 the transfer would destroy them. Probe with the same
+# rsync arguments and ask before removing anything. rsync itself has no conflict
+# detection in either direction: this is the only stop. A probe that fails
+# aborts too, since it proved nothing.
+confirm_deletions() {
+    if [[ $DELETE -ne 1 || ${#DRY[@]} -gt 0 ]]; then return; fi
+    local probe answer
+    local -a doomed
+    probe=$(cd "$ROOT" && rsync -az --dry-run --delete -v -e "ssh $SSH_OPTS" "$@" "$REMOTE:$REMOTE_PATH/") \
+        || { echo "Could not list what the $MODE would delete on prod. Aborted." >&2; exit 1; }
+    mapfile -t doomed < <(sed -n 's/^deleting //p' <<<"$probe")
+    if [[ ${#doomed[@]} -eq 0 ]]; then return; fi
+    printf '%s\n' "${doomed[@]:0:20}"
+    if [[ ${#doomed[@]} -gt 20 ]]; then echo "… and $((${#doomed[@]} - 20)) more"; fi
+    echo "${#doomed[@]} file(s) exist on prod but not locally — the $MODE would DELETE them."
+    echo "They may be prod-side edits not pulled yet (pushword-deploy pull first?)."
+    read -rp "Type 'delete' to remove them anyway: " answer || true
+    [[ $answer == delete ]] || { echo "Aborted."; exit 1; }
+}
+
+# A machine without the site's media (fresh clone) would publish an empty
+# directory, and --delete would empty prod's.
+require_publish_paths() {
+    if [[ $DELETE -ne 1 ]]; then return; fi
+    local path
+    for path in "${PUBLISH_PATHS[@]}"; do
+        [[ -f $ROOT/$path || -n $(find "$ROOT/$path/" -mindepth 1 -print -quit 2>/dev/null) ]] \
+            || { echo "$path is missing or empty here: publishing it with DELETE=1 would empty it on prod. Run pushword-deploy pull first." >&2; exit 1; }
+    done
+}
+
+require_pushed_branch() {
+    if [[ -z $DEPLOY_BRANCH || ${#DRY[@]} -gt 0 ]]; then return; fi
+    local branch
+    branch=$(git -C "$ROOT" symbolic-ref --short -q HEAD || true)
+    [[ $branch == "$DEPLOY_BRANCH" ]] \
+        || { echo "push refused: on ${branch:-a detached HEAD}, deploy from $DEPLOY_BRANCH." >&2; exit 1; }
+    [[ -z $(git -C "$ROOT" status --porcelain -- .) ]] \
+        || { echo "push refused: the working tree is not clean (git status)." >&2; exit 1; }
+    git -C "$ROOT" fetch --quiet origin "$DEPLOY_BRANCH" \
+        || { echo "push refused: cannot fetch origin/$DEPLOY_BRANCH to compare." >&2; exit 1; }
+    [[ $(git -C "$ROOT" rev-parse HEAD) == "$(git -C "$ROOT" rev-parse FETCH_HEAD)" ]] \
+        || { echo "push refused: $DEPLOY_BRANCH differs from origin/$DEPLOY_BRANCH, pull or push first." >&2; exit 1; }
+}
+
 # Failure net for push: the remote chain can die after composer update has
 # already rebuilt the Symfony container — opcache then serves the dead one and
 # every PHP host answers 500 until POST_DEPLOY_LOCAL (typically an opcache
@@ -114,6 +164,7 @@ case $MODE in
         ;;
 
     push)
+        require_pushed_branch
         if [[ $SHIP_DB -eq 1 && ${#DRY[@]} -eq 0 ]]; then
             echo "--ship-db OVERWRITES the production database (subscribers, messages,"
             echo "quiz results collected on prod are replaced by your local copy)."
@@ -122,21 +173,7 @@ case $MODE in
         fi
         run_local_chain "${PRE_PUSH[@]}"
         mapfile -t EX < <(excludes "${PUSH_EXCLUDES[@]}" 'var/app.db*' 'var/flat-sync/' '*~conflict-*')
-        # Files existing only on prod are usually prod-side work the local copy
-        # has not pulled; with DELETE=1 the push would destroy them. Probe with
-        # the same excludes and ask before removing anything. rsync itself has
-        # no conflict detection in either direction — this is the only stop.
-        if [[ $DELETE -eq 1 && ${#DRY[@]} -eq 0 ]]; then
-            mapfile -t DOOMED < <(rsync -az --dry-run --delete -v -e "ssh $SSH_OPTS" "${EX[@]}" "$ROOT/" "$REMOTE:$REMOTE_PATH/" | sed -n 's/^deleting //p')
-            if [[ ${#DOOMED[@]} -gt 0 ]]; then
-                printf '%s\n' "${DOOMED[@]:0:20}"
-                if [[ ${#DOOMED[@]} -gt 20 ]]; then echo "… and $((${#DOOMED[@]} - 20)) more"; fi
-                echo "${#DOOMED[@]} file(s) exist on prod but not locally — the push would DELETE them."
-                echo "They may be prod-side edits not pulled yet (pushword-deploy pull first?)."
-                read -rp "Type 'delete' to remove them anyway: " answer
-                [[ $answer == delete ]] || { echo "Aborted."; exit 1; }
-            fi
-        fi
+        confirm_deletions "${EX[@]}" ./
         # Every abort above left prod untouched; from here the push mutates it.
         if [[ ${#POST_DEPLOY_LOCAL[@]} -gt 0 ]]; then trap post_deploy_on_failure EXIT; fi
         "${RSYNC[@]}" "${EX[@]}" "$ROOT/" "$REMOTE:$REMOTE_PATH/"
@@ -149,8 +186,10 @@ case $MODE in
         ;;
 
     publish)
+        require_publish_paths
         run_local_chain "${PRE_PUSH[@]}"
         mapfile -t EX < <(excludes '*~conflict-*')
+        confirm_deletions "${EX[@]}" "${PUBLISH_PATHS[@]}"
         (cd "$ROOT" && "${RSYNC[@]}" "${EX[@]}" "${PUBLISH_PATHS[@]}" "$REMOTE:$REMOTE_PATH/")
         run_remote "$REMOTE_PUBLISH"
         ;;
