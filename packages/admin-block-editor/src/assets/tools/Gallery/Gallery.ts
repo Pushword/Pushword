@@ -159,7 +159,7 @@ export default class Gallery extends AbstractMediaTool {
 
     // Afficher le message d'erreur
     this.api.notifier.show({
-      message: this.api.i18n.t('Ce média est déjà présent dans la galerie.'),
+      message: this.api.i18n.t('This media is already in the gallery.'),
       style: 'error',
     })
 

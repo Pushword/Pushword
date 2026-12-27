@@ -95,14 +95,14 @@ export default class Embed extends AbstractMediaTool implements StateBlockToolIn
     this.nodes.inputAlternativeText = make.input(
       this,
       ['image-tool__caption', this.api.styles.input],
-      'Alternative Text',
+      'Alternative text',
       this.data.alternativeText,
     )
 
     this.nodes.inputServiceUrl = make.input(
       this as any,
       ['cdx-input-labeled', 'cdx-input-labeled-embed-service-url', this.api.styles.input],
-      'Service URL (eg: https://youtube.com/watch?v=...',
+      'Video URL (e.g. https://youtube.com/watch?v=…)',
       this.data.serviceUrl,
     )
 

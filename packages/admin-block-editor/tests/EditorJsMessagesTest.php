@@ -208,4 +208,61 @@ final class EditorJsMessagesTest extends TestCase
         );
         self::assertSame("Indiquez d'abord quelles pages lister.", $messages['tools']['pages_list']['Say which pages to list first.']);
     }
+
+    /** @return iterable<string, array{string, string, string}> the namespace a tool reads its labels from, and its source */
+    public static function toolSources(): iterable
+    {
+        yield 'attaches' => ['tools', 'attaches', 'Attaches/Attaches.ts'];
+        yield 'card_list' => ['tools', 'card_list', 'CardList/CardList.ts'];
+        yield 'clickableTune' => ['blockTunes', 'clickableTune', 'Gallery/ClickableTune.ts'];
+        yield 'codeBlock' => ['tools', 'codeBlock', 'CodeBlock/CodeBlock.ts'];
+        yield 'gallery' => ['tools', 'gallery', 'Gallery/Gallery.ts'];
+        yield 'gallery media' => ['tools', 'gallery', 'Abstract/AbstractMediaTool.ts'];
+        yield 'groupEnd' => ['tools', 'groupEnd', 'Group/GroupEnd.ts'];
+        yield 'groupStart' => ['tools', 'groupStart', 'Group/GroupStart.ts'];
+        yield 'header' => ['tools', 'header', 'Header/Header.ts'];
+        yield 'image' => ['tools', 'image', 'Image/Image.ts'];
+        yield 'image media' => ['tools', 'image', 'Abstract/AbstractMediaTool.ts'];
+        yield 'link' => ['tools', 'link', 'Hyperlink/Hyperlink.ts'];
+        yield 'linkTune' => ['blockTunes', 'linkTune', 'HyperlinkTune/HyperlinkTune.ts'];
+        yield 'list' => ['tools', 'list', 'List/List.ts'];
+        yield 'notice' => ['tools', 'notice', 'Notice/Notice.ts'];
+        yield 'pages_list' => ['tools', 'pages_list', 'PagesList/PagesList.ts'];
+        yield 'quiz' => ['tools', 'quiz', 'Quiz/Quiz.ts'];
+        yield 'raw' => ['tools', 'raw', 'Raw/Raw.ts'];
+        yield 'snippet' => ['tools', 'snippet', 'Snippet/Snippet.ts'];
+        yield 'table' => ['tools', 'table', 'Table/plugin.ts'];
+        yield 'table rows' => ['tools', 'table', 'Table/table.ts'];
+        yield 'textAlign' => ['blockTunes', 'textAlign', 'AlignementTune/AlignementTune.ts'];
+    }
+
+    /** A label the dictionary misses is shown in English whatever the language of the editor. */
+    #[DataProvider('toolSources')]
+    public function testEveryLabelAToolShowsIsInTheDictionary(string $kind, string $namespace, string $source): void
+    {
+        $code = (string) file_get_contents(__DIR__.'/../src/assets/tools/'.$source);
+        preg_match_all("/\\bt\\(\\s*(?:[^'()\\n]{0,60}\\? )?'([^'\\n]+)'(?: : '([^'\\n]+)')?/", $code, $matches);
+        $labels = array_filter([...$matches[1], ...$matches[2]], static fn (string $label): bool => '' !== $label);
+        self::assertNotSame([], $labels, 'No label found in '.$source);
+
+        $dictionary = $this->messages()[$kind][$namespace] ?? null;
+        self::assertIsArray($dictionary);
+        self::assertSame([], array_values(array_diff($labels, array_keys($dictionary))));
+    }
+
+    public function testEveryBlockOfTheToolboxIsNamed(): void
+    {
+        $toolNames = $this->messages()['toolNames'];
+
+        foreach (['Attaches/Attaches', 'CardList/CardList', 'CodeBlock/CodeBlock', 'Embed/Embed', 'Gallery/Gallery', 'Group/GroupStart', 'Header/Header', 'Image/Image', 'Notice/Notice', 'PagesList/PagesList', 'Quiz/Quiz', 'Raw/Raw', 'Snippet/Snippet', 'Table/plugin'] as $source) {
+            $code = (string) file_get_contents(__DIR__.'/../src/assets/tools/'.$source.'.ts');
+            self::assertSame(1, preg_match("/\\btitle: '([^']+)'/", $code, $title), $source);
+            self::assertArrayHasKey($title[1], $toolNames, $source);
+        }
+
+        // @editorjs/list names its three entries itself.
+        foreach (['Checklist', 'Ordered List', 'Unordered List'] as $title) {
+            self::assertArrayHasKey($title, $toolNames);
+        }
+    }
 }

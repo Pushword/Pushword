@@ -146,7 +146,7 @@ export default class CardList extends BaseTool {
     const pageInputWrapper = make.element('div', 'cardlist-header-input')
     // Use custom title or link as placeholder hint when no slug
     const placeholderHint = item.title || item.link || ''
-    const placeholder = placeholderHint ? `→ ${placeholderHint}` : 'Page slug...'
+    const placeholder = placeholderHint ? `→ ${placeholderHint}` : this.api.i18n.t('Page slug...')
     const pageInput = make.element('input', 'cardlist-slug-input', {
       type: 'text',
       name: 'page',
@@ -187,7 +187,7 @@ export default class CardList extends BaseTool {
       CardList.showSlugValidity(pageInput, slugError, true)
       // Reset placeholder to default when slug has value
       if (pageInput.value) {
-        pageInput.placeholder = 'Page slug...'
+        pageInput.placeholder = this.api.i18n.t('Page slug...')
       }
     })
 
@@ -240,7 +240,7 @@ export default class CardList extends BaseTool {
     const customFields = make.element('div', customFieldsClasses)
 
     // Title field (contenteditable to preserve inline HTML)
-    const titleField = this.createHtmlEditableField('Title', 'title', item.title || '')
+    const titleField = this.createHtmlEditableField(this.api.i18n.t('Title'), 'title', item.title || '')
     const titleInput = titleField.querySelector('[contenteditable]') as HTMLElement
 
     // Image field with media picker
@@ -248,11 +248,11 @@ export default class CardList extends BaseTool {
       field: imageField,
       container: imageContainer,
       value: imageValue,
-    } = this.createMediaPickerField('Image', item.image || '', index)
+    } = this.createMediaPickerField(this.api.i18n.t('Image'), item.image || '', index)
 
     // Link field with obfuscate checkbox on same row
     const linkRow = make.element('div', 'cardlist-link-row')
-    const linkField = this.createField('Link', 'link', item.link || '')
+    const linkField = this.createField(this.api.i18n.t('Link'), 'link', item.link || '')
     linkField.classList.add('cardlist-link-field')
     const linkInput = linkField.querySelector('input') as HTMLInputElement
 
@@ -260,7 +260,7 @@ export default class CardList extends BaseTool {
       ObfuscateIcon,
       'obfuscateLink',
       item.obfuscateLink || false,
-      'Obfuscate link',
+      this.api.i18n.t('Obfuscate link'),
     )
     const obfuscateLinkInput = obfuscateField.querySelector('input') as HTMLInputElement
 
@@ -271,7 +271,7 @@ export default class CardList extends BaseTool {
     const updatePlaceholder = () => {
       if (!pageInput.value) {
         const hint = titleInput.textContent || linkInput.value || ''
-        pageInput.placeholder = hint ? `→ ${hint}` : 'Page slug...'
+        pageInput.placeholder = hint ? `→ ${hint}` : this.api.i18n.t('Page slug...')
       }
     }
     titleInput.addEventListener('input', updatePlaceholder)
@@ -279,7 +279,7 @@ export default class CardList extends BaseTool {
 
     // Description field (contenteditable with inline toolbar, full width)
     const descriptionField = this.createContentEditableField(
-      'Description',
+      this.api.i18n.t('Description'),
       'description',
       item.description || '',
     )
@@ -290,7 +290,7 @@ export default class CardList extends BaseTool {
 
     // Button Link field
     const buttonLinkField = this.createField(
-      'Button Link',
+      this.api.i18n.t('Button Link'),
       'buttonLink',
       item.buttonLink || '',
     )
@@ -298,7 +298,7 @@ export default class CardList extends BaseTool {
 
     // Button Link Label field
     const buttonLinkLabelField = this.createField(
-      'Button Label',
+      this.api.i18n.t('Button Label'),
       'buttonLinkLabel',
       item.buttonLinkLabel || '',
     )
@@ -312,18 +312,18 @@ export default class CardList extends BaseTool {
       InfoIcon,
       'showInfoButton',
       item.showInfoButton || false,
-      'Show info button',
+      this.api.i18n.t('Show info button'),
     )
     const showInfoButtonInput = showInfoButtonField.querySelector('input') as HTMLInputElement
 
     const infoLinkLabelField = this.createField(
-      'Info Label',
+      this.api.i18n.t('Info Label'),
       'infoLinkLabel',
       item.infoLinkLabel || '',
     )
     infoLinkLabelField.classList.add('cardlist-info-field')
     const infoLinkLabelInput = infoLinkLabelField.querySelector('input') as HTMLInputElement
-    infoLinkLabelInput.placeholder = 'En savoir plus'
+    infoLinkLabelInput.placeholder = this.api.i18n.t('Learn more')
 
     infoRow.appendChild(showInfoButtonField)
     infoRow.appendChild(infoLinkLabelField)
@@ -334,7 +334,7 @@ export default class CardList extends BaseTool {
     buttonRow.appendChild(buttonLinkField)
 
     // ID field
-    const idField = this.createField('ID (anchor)', 'id', item.id || '')
+    const idField = this.createField(this.api.i18n.t('ID (anchor)'), 'id', item.id || '')
     const idInput = idField.querySelector('input') as HTMLInputElement
 
     // Add custom fields
@@ -494,7 +494,7 @@ export default class CardList extends BaseTool {
       'button',
       'cardlist-media-btn',
       { type: 'button' },
-      ImageIcon + ' Select',
+      `${ImageIcon} ${this.api.i18n.t('Select')}`,
     )
     selectBtn.addEventListener('click', () => this.chooseItemImage(itemIndex))
 
@@ -639,7 +639,7 @@ export default class CardList extends BaseTool {
       'button',
       'cardlist-add-btn',
       { type: 'button' },
-      AddIcon + ' Add Card',
+      `${AddIcon} ${this.api.i18n.t('Add card')}`,
     )
     addBtn.addEventListener('click', () => this.addItem())
 

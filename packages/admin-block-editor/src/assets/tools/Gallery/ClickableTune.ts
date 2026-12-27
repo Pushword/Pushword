@@ -42,7 +42,7 @@ export default class ClickableTune {
       this.button.classList.add(this.api.styles.inlineToolButtonActive)
     }
     this.button.innerHTML = IconDirectionDownRight // You can use any SVG icon
-    this.button.appendChild(document.createTextNode('Clickable')) // Label for the button
+    this.button.appendChild(document.createTextNode(this.api.i18n.t('Clickable')))
 
     this.button.addEventListener('click', () => {
       this.data.value = !this.data.value

@@ -70,9 +70,10 @@ export interface QuizData extends BlockToolData {
 type QuizMode = 'quiz' | 'levels' | 'profile' | 'assessment'
 
 /**
- * Every UI word a quiz may override, with the English default it otherwise falls
- * back to, and the modes it means anything in. All of them get an input: `save()`
- * rebuilds `labels` from these alone, so a key without one would be dropped.
+ * Every UI word a quiz may override, with the default it otherwise falls back to
+ * (translated like any label of the editor), and the modes it means anything in.
+ * All of them get an input: `save()` rebuilds `labels` from these alone, so a key
+ * without one would be dropped.
  */
 const LABELS: { key: string; placeholder: string; only?: QuizMode[] }[] = [
   { key: 'question', placeholder: 'Question' },
@@ -181,22 +182,22 @@ export default class Quiz extends BaseTool {
   public render(): HTMLElement {
     this.wrapper = make.element('div', 'cdx-quiz')
     this.wrapper.appendChild(
-      make.element('div', 'cdx-quiz__header', {}, ToolboxIcon + '<span>Quiz</span>'),
+      make.element('div', 'cdx-quiz__header', {}, ToolboxIcon + `<span>${this.t('Quiz')}</span>`),
     )
 
     const meta = make.element('div', 'cdx-quiz__meta')
     meta.appendChild(this.inputEl('cdx-quiz__title', 'Title', this.data.title || ''))
     const feedback = make.element('select', ['cdx-quiz__feedback'], {
-      'aria-label': 'When to reveal the answer',
+      'aria-label': this.t('When to reveal the answer'),
     }) as HTMLSelectElement
-    make.option(feedback, 'immediate', 'immediate')
-    make.option(feedback, 'end', 'end')
+    make.option(feedback, 'immediate', this.t('After each question'))
+    make.option(feedback, 'end', this.t('At the end'))
     feedback.value = this.data.feedback || 'immediate'
     meta.appendChild(feedback)
     const numbering = make.element('select', ['cdx-quiz__numbering'], {
-      'aria-label': 'Answer numbering',
+      'aria-label': this.t('Answer numbering'),
     }) as HTMLSelectElement
-    make.option(numbering, '', 'No numbering')
+    make.option(numbering, '', this.t('No numbering'))
     make.option(numbering, 'A', 'A, B, C…')
     make.option(numbering, 'a', 'a, b, c…')
     make.option(numbering, '1', '1, 2, 3…')
@@ -206,14 +207,14 @@ export default class Quiz extends BaseTool {
 
     // One shape at a time: a plain quiz, difficulty tabs, or a personality test.
     const modeWrap = make.element('div', 'cdx-quiz__mode')
-    modeWrap.appendChild(make.element('span', 'cdx-quiz__mode-label', {}, 'Type'))
+    modeWrap.appendChild(make.element('span', 'cdx-quiz__mode-label', {}, this.t('Type')))
     this.modeSelect = make.element('select', ['cdx-quiz__input', 'cdx-quiz__mode-select'], {
-      'aria-label': 'Quiz type',
+      'aria-label': this.t('Quiz type'),
     }) as HTMLSelectElement
-    make.option(this.modeSelect, 'quiz', 'Knowledge quiz')
-    make.option(this.modeSelect, 'levels', 'Knowledge quiz with difficulty levels (tabs)')
-    make.option(this.modeSelect, 'profile', 'Personality test (answers weigh profiles)')
-    make.option(this.modeSelect, 'assessment', 'Assessment (lowest answer value)')
+    make.option(this.modeSelect, 'quiz', this.t('Knowledge quiz'))
+    make.option(this.modeSelect, 'levels', this.t('Knowledge quiz with difficulty levels (tabs)'))
+    make.option(this.modeSelect, 'profile', this.t('Personality test (answers weigh profiles)'))
+    make.option(this.modeSelect, 'assessment', this.t('Assessment (lowest answer value)'))
     this.modeSelect.value = this.mode
     this.modeSelect.addEventListener('change', () => {
       this.mode = this.modeSelect.value as QuizMode
@@ -254,7 +255,7 @@ export default class Quiz extends BaseTool {
     ;(this.data.levels || []).forEach((level) => this.levelsList.appendChild(this.buildLevel(level)))
     this.levelsSection.appendChild(this.levelsList)
     this.levelsSection.appendChild(
-      make.element('button', 'cdx-quiz__add', { type: 'button' }, '+ Level', () => {
+      make.element('button', 'cdx-quiz__add', { type: 'button' }, `+ ${this.t('Level')}`, () => {
         this.levelsList.appendChild(this.buildLevel({}))
       }),
     )
@@ -265,21 +266,21 @@ export default class Quiz extends BaseTool {
     this.wrapper.appendChild(this.buildCtaBlock())
 
     const stats = make.element('details', 'cdx-quiz__stats')
-    stats.appendChild(make.element('summary', null, {}, 'Results and comparisons'))
+    stats.appendChild(make.element('summary', null, {}, this.t('Results and comparisons')))
     for (const [key, title] of [['recordResults', 'Record completed attempts'], ['showComparison', 'Show participant comparisons']] as const) {
       const label = make.element('label', 'cdx-quiz__stats-label')
       const input = make.element('input', null, {type: 'checkbox', 'data-setting': key}) as HTMLInputElement
       input.checked = this.data[key] ?? !this.assessmentMode
       if (undefined !== this.data[key]) input.dataset.explicit = '1'
       input.addEventListener('change', () => { input.dataset.explicit = '1' })
-      label.append(input, document.createTextNode(title))
+      label.append(input, document.createTextNode(this.t(title)))
       stats.appendChild(label)
     }
     this.wrapper.appendChild(stats)
 
-    // Author-defined UI words (no i18n). Empty = English default (the placeholder).
+    // Author-defined UI words. Empty = the default of the site language (the placeholder).
     this.wrapper.appendChild(
-      make.element('div', 'cdx-quiz__subtitle', {}, 'Labels (optional — override the default words)'),
+      make.element('div', 'cdx-quiz__subtitle', {}, this.t('Labels (optional — override the default words)')),
     )
     const labels = make.element('div', 'cdx-quiz__labels')
     LABELS.forEach((label) => {
@@ -308,7 +309,7 @@ export default class Quiz extends BaseTool {
 
     const block = make.element('details', 'cdx-quiz__cta-block') as HTMLDetailsElement
     block.open = '' !== cta || '' !== ctaTitle
-    block.appendChild(make.element('summary', 'cdx-quiz__cta-summary', {}, 'End form (optional)'))
+    block.appendChild(make.element('summary', 'cdx-quiz__cta-summary', {}, this.t('End form (optional)')))
 
     const input = this.inputEl('cdx-quiz__cta', 'Conversation form type', cta)
     block.appendChild(input)
@@ -347,7 +348,7 @@ export default class Quiz extends BaseTool {
     // An assessment compares numeric outcomes, not profiles: its comparison line has its own default.
     const share = this.wrapper.querySelector('.cdx-quiz__label[data-label="share"]') as HTMLInputElement | null
     if (share) {
-      share.placeholder = this.assessmentMode ? '{p}% got the same result' : '{p}% got the same profile'
+      share.placeholder = this.t(this.assessmentMode ? '{p}% got the same result' : '{p}% got the same profile')
       share.setAttribute('aria-label', share.placeholder)
     }
     this.wrapper.querySelectorAll<HTMLInputElement>('.cdx-quiz__result-min').forEach(input => this.configureResultThreshold(input))
@@ -357,12 +358,12 @@ export default class Quiz extends BaseTool {
   /** A profiles list plus its "+ Profile" button (personality-test outcomes). */
   private buildProfilesBlock(profiles: QuizProfile[]): HTMLElement {
     const block = make.element('div', 'cdx-quiz__profiles-block')
-    block.appendChild(make.element('div', 'cdx-quiz__subtitle', {}, 'Profiles (personality results)'))
+    block.appendChild(make.element('div', 'cdx-quiz__subtitle', {}, this.t('Profiles (personality results)')))
     this.profilesList = make.element('div', 'cdx-quiz__profiles')
     profiles.forEach((p) => this.profilesList.appendChild(this.buildProfile(p)))
     block.appendChild(this.profilesList)
     block.appendChild(
-      make.element('button', 'cdx-quiz__add', { type: 'button' }, '+ Profile', () => {
+      make.element('button', 'cdx-quiz__add', { type: 'button' }, `+ ${this.t('Profile')}`, () => {
         this.profilesList.appendChild(this.buildProfile({}))
         this.refreshChips()
       }),
@@ -380,10 +381,10 @@ export default class Quiz extends BaseTool {
     el.dataset.pid = 'p' + String(++this.pidSeq)
 
     const head = make.element('div', 'cdx-quiz__level-head')
-    head.appendChild(make.element('span', null, {}, 'Profile'))
+    head.appendChild(make.element('span', null, {}, this.t('Profile')))
     head.appendChild(make.element('span', 'cdx-quiz__balance'))
     head.appendChild(
-      make.element('button', 'cdx-quiz__del', { type: 'button', title: 'Remove profile' }, '✕', () => {
+      make.element('button', 'cdx-quiz__del', { type: 'button', title: this.t('Remove profile') }, '✕', () => {
         el.remove()
         this.refreshChips()
       }),
@@ -422,7 +423,7 @@ export default class Quiz extends BaseTool {
       const pid = (pEl as HTMLElement).dataset.pid || ''
       const key = Quiz.val('.cdx-quiz__profile-key', pEl)
       const title = Quiz.val('.cdx-quiz__profile-title', pEl)
-      if (pid) heads.push({ pid, key, label: title || key || 'Untitled profile' })
+      if (pid) heads.push({ pid, key, label: title || key || this.t('Untitled profile') })
     })
     return heads
   }
@@ -434,7 +435,7 @@ export default class Quiz extends BaseTool {
     questions.forEach((q) => list.appendChild(this.buildQuestion(q)))
     block.appendChild(list)
     block.appendChild(
-      make.element('button', 'cdx-quiz__add', { type: 'button' }, '+ Question', () => {
+      make.element('button', 'cdx-quiz__add', { type: 'button' }, `+ ${this.t('Question')}`, () => {
         list.appendChild(this.buildQuestion(this.blankQuestion()))
         this.refreshBalance()
       }),
@@ -458,12 +459,12 @@ export default class Quiz extends BaseTool {
   /** A score-bands list plus its "+ Band" button. Reused per level. */
   private buildResultsBlock(results: QuizResultBand[]): HTMLElement {
     const block = make.element('div', 'cdx-quiz__results-block')
-    block.appendChild(make.element('div', 'cdx-quiz__subtitle', {}, 'Score bands (optional)'))
+    block.appendChild(make.element('div', 'cdx-quiz__subtitle', {}, this.t('Score bands (optional)')))
     const list = make.element('div', 'cdx-quiz__results')
     results.forEach((r) => list.appendChild(this.buildResult(r)))
     block.appendChild(list)
     block.appendChild(
-      make.element('button', 'cdx-quiz__add', { type: 'button' }, '+ Band', () => {
+      make.element('button', 'cdx-quiz__add', { type: 'button' }, `+ ${this.t('Band')}`, () => {
         list.appendChild(this.buildResult({ min: 0, msg: '' }))
       }),
     )
@@ -475,9 +476,9 @@ export default class Quiz extends BaseTool {
     const el = make.element('div', 'cdx-quiz__level')
 
     const head = make.element('div', 'cdx-quiz__level-head')
-    head.appendChild(make.element('span', null, {}, 'Level'))
+    head.appendChild(make.element('span', null, {}, this.t('Level')))
     head.appendChild(
-      make.element('button', 'cdx-quiz__del', { type: 'button', title: 'Remove level' }, '✕', () => el.remove()),
+      make.element('button', 'cdx-quiz__del', { type: 'button', title: this.t('Remove level') }, '✕', () => el.remove()),
     )
     el.appendChild(head)
 
@@ -488,7 +489,7 @@ export default class Quiz extends BaseTool {
       type: 'number',
       min: '0',
       max: '100',
-      placeholder: 'Pass % (default 50)',
+      placeholder: this.t('Pass % (default 50)'),
     }) as HTMLInputElement
     if (level.pass !== undefined && level.pass !== null) pass.value = String(level.pass)
     row.appendChild(pass)
@@ -504,11 +505,11 @@ export default class Quiz extends BaseTool {
     const el = make.element('div', 'cdx-quiz__q')
 
     const head = make.element('div', 'cdx-quiz__q-head')
-    head.appendChild(make.element('span', null, {}, 'Question'))
+    head.appendChild(make.element('span', null, {}, this.t('Question')))
     // Says out loud what the amber wash means, so the flag does not rely on colour.
     head.appendChild(make.element('span', 'cdx-quiz__q-warn'))
     head.appendChild(
-      make.element('button', 'cdx-quiz__del', { type: 'button', title: 'Remove question' }, '✕', () => {
+      make.element('button', 'cdx-quiz__del', { type: 'button', title: this.t('Remove question') }, '✕', () => {
         el.remove()
         this.refreshBalance()
       }),
@@ -532,7 +533,7 @@ export default class Quiz extends BaseTool {
     ;(q.answers || []).forEach((a) => answers.appendChild(this.buildAnswer(a)))
     el.appendChild(answers)
     el.appendChild(
-      make.element('button', 'cdx-quiz__add-a', { type: 'button' }, '+ Answer', () => {
+      make.element('button', 'cdx-quiz__add-a', { type: 'button' }, `+ ${this.t('Answer')}`, () => {
         answers.appendChild(this.buildAnswer({ a: '' }))
       }),
     )
@@ -550,7 +551,7 @@ export default class Quiz extends BaseTool {
     const main = make.element('div', 'cdx-quiz__a-main')
     const correct = make.element('input', 'cdx-quiz__a-correct', {
       type: 'checkbox',
-      title: 'Mark as a correct answer',
+      title: this.t('Mark as a correct answer'),
     }) as HTMLInputElement
     correct.checked = !!a.correct
     main.appendChild(correct)
@@ -560,7 +561,7 @@ export default class Quiz extends BaseTool {
     main.appendChild(value)
     main.appendChild(this.inputEl('cdx-quiz__a-text', 'Answer', a.a || ''))
     main.appendChild(
-      make.element('button', 'cdx-quiz__del', { type: 'button', title: 'Remove answer' }, '✕', () => {
+      make.element('button', 'cdx-quiz__del', { type: 'button', title: this.t('Remove answer') }, '✕', () => {
         el.remove()
         this.refreshBalance()
       }),
@@ -589,7 +590,7 @@ export default class Quiz extends BaseTool {
   }
 
   /** Paint a chip from its `data-w`: off, or N points (the count shows past 1). */
-  private static paintChip(chip: HTMLElement): void {
+  private paintChip(chip: HTMLElement): void {
     const weight = Number(chip.dataset.w) || 0
     const label = chip.dataset.label || ''
     chip.classList.toggle('is-on', weight > 0)
@@ -598,7 +599,7 @@ export default class Quiz extends BaseTool {
     // A toggle whose state is only painted is invisible to assistive tech, and the
     // `×2` glyph does not read as "2 points" — spell both out.
     chip.setAttribute('aria-pressed', String(weight > 0))
-    chip.setAttribute('aria-label', 0 === weight ? label : `${label}, ${Quiz.plural(weight, 'point')}`)
+    chip.setAttribute('aria-label', 0 === weight ? label : `${label}, ${this.points(weight)}`)
   }
 
   /** off → 1 → 2 → 3 → off. A hand-authored heavier weight drops straight back to off. */
@@ -626,24 +627,24 @@ export default class Quiz extends BaseTool {
     container.textContent = ''
     const heads = this.profileHeads()
     if (0 === heads.length) {
-      container.appendChild(make.element('span', 'cdx-quiz__chips-empty', {}, 'Declare a profile above first'))
+      container.appendChild(make.element('span', 'cdx-quiz__chips-empty', {}, this.t('Declare a profile above first')))
       return
     }
 
     heads.forEach((head) => {
       const chip = make.element('button', 'cdx-quiz__chip', {
         type: 'button',
-        title: 'Click to add a point, again to raise it, past ×' + String(Quiz.W_MAX) + ' to clear it',
+        title: this.t('Click to add a point, again to raise it, past ×%max% to clear it').replace('%max%', String(Quiz.W_MAX)),
       }) as HTMLButtonElement
       chip.dataset.pid = head.pid
       chip.dataset.label = head.label
       chip.dataset.w = String(weights[head.pid] ?? 0)
       chip.addEventListener('click', () => {
         chip.dataset.w = String(Quiz.nextWeight(Number(chip.dataset.w) || 0))
-        Quiz.paintChip(chip)
+        this.paintChip(chip)
         this.refreshBalance()
       })
-      Quiz.paintChip(chip)
+      this.paintChip(chip)
       container.appendChild(chip)
     })
   }
@@ -679,7 +680,7 @@ export default class Quiz extends BaseTool {
       })
       qEl.classList.toggle('is-mute', !voted)
       const warn = qEl.querySelector('.cdx-quiz__q-warn')
-      if (null !== warn) warn.textContent = voted ? '' : 'No answer weighs a profile'
+      if (null !== warn) warn.textContent = voted ? '' : this.t('No answer weighs a profile')
     })
 
     this.profilesList.querySelectorAll('.cdx-quiz__profile').forEach((pEl) => {
@@ -687,19 +688,28 @@ export default class Quiz extends BaseTool {
       if (null === box) return
       const hit = tally[(pEl as HTMLElement).dataset.pid || '']
       box.textContent = undefined === hit
-        ? 'No answer leads here'
-        : `${Quiz.plural(hit.answers, 'answer')} · ${Quiz.plural(hit.points, 'point')}`
+        ? this.t('No answer leads here')
+        : `${this.count(hit.answers, '%count% answer', '%count% answers')} · ${this.points(hit.points)}`
       box.classList.toggle('is-warn', undefined === hit)
     })
   }
 
-  private static plural(count: number, word: string): string {
-    return `${count} ${word}${1 === count ? '' : 's'}`
+  /** Each label is a key of the `quiz` entry of `EditorJsMessages`. */
+  private t(label: string): string {
+    return this.api.i18n.t(label)
+  }
+
+  private count(count: number, one: string, many: string): string {
+    return this.t(1 === count ? one : many).replace('%count%', String(count))
+  }
+
+  private points(count: number): string {
+    return this.count(count, '%count% point', '%count% points')
   }
 
   private configureResultThreshold(input: HTMLInputElement): void {
     input.step = this.assessmentMode ? 'any' : '1'
-    input.placeholder = this.assessmentMode ? 'Minimum value' : 'min %'
+    input.placeholder = this.t(this.assessmentMode ? 'Minimum value' : 'min %')
     input.setAttribute('aria-label', input.placeholder)
     if (this.assessmentMode) {
       input.removeAttribute('min')
@@ -716,7 +726,6 @@ export default class Quiz extends BaseTool {
       type: 'number',
       min: '0',
       max: '100',
-      placeholder: 'min %',
     }) as HTMLInputElement
     this.configureResultThreshold(min)
     min.value = String(r.min ?? 0)
@@ -730,7 +739,8 @@ export default class Quiz extends BaseTool {
 
   // The whole block labels its fields by placeholder alone, which leaves them
   // nameless once filled in: mirror it into an aria-label. No visual change.
-  private inputEl(cls: string, placeholder: string, value: string): HTMLInputElement {
+  private inputEl(cls: string, label: string, value: string): HTMLInputElement {
+    const placeholder = this.t(label)
     const input = make.element('input', ['cdx-quiz__input', cls], {
       type: 'text',
       placeholder,
@@ -740,7 +750,8 @@ export default class Quiz extends BaseTool {
     return input
   }
 
-  private textareaEl(cls: string, placeholder: string, value: string): HTMLTextAreaElement {
+  private textareaEl(cls: string, label: string, value: string): HTMLTextAreaElement {
+    const placeholder = this.t(label)
     const textarea = make.element('textarea', ['cdx-quiz__textarea', cls], {
       placeholder,
       'aria-label': placeholder,
@@ -803,14 +814,14 @@ export default class Quiz extends BaseTool {
     const select = make.element(
       'button',
       'cdx-quiz__media-btn',
-      { type: 'button', title: 'Browse the media library' },
+      { type: 'button', title: this.t('Browse the media library') },
       SelectIcon,
       () => this.chooseMediaFor(input, syncThumb),
     )
     const upload = make.element(
       'button',
       'cdx-quiz__media-btn',
-      { type: 'button', title: 'Upload a file' },
+      { type: 'button', title: this.t('Upload a file') },
       UploadIcon,
       () => this.uploadMediaFor(input, syncThumb),
     )

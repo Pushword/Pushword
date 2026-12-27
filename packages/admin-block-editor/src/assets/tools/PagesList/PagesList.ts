@@ -138,7 +138,7 @@ export default class PagesList extends BaseTool implements StateBlockToolInterfa
     this.nodes.displaySelect = document.createElement('select')
     this.nodes.displaySelect.classList.add('cdx-select')
     this.nodes.displaySelect.classList.add('mr-5px')
-    make.option(this.nodes.displaySelect, '', 'format', { disabled: true })
+    make.option(this.nodes.displaySelect, '', this.api.i18n.t('Format'), { disabled: true })
     // The stored display comes last so a variant the site stopped declaring stays
     // selectable instead of being silently rewritten on the next save.
     const displays = new Set([
@@ -148,7 +148,12 @@ export default class PagesList extends BaseTool implements StateBlockToolInterfa
       ...(this.config.displays ?? []),
       this.data.display,
     ])
-    make.options(this.nodes.displaySelect, [...displays], this.data.display)
+    const displayNames: Record<string, string> = {
+      list: this.api.i18n.t('List'),
+      card: this.api.i18n.t('Cards'),
+      horizontalScroll: this.api.i18n.t('Scrolling row of cards'),
+    }
+    displays.forEach((display) => make.option(this.nodes.displaySelect, display, displayNames[display]))
     this.nodes.displaySelect.value = this.data.display
 
     const detailsWrapper = make.element('div', ['flex'])
@@ -166,7 +171,7 @@ export default class PagesList extends BaseTool implements StateBlockToolInterfa
       '9',
       this.data.max,
     )
-    this.nodes.maxInput.title = 'max Items per Page'
+    this.nodes.maxInput.title = this.api.i18n.t('Pages shown at once')
 
     this.nodes.maxPagesInput = make.input(
       this,
@@ -179,7 +184,7 @@ export default class PagesList extends BaseTool implements StateBlockToolInterfa
       '1',
       this.data.maxPages,
     )
-    this.nodes.maxPagesInput.title = 'max Pages'
+    this.nodes.maxPagesInput.title = this.api.i18n.t('Number of pagination pages')
 
     detailsWrapper.appendChild(this.nodes.displaySelect)
     detailsWrapper.appendChild(this.createOrderSelect())
@@ -197,21 +202,21 @@ export default class PagesList extends BaseTool implements StateBlockToolInterfa
   private createOrderSelect(): HTMLElement {
     const select = document.createElement('select')
     select.classList.add('cdx-select')
-    make.option(select, '', 'orderBy', { disabled: true })
+    make.option(select, '', this.api.i18n.t('Order'), { disabled: true })
     // `search` keeps the pages in the order the query names their slugs; on its own,
     // or ahead of a column that orders whatever the query does not name. As for the
     // format select, the stored order comes last so one written by hand — any column
     // this list does not offer — stays selected instead of showing an empty select
     // and being rewritten on the next save.
-    const orders = new Set([
-      'publishedAt ↓',
-      'weight ↓, publishedAt ↓',
-      'publishedAt ↑',
-      'search',
-      'search, weight ↓, publishedAt ↓',
-      this.data.order,
-    ])
-    make.options(select, [...orders], this.data.order)
+    const orderNames: Record<string, string> = {
+      'publishedAt ↓': this.api.i18n.t('Newest first'),
+      'weight ↓, publishedAt ↓': this.api.i18n.t('Heaviest first, then newest'),
+      'publishedAt ↑': this.api.i18n.t('Oldest first'),
+      search: this.api.i18n.t('Order of the search'),
+      'search, weight ↓, publishedAt ↓': this.api.i18n.t('Order of the search, then heaviest and newest'),
+    }
+    const orders = new Set([...Object.keys(orderNames), this.data.order])
+    orders.forEach((order) => make.option(select, order, orderNames[order]))
     select.value = this.data.order
     this.nodes.orderSelect = select
     return this.nodes.orderSelect

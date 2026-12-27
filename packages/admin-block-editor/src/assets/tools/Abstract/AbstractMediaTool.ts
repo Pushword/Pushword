@@ -134,9 +134,9 @@ export abstract class AbstractMediaTool extends BaseTool {
     this.hidePreloader()
 
     // Surface the server-provided reason (or the caught error) next to the
-    // generic notice — the bare "Veuillez réessayer." is too light to debug.
+    // generic notice — the bare "Please try again." is too light to debug.
     const detail = toErrorMessage(error)
-    const message = this.api.i18n.t("Échec du téléchargement de l'image. Veuillez réessayer.")
+    const message = this.api.i18n.t('Upload failed. Please try again.')
 
     this.api.notifier.show({
       message: detail ? `${message} (${detail})` : message,
