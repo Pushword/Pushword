@@ -8,6 +8,7 @@ use EasyCorp\Bundle\EasyAdminBundle\Config\MenuItem;
 use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 
+/** Pass the role the route asks for, so the item stays hidden from whoever it would refuse. */
 #[AutoconfigureTag('kernel.event_subscriber')]
 abstract readonly class AbstractRouteMenuItemSubscriber implements EventSubscriberInterface
 {
@@ -16,6 +17,7 @@ abstract readonly class AbstractRouteMenuItemSubscriber implements EventSubscrib
         private string $icon,
         private string $routeName,
         private int $weight,
+        private ?string $permission = null,
     ) {
     }
 
@@ -31,9 +33,11 @@ abstract readonly class AbstractRouteMenuItemSubscriber implements EventSubscrib
 
     public function onMenuItems(AdminMenuItemsEvent $event): void
     {
-        $event->addMenuItem(
-            MenuItem::linkToRoute($this->label, $this->icon, $this->routeName),
-            $this->weight,
-        );
+        $item = MenuItem::linkToRoute($this->label, $this->icon, $this->routeName);
+        if (null !== $this->permission) {
+            $item->setPermission($this->permission);
+        }
+
+        $event->addMenuItem($item, $this->weight);
     }
 }

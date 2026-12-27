@@ -1,5 +1,5 @@
 ---
-title: 'internal links are prefetched on hover; compressed assets get their one-year cache on Apache and LiteSpeed; generated Open Graph images show the H1 as plain text; versions are compared block by block, and open to editors; pushword-deploy publish asks before deleting on production, and push can require a clean pushed branch; pw:page-scan uses up to four processes and may report more findings; the native HTML minifier has to be rebuilt'
+title: 'internal links are prefetched on hover; compressed assets get their one-year cache on Apache and LiteSpeed; generated Open Graph images show the H1 as plain text; versions are compared block by block, and open to editors, like the carousel studio and the media multi-upload; pushword-deploy publish asks before deleting on production, and push can require a clean pushed branch; pw:page-scan uses up to four processes and may report more findings; the native HTML minifier has to be rebuilt'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 run: pw:static
@@ -36,7 +36,7 @@ belongs in the feature doc, which you link to instead.
 Several changes land here between two tags: append to the file, do not replace it.
 -->
 
-**Concerns:** `pushword/core`, `pushword/flat`, `pushword/page-scanner`, `pushword/static-generator`, `pushword/version`
+**Concerns:** `pushword/admin`, `pushword/core`, `pushword/flat`, `pushword/link-improver`, `pushword/newsletter`, `pushword/page-scanner`, `pushword/repurpose`, `pushword/static-generator`, `pushword/template-editor`, `pushword/version`
 
 ## Internal links are prefetched on hover
 
@@ -74,6 +74,22 @@ own Twig components:** [name them](/extension/version#name-your-own-components).
 back to a version whole and erasing the history still take `ROLE_PUSHWORD_ADMIN`. **Sites
 that keep versions from their editors:** refuse `VersionController` to them in a
 `kernel.controller` listener.
+
+## Editors open every screen the admin links them to
+
+`ROLE_EDITOR` now opens the media multi-upload, the auto links panel and the carousel
+studio with its history; restoring a carousel version whole still takes
+`ROLE_PUSHWORD_ADMIN`. The page scanner, static generator, template editor and Git status
+leave the menu of those they refuse. **Sites that keep these screens from their editors:**
+refuse their controllers in a `kernel.controller` listener. **Sites with their own menu
+items:** [pass the role of the route](/extension/admin-menu#adding-an-item).
+
+## Newsletter rules and carousel versions are told in words
+
+**Sites that override `@PushwordRepurpose/history.html.twig` or
+`@PushwordNewsletter/admin/automation_history.html.twig`:** copy the new templates.
+**Sites with their own [trigger source](/extension/newsletter#custom-trigger-sources):** translate
+its fields and operators, shown by their names until then.
 
 ## `pushword-deploy publish` asks before deleting on production
 

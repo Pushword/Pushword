@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Pushword\Admin\Tests\Controller;
 
 use Pushword\Admin\Tests\AbstractAdminTestClass;
+use Pushword\Core\Entity\EntityClassRegistry;
 use Pushword\Core\Image\License\MediaLicense;
+use Pushword\Core\Repository\MediaRepository;
 use Pushword\Core\Tests\Image\License\ImageMetadataFixture;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -193,6 +195,48 @@ final class MediaMultiUploadTest extends AbstractAdminTestClass
         $updated = json_decode((string) $client->getResponse()->getContent(), true);
         self::assertTrue($updated['success']);
         self::assertSame(MediaLicense::STATE_OVERRIDDEN, $updated['licenseState']);
+    }
+
+    /** The media screens already let an editor add, change and remove a media: so does this one. */
+    public function testAnEditorUploadsRenamesAndDeletes(): void
+    {
+        $client = self::createClient();
+        $em = self::getContainer()->get('doctrine.orm.default_entity_manager');
+        $userClass = EntityClassRegistry::getUserClass();
+        $editor = new $userClass();
+        $editor->email = 'editor-'.uniqid().'@example.test';
+        $editor->setRoles(['ROLE_EDITOR']);
+        $em->persist($editor);
+        $em->flush();
+        $client->loginUser($editor);
+
+        $crawler = $client->request(Request::METHOD_GET, '/admin/multi-upload');
+        self::assertResponseIsSuccessful();
+        $csrfToken = $crawler->filter('#pw-multi-upload')->attr('data-csrf-token');
+
+        $fileName = 'test-editor-'.uniqid().'.jpg';
+        $tempFile = ImageMetadataFixture::write(sys_get_temp_dir().'/'.$fileName);
+        $client->request(Request::METHOD_POST, '/admin/multi-upload/upload', ['_token' => $csrfToken, 'originalHash' => sha1_file($tempFile)], [
+            'file' => new UploadedFile($tempFile, $fileName, 'image/jpeg', null, true),
+        ]);
+        self::assertResponseIsSuccessful();
+        $media = self::getContainer()->get(MediaRepository::class)->findOneBy(['fileName' => $fileName]);
+        self::assertNotNull($media);
+        $id = $media->id;
+
+        $client->request(Request::METHOD_POST, '/admin/media/'.$id.'/inline-update', ['_token' => $csrfToken, 'field' => 'alt', 'value' => 'Named by an editor']);
+        self::assertResponseIsSuccessful();
+        self::assertSame('Named by an editor', self::getContainer()->get(MediaRepository::class)->find($id)?->getAlt());
+
+        $client->request(Request::METHOD_POST, '/admin/media/'.$id.'/multi-delete', ['_token' => $csrfToken]);
+        self::assertResponseIsSuccessful();
+        self::assertNull(self::getContainer()->get(MediaRepository::class)->find($id));
+
+        $em = self::getContainer()->get('doctrine.orm.default_entity_manager');
+        $stored = $em->find($userClass, $editor->id);
+        self::assertNotNull($stored);
+        $em->remove($stored);
+        $em->flush();
     }
 
     /** The other 99 % of rows: nothing to disclose, nothing rendered. */

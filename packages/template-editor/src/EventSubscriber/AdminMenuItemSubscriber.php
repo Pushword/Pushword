@@ -10,6 +10,6 @@ final readonly class AdminMenuItemSubscriber extends AbstractRouteMenuItemSubscr
 {
     public function __construct()
     {
-        parent::__construct('Template Editor', 'fa fa-code', 'admin_template_editor_list', 200);
+        parent::__construct('Template Editor', 'fa fa-code', 'admin_template_editor_list', 200, 'ROLE_PUSHWORD_ADMIN');
     }
 }

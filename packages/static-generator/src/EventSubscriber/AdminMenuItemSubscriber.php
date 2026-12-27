@@ -11,6 +11,6 @@ final readonly class AdminMenuItemSubscriber extends AbstractRouteMenuWithHostsS
 {
     public function __construct(SiteRegistry $siteRegistry)
     {
-        parent::__construct($siteRegistry, 'Static Generator', 'fa fa-file-code', 'admin_static_generator', 300);
+        parent::__construct($siteRegistry, 'Static Generator', 'fa fa-file-code', 'admin_static_generator', 300, 'ROLE_PUSHWORD_ADMIN');
     }
 }

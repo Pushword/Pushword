@@ -37,7 +37,8 @@ final readonly class GitStatusAdminMenuItemSubscriber implements EventSubscriber
         }
 
         $event->addMenuItem(
-            MenuItem::linkToUrl('adminLabelGitStatus', 'fa fa-code-branch', $this->router->generate('admin_git_status')),
+            MenuItem::linkToUrl('adminLabelGitStatus', 'fa fa-code-branch', $this->router->generate('admin_git_status'))
+                ->setPermission('ROLE_PUSHWORD_ADMIN'),
             350,
         );
     }

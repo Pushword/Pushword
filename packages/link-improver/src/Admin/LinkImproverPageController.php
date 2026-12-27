@@ -32,7 +32,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
  * link graph already reports inbound counts, auto links included, from a scan
  * that renders everything once.
  */
-#[IsGranted('ROLE_PUSHWORD_ADMIN')]
+#[IsGranted('ROLE_EDITOR')]
 final class LinkImproverPageController extends AbstractController
 {
     public function __construct(

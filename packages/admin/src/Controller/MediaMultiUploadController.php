@@ -25,7 +25,7 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Service\Attribute\Required;
 use Throwable;
 
-#[IsGranted('ROLE_PUSHWORD_ADMIN')]
+#[IsGranted('ROLE_EDITOR')]
 final class MediaMultiUploadController extends AbstractController
 {
     private const string CSRF_TOKEN_ID = 'media_multi_upload';

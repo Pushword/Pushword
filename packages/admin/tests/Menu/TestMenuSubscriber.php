@@ -9,8 +9,8 @@ use Pushword\Core\Site\SiteRegistry;
 
 final readonly class TestMenuSubscriber extends AbstractRouteMenuWithHostsSubscriber
 {
-    public function __construct(SiteRegistry $siteRegistry)
+    public function __construct(SiteRegistry $siteRegistry, ?string $permission = null)
     {
-        parent::__construct($siteRegistry, 'Test Menu', 'fa fa-test', 'test_route', 300);
+        parent::__construct($siteRegistry, 'Test Menu', 'fa fa-test', 'test_route', 300, $permission);
     }
 }

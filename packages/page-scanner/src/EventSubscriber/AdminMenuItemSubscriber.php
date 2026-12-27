@@ -11,6 +11,6 @@ final readonly class AdminMenuItemSubscriber extends AbstractRouteMenuWithHostsS
 {
     public function __construct(SiteRegistry $siteRegistry)
     {
-        parent::__construct($siteRegistry, 'adminLabelCheckContent', 'fa fa-check-circle', 'admin_page_scanner', 400);
+        parent::__construct($siteRegistry, 'adminLabelCheckContent', 'fa fa-check-circle', 'admin_page_scanner', 400, 'ROLE_PUSHWORD_ADMIN');
     }
 }
