@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Pushword\Quiz\Service;
 
+use JsonException;
 use Psr\Log\LoggerInterface;
 use Pushword\Conversation\Twig\AppExtension;
 use Pushword\Core\Entity\Page;
@@ -62,12 +63,12 @@ final class QuizRenderer implements RuntimeExtensionInterface
     {
         try {
             $data = json_decode($json, true);
-        } catch (Throwable $throwable) {
-            return $this->renderError(['Malformed JSON: '.$throwable->getMessage()]);
+        } catch (JsonException) {
+            return $this->renderError([$this->translator->trans('quiz.error.malformed')]);
         }
 
         if (! \is_array($data)) {
-            return $this->renderError(['The quiz payload must be a JSON object.']);
+            return $this->renderError([$this->translator->trans('quiz.error.notAnObject')]);
         }
 
         /** @var array<string, mixed> $data */
@@ -77,7 +78,7 @@ final class QuizRenderer implements RuntimeExtensionInterface
         if (\count($violations) > 0) {
             $messages = [];
             foreach ($violations as $violation) {
-                $messages[] = $violation->getPropertyPath().' — '
+                $messages[] = $this->place($violation->getPropertyPath())
                     .$this->translator->trans((string) $violation->getMessage(), [], 'validators');
             }
 
@@ -104,7 +105,7 @@ final class QuizRenderer implements RuntimeExtensionInterface
         } catch (Throwable $throwable) {
             // Last-resort guard: a broken template must never 500 the page.
             // Per-illustration failures are already swallowed in renderFigure().
-            return $this->renderError(['Rendering failed: '.$throwable->getMessage()]);
+            return $this->renderError([$this->translator->trans('quiz.error.rendering', ['%error%' => $throwable->getMessage()])]);
         }
     }
 
@@ -221,6 +222,21 @@ final class QuizRenderer implements RuntimeExtensionInterface
         } catch (Throwable) {
             return BrokenImageComment::for($profile->media);
         }
+    }
+
+    /** `questions[0].answers[1].text` is "Question 1 › Answer 2: " to whoever writes the quiz in the block editor. */
+    private function place(string $path): string
+    {
+        if (0 === preg_match_all('/(\w+)\[(\d+)\]/', $path, $steps, \PREG_SET_ORDER)) {
+            return '';
+        }
+
+        $words = array_map(fn (array $step): string => $this->translator->trans(
+            'quiz.error.place.'.$step[1],
+            ['%number%' => (int) $step[2] + 1],
+        ), $steps);
+
+        return $this->translator->trans('quiz.error.at', ['%place%' => implode(' › ', $words)]).' ';
     }
 
     /**

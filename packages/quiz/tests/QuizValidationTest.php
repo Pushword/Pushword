@@ -6,6 +6,7 @@ namespace Pushword\Quiz\Tests;
 
 use DateTime;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Log\NullLogger;
 use Pushword\Core\Component\EntityFilter\ManagerPool;
 use Pushword\Core\Entity\Page;
@@ -26,6 +27,7 @@ use Symfony\Component\Routing\RouterInterface;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use Twig\Environment;
+use Twig\Loader\ArrayLoader;
 use Twig\Loader\FilesystemLoader;
 
 #[Group('integration')]
@@ -254,6 +256,62 @@ final class QuizValidationTest extends KernelTestCase
         self::assertStringContainsString('<!-- pushword:twig-error', $output);
         self::assertStringNotContainsString('pw-quiz', $output);
         self::assertNotSame([], TwigErrorMarker::extractMessages($output));
+    }
+
+    /** The badge is read by whoever fills the block, where nothing is called `questions[0].answers[1].text`. */
+    #[TestWith(['en', 'Question 1 › Answer 2: ', 'This quiz cannot be read: its JSON is malformed.', 'This quiz cannot be read: its content must be a JSON object.'])]
+    #[TestWith(['fr', 'Question 1 › Réponse 2 : ', 'Ce quiz est illisible : son JSON est mal formé.', 'Ce quiz est illisible : son contenu doit être un objet JSON.'])]
+    public function testAnInvalidQuizNamesThePlaceInWords(string $locale, string $place, string $malformed, string $notAnObject): void
+    {
+        self::bootKernel();
+        self::getContainer()->get(TranslatorInterface::class)->setLocale($locale);
+        $extension = self::getContainer()->get(QuizExtension::class);
+        $quiz = json_encode(['questions' => [['q' => 'Q', 'answers' => [['a' => 'Yes', 'correct' => true], ['a' => '']]]]], \JSON_THROW_ON_ERROR);
+
+        $messages = implode("\n", TwigErrorMarker::extractMessages($extension->renderQuiz($quiz)));
+
+        self::assertStringContainsString($place, $messages);
+        self::assertStringNotContainsString('questions[', $messages);
+        self::assertStringContainsString($malformed, implode('', TwigErrorMarker::extractMessages($extension->renderQuiz('{bad'))));
+        self::assertStringContainsString($notAnObject, implode('', TwigErrorMarker::extractMessages($extension->renderQuiz('"text"'))));
+    }
+
+    public function testAViolationOfTheWholeQuizNamesNoPlace(): void
+    {
+        self::bootKernel();
+        $translator = self::getContainer()->get(TranslatorInterface::class);
+        $translator->setLocale('fr');
+        $quiz = json_encode([...$this->validQuiz(), 'feedback' => 'never'], \JSON_THROW_ON_ERROR);
+
+        $messages = TwigErrorMarker::extractMessages(self::getContainer()->get(QuizExtension::class)->renderQuiz($quiz));
+
+        self::assertCount(1, $messages);
+        self::assertStringContainsString($translator->trans('quiz.feedback.invalid', [], 'validators'), $messages[0]);
+        self::assertStringNotContainsString(' : ', $messages[0]);
+    }
+
+    public function testAQuizThatCannotBeDisplayedSaysWhy(): void
+    {
+        self::bootKernel();
+        $container = self::getContainer();
+        $container->get(TranslatorInterface::class)->setLocale('fr');
+        $renderer = new QuizRenderer(
+            $container->get(SiteRegistry::class),
+            new Environment(new ArrayLoader()),
+            $container->get(QuizFactory::class),
+            $container->get(ValidatorInterface::class),
+            $container->get(TranslatorInterface::class),
+            $container->get(MediaExtension::class),
+            $container->get(VideoExtension::class),
+            $container->get('router'),
+            new NullLogger(),
+            $container->get(QuizResultSigner::class),
+        );
+
+        $messages = TwigErrorMarker::extractMessages($renderer->render(json_encode($this->validQuiz(), \JSON_THROW_ON_ERROR)));
+
+        self::assertCount(1, $messages);
+        self::assertMatchesRegularExpression('/Ce quiz n’a pas pu être affiché : .*quiz/', $messages[0]);
     }
 
     public function testBrokenQuestionMediaDegradesToABrokenImageMarker(): void

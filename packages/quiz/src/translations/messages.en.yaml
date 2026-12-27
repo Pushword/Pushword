@@ -1,4 +1,15 @@
 quiz:
+  error:
+    at: '%place%:'
+    malformed: 'This quiz cannot be read: its JSON is malformed.'
+    notAnObject: 'This quiz cannot be read: its content must be a JSON object.'
+    place:
+      answers: 'Answer %number%'
+      levels: 'Level %number%'
+      profiles: 'Profile %number%'
+      questions: 'Question %number%'
+      results: 'Result %number%'
+    rendering: 'This quiz could not be displayed: %error%'
   label:
     back: 'Back'
     better: 'Better than {p}% of participants'

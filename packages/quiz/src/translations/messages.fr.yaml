@@ -1,4 +1,15 @@
 quiz:
+  error:
+    at: '%place% :'
+    malformed: 'Ce quiz est illisible : son JSON est mal formé.'
+    notAnObject: 'Ce quiz est illisible : son contenu doit être un objet JSON.'
+    place:
+      answers: 'Réponse %number%'
+      levels: 'Niveau %number%'
+      profiles: 'Profil %number%'
+      questions: 'Question %number%'
+      results: 'Résultat %number%'
+    rendering: 'Ce quiz n’a pas pu être affiché : %error%'
   label:
     back: 'Retour'
     better: 'Mieux que {p}% des participants'
