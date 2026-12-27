@@ -10,6 +10,7 @@ import {
   saveField,
   showFlash,
 } from './admin.mediaInlineEdit'
+import { label } from './admin.labels'
 
 const COMPRESSIBLE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 
@@ -109,7 +110,7 @@ export function initMultiUpload() {
     for (const file of files) {
       await uploadFile(file)
     }
-    showFlash(`${files.length} file(s) processed`, 'success')
+    showFlash(label('filesProcessed', 'Files processed: %count%', { count: files.length }), 'success')
   }
 
   async function uploadFile(file) {
@@ -137,21 +138,21 @@ export function initMultiUpload() {
       const data = await response.json()
 
       if (!response.ok) {
-        setRowError(row, data.error || 'Upload failed')
+        setRowError(row, data.error || label('uploadFailed', 'Upload failed'))
         return
       }
 
       if (data.skipped) {
         populateRow(row, data)
         row.querySelector('.pw-row-status').innerHTML =
-          `<i class="fas fa-forward" style="color:#6c757d;" title="Already exists"></i>`
+          `<i class="fas fa-forward" style="color:#6c757d;" title="${label('alreadyExists', 'Already in the library')}"></i>`
         return
       }
 
       populateRow(row, data)
       applyTagAllToRow(row)
     } catch (err) {
-      setRowError(row, 'Network error')
+      setRowError(row, label('networkError', 'Network error'))
     }
   }
 
@@ -202,10 +203,10 @@ export function initMultiUpload() {
       <td><small>${escapeHtml(dims)}</small></td>
       <td class="pw-row-actions">
         <span class="pw-row-status d-inline"><i class="fas fa-check pw-status-ok"></i></span>
-        <a href="${escapeAttr(editUrl)}" class="btn btn-outline-secondary btn-sm" title="Edit">
+        <a href="${escapeAttr(editUrl)}" class="btn btn-outline-secondary btn-sm" title="${label('edit', 'Edit')}">
           <i class="fas fa-pencil-alt"></i>
         </a>
-        <button type="button" class="btn btn-outline-danger btn-sm pw-delete-btn" data-id="${data.id}" title="Delete">
+        <button type="button" class="btn btn-outline-danger btn-sm pw-delete-btn" data-id="${data.id}" title="${label('delete', 'Delete')}">
           <i class="fas fa-trash"></i>
         </button>
       </td>

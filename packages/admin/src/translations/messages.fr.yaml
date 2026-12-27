@@ -67,12 +67,49 @@ adminLabelConversation: Conversation
 adminLabelGitStatus: "Statut Git"
 adminMediaPreviewUnavailable: "Aperçu indisponible"
 adminMediaReplaceFileHelp: "Laissez vide pour conserver le fichier actuel."
+adminMenuAllHosts: 'Tous les sites'
 adminPageCalendarDated: Avec une date
 adminPageCalendarDrafts: Voir les brouillons sans date
 adminPageCalendarEmpty: Aucune page avec une date de publication sur cette période.
 adminPageCalendarViews: Vues des pages
 adminPageCustomPropertiesFieldLabel: "Autres propriétés (YAML)"
 adminPageRedirectionTargetHelp: "Saisissez une URL ou un chemin, par exemple /nouvelle-page. Ajoutez un code comme 302 pour une redirection temporaire."
+adminScriptAddSelected: 'Ajouter la sélection (%count%)'
+adminScriptAlreadyExists: 'Déjà dans la médiathèque'
+adminScriptAnotherUser: 'Quelqu’un d’autre'
+adminScriptCancel: 'Annuler'
+adminScriptClose: 'Fermer'
+adminScriptDelete: 'Supprimer'
+adminScriptDeleteFailed: 'La suppression a échoué'
+adminScriptFilesProcessed: 'Fichiers traités : %count%'
+adminScriptFilter: 'Filtrer…'
+adminScriptInlineEditor: 'Édition rapide'
+adminScriptMarkdownBold: 'Gras (Ctrl+B)'
+adminScriptMarkdownCode: 'Code'
+adminScriptMarkdownCounts: 'Mots : %words% · Lignes : %lines%'
+adminScriptMarkdownFullscreen: 'Plein écran'
+adminScriptMarkdownHeading2: 'Titre 2'
+adminScriptMarkdownHeading3: 'Titre 3'
+adminScriptMarkdownHeadingDown: 'Titre d’un niveau inférieur'
+adminScriptMarkdownHeadingUp: 'Titre d’un niveau supérieur'
+adminScriptMarkdownHelp: 'Aide Markdown'
+adminScriptMarkdownImage: 'Image'
+adminScriptMarkdownItalic: 'Italique (Ctrl+I)'
+adminScriptMarkdownLink: 'Lien (Ctrl+K)'
+adminScriptMarkdownOrderedList: 'Liste numérotée'
+adminScriptMarkdownQuote: 'Citation'
+adminScriptMarkdownStrikethrough: 'Barré (Alt+S)'
+adminScriptMarkdownTaskList: 'Tâche (Alt+C)'
+adminScriptMarkdownUnorderedList: 'Liste à puces'
+adminScriptModalDialog: 'Fenêtre'
+adminScriptNetworkError: 'Erreur réseau'
+adminScriptNoSuggestion: 'Aucune suggestion'
+adminScriptRenamed: 'Renommé en %name% : le nom choisi était déjà pris'
+adminScriptSaved: 'Enregistré'
+adminScriptSaveFailed: 'L’enregistrement a échoué'
+adminScriptSaving: 'Enregistrement…'
+adminScriptSuggestions: 'Suggestions : %count%'
+adminScriptUploadFailed: 'L’envoi a échoué'
 flatGitStatusConfig: Configuration
 flatGitStatusDate: Date
 flatGitStatusDisabled: "Auto-commit désactivé"
@@ -87,7 +124,7 @@ flatGitStatusSuccess: OK
 flatGitStatusTitle: "Statut des auto-commits Git"
 adminLabelList: Liste
 adminLabelManage: 'Mettre en ligne'
-adminLabelMedia: Media
+adminLabelMedia: Média
 adminLabelMedias: Médias
 adminLabelPage: Page
 adminLabelParams: Réglages
@@ -138,7 +175,7 @@ adminMediaLicenseThirdPartyNote: "Ce fichier crédite un tiers, la licence du si
 adminMediaMainColorLabel: 'Couleur Principale'
 adminMediaMediaFileLabel: Fichier
 adminMediaMosaicEmpty: 'Aucun média ne correspond à votre recherche.'
-adminMediaMultiUpload: "Multi Upload"
+adminMediaMultiUpload: "Envoi multiple"
 adminMediaMultiUploadDrop: "Déposez vos fichiers ici"
 adminMediaMultiUploadOr: "ou cliquez pour parcourir"
 adminMediaMultiUploadTagAll: "Tags à appliquer à tous les fichiers"
@@ -272,7 +309,7 @@ adminPageSave: Enregistrer
 adminSchedule: Planifier
 adminPageSearchExcreptHelp: '<small>Visible depuis les pages de résultats des moteurs de recherches (meta description) <span id="descWidth"></span></small>'
 adminPageSearchExcreptLabel: 'Courte Description'
-adminPageSearchLabel: Search
+adminPageSearchLabel: Recherche
 adminPageSlugHelp: ' '
 adminPageSlugLabel: 'Identifiant Url'
 adminPageStateLabel: État
@@ -381,6 +418,41 @@ md_csChapeau: Chapeau
 md_csChapeauDescription: 'Le chapeau est le paragraphe introductif placé sous le titre.'
 md_csChildrenList: 'Lister les pages enfants (blog/actualités/...)'
 md_csEmphasis: Accentuation
+md_csExampleChapeau: 'Ce paragraphe est un chapeau.'
+md_csExampleChapeauRest: 'Ceci est le reste de mon contenu…'
+md_csExampleEmphasis: |-
+  - Italique : *astérisques* ou _underscores_
+  - Gras : **astérisques** ou __underscores__
+  - Gras et italique : **astérisques et _underscore_**
+  - Fluo : <mark>surligné</mark>
+md_csExampleImageAlt: "description de l'image"
+md_csExampleLists: |-
+  1. premier élément d'une liste ordonnée
+  2. second
+     - sous-liste
+  1. Le chiffre n'a pas d'importance
+  4. un dernier élément
+md_csExampleNotice: |-
+  > [!warning] Mon titre
+  >
+  > Le contenu de l'encadré, en **markdown**.
+md_csExampleParagraph: |-
+  Une ligne vide
+
+  crée un nouveau paragraphe.
+
+  Un simple retour à la ligne
+  n'a aucune incidence.
+
+  Pour ajouter un saut de ligne⋅⋅
+  deux espaces sont nécessaires.
+md_csExampleQuote: |-
+  > Mon bloc de contenu cité
+  > sur plusieurs lignes
+md_csExampleShowMore: 'Votre long contenu (ses 250 premiers pixels restent visibles, voir `/component/show_more.html.twig`)…'
+md_csExampleTitle: 'Titre %level% (h%level%)'
+md_csExampleVideoAlt: 'une courte description de ma vidéo'
+md_csGallery: 'Pour afficher une galerie'
 md_csImage: 'Image et galeries'
 md_csLink: Lien
 md_csLinkBotHidden: 'Lien Invisible pour les robots'
@@ -391,14 +463,41 @@ md_csLinkToMail: 'Vers une adresse mail'
 md_csLinkToPhone: 'Vers un n° de téléphone'
 md_csLists: Listes
 md_csNotice: Encadré
+md_csNoticeTypes: 'note, tip, important, warning, caution — le titre est facultatif'
 md_csOthers: Autres
+md_csOthersCustom: 'Toute autre propriété peut être lue dans la page :'
+md_csOthersHelp: |-
+  - `container` : la classe de l'élément qui entoure le contenu
+  - `feeds` : `array(type, uri, title)`
+  - `template` (par défaut : `/page/page.html.twig`)
+  - `main_image_multiple` : plusieurs images, choisies selon le hash de l'adresse (ex. : `winter:/media/default/winter.jpg;summer:/media/default/summer.jpg`)
+  - `toc: true` : affiche le sommaire
 md_csPageH1: 'Aide-Mémoire Markdown'
 md_csPageList: 'Lister des pages'
+md_csPageListHelp: |-
+  - `max` : nombre maximum d'éléments à montrer, ou un tableau pour paginer le résultat (par défaut : `0`, sans limite)
+  - `order` : `publishedAt DESC,weight DESC` par défaut
+  - `view` : `/component/pages_list.html.twig` par défaut ; accepte tout chemin vers un template, ou `card` pour `/component/pages_list_card.html.twig`
+  - `host` : l'hôte courant par défaut, y compris avec la valeur `''`
+md_csPageListMore: 'En savoir plus :'
+md_csPageListMoreLink: 'Listes de pages avancées'
 md_csPageSubtitle: 'La syntaxe en détails'
 md_csParagraph: 'Paragraphe et saut de ligne'
 md_csQuote: Citation
 md_csRedirection: Redirection
+md_csRedirectionHelp: 'Votre contenu doit contenir uniquement :'
+md_csShowMore: 'Contenu repliable'
+md_csShowMoreBackground: "Sur un fond qui n'est pas blanc"
+md_csShowMoreClass: 'Avec une classe sur le conteneur (espacement, largeur — pas la mise en page)'
+md_csShowMoreClassOnly: 'La classe seule, sans identifiant'
+md_csShowMoreHelp: "Replie un long contenu derrière un bouton. Dans l'éditeur de blocs, cochez <strong>Repliable</strong> sur un bloc Groupe pour l'obtenir."
+md_csShowMoreId: 'Avec un identifiant, pour y mener par un lien #my-custom-id'
 md_csTitle: 'Titre et sous-titre'
 mainContent: 'Contenu principal'
 md_csVideo: Vidéo
+md_csVideoHelp: |-
+  - la première valeur est l'adresse de votre vidéo (YouTube ou un autre site)
+  - la deuxième, son image d'aperçu
+  - la troisième, son texte alternatif
+  - une quatrième, `url`, force l'affichage de la vidéo en plein écran
 skipToMainContent: 'Aller au contenu principal'

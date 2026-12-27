@@ -1,5 +1,9 @@
 {% extends view('/base.html.twig') %}
 
+{% block html_opener %}
+  <html lang="{{ app.request.locale|replace({_: '-'}) }}">
+{% endblock %}
+
 {% block title %}{{ 'md_csPageH1'|trans }}{% endblock %}
 
 {% block robots %}
@@ -42,7 +46,7 @@
 - [{{ 'md_csVideo'|trans }}](#video)
 - [{{ 'md_csPageList'|trans }}](#pageslist)
 - [{{ 'md_csRedirection'|trans }}](#redirect)
-- [Show More](#showmore)
+- [{{ 'md_csShowMore'|trans }}](#showmore)
 - [{{ 'md_csOthers'|trans }}](#others)
 {% endblock %}
 {% endapply %}
@@ -55,27 +59,27 @@
 <figure class="relative mb-8 overflow-hidden">
   <div class="p-3 overflow-hidden prose rounded-t-xl bg-yellow-50 dark:prose-light max-w-none">
 {% apply markdown %}
-## Title 2 (h2)
+## {{ 'md_csExampleTitle'|trans({'%level%': 2}) }}
 
-### Title 3 (h3)
+### {{ 'md_csExampleTitle'|trans({'%level%': 3}) }}
 
-### Title 4 (h4)
+#### {{ 'md_csExampleTitle'|trans({'%level%': 4}) }}
 
-#### Title 5 (h5)
+##### {{ 'md_csExampleTitle'|trans({'%level%': 5}) }}
 
-#### Title 6 (h6)
+###### {{ 'md_csExampleTitle'|trans({'%level%': 6}) }}
 {% endapply %}
   </div>
   <pre class="p-3 overflow-x-auto text-sm text-white bg-gray-800 rounded-b-xl"><code>
-## Title 2 (h2)
+## {{ 'md_csExampleTitle'|trans({'%level%': 2}) }}
 
-### Title 3 (h3)
+### {{ 'md_csExampleTitle'|trans({'%level%': 3}) }}
 
-### Title 4 (h4)
+#### {{ 'md_csExampleTitle'|trans({'%level%': 4}) }}
 
-#### Title 5 (h5)
+##### {{ 'md_csExampleTitle'|trans({'%level%': 5}) }}
 
-#### Title 6 (h6)
+###### {{ 'md_csExampleTitle'|trans({'%level%': 6}) }}
 </code></pre>
 </figure>
 </section>
@@ -85,11 +89,11 @@
 <p class="mb-4 prose dark:prose-light">{{ 'md_csChapeauDescription'|trans }}</p>
 
 <pre class="p-3 overflow-x-auto text-sm text-white bg-gray-800 rounded-xl"><code>
-Ce paragraphe est un chapeau.
+{{ 'md_csExampleChapeau'|trans }}
 
 {{ '&lt;!--break--&gt;' }}
 
-Ceci est le reste de mon contenu...
+{{ 'md_csExampleChapeauRest'|trans }}
  </code></pre>
 </section>
 
@@ -99,17 +103,11 @@ Ceci est le reste de mon contenu...
 <figure class="relative mb-8 overflow-hidden">
   <div class="p-3 overflow-hidden prose rounded-t-xl bg-yellow-50 dark:prose-light max-w-none">
 {% apply markdown %}
-- Italique : *astérisques* ou _underscores_
-- Gras  : **astérisques** ou __underscores__.
-- Gras et Italique : **astérisques et _underscore_**.
-- Fluo             : <mark>fluuuuooo</mark>
+{{ 'md_csExampleEmphasis'|trans|raw }}
 {% endapply %}
   </div>
   <pre class="p-3 overflow-x-auto text-sm text-white bg-gray-800 rounded-b-xl"><code>
-- Italique         : *astérisques* ou _underscores_
-- Gras             : **astérisques** ou __underscores__.
-- Gras et Italique : **astérisques et _ sous-scores _**.
-- Fluo             : &lt;mark&gt;fluuuuooo&lt;/mark&gt;
+{{ 'md_csExampleEmphasis'|trans }}
 </code></pre>
 </figure>
 </section>
@@ -169,19 +167,11 @@ Ceci est le reste de mon contenu...
 <figure class="relative mb-8 overflow-hidden">
   <div class="p-3 overflow-hidden prose rounded-t-xl bg-yellow-50 dark:prose-light max-w-none">
 {% apply markdown %}
-1. premier élément d'une liste ordonnée
-2. second
-   - sous-liste
-1. Le chiffre n'a pas d'importance
-4. un dernier élement
+{{ 'md_csExampleLists'|trans|raw }}
 {% endapply %}
   </div>
   <pre class="p-3 overflow-x-auto text-sm text-white bg-gray-800 rounded-b-xl"><code>
-1. premier élément d'une liste ordonnée
-2. second
-   - sous-liste
-1. Le chiffre n'a pas d'importance
-4. un dernier élement
+{{ 'md_csExampleLists'|trans }}
 </code></pre>
 </figure>
 </section>
@@ -192,27 +182,11 @@ Ceci est le reste de mon contenu...
 <figure class="relative mb-8 overflow-hidden">
   <div class="p-3 overflow-hidden prose rounded-t-xl bg-yellow-50 dark:prose-light max-w-none">
 {% apply markdown %}
-Sauter deux lignes.
-
-Permet de créer deux paragraphes.
-
-Une seule,
-n'a aucune incidence.
-
-Pour ajouter un saut de ligne<br>
-deux espace sont nécessaires.
+{{ 'md_csExampleParagraph'|trans|replace({⋅⋅: '<br>'})|raw }}
 {% endapply %}
   </div>
   <pre class="p-3 overflow-x-auto text-sm text-white bg-gray-800 rounded-b-xl"><code>
-Sauter deux lignes.
-
-Permet de créer deux paragraphes.
-
-Une seule,
-n'a aucune incidence.
-
-Pour ajouter un saut de ligne⋅⋅
-deux espace sont nécessaires.</code></pre>
+{{ 'md_csExampleParagraph'|trans }}</code></pre>
 </figure>
 </section>
 
@@ -222,12 +196,11 @@ deux espace sont nécessaires.</code></pre>
 <figure class="relative mb-8 overflow-hidden">
   <div class="p-3 overflow-hidden prose rounded-t-xl bg-yellow-50 dark:prose-light max-w-none">
 {% apply markdown %}
-> Mon bloc de contenu cité
-> sur plusieurs lignes
+{{ 'md_csExampleQuote'|trans|raw }}
 {% endapply %}
   </div>
   <pre class="p-3 overflow-x-auto text-sm text-white bg-gray-800 rounded-b-xl"><code>
-> Mon bloc de contenu cité
+{{ 'md_csExampleQuote'|trans }}
 </code></pre>
 </figure>
 </section>
@@ -238,17 +211,13 @@ deux espace sont nécessaires.</code></pre>
 <figure class="relative mb-8 overflow-hidden">
   <div class="p-3 overflow-hidden prose rounded-t-xl bg-yellow-50 dark:prose-light max-w-none">
 {% apply markdown %}
-> [!warning] Mon titre
->
-> Le contenu de l'encadré, en **markdown**.
+{{ 'md_csExampleNotice'|trans|raw }}
 {%- endapply %}
   </div>
   <pre class="p-3 overflow-x-auto text-sm text-white bg-gray-800 rounded-b-xl"><code>
-> [!warning] Mon titre
->
-> Le contenu de l'encadré, en **markdown**.
+{{ 'md_csExampleNotice'|trans }}
 
-# note, tip, important, warning, caution — le titre est facultatif
+# {{ 'md_csNoticeTypes'|trans }}
 </code></pre>
 </figure>
 </section>
@@ -257,10 +226,10 @@ deux espace sont nécessaires.</code></pre>
 <h2 class="mb-4 text-3xl font-bold">{{ 'md_csImage'|trans }}</h2>
 
 <pre class="p-3 overflow-x-auto text-sm text-white bg-gray-800 rounded-xl"><code>
-![image's description](/media/default/mon-image.jpg)
-![image's description](https://images.unsplash.com/photo-1473448912268-2022ce9509d8?ixid=MXwxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHw%3D&ixlib=rb-1.2.1&auto=format&fit=crop&w=1625&q=80)
+![{{ 'md_csExampleImageAlt'|trans }}](/media/default/mon-image.jpg)
+![{{ 'md_csExampleImageAlt'|trans }}](https://images.unsplash.com/photo-1473448912268-2022ce9509d8?ixid=MXwxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHw%3D&ixlib=rb-1.2.1&auto=format&fit=crop&w=1625&q=80)
 
-# Pour afficher une gallerie
+# {{ 'md_csGallery'|trans }}
 {{ "{{ gallery({'/media/default/mon-image.jpg': ''}) }}" }}
 
 {{ "{{ gallery({'/media/default/mon-image.jpg': 'image alt'}, clickable=false) }}" }}
@@ -278,14 +247,11 @@ deux espace sont nécessaires.</code></pre>
 <h2 class="mb-4 text-3xl font-bold">{{ 'md_csVideo'|trans }}</h2>
 
 <pre class="p-3 mb-4 overflow-x-auto text-sm text-white bg-gray-800 rounded-xl"><code>
-{{ '{{' }} video('youtube.com/watch?v=ExEmPle-001', '/media/default/exemple.jpg', 'mon texte descriptif en 3 mots') }} {{ '}}' }}
+{{ '{{' }} video('youtube.com/watch?v=ExEmPle-001', '/media/default/exemple.jpg', '{{ 'md_csExampleVideoAlt'|trans }}') }} {{ '}}' }}
 </code></pre>
 <ul class="prose dark:prose-light list-disc pl-5">
 {% apply markdown %}
-- le premier élément correspond à l'URL de votre vidéo (youtube ou autre)
-- le second à l'image d'aperçu
-- le troisième
-- une quatrième valeur peut être ajouter `url` : permet de forcer l'affichage de la vidéo en plein écran
+{{ 'md_csVideoHelp'|trans|raw }}
 {% endapply %}
 </ul>
 </section>
@@ -298,50 +264,47 @@ deux espace sont nécessaires.</code></pre>
 </code></pre>
 <div class="prose dark:prose-light">
 {% apply markdown %}
-Discover more on {{ link('Advanced Pages Listing', 'https://pushword.piedweb.com/pages-list', false) }}.
+{{ 'md_csPageListMore'|trans }} {{ link('md_csPageListMoreLink'|trans, 'https://pushword.piedweb.com/pages-list', false) }}
 
-- `max` nombre maximum d'items à montrer, peut être un tableau pour paginer le résultat, défault : `0`, no limit
-- `order`  default `publishedAt DESC,weight DESC`
-- `view` default `/component/pages_list.html.twig`, accepte tout chemin vers un template ou `card` pour `/component/pages_list_card.html.twig`
-- `host` default current host, if set to '', will be set to current host
+{{ 'md_csPageListHelp'|trans|raw }}
 {% endapply %}
 </div>
 </section>
 
 <section id="redirect" class="mb-12">
 <h2 class="mb-4 text-3xl font-bold">{{ 'md_csRedirection'|trans }}</h2>
-<p class="prose dark:prose-light mb-4">Votre contenu doit contenir uniquement :</p>
+<p class="prose dark:prose-light mb-4">{{ 'md_csRedirectionHelp'|trans }}</p>
 
 <pre class="p-3 overflow-x-auto text-sm text-white bg-gray-800 rounded-xl"><code>Location: http://example.eg/</code></pre>
 </section>
 
 <section id="showmore" class="mb-12">
-<h2 class="mb-4 text-3xl font-bold">Show More</h2>
-<p class="prose dark:prose-light mb-4">Collapse long content blocks with expand/collapse functionality. In the block editor, ticking <strong>Collapsible</strong> on a Group block writes it for you.</p>
+<h2 class="mb-4 text-3xl font-bold">{{ 'md_csShowMore'|trans }}</h2>
+<p class="prose dark:prose-light mb-4">{{ 'md_csShowMoreHelp'|trans|raw }}</p>
 
 <pre class="p-3 overflow-x-auto text-sm text-white bg-gray-800 rounded-xl"><code>
 {{ '{{ startShowMore() }}'|escapeTwig }}
 
-Your long content here (only first 250px height will be visible base on your templete file `/component/show_more.html.twig`)...
+{{ 'md_csExampleShowMore'|trans }}
 
 {{ '{{ endShowMore() }}'|escapeTwig }}
 
-# With custom background (for non-white backgrounds)
+# {{ 'md_csShowMoreBackground'|trans }}
 {{ '{{ startShowMore() }}'|escapeTwig }}
 ...
 {{ "{{ endShowMore('via-gray-100 to-gray-100') }}"|escapeTwig }}
 
-# With custom ID (for linking via #hash)
+# {{ 'md_csShowMoreId'|trans }}
 {{ "{{ startShowMore('my-custom-id') }}"|escapeTwig }}
 ...
 {{ '{{ endShowMore() }}'|escapeTwig }}
 
-# With a class on the wrapper (spacing, width — not layout)
+# {{ 'md_csShowMoreClass'|trans }}
 {{ "{{ startShowMore('my-custom-id', 'mt-8 max-w-3xl') }}"|escapeTwig }}
 ...
 {{ '{{ endShowMore() }}'|escapeTwig }}
 
-# The class alone, without inventing an ID
+# {{ 'md_csShowMoreClassOnly'|trans }}
 {{ "{{ startShowMore(showMoreExtraClass: 'mt-8 max-w-3xl') }}"|escapeTwig }}
 ...
 {{ '{{ endShowMore() }}'|escapeTwig }}
@@ -353,19 +316,9 @@ Your long content here (only first 250px height will be visible base on your tem
 
 <div class="prose dark:prose-light">
 {% apply markdown %}
-- `container`  <br>
-   class pour le contenant du contenu.
+{{ 'md_csOthersHelp'|trans|raw }}
 
-- `feeds` array(type, uri, title)
-
-- `template` (default: `/page/page.html.twig`)
-
-- `main_image_multiple` <br>
-  Plusieurs images en fonction d'un hash contenu dans l'url (ex: `winter:/media/defaut/winter.jpg;summer:/media/defaut/summer.jpg`)
-
-- `toc` (: true) : active le sommaire
-
-- Tout autre *Autres Paramètres* peut êgalement être appelé directement dans la page `{{ '{{ page.customParam }}' }}`
+- {{ 'md_csOthersCustom'|trans }} `{{ '{{ page.customParam }}' }}`
 {% endapply %}
 </div>
 </section>

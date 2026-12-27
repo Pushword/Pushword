@@ -135,10 +135,20 @@ describe('initCtrlSAutoSave on htmx 4 events', () => {
     expect(triggered).not.toHaveBeenCalled()
   })
 
+  it('tells where the save stands in the language of the user', () => {
+    vi.stubGlobal('pwAdminLabels', { saved: 'Enregistré', saveFailed: 'Échec de l’enregistrement', saving: 'Enregistrement…' })
+    fire('htmx:before:request')
+    expect(indicator.textContent).toBe('Enregistrement…')
+    fire('htmx:after:request', 200)
+    expect(indicator.textContent).toBe('Enregistré')
+    fire('htmx:after:request', 500)
+    expect(indicator.textContent).toBe('Échec de l’enregistrement')
+  })
+
   it('shows saving on htmx:before:request', () => {
     fire('htmx:before:request')
     expect(indicator.dataset.state).toBe('saving')
-    expect(indicator.textContent).toBe('Saving...')
+    expect(indicator.textContent).toBe('Saving…')
   })
 
   it('reads a success status from detail.ctx.response and returns to idle', () => {

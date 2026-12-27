@@ -6,6 +6,7 @@ import {
   sendMessageToParent,
   normalizeUrl,
 } from './admin.modalUtils.js'
+import { label } from './admin.labels'
 
 const MEDIA_PICKER_MODAL_ID = 'pw-media-picker-modal'
 const MEDIA_PICKER_IFRAME_CLASS = 'pw-admin-popup-iframe'
@@ -292,7 +293,7 @@ function ensureModalElements(select) {
     select,
     'pwMediaPickerModalTitle',
     'pwAdminPopupModalTitle',
-  ) || 'Media picker'
+  ) || label('mediaPicker', 'Media library')
 
   return ensureModal({
     id: MEDIA_PICKER_MODAL_ID,
@@ -310,7 +311,7 @@ function openPickerModal(select, url) {
     {
       id: MEDIA_PICKER_MODAL_ID,
       iframeClass: MEDIA_PICKER_IFRAME_CLASS,
-      title: getDatasetValue(select, 'pwMediaPickerModalTitle', 'pwAdminPopupModalTitle') || 'Media picker',
+      title: getDatasetValue(select, 'pwMediaPickerModalTitle', 'pwAdminPopupModalTitle') || label('mediaPicker', 'Media library'),
       hasHeader: true,
     },
     url,
@@ -643,8 +644,8 @@ function createConfirmBar() {
   multiSelectConfirmBar.className = 'pw-multi-select-bar'
   multiSelectConfirmBar.style.display = 'none'
   multiSelectConfirmBar.innerHTML = `
-    <button type="button" class="pw-multi-select-bar__btn">Add 0 selected</button>
-    <button type="button" class="pw-multi-select-bar__cancel">Cancel</button>
+    <button type="button" class="pw-multi-select-bar__btn"></button>
+    <button type="button" class="pw-multi-select-bar__cancel">${label('cancel', 'Cancel')}</button>
   `
   document.body.appendChild(multiSelectConfirmBar)
 
@@ -672,6 +673,6 @@ function updateConfirmBar() {
   if (!multiSelectConfirmBar) return
   const count = multiSelectedItems.size
   const btn = multiSelectConfirmBar.querySelector('.pw-multi-select-bar__btn')
-  btn.textContent = `Add ${count} selected`
+  btn.textContent = label('addSelected', 'Add %count% selected', { count })
   multiSelectConfirmBar.style.display = count > 0 ? 'flex' : 'none'
 }

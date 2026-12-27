@@ -7,6 +7,7 @@ import {
   registerIframeBodyClassHandler,
   ensureModal,
 } from './admin.modalUtils.js'
+import { label } from './admin.labels'
 
 const INLINE_MODAL_ID = 'pw-admin-popup-modal'
 const INLINE_IFRAME_BODY_CLASS = 'pw-admin-popup-modal'
@@ -43,7 +44,7 @@ function ensureInlineModal() {
   const result = ensureModal({
     id: INLINE_MODAL_ID,
     iframeClass: INLINE_IFRAME_CLASS,
-    title: 'Inline editor',
+    title: label('inlineEditor', 'Inline editor'),
     hasHeader: false,
     modalClass: 'pw-inline-edit__modal',
   })
@@ -65,7 +66,7 @@ function openInlineModal(url) {
     {
       id: INLINE_MODAL_ID,
       iframeClass: INLINE_IFRAME_CLASS,
-      title: 'Inline editor',
+      title: label('inlineEditor', 'Inline editor'),
       hasHeader: false,
       modalClass: 'pw-inline-edit__modal',
     },

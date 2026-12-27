@@ -12,7 +12,7 @@ final readonly class ApiTokenSections
     private const array CORE_LABELS = [
         'pages' => 'adminLabelContent',
         'redirections' => 'adminLabelRedirection',
-        'media' => 'adminLabelMedia',
+        'media' => 'adminLabelMedias',
         'users' => 'adminLabelUsers',
         'cheatsheet' => 'adminLabelCheatsheet',
         'App.Controller' => 'adminApiAccessApplication',

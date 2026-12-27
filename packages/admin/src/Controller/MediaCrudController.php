@@ -291,6 +291,7 @@ class MediaCrudController extends AbstractAdminCrudController
                     'adminMediaLicenseStateOverridden' => MediaLicense::STATE_OVERRIDDEN,
                     'adminMediaLicenseStateThirdParty' => MediaLicense::STATE_THIRD_PARTY,
                 ])
+                ->setFormTypeOption('value_type_options.choice_translation_domain', 'messages')
                 ->canSelectMultiple(),
         );
 

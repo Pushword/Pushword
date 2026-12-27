@@ -1,5 +1,6 @@
 import * as monaco from 'monaco-editor'
 
+import { label } from '../../admin/src/Resources/assets/admin.labels.js'
 import './markdownEditor.css'
 import {
   computeEnter,
@@ -112,6 +113,13 @@ const COMMANDS = [
   },
 ]
 
+/** `task-list` is published as `markdownTaskList`. */
+function titleOf(item) {
+  const name = item.name.replace(/(?:^|-)(\w)/g, (_, letter) => letter.toUpperCase())
+
+  return label(`markdown${name}`, item.title)
+}
+
 function offsetsOf(editor) {
   const model = editor.getModel()
   const selection = editor.getSelection()
@@ -159,8 +167,8 @@ function button(item, editor) {
   const element = document.createElement('button')
   element.type = 'button'
   element.className = 'pw-md__btn'
-  element.title = item.title
-  element.setAttribute('aria-label', item.title)
+  element.title = titleOf(item)
+  element.setAttribute('aria-label', element.title)
   element.dataset.action = item.name
 
   if (item.icon !== undefined) {
@@ -201,8 +209,8 @@ function fullscreenButton(wrapper, editor, onResize) {
   const element = document.createElement('button')
   element.type = 'button'
   element.className = 'pw-md__btn'
-  element.title = 'Fullscreen'
-  element.setAttribute('aria-label', 'Fullscreen')
+  element.title = label('markdownFullscreen', 'Fullscreen')
+  element.setAttribute('aria-label', element.title)
   element.innerHTML = '<i class="fa-solid fa-expand" aria-hidden="true"></i>'
 
   element.addEventListener('click', () => {
@@ -222,8 +230,8 @@ function cheatsheetButton() {
   element.href = CHEATSHEET_URL
   element.target = '_blank'
   element.rel = 'noopener'
-  element.title = 'Markdown documentation'
-  element.setAttribute('aria-label', 'Markdown documentation')
+  element.title = label('markdownHelp', 'Markdown documentation')
+  element.setAttribute('aria-label', element.title)
   element.innerHTML = '<i class="fa-solid fa-circle-question" aria-hidden="true"></i>'
 
   return element
@@ -240,7 +248,10 @@ function buildStatus(editor) {
   const refreshCounts = () => {
     const model = editor.getModel()
     const value = model.getValue()
-    counts.textContent = `${(value.match(WORDS) ?? []).length} words · ${model.getLineCount()} lines`
+    counts.textContent = label('markdownCounts', '%words% words · %lines% lines', {
+      words: (value.match(WORDS) ?? []).length,
+      lines: model.getLineCount(),
+    })
   }
   const refreshPosition = () => {
     const caret = editor.getPosition()
@@ -332,7 +343,7 @@ export function installMarkdownChrome(editor, wrapper, onResize) {
 
     editor.addAction({
       id: `pw.markdown.${item.name}`,
-      label: item.title,
+      label: titleOf(item),
       keybindings: item.keybindings,
       run: () => run(editor, item.run),
     })

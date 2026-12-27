@@ -9,6 +9,8 @@
  * digitalSourceType is left alone by both: it records what the file is, not who
  * licenses it.
  */
+import { label } from './admin.labels'
+
 const SEED_PREFIX = 'pwLicenseSeed'
 const PROVENANCE_FIELD = 'digitalSourceType'
 const CREATOR_FIELD = 'creator'
@@ -86,11 +88,11 @@ function parseCreators(raw) {
   }
 }
 
-function buildButton(label, className, onClick) {
+function buildButton(text, className, onClick) {
   const button = document.createElement('button')
   button.type = 'button'
   button.className = `btn btn-sm ${className} me-2 mt-2`
-  button.textContent = label
+  button.textContent = text
   button.addEventListener('click', onClick)
   return button
 }
@@ -105,23 +107,23 @@ export function initMediaLicense() {
   if (!container || container.querySelector('[data-pw-license-actions]')) return
 
   const seed = readSeed(fields)
-  const labels = document.getElementById('pw-license-labels')?.dataset ?? {}
+  const thirdPartyNote = label('licenseThirdParty', '')
 
   const actions = document.createElement('div')
   actions.setAttribute('data-pw-license-actions', '')
 
   // A third-party file keeps its own attribution and gets no site license: say so,
   // otherwise the empty license fields look like a bug.
-  if (fields[0].dataset.pwLicenseState === 'thirdParty' && labels.thirdParty) {
+  if (fields[0].dataset.pwLicenseState === 'thirdParty' && thirdPartyNote) {
     const note = document.createElement('p')
     note.className = 'form-help mt-2'
-    note.textContent = labels.thirdParty
+    note.textContent = thirdPartyNote
     actions.appendChild(note)
   }
 
   if (Object.keys(seed).length > 0) {
     actions.appendChild(
-      buildButton(labels.apply ?? 'Apply the site license', 'btn-outline-primary', () => {
+      buildButton(label('licenseApply', 'Apply the site license'), 'btn-outline-primary', () => {
         fields.forEach((field) => {
           const key = field.dataset.pwLicenseField
           if (isCreator(field)) {
@@ -135,7 +137,7 @@ export function initMediaLicense() {
   }
 
   actions.appendChild(
-    buildButton(labels.clear ?? 'Clear', 'btn-outline-secondary', () => {
+    buildButton(label('licenseClear', 'Clear the license'), 'btn-outline-secondary', () => {
       fields.forEach((field) => (isCreator(field) ? clearCreators(field) : setValue(field, '')))
     }),
   )

@@ -1,4 +1,5 @@
 import { suggestTags } from './admin.tagsField'
+import { label } from './admin.labels'
 
 export function escapeAttr(str) {
   return (str ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -82,13 +83,13 @@ export async function saveField(input, row, ctx) {
     const response = await fetch(url, { method: 'POST', body: formData })
     if (!response.ok) {
       setRowStatus(row, STATUS_ERR)
-      setFieldError(input, await errorMessage(response, 'Save failed'))
+      setFieldError(input, await errorMessage(response, label('saveFailed', 'Save failed')))
       return
     }
     setFieldError(input, '')
     const data = await response.json()
     if (data.slug && data.slug !== input.value) {
-      showFlash(`Renamed to "${data.fileName}" (name was already taken)`, 'warning')
+      showFlash(label('renamed', 'Renamed to %name%: the chosen name was already taken', { name: data.fileName }), 'warning')
       input.value = data.slug
     }
     setRowStatus(row, STATUS_OK)
@@ -112,11 +113,11 @@ export async function deleteMedia(id, row, ctx) {
       setTimeout(() => row.remove(), 300)
     } else {
       setRowStatus(row, STATUS_ERR)
-      showFlash(await errorMessage(response, 'Delete failed'), 'error')
+      showFlash(await errorMessage(response, label('deleteFailed', 'Delete failed')), 'error')
     }
   } catch {
     setRowStatus(row, STATUS_ERR)
-    showFlash('Network error', 'error')
+    showFlash(label('networkError', 'Network error'), 'error')
   }
 }
 

@@ -454,7 +454,8 @@ class PageCrudController extends AbstractAdminCrudController
             ->add(EntityFilter::new('parentPage', 'adminPageParentPageLabel'))
             ->add(
                 ChoiceFilter::new('metaRobots', 'adminPageMetaRobotsLabel')
-                    ->setChoices($this->getMetaRobotsChoices()),
+                    ->setChoices($this->getMetaRobotsChoices())
+                    ->setFormTypeOption('value_type_options.choice_translation_domain', 'messages'),
             );
 
         if ($this->holdIsAvailable()) {

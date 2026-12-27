@@ -6,6 +6,7 @@
 {% endblock %}
 
 {% block configured_javascripts %}
+    {{ include('@pwAdmin/components/script_labels.html.twig') }}
     {{ parent() }}
     <script type="module" src="{{ versionedAsset('/bundles/pushwordcore/contextHelp.js') }}"></script>
 {% endblock %}

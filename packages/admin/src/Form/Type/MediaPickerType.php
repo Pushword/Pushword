@@ -119,6 +119,7 @@ final class MediaPickerType extends AbstractType
             'data-pw-media-picker-upload-label' => $this->translator->trans('adminMediaPickerUpload'),
             'data-pw-media-picker-remove-label' => $this->translator->trans('adminMediaPickerRemove'),
             'data-pw-media-picker-empty-label' => $this->translator->trans('adminMediaPickerEmpty'),
+            'data-pw-media-picker-edit-label' => $this->translator->trans('adminMediaPickerEdit'),
         ];
     }
 

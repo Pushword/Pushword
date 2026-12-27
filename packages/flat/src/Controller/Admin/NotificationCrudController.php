@@ -65,7 +65,9 @@ final class NotificationCrudController extends AbstractCrudController
     public function configureFilters(Filters $filters): Filters
     {
         return $filters
-            ->add(ChoiceFilter::new('type')->setChoices(self::TYPE_CHOICES))
+            ->add(ChoiceFilter::new('type')
+                ->setChoices(self::TYPE_CHOICES)
+                ->setFormTypeOption('value_type_options.choice_translation_domain', 'messages'))
             ->add(BooleanFilter::new('isRead'));
     }
 

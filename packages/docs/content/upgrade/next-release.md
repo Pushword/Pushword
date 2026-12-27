@@ -1,5 +1,5 @@
 ---
-title: 'internal links are prefetched on hover; compressed assets get their one-year cache on Apache and LiteSpeed; generated Open Graph images show the H1 as plain text; versions are compared block by block, and open to editors, like the carousel studio and the media multi-upload; a restoration is saved as a version that says where it comes from, and new columns have to be created; the admin speaks the language chosen by each user, and accounts that never chose have to be reset where the site is not in English; pushword-deploy publish asks before deleting on production, and push can require a clean pushed branch; pw:page-scan uses up to four processes and may report more findings; the native HTML minifier has to be rebuilt'
+title: 'internal links are prefetched on hover; compressed assets get their one-year cache on Apache and LiteSpeed; generated Open Graph images show the H1 as plain text; versions are compared block by block, and open to editors, like the carousel studio and the media multi-upload; a restoration is saved as a version that says where it comes from, and new columns have to be created; the admin speaks the language chosen by each user, and accounts that never chose have to be reset where the site is not in English; the words of its scripts come from a template a layout override has to include; pushword-deploy publish asks before deleting on production, and push can require a clean pushed branch; pw:page-scan uses up to four processes and may report more findings; the native HTML minifier has to be rebuilt'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 run:
@@ -114,6 +114,13 @@ empty one now follows `default_locale`. **Sites whose `default_locale` is not `e
 that never chose were stored as `en` and would turn to English, reset them once with
 `php bin/console doctrine:query:dql "UPDATE App\Entity\User u SET u.locale = '' WHERE u.locale = 'en'"`,
 and drop `locale: en` from `config/users.yaml` for whoever should follow the site.
+
+## The admin scripts, the block editor and the account emails are translated too
+
+**Sites that override `@pwAdmin/easyadmin_layout.html.twig`:** include
+`@pwAdmin/components/script_labels.html.twig` in `configured_javascripts`, or the buttons drawn
+by JavaScript stay in English. **Sites that override `password_reset.html.twig` or
+`magic_link.html.twig`:** pass `locale: locale` to `trans`, `locale` is the language of the account.
 
 ## The carousel studio is translated, and places its errors in the words of its form
 

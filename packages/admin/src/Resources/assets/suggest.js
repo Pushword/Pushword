@@ -1,3 +1,5 @@
+import { label } from './admin.labels'
+
 /*
 --------------------------------------------------------
 suggest.js - Input Suggest
@@ -89,7 +91,9 @@ Suggest.Local.prototype = {
       document.body.appendChild(liveRegion)
     }
     liveRegion.textContent =
-      count === 0 ? 'No suggestions available' : count + ' suggestion' + (count > 1 ? 's' : '') + ' available'
+      count === 0
+        ? label('noSuggestion', 'No suggestions available')
+        : label('suggestions', 'Suggestions: %count%', { count })
   },
 
   // options

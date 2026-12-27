@@ -1,3 +1,5 @@
+import { label } from './admin.labels'
+
 function bindSaveShortcut(form, save) {
   form.dataset.pwCtrlSBound = ''
   // Editor controls can stop key events during window capture.
@@ -72,14 +74,14 @@ export function initCtrlSAutoSave() {
   }
 
   const handleSuccess = () => {
-    updateIndicator('success', 'Saved')
+    updateIndicator('success', label('saved', 'Saved'))
     state.successTimeout = window.setTimeout(() => {
       updateIndicator('idle', '')
     }, 200)
   }
 
   const handleError = () => {
-    updateIndicator('error', 'Save failed')
+    updateIndicator('error', label('saveFailed', 'Save failed'))
     state.successTimeout = window.setTimeout(() => updateIndicator('idle', ''), 4000)
   }
 
@@ -97,7 +99,7 @@ export function initCtrlSAutoSave() {
       return
     }
     state.isSaving = true
-    updateIndicator('saving', 'Saving...')
+    updateIndicator('saving', label('saving', 'Saving…'))
     form.dispatchEvent(new Event(ctrlEvent, { bubbles: true }))
   }
 
@@ -122,7 +124,7 @@ export function initCtrlSAutoSave() {
   })
 
   form.addEventListener('htmx:before:request', () => {
-    updateIndicator('saving', 'Saving...')
+    updateIndicator('saving', label('saving', 'Saving…'))
   })
 
   form.addEventListener('htmx:after:request', (event) => {

@@ -53,7 +53,7 @@ final readonly class AdminMenu
             'weight' => 800,
             'item' => MenuItem::linkTo(
                 MediaCrudController::class,
-                'adminLabelMedia',
+                'adminLabelMedias',
                 'fas fa-images',
             ),
         ];

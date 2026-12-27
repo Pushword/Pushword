@@ -97,3 +97,40 @@ describe('Markdown status', () => {
     expect(status.firstChild.textContent).toBe('2 words · 1 lines')
   })
 })
+
+describe('Markdown toolbar', () => {
+  function titles(editorText = '') {
+    const created = []
+    vi.stubGlobal('document', Object.assign(new EventTarget(), {
+      createElement: () => {
+        const element = new Element()
+        created.push(element)
+        return element
+      },
+    }))
+    const { status } = editorWith(editorText)
+    return { status, titles: created.map(({ title }) => title).filter(Boolean) }
+  }
+
+  it('is titled in English when the page publishes nothing', () => {
+    const { titles: shown } = titles()
+    expect(shown).toContain('Task (Alt+C)')
+    expect(shown).toContain('Fullscreen')
+    expect(shown).toContain('Markdown documentation')
+  })
+
+  it('is titled in the language of the user', () => {
+    vi.stubGlobal('pwAdminLabels', {
+      markdownTaskList: 'Liste de tâches',
+      markdownFullscreen: 'Plein écran',
+      markdownHelp: 'Documentation Markdown',
+      markdownCounts: 'Mots : %words% · Lignes : %lines%',
+    })
+    const { status, titles: shown } = titles('Un deux')
+    expect(shown).toContain('Liste de tâches')
+    expect(shown).not.toContain('Task (Alt+C)')
+    expect(shown).toContain('Plein écran')
+    expect(shown).toContain('Documentation Markdown')
+    expect(status.firstChild.textContent).toBe('Mots : 2 · Lignes : 1')
+  })
+})

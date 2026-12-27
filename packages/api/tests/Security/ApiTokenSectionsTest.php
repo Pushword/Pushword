@@ -50,7 +50,7 @@ final class ApiTokenSectionsTest extends TestCase
             'Admin Block Editor' => 'section:AdminBlockEditor',
             'adminLabelCheatsheet' => 'section:cheatsheet',
             'adminLabelContent' => 'section:pages',
-            'adminLabelMedia' => 'section:media',
+            'adminLabelMedias' => 'section:media',
             'adminLabelRedirection' => 'section:redirections',
             'adminLabelUsers' => 'section:users',
         ], $sections->choices());

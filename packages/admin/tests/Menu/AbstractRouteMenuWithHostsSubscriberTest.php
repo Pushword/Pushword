@@ -40,7 +40,8 @@ final class AbstractRouteMenuWithHostsSubscriberTest extends KernelTestCase
 
         $subItems = $dto->getSubItems();
         self::assertCount(\count($hosts) + 1, $subItems); // "All" + each host
-        self::assertSame('All', $subItems[0]->getLabel());
+        self::assertSame('adminMenuAllHosts', $subItems[0]->getLabel());
+        self::assertSame('pw-menu-all', $subItems[0]->getCssClass());
 
         foreach ($hosts as $i => $host) {
             self::assertSame($host, $subItems[$i + 1]->getLabel());

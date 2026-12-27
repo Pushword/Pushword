@@ -3,6 +3,8 @@
  * Manages real-time lock pinging and warning display for concurrent editing prevention.
  */
 
+import { label } from './admin.labels'
+
 const PING_INTERVAL_MS = 3000 // 3 seconds
 
 const generateTabId = () => {
@@ -62,7 +64,7 @@ export function initEditLock(pageId, form) {
           'You are editing this page in another tab or browser.'
       } else {
         // Different user
-        const username = lockInfo.username || lockInfo.userEmail || 'Another user'
+        const username = lockInfo.username || lockInfo.userEmail || label('anotherUser', 'Another user')
         bannerMessage.textContent =
           window.pwEditLockTranslations?.warning?.replace('%user%', username) ??
           `${username} is currently editing this page. Your changes may be overwritten.`

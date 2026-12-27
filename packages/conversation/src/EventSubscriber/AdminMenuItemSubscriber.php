@@ -98,7 +98,8 @@ final readonly class AdminMenuItemSubscriber implements EventSubscriberInterface
 
     private function createSeeAllMenuItem(string $controller): ControllerMenuItem
     {
-        $menuItem = MenuItem::linkTo($controller, 'adminLabelSeeAll', 'fa fa-list');
+        $menuItem = MenuItem::linkTo($controller, 'adminLabelSeeAll', 'fa fa-list')
+            ->setCssClass('pw-menu-all');
 
         if ($this->isSeeAllActive($controller)) {
             $menuItem->getAsDto()->setSelected(true);

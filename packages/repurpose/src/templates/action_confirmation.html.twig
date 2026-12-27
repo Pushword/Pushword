@@ -1,5 +1,9 @@
 {% extends view('/base.html.twig') %}
 
+{% block html_opener %}
+  <html lang="{{ app.request.locale|replace({_: '-'}) }}">
+{% endblock %}
+
 {% block title %}{{ title }}{% endblock %}
 
 {% block body %}

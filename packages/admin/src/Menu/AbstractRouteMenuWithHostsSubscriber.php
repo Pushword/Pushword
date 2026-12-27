@@ -53,7 +53,7 @@ abstract readonly class AbstractRouteMenuWithHostsSubscriber implements EventSub
         }
 
         $subItems = [
-            MenuItem::linkToRoute('All', 'fa fa-globe', $this->routeName),
+            MenuItem::linkToRoute('adminMenuAllHosts', 'fa fa-globe', $this->routeName)->setCssClass('pw-menu-all'),
         ];
 
         foreach ($hosts as $host) {

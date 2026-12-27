@@ -67,12 +67,49 @@ adminLabelConversation: Conversation
 adminLabelGitStatus: "Git Status"
 adminMediaPreviewUnavailable: "Preview unavailable"
 adminMediaReplaceFileHelp: "Leave empty to keep the current file."
+adminMenuAllHosts: 'All sites'
 adminPageCalendarDated: With a date
 adminPageCalendarDrafts: View undated drafts
 adminPageCalendarEmpty: No pages with a publication date in this period.
 adminPageCalendarViews: Page views
 adminPageCustomPropertiesFieldLabel: "Other properties (YAML)"
 adminPageRedirectionTargetHelp: "Enter a URL or path, for example /new-page. Append a status code such as 302 for a temporary redirect."
+adminScriptAddSelected: 'Add %count% selected'
+adminScriptAlreadyExists: 'Already in the library'
+adminScriptAnotherUser: 'Another user'
+adminScriptCancel: 'Cancel'
+adminScriptClose: 'Close'
+adminScriptDelete: 'Delete'
+adminScriptDeleteFailed: 'Delete failed'
+adminScriptFilesProcessed: 'Files processed: %count%'
+adminScriptFilter: 'Filter…'
+adminScriptInlineEditor: 'Inline editor'
+adminScriptMarkdownBold: 'Bold (Ctrl+B)'
+adminScriptMarkdownCode: 'Code'
+adminScriptMarkdownCounts: '%words% words · %lines% lines'
+adminScriptMarkdownFullscreen: 'Fullscreen'
+adminScriptMarkdownHeading2: 'Heading 2'
+adminScriptMarkdownHeading3: 'Heading 3'
+adminScriptMarkdownHeadingDown: 'Heading level down'
+adminScriptMarkdownHeadingUp: 'Heading level up'
+adminScriptMarkdownHelp: 'Markdown documentation'
+adminScriptMarkdownImage: 'Image'
+adminScriptMarkdownItalic: 'Italic (Ctrl+I)'
+adminScriptMarkdownLink: 'Link (Ctrl+K)'
+adminScriptMarkdownOrderedList: 'Numbered list'
+adminScriptMarkdownQuote: 'Quote'
+adminScriptMarkdownStrikethrough: 'Strikethrough (Alt+S)'
+adminScriptMarkdownTaskList: 'Task (Alt+C)'
+adminScriptMarkdownUnorderedList: 'Bullet list'
+adminScriptModalDialog: 'Dialog'
+adminScriptNetworkError: 'Network error'
+adminScriptNoSuggestion: 'No suggestions available'
+adminScriptRenamed: 'Renamed to %name%: the chosen name was already taken'
+adminScriptSaved: 'Saved'
+adminScriptSaveFailed: 'Save failed'
+adminScriptSaving: 'Saving…'
+adminScriptSuggestions: 'Suggestions: %count%'
+adminScriptUploadFailed: 'Upload failed'
 flatGitStatusConfig: Configuration
 flatGitStatusDate: Date
 flatGitStatusDisabled: "Auto-commit disabled"
@@ -380,6 +417,41 @@ md_csChapeau: Chapeau
 md_csChapeauDescription: "The chapeau is the introductory paragraph placed below the title."
 md_csChildrenList: "List children pages (blog/news/...)"
 md_csEmphasis: Emphasis
+md_csExampleChapeau: 'This paragraph is the lead.'
+md_csExampleChapeauRest: 'This is the rest of my content…'
+md_csExampleEmphasis: |-
+  - Italic: *asterisks* or _underscores_
+  - Bold: **asterisks** or __underscores__
+  - Bold and italic: **asterisks and _underscore_**
+  - Highlight: <mark>highlighted</mark>
+md_csExampleImageAlt: 'image description'
+md_csExampleLists: |-
+  1. first item of an ordered list
+  2. second
+     - nested list
+  1. The number does not matter
+  4. a last item
+md_csExampleNotice: |-
+  > [!warning] My title
+  >
+  > The content of the notice, in **markdown**.
+md_csExampleParagraph: |-
+  A blank line
+
+  starts a new paragraph.
+
+  A single line break
+  changes nothing.
+
+  To break a line⋅⋅
+  end it with two spaces.
+md_csExampleQuote: |-
+  > My quoted content
+  > on several lines
+md_csExampleShowMore: 'Your long content (its first 250 pixels stay visible, see `/component/show_more.html.twig`)…'
+md_csExampleTitle: 'Heading %level% (h%level%)'
+md_csExampleVideoAlt: 'a short description of my video'
+md_csGallery: 'To show a gallery'
 md_csImage: "Image and gallery"
 md_csLink: Link
 md_csLinkBotHidden: "Link hidden from bots"
@@ -390,14 +462,41 @@ md_csLinkToMail: "Link to mail"
 md_csLinkToPhone: "Link to a phone number"
 md_csLists: Lists
 md_csNotice: Notice
+md_csNoticeTypes: 'note, tip, important, warning, caution — the title is optional'
 md_csOthers: Others
+md_csOthersCustom: 'Any other property can be read in the page:'
+md_csOthersHelp: |-
+  - `container`: the class of the element around the content
+  - `feeds`: `array(type, uri, title)`
+  - `template` (default: `/page/page.html.twig`)
+  - `main_image_multiple`: several images, picked by the hash of the address (e.g. `winter:/media/default/winter.jpg;summer:/media/default/summer.jpg`)
+  - `toc: true`: shows the table of contents
 md_csPageH1: "Editor Hidden Super Power"
 md_csPageList: "List pages"
+md_csPageListHelp: |-
+  - `max`: the most items to show, or an array to paginate the result (default: `0`, no limit)
+  - `order`: `publishedAt DESC,weight DESC` by default
+  - `view`: `/component/pages_list.html.twig` by default; any template path, or `card` for `/component/pages_list_card.html.twig`
+  - `host`: the current host by default, also when set to `''`
+md_csPageListMore: 'Learn more:'
+md_csPageListMoreLink: 'Advanced page lists'
 md_csPageSubtitle: "and Markdown Cheatsheet"
 md_csParagraph: Paragraph
 md_csQuote: Quote
 md_csRedirection: Redirection
+md_csRedirectionHelp: 'Your content must hold only:'
+md_csShowMore: 'Collapsible content'
+md_csShowMoreBackground: 'On a background that is not white'
+md_csShowMoreClass: 'With a class on the wrapper (spacing, width — not layout)'
+md_csShowMoreClassOnly: 'The class alone, without an ID'
+md_csShowMoreHelp: 'Collapses a long content behind a button. In the block editor, ticking <strong>Collapsible</strong> on a Group block writes it for you.'
+md_csShowMoreId: 'With an ID, to link to it with #my-custom-id'
 md_csTitle: "Title and subtitle"
 mainContent: "Main content"
 md_csVideo: Video
+md_csVideoHelp: |-
+  - the first value is the address of your video (YouTube or another site)
+  - the second is its preview image
+  - the third is its alternative text
+  - a fourth one, `url`, always opens the video full screen
 skipToMainContent: "Skip to main content"

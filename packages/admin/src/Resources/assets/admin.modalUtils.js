@@ -4,6 +4,8 @@
  * Includes WCAG 2.1 AA accessibility features: focus trap, ARIA roles.
  */
 
+import { label } from './admin.labels'
+
 const debug = (...args) => console.debug('[ModalUtils]', ...args)
 
 /** @type {HTMLElement|null} Element that had focus before modal opened */
@@ -115,14 +117,14 @@ export function ensureModal(config) {
     if (title) {
       modal.setAttribute('aria-labelledby', titleId)
     } else {
-      modal.setAttribute('aria-label', 'Modal dialog')
+      modal.setAttribute('aria-label', label('modalDialog', 'Dialog'))
     }
 
     const headerHtml = hasHeader
       ? `
         <div class="modal-header">
           <h5 class="modal-title" id="${titleId}">${title}</h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="${label('close', 'Close')}"></button>
         </div>
       `
       : ''
@@ -132,7 +134,7 @@ export function ensureModal(config) {
         <div class="modal-content">
           ${headerHtml}
           <div class="modal-body p-0">
-            <iframe class="${iframeClass}" title="${title || 'Modal content'}" loading="lazy"></iframe>
+            <iframe class="${iframeClass}" title="${title || label('modalDialog', 'Dialog')}" loading="lazy"></iframe>
           </div>
         </div>
       </div>
