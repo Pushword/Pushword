@@ -32,8 +32,8 @@ use Symfony\Contracts\Service\Attribute\Required;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
- * Whoever edits a page or a snippet compares its versions and takes passages
- * back. Only an admin replaces it whole or erases its history.
+ * Whoever edits a page or a snippet reads its history and goes back to any
+ * version of it. Only an admin erases that history.
  *
  * @phpstan-import-type SnapshotMetadata from Versionner
  */
@@ -311,7 +311,6 @@ class VersionController extends AbstractController
     }
 
     #[AdminRoute(path: '/version/{type}/{id}/{version}', name: 'version_load', options: ['methods' => ['POST']])]
-    #[IsGranted('ROLE_PUSHWORD_ADMIN')]
     public function loadVersion(Request $request, string $type, string $id, string $version): RedirectResponse
     {
         $this->assertCsrfToken($request, 'version_load_'.$type.'_'.$id);

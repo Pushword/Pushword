@@ -47,9 +47,9 @@ written until **Save changes**, and **Undo** steps back. If someone saves the pa
 meantime, your save is refused rather than overwriting theirs. **Go back to this version**
 restores the whole page.
 
-Whoever can edit a page or a snippet can compare its versions and take passages back
-(`ROLE_EDITOR`). Going back to a version whole, or erasing the history, takes
-`ROLE_PUSHWORD_ADMIN`.
+Whoever can edit a page or a snippet can compare its versions, take passages back and go
+back to any version whole (`ROLE_EDITOR`): the state it replaces stays in the history.
+Erasing the history takes `ROLE_PUSHWORD_ADMIN`.
 
 Restoring leaves the page's current relations (main image, parent, translations and
 inherited-from page) unchanged. Restoring an older slug creates no redirect from the

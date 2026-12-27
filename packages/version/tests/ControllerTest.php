@@ -530,10 +530,12 @@ final class ControllerTest extends AbstractAdminTestClass
         $this->deletePage($id);
     }
 
-    public function testAnEditorTakesPassagesBackButOnlyAnAdminReplacesOrErases(): void
+    public function testAnEditorGoesBackToAVersionButOnlyAnAdminErasesTheHistory(): void
     {
         $client = $this->loginUser();
         [$id, $version] = $this->pageWithTwoVersions("one\n\nthe old blue door", "one\n\nthe new blue door");
+        $versionner = self::getContainer()->get(Versionner::class);
+        $latest = $versionner->getLatestVersion('page', $id);
         $em = self::getContainer()->get('doctrine.orm.default_entity_manager');
         $userClass = EntityClassRegistry::getUserClass();
         $editor = new $userClass();
@@ -548,14 +550,14 @@ final class ControllerTest extends AbstractAdminTestClass
 
         $crawler = $client->request(Request::METHOD_GET, $route('list'));
         self::assertResponseIsSuccessful();
-        self::assertCount(0, $crawler->filter('form[action="'.$route('load', ['version' => $version]).'"]'));
+        self::assertCount(1, $crawler->filter('form[action="'.$route('load', ['version' => $version]).'"]'));
 
         $client->request(Request::METHOD_GET, $route('review', ['previous' => 1]));
         self::assertResponseRedirects($route('compare', ['versionLeft' => $version, 'versionRight' => 'current']));
         $crawler = $client->followRedirect();
         self::assertResponseIsSuccessful();
         self::assertCount(1, $crawler->filter('[data-version-restore]'));
-        self::assertCount(0, $crawler->filter('#restore-version-modal, [data-bs-target="#restore-version-modal"]'));
+        self::assertCount(1, $crawler->filter('[data-bs-target="#restore-version-modal"]'));
 
         $payload = $this->postChanges($client, 'page', $id, $version, ['restore' => '1']);
         self::assertSame("one\n\nthe old blue door", $payload['fields']['mainContent']);
@@ -564,15 +566,17 @@ final class ControllerTest extends AbstractAdminTestClass
             '_token' => $this->csrfToken($client, 'version_save_page_'.$id),
         ]);
         self::assertResponseRedirects();
-        $em->clear();
-        self::assertSame("one\n\nthe old blue door", $em->getRepository(Page::class)->find($id)?->mainContent);
+        $content = static fn (): mixed => $em->getConnection()->fetchOne('SELECT main_content FROM page WHERE id = ?', [$id]);
+        self::assertSame("one\n\nthe old blue door", $content());
 
-        foreach (['load' => ['version' => $version], 'reset' => []] as $name => $parameters) {
-            $client->request(Request::METHOD_POST, $route($name, $parameters), ['_token' => $this->csrfToken($client, 'version_'.$name.'_page_'.$id)]);
-            self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN, $name);
-        }
+        $client->request(Request::METHOD_POST, $route('load', ['version' => $latest]), ['_token' => $this->csrfToken($client, 'version_load_page_'.$id)]);
+        self::assertResponseRedirects();
+        self::assertSame("one\n\nthe new blue door", $content());
 
-        self::assertNotEmpty(self::getContainer()->get(Versionner::class)->getVersions('page', $id));
+        $versions = $versionner->getVersions('page', $id);
+        $client->request(Request::METHOD_POST, $route('reset'), ['_token' => $this->csrfToken($client, 'version_reset_page_'.$id)]);
+        self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
+        self::assertSame($versions, $versionner->getVersions('page', $id));
 
         $this->deletePage($id);
         $stored = $em->find($userClass, $editor->id);

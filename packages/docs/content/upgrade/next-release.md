@@ -63,26 +63,38 @@ an existing image is redrawn when its page is next saved, so save the affected p
 The [comparison and review screens](/extension/version#compare-and-take-back) show the
 rendered text first, with the Markdown one click away. **Sites that override
 `@PushwordVersion/compare.html.twig` or `review.html.twig`:** copy the new templates.
-**Sites that extend `compare.html.twig` and patch its JavaScript:** drop the patch, both
-Monaco inputs are now named. **Sites that call the `admin_version_data` route:** it is gone,
-`admin_version_changes` (`POST`) returns the fields and the comparison. **Sites with their
-own Twig components:** [name them](/extension/version#name-your-own-components).
+**Sites that call the `admin_version_data` route:** it is gone, `admin_version_changes`
+(`POST`) returns the fields and the comparison. **Sites with their own Twig components:**
+[name them](/extension/version#name-your-own-components).
 
-## Editors can compare versions
+## A template that extends `@PushwordVersion/compare.html.twig` drops its JavaScript patch
 
-`ROLE_EDITOR` now opens the version list and the comparison, and takes passages back; going
-back to a version whole and erasing the history still take `ROLE_PUSHWORD_ADMIN`. **Sites
-that keep versions from their editors:** refuse `VersionController` to them in a
-`kernel.controller` listener.
+Both Monaco inputs are now named, from `labels.before` and `labels.after`, and the
+`function createDiff(` and `return editor;` a `parent()|replace({…})` looked for are gone: the
+patch does nothing, remove it. The `#version-slider` is now the `.version-history` list.
+`#version-right-select`, `#version-left-editor`, `#version-right-editor`,
+`fieldset[data-field-row]`, `textarea#left-<field>` and `textarea#field-<field>` stay.
+
+## A test that renders `@PushwordVersion/compare.html.twig` itself opens the page instead
+
+The template no longer reads `leftEntity`, `rightEntity` and `allVersions`. Request
+`/admin/version/page/<id>/compare/<version>/current` as a `ROLE_EDITOR`, and expect the labels
+"Before" and "After" (`versionChangeBefore`, `versionChangeAfter`) where the test read
+"Reference revision" and "Editable version".
+
+## Editors compare versions and go back to any of them
+
+`ROLE_EDITOR` now opens the version list and the comparison, takes passages back and restores
+a version whole; only `ROLE_PUSHWORD_ADMIN` erases a history. **Sites that keep versions from
+their editors:** refuse `VersionController` to them in a `kernel.controller` listener.
 
 ## Editors open every screen the admin links them to
 
 `ROLE_EDITOR` now opens the media multi-upload, the auto links panel and the carousel
-studio with its history; restoring a carousel version whole still takes
-`ROLE_PUSHWORD_ADMIN`. The page scanner, static generator, template editor and Git status
-leave the menu of those they refuse. **Sites that keep these screens from their editors:**
-refuse their controllers in a `kernel.controller` listener. **Sites with their own menu
-items:** [pass the role of the route](/extension/admin-menu#adding-an-item).
+studio, where they restore any version. The page scanner, static generator, template editor
+and Git status leave the menu of those they refuse. **Sites that keep these screens from
+their editors:** refuse their controllers in a `kernel.controller` listener. **Sites with
+their own menu items:** [pass the role of the route](/extension/admin-menu#adding-an-item).
 
 ## The admin speaks the language chosen by each user
 
