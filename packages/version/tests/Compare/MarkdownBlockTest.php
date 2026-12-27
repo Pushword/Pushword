@@ -74,6 +74,27 @@ final class MarkdownBlockTest extends TestCase
         yield 'image under its attributes' => ["{.wide}\n![alt](/media/1.jpg)", 'image'];
         yield 'gallery' => ["{{ gallery({'1.jpg': 'alt'}) }}", 'gallery'];
         yield 'gallery named in a sentence' => ["Write {{ gallery('a') }} here", 'paragraph'];
-        yield 'component' => ["{{ snippet('contact') }}", 'raw'];
+        yield 'attachment' => ["{{ attaches('T', '/media/a.pdf', '1200' ) }}", 'attaches'];
+        yield 'snippet under its attributes' => ["{#promo}\n{{ snippet('promo') }}", 'snippet'];
+        yield 'component over several lines' => ["{{ card_list([\n  {}\n]) }}", 'cardList'];
+        yield 'unknown component' => ["{{ weather('Chamonix') }}", 'raw'];
+        yield 'component that only starts alike' => ["{{ video_wall('a') }}", 'raw'];
+        yield 'linked image' => ['[![alt](/1.jpg)](/a){target="_blank"}', 'image'];
+        yield 'obfuscated linked image' => ['#[![alt](/1.jpg)](/a)', 'image'];
+        yield 'image followed by text' => ['![alt](/1.jpg) and more', 'paragraph'];
+        yield 'notice' => ["> [!note] Title\n> text", 'notice'];
+        yield 'quiz' => ["{% quiz %}\n{}\n{% endquiz %}", 'quiz'];
+        yield 'quiz as a function' => ["{{ quiz('{}') }}", 'quiz'];
+        yield 'diagram' => ["```mermaid\nflowchart LR\n```", 'diagram'];
+        yield 'delimiter' => ['<!--break-->', 'delimiter'];
+        yield 'delimiter as a rule' => ['---', 'delimiter'];
+        yield 'group' => ['<div id="a" class="b c">', 'groupStart'];
+        yield 'group without settings' => ['<div>', 'groupStart'];
+        yield 'group end' => ['</div>', 'groupEnd'];
+        yield 'hand written div' => ['<div style="color:red">', 'raw'];
+        yield 'collapsible group' => ["{{ startShowMore('a') }}", 'groupStart'];
+        yield 'collapsible group end' => ['{{ endShowMore() }}', 'groupEnd'];
+        yield 'collapsible group as a comment' => ['<!--start-show-more-->', 'groupStart'];
+        yield 'collapsible group end as a comment' => ['<!--end-show-more-->', 'groupEnd'];
     }
 }

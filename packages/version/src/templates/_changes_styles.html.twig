@@ -11,6 +11,7 @@
   .version-change h3 { font-size: .875rem; font-weight: 600; margin: 0; }
   .version-change h3 small { font-weight: 400; color: var(--bs-secondary-color); margin-inline-start: .25rem; }
   .version-same, .version-whole { padding-inline: calc(1rem + 1px); }
+  .version-marker { margin: 0; padding: .25rem calc(1rem + 1px); font-size: .8125rem; color: var(--bs-secondary-color); }
   .version-same { color: var(--bs-secondary-color); }
   .version-fold { margin-block: 1rem; border-block: 1px dashed var(--bs-border-color); }
   .version-fold > summary { padding: .5rem 1rem; text-align: center; font-size: .875rem; color: var(--bs-secondary-color); cursor: pointer; }
@@ -40,6 +41,7 @@
   .version-page del { background: var(--bs-danger-bg-subtle); color: var(--bs-danger-text-emphasis); text-decoration: line-through; }
   .version-page del + ins { margin-inline-start: .25em; }
   .version-page :is(ins, del):has(> .version-image) { background: none; }
+  .version-page :is(ins, del):has(> .version-rule) { display: block; padding: 0; background: none; }
   .version-page del .version-image img { opacity: .4; }
   .version-page ins .version-image img { outline: 3px solid var(--bs-success); }
   .version-page :is(ins, del) .version-image::after { position: absolute; inset: .375rem auto auto .375rem; padding: 0 .375rem; border-radius: .25rem; font-size: .75rem; font-weight: 600; white-space: nowrap; background: var(--bs-body-bg); }

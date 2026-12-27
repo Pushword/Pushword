@@ -1,0 +1,4 @@
+{# One value replaced by another, or `gone` with its block. The placeholders stand for what HtmlReader notes of a link beside its address. #}
+{% set words = {'{newTab}': '(' ~ 'versionLinkNewTab'|trans ~ ')', '{obfuscated}': '(' ~ 'versionLinkObfuscated'|trans ~ ')'} %}
+{% if before %} <del>{{ before|replace(words) }}</del>{% endif %}
+{% if after %} <ins>{{ after|replace(words) }}</ins>{% elseif not (gone ?? false) %} <span class="text-body-secondary">{{ 'versionEmpty'|trans }}</span>{% endif %}

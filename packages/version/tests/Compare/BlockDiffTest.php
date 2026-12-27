@@ -59,6 +59,26 @@ final class BlockDiffTest extends TestCase
         yield 'moved up' => ["one\n\ntwo\n\nthree", "three\n\none\n\ntwo", 0, "one\n\ntwo\n\nthree"];
         yield 'unchanged' => ["a\n\nb", "a\n\nb", 0, "a\n\nb"];
         yield 'unknown' => ['a', 'b', 9, 'b'];
+        yield 'both ends of an added group' => ["a\n\nb", "<div class=\"x\">\n\na\n\n</div>\n\nb", 0, "a\n\nb"];
+        yield 'both ends of an added group, from its end' => ["a\n\nb", "<div class=\"x\">\n\na\n\n</div>\n\nb", 2, "a\n\nb"];
+        yield 'both ends of a removed group' => ["<div class=\"x\">\n\na\n\n</div>\n\nb", "a\n\nb", 0, "<div class=\"x\">\n\na\n\n</div>\n\nb"];
+        yield 'both ends of a removed collapsible group' => ["{{ startShowMore('a') }}\n\na\n\n{{ endShowMore() }}", 'a', 2, "{{ startShowMore('a') }}\n\na\n\n{{ endShowMore() }}"];
+        yield 'the outer group around another one' => ["a\n\nb", "<div class=\"x\">\n\n<div class=\"y\">\n\na\n\n</div>\n\nb\n\n</div>", 0, "<div class=\"y\">\n\na\n\n</div>\n\nb"];
+        yield 'the outer group, from its end' => ["a\n\nb", "<div class=\"x\">\n\n<div class=\"y\">\n\na\n\n</div>\n\nb\n\n</div>\n", 5, "<div class=\"y\">\n\na\n\n</div>\n\nb\n"];
+        yield 'a removed group with others alike' => ["<div>\n\na\n\n</div>\n\n<div>\n\nb\n\n</div>", "a\n\nb", 3, "a\n\n<div>\n\nb\n\n</div>"];
+        yield 'both ends of an added div written by hand' => ["a\n\nb", "<div style=\"color:red\">\n\na\n\n</div>\n\nb", 0, "a\n\nb"];
+        yield 'one group swapped for another, beside a third one' => [
+            "<div class=\"x\">\n\none\n\n</div>\n\ntwo\n\nlast",
+            "one\n\ntwo\n\n<div class=\"y\">\n\nthree\n\n</div>\n\n{{ startShowMore() }}\n\nlast\n\n{{ endShowMore() }}",
+            5,
+            "<div class=\"x\">\n\none\n\n</div>\n\ntwo\n\nthree\n\n{{ startShowMore() }}\n\nlast\n\n{{ endShowMore() }}",
+        ];
+        yield 'the group next to another one' => ['a', "<div>\n\na\n\n</div>\n\n{{ startShowMore() }}\n\nb\n\n{{ endShowMore() }}", 0, "a\n\n{{ startShowMore() }}\n\nb\n\n{{ endShowMore() }}"];
+        yield 'both ends of a group written as comments' => ['a', "<!--start-show-more-->\n\na\n\n<!--end-show-more-->", 0, 'a'];
+        yield 'a page already unbalanced loses one end only' => ['a', "<div>\n\n<div>\n\na\n\n</div>", 0, "<div>\n\na\n\n</div>"];
+        yield 'a lone end taken back repairs the page' => ['a', "a\n\n</div>", 1, 'a'];
+        yield 'the class of a group alone' => ["<div class=\"x\">\n\na\n\n</div>", "<div class=\"y\">\n\na\n\n</div>", 0, "<div class=\"x\">\n\na\n\n</div>"];
+        yield 'a div quoted in code is no group' => ["```\n<div>\n```", "```\n<div>\n```\n\n<div>\n\n</div>", 1, "```\n<div>\n```"];
     }
 
     public function testRestoringEveryChangeGivesTheReferenceBack(): void
@@ -77,5 +97,59 @@ final class BlockDiffTest extends TestCase
         }
 
         self::assertSame($before, $content);
+    }
+
+    public function testTheStartOfAGroupIsNeverAnEditOfItsEnd(): void
+    {
+        $diff = new BlockDiff("<div class=\"x\">\n\none\n\n</div>\n\ntwo", "one\n\n<div class=\"x\">\n\ntwo\n\n</div>");
+
+        self::assertNotContains(BlockChange::CHANGED, array_column($diff->changes, 'type'));
+
+        $diff = new BlockDiff("{{ startShowMore('a') }}", "{{ startShowMore('something-else') }}");
+        self::assertSame([BlockChange::CHANGED], array_column($diff->changes, 'type'));
+    }
+
+    /** A page with a group left open would break everything after it. */
+    public function testTakingOneEndOfAGroupBackNeverLeavesAGroupOpen(): void
+    {
+        $bodies = [
+            "one\n\ntwo\n\nthree",
+            "<div class=\"x\">\n\none\n\n</div>\n\ntwo\n\nthree",
+            "one\n\n<div class=\"x\">\n\ntwo\n\n</div>\n\nthree",
+            "one\n\ntwo\n\n<div class=\"y\">\n\nthree\n\n</div>",
+            "<div class=\"x\">\n\none\n\n</div>\n\n<div class=\"y\">\n\ntwo\n\n</div>\n\nthree",
+            "<div class=\"x\">\n\n<div class=\"y\">\n\none\n\n</div>\n\ntwo\n\n</div>\n\nthree",
+            "{{ startShowMore('x') }}\n\none\n\ntwo\n\n{{ endShowMore() }}\n\nthree",
+            "{{ startShowMore('x') }}\n\n<div class=\"y\">\n\none\n\n</div>\n\n{{ endShowMore() }}\n\nthree",
+        ];
+        $restored = 0;
+        foreach ($bodies as $before) {
+            foreach ($bodies as $after) {
+                $diff = new BlockDiff($before, $after);
+                foreach ($diff->changes as $index => $change) {
+                    if (BlockChange::UNCHANGED === $change->type) {
+                        continue;
+                    }
+
+                    ++$restored;
+                    $this->assertGroupsAreClosed($diff->restore($index), $before.' => '.$after.' #'.$index);
+                }
+            }
+        }
+
+        self::assertGreaterThan(150, $restored);
+    }
+
+    private function assertGroupsAreClosed(string $markdown, string $message): void
+    {
+        foreach ([['<div', '</div>'], ['startShowMore', 'endShowMore']] as [$start, $end]) {
+            $open = 0;
+            foreach (explode("\n", $markdown) as $line) {
+                $open += (int) str_contains($line, $start) - (int) str_contains($line, $end);
+                self::assertGreaterThanOrEqual(0, $open, $message);
+            }
+
+            self::assertSame(0, $open, $message);
+        }
     }
 }

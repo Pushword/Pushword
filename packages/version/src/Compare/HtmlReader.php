@@ -9,6 +9,7 @@ use Dom\HTMLDocument;
 use Dom\HTMLElement;
 use Dom\Node;
 use Dom\Text;
+use Pushword\Core\Service\LinkProvider;
 
 use function Safe\preg_match;
 use function Safe\preg_match_all;
@@ -37,6 +38,11 @@ final class HtmlReader
     private const array DROPPED = [
         'script', 'style', 'template', 'noscript', 'svg', 'math', 'select', 'datalist', 'textarea', 'title',
     ];
+
+    /** Replaced by words in the template. */
+    public const string NEW_TAB = '{newTab}';
+
+    public const string OBFUSCATED = '{obfuscated}';
 
     private const array KEPT_ATTRIBUTES = ['td' => ['colspan', 'rowspan'], 'th' => ['colspan', 'rowspan'], 'ol' => ['start']];
 
@@ -116,11 +122,25 @@ final class HtmlReader
             return;
         }
 
+        // An image that opens larger leads nowhere else.
+        if (\in_array('glightbox', explode(' ', $element->getAttribute('class') ?? ''), true)) {
+            $this->readChildren($element, $marks, null);
+
+            return;
+        }
+
+        // An obfuscated link is a link to whoever reads the page.
+        if ($element->hasAttribute('data-rot')) {
+            $this->readChildren($element, [...$marks, 'a'], $this->target($element));
+
+            return;
+        }
+
         match ($tag) {
-            'img' => $this->readImage($element, $marks),
+            'img' => $this->readImage($element, $marks, $href),
             'br' => $this->run[] = new HtmlToken("\n", '<br>', false),
             'input' => $this->readCheckbox($element),
-            'a' => $this->readChildren($element, [...$marks, 'a'], $element->getAttribute('href') ?? ''),
+            'a' => $this->readChildren($element, [...$marks, 'a'], $this->target($element)),
             default => $this->readChildren($element, isset(self::MARKS[$tag]) ? [...$marks, self::MARKS[$tag]] : $marks, $href),
         };
     }
@@ -140,16 +160,33 @@ final class HtmlReader
         }
     }
 
+    /** Everything a link's settings hold: its address, a new tab, obfuscation and the classes that style it. */
+    private function target(Element $link): string
+    {
+        $obfuscated = $link->getAttribute('data-rot');
+
+        $parts = implode(' ', [
+            null === $obfuscated ? $link->getAttribute('href') ?? '' : LinkProvider::decrypt($obfuscated),
+            '_blank' === $link->getAttribute('target') ? self::NEW_TAB : '',
+            null === $obfuscated ? '' : self::OBFUSCATED,
+            preg_replace('/(?<!\S)(?=\S)/', '.', $link->getAttribute('class') ?? ''),
+        ]);
+
+        return trim(preg_replace('/\s+/', ' ', $parts));
+    }
+
     /** @param list<string> $marks */
-    private function readImage(Element $image, array $marks): void
+    private function readImage(Element $image, array $marks, ?string $href): void
     {
         $source = $image->getAttribute('src') ?? '';
         $alt = $image->getAttribute('alt') ?? '';
         $this->run[] = new HtmlToken(
-            'image:'.$source.'|'.$alt,
+            'image:'.$source,
             '<span class="version-image"><img src="'.htmlspecialchars($source).'" alt="'.htmlspecialchars($alt).'" loading="lazy"></span>',
             true,
             array_values(array_diff($marks, ['a'])),
+            $href,
+            $alt,
         );
     }
 

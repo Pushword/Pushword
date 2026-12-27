@@ -33,14 +33,17 @@ The comparison lists the versions by date and author, counts the changes and fol
 did not move. A switch shows it in two ways, and your browser remembers the last one used:
 
 - **Blocks** shows the text as the page renders it, cut into the same blocks as the
-  [block editor](/extension/admin-block-editor), with removed and added words marked. A
-  block with no visible difference, such as a renamed anchor, shows its code instead.
+  [block editor](/extension/admin-block-editor), with removed and added words marked. What
+  the text does not show is listed below it: anchor, class, link target, attached file,
+  pages to list. A quiz reads as its questions and answers. Only a difference that fits
+  none of these shows as code.
 - **Markdown** shows the source side by side, and lets you edit it.
 
 Against the current version, each change has a button that takes that block or field back
-without touching the others. Nothing is written until **Save changes**, and **Undo** steps
-back. If someone saves the page in the meantime, your save is refused rather than
-overwriting theirs. **Go back to this version** restores the whole page.
+without touching the others; the start and the end of a group go together. Nothing is
+written until **Save changes**, and **Undo** steps back. If someone saves the page in the
+meantime, your save is refused rather than overwriting theirs. **Go back to this version**
+restores the whole page.
 
 Restoring leaves the page's current relations (main image, parent, translations and
 inherited-from page) unchanged. Restoring an older slug creates no redirect from the

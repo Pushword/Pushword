@@ -6,6 +6,7 @@ namespace Pushword\Version\Tests\Compare;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Pushword\Core\Service\LinkProvider;
 use Pushword\Version\Compare\HtmlDiff;
 
 final class HtmlDiffTest extends TestCase
@@ -47,7 +48,7 @@ final class HtmlDiffTest extends TestCase
         yield 'formatted link' => ['<p>a</p>', '<p>a<strong><a href="/x"> b</a></strong></p>', '<p>a<ins><strong><a> b</a></strong></ins></p>'];
         yield 'line break' => ['<p>a<br>b</p>', '<p>a<br>c</p>', '<p>a<br><del>b</del><ins>c</ins></p>'];
         yield 'text around a nested block' => ['<div>a<p>b</p>c</div>', '<div>a<p>b</p>d</div>', '<div>a<p>b</p><del>c</del><ins>d</ins></div>'];
-        yield 'alternative text' => ['<img src="/1.jpg" alt="a">', '<img src="/1.jpg" alt="b">', '<del><span class="version-image"><img src="/1.jpg" alt="a" loading="lazy"></span></del><ins><span class="version-image"><img src="/1.jpg" alt="b" loading="lazy"></span></ins>'];
+        yield 'alternative text, on an image shown once' => ['<img src="/1.jpg" alt="a">', '<img src="/1.jpg" alt="b">', '<span class="version-image"><img src="/1.jpg" alt="b" loading="lazy"></span>'];
         yield 'an image leaves its link' => ['<p>a</p>', '<p>a<a href="/big.jpg"><img src="/1.jpg" alt=""></a></p>', '<p>a<ins><span class="version-image"><img src="/1.jpg" alt="" loading="lazy"></span></ins></p>'];
         yield 'video' => ['<video><source src="/a.mp4"></video>', '<object data="/b.pdf"></object>', '<del><span class="version-media">/a.mp4</span></del><ins><span class="version-media">/b.pdf</span></ins>'];
         yield 'rule alone' => ['', '<hr>', '<ins><span class="version-rule"></span></ins>'];
@@ -130,5 +131,37 @@ final class HtmlDiffTest extends TestCase
         yield 'only a checkbox input is shown' => ['<p>a<input type="text" value="secret"></p>', '<p>a</p>'];
         yield 'a media without source is dropped' => ['<p>a<video></video></p>', '<p>a</p>'];
         yield 'unknown element keeps its text' => ['<p><custom-tag data-x="1">a</custom-tag></p>', '<p>a</p>'];
+    }
+
+    public function testTheTextOfAnImageIsComparedApart(): void
+    {
+        $diff = new HtmlDiff('<img src="/1.jpg" alt="The hut"><img src="/2.jpg" alt="same">', '<img src="/1.jpg" alt="The hut in winter"><img src="/2.jpg" alt="same">');
+
+        self::assertSame([['before' => 'The hut', 'after' => 'The hut in winter']], $diff->captions);
+        self::assertStringNotContainsString('<del>', $diff->html);
+    }
+
+    #[DataProvider('linkSettings')]
+    public function testTheSettingsOfALinkAreCompared(string $before, string $after, string $old, string $new): void
+    {
+        $diff = new HtmlDiff('<p>see '.$before.'</p>', '<p>see '.$after.'</p>');
+
+        self::assertTrue($diff->changed);
+        self::assertSame([['text' => 'the hut', 'before' => $old, 'after' => $new]], array_values($diff->links));
+    }
+
+    /** @return iterable<string, array{string, string, string, string}> */
+    public static function linkSettings(): iterable
+    {
+        $link = '<a href="https://a.tld/x">the hut</a>';
+
+        yield 'new tab' => [$link, '<a href="https://a.tld/x" target="_blank">the hut</a>', 'https://a.tld/x', 'https://a.tld/x {newTab}'];
+        yield 'obfuscated' => [$link, '<span data-rot="'.LinkProvider::obfuscate('https://a.tld/x').'">the hut</span>', 'https://a.tld/x', 'https://a.tld/x {obfuscated}'];
+        yield 'drawn as a button' => [$link, '<a href="https://a.tld/x" class="btn  wide">the hut</a>', 'https://a.tld/x', 'https://a.tld/x .btn .wide'];
+        yield 'shared classes are left out' => ['<a href="/a" class="card">the hut</a>', '<a href="/b" class="card wide">the hut</a>', '/a', '/b .wide'];
+        yield 'an image gains a link' => ['<img src="/1.jpg" alt="the hut">', '<a href="/b"><img src="/1.jpg" alt="the hut"></a>', '', '/b'];
+        yield 'an image that opened larger gains a link' => ['<span class="glightbox" data-rot="/ovt"><img src="/1.jpg" alt="the hut"></span>', '<a href="/b"><img src="/1.jpg" alt="the hut"></a>', '', '/b'];
+        yield 'an image loses its link' => ['<a href="/a"><img src="/1.jpg" alt="the hut"></a>', '<img src="/1.jpg" alt="the hut">', '/a', ''];
+        yield 'around an image' => ['<a href="/a"><img src="/1.jpg" alt="the hut"></a>', '<a href="/b"><img src="/1.jpg" alt="the hut"></a>', '/a', '/b'];
     }
 }

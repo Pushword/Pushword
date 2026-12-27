@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Pushword\Version\Compare;
 
+use function Safe\preg_match_all;
+
 /** What separates two Markdown bodies, block by block, in the order of the newer one. */
 final readonly class BlockDiff
 {
@@ -25,34 +27,115 @@ final readonly class BlockDiff
 
     /**
      * The newer body with one change taken back. Every other byte is kept, so
-     * restoring a block never reformats its neighbours.
+     * restoring a block never reformats its neighbours. Both ends of a group go
+     * together: one alone would spill over the rest of the page.
      */
     public function restore(int $index): string
     {
-        $change = $this->changes[$index] ?? null;
-        $content = $this->content;
+        $restored = $this->takeBack($index);
 
-        if (BlockChange::CHANGED === $change?->type && null !== $change->before && null !== $change->after) {
-            return substr($content, 0, $change->after->start).$change->before->text.substr($content, $change->after->end);
+        return self::isBalanced($restored) || ! self::isBalanced($this->content)
+            ? $restored
+            : $this->takeBack(...$this->sameGroups($index));
+    }
+
+    /**
+     * An end that closed one group and now closes another ties the two together.
+     *
+     * @return list<int> the changes to the ends of the groups this one belongs to, in either body
+     */
+    private function sameGroups(int $index): array
+    {
+        $indexes = [$index];
+        for ($i = 0; isset($indexes[$i]); ++$i) {
+            $change = $this->changes[$indexes[$i]];
+            foreach ([self::otherEnd($change->before, $this->before), self::otherEnd($change->after, $this->after)] as $end) {
+                $other = array_find_key($this->changes, static fn (BlockChange $change): bool => $end instanceof MarkdownBlock
+                    && \in_array($end, [$change->before, $change->after], true));
+                if (null !== $other && ! \in_array($other, $indexes, true)) {
+                    $indexes[] = $other;
+                }
+            }
         }
 
-        if (null === $change || BlockChange::UNCHANGED === $change->type) {
-            return $content;
+        return $indexes;
+    }
+
+    /** @param list<MarkdownBlock> $blocks */
+    private static function otherEnd(?MarkdownBlock $end, array $blocks): ?MarkdownBlock
+    {
+        if (! $end instanceof MarkdownBlock) {
+            return null;
         }
 
-        if (null === $change->before) {
-            return null === $change->after ? $content : $this->cut($content, $change->after);
+        $step = array_sum(self::deepen([0, 0], $end)) <=> 0;
+        $depths = [0, 0];
+        for ($i = array_search($end, $blocks, true); 0 !== $step && isset($blocks[$i]); $i += $step) {
+            $depths = self::deepen($depths, $blocks[$i]);
+            if ([0, 0] === $depths) {
+                return $blocks[$i];
+            }
         }
 
-        $position = $this->formerPosition($change->before);
-        if (null === $change->after) {
-            return $this->insert($content, $position, $change->before->text);
+        return null;
+    }
+
+    /** Whether every group and `<div>` opened in a body is closed, in order. */
+    private static function isBalanced(string $markdown): bool
+    {
+        $depths = [0, 0];
+        foreach (MarkdownBlock::split($markdown) as $block) {
+            $depths = self::deepen($depths, $block);
+            if (min($depths) < 0) {
+                return false;
+            }
         }
 
-        // The edit furthest down goes first, so it never shifts the other one's offset.
-        return $position >= $change->after->end
-            ? $this->cut($this->insert($content, $position, $change->before->text), $change->after)
-            : $this->insert($this->cut($content, $change->after), $position, $change->before->text);
+        return [0, 0] === $depths;
+    }
+
+    /**
+     * @param array{int, int} $depths how many `<div>` and how many collapsible groups are open
+     *
+     * @return array{int, int}
+     */
+    private static function deepen(array $depths, MarkdownBlock $block): array
+    {
+        return \in_array($block->kind(), ['code', 'diagram'], true) ? $depths : [
+            $depths[0] + preg_match_all('/<div\b/i', $block->text) - preg_match_all('/<\/div\b/i', $block->text),
+            $depths[1] + preg_match_all('/<!--start-show-more-->|\{\{\s*startShowMore\(/', $block->text)
+                - preg_match_all('/<!--end-show-more-->|\{\{\s*endShowMore\(/', $block->text),
+        ];
+    }
+
+    private function takeBack(int ...$indexes): string
+    {
+        $edits = [];
+        foreach ($indexes as $index) {
+            $change = $this->changes[$index] ?? null;
+            if (null === $change || BlockChange::UNCHANGED === $change->type) {
+                continue;
+            }
+
+            [$before, $after] = [$change->before, $change->after];
+            if (null !== $after) {
+                $replacement = BlockChange::CHANGED === $change->type ? $before?->text : null;
+                // Sort keys: offset, a cut or replacement before an insertion, the former order of the inserted.
+                $edits[] = [[$after->start, 1, 0], fn (string $content): string => null === $replacement
+                    ? $this->cut($content, $after)
+                    : substr_replace($content, $replacement, $after->start, $after->end - $after->start)];
+            }
+
+            if (null !== $before && BlockChange::CHANGED !== $change->type) {
+                $position = $this->formerPosition($before);
+                $edits[] = [[$position, 0, $before->start], fn (string $content): string => $this->insert($content, $position, $before->text)];
+            }
+        }
+
+        // From the end of the body up: an edit leaves what comes before it in place.
+        usort($edits, static fn (array $a, array $b): int => $b[0] <=> $a[0]);
+
+        return array_reduce($edits, static fn (string $content, array $edit): string => $edit[1]($content), $this->content);
     }
 
     /** @return list<BlockChange> */
@@ -86,7 +169,10 @@ final readonly class BlockDiff
     {
         $changes = [];
         [$i, $j] = [0, 0];
-        $edited = static fn (MarkdownBlock $before, MarkdownBlock $after): bool => Sequence::similar($before->text, $after->text);
+        // However alike they are written, the start of a group never becomes its end.
+        $edited = static fn (MarkdownBlock $before, MarkdownBlock $after): bool => $before->isGroupBoundary() || $after->isGroupBoundary()
+            ? $before->kind() === $after->kind()
+            : Sequence::similar($before->text, $after->text);
         foreach ([...Sequence::matches($removed, $added, $edited), [\count($removed), \count($added)]] as [$nextBefore, $nextAfter]) {
             for (; $i < $nextBefore; ++$i) {
                 $changes[] = new BlockChange(BlockChange::REMOVED, $removed[$i], null);
@@ -157,12 +243,13 @@ final readonly class BlockDiff
 
     private function cut(string $content, MarkdownBlock $block): string
     {
-        $next = array_find($this->after, static fn (MarkdownBlock $other): bool => $other->start >= $block->end);
+        $blocks = MarkdownBlock::split($content);
+        $next = array_find($blocks, static fn (MarkdownBlock $other): bool => $other->start >= $block->end);
         if (null !== $next) {
             return substr($content, 0, $block->start).substr($content, $next->start);
         }
 
-        $previous = array_find(array_reverse($this->after), static fn (MarkdownBlock $other): bool => $other->end <= $block->start);
+        $previous = array_find(array_reverse($blocks), static fn (MarkdownBlock $other): bool => $other->end <= $block->start);
 
         return substr($content, 0, $previous->end ?? 0).substr($content, $block->end);
     }

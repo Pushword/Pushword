@@ -19,6 +19,9 @@ final class HtmlDiff
     /** @var array<string, array{text: string, before: string, after: string}> links whose target alone changed */
     public private(set) array $links = [];
 
+    /** @var list<array{before: string, after: string}> texts of the images that stayed */
+    public private(set) array $captions = [];
+
     /** False when neither side shows anything: a comment, an empty snippet… */
     public readonly bool $visible;
 
@@ -154,18 +157,27 @@ final class HtmlDiff
     /** @param list<HtmlToken> $afterTokens */
     private function compareTargets(HtmlToken $before, HtmlToken $after, array $afterTokens): void
     {
+        if (($before->alt ?? '') !== ($after->alt ?? '')) {
+            $this->changed = true;
+            $this->captions[] = ['before' => (string) $before->alt, 'after' => (string) $after->alt];
+        }
+
         if ($before->href === $after->href || ! $after->meaningful) {
             return;
         }
 
         $this->changed = true;
+        [$old, $new] = [explode(' ', $before->href ?? ''), explode(' ', $after->href ?? '')];
+        // Beside the address, only what differs is worth telling.
+        $kept = array_intersect(\array_slice($old, 1), \array_slice($new, 1));
         $this->links[$before->href.' '.$after->href] ??= [
-            'text' => trim(implode('', array_map(
-                static fn (HtmlToken $token): string => $token->href === $after->href ? $token->key : '',
+            // Only an image can lose its link and still be the same.
+            'text' => null === $after->href ? (string) $after->alt : trim(implode('', array_map(
+                static fn (HtmlToken $token): string => $token->href === $after->href ? $token->alt ?? $token->key : '',
                 $afterTokens,
             ))),
-            'before' => (string) $before->href,
-            'after' => (string) $after->href,
+            'before' => implode(' ', array_diff($old, $kept)),
+            'after' => implode(' ', array_diff($new, $kept)),
         ];
     }
 

@@ -16,10 +16,13 @@ use Throwable;
  * Compares two revisions the way a reader would: block by block, on what the
  * page shows rather than on its Markdown.
  *
- * @phpstan-type Comparison array{html: string, source: bool, links: list<array{text: string, before: string, after: string}>}
- * @phpstan-type ComparedBlock array{type: string, kind: string, index: int, html: string, source: bool, links: list<array{text: string, before: string, after: string}>}
+ * @phpstan-type Link array{text: string, before: string, after: string}
+ * @phpstan-type Edit array{before: string, after: string}
+ * @phpstan-type Setting array{label: string, before: string, after: string}
+ * @phpstan-type Comparison array{html: string, source: bool, links: list<Link>, captions: list<Edit>, settings: list<Setting>}
+ * @phpstan-type ComparedBlock array{type: string, kind: string, label: string, index: int, html: string, source: bool, links: list<Link>, captions: list<Edit>, settings: list<Setting>}
  * @phpstan-type Section array{folded: bool, blocks: non-empty-list<ComparedBlock>}
- * @phpstan-type ComparedField array{label: string, html: string, source: bool, links: list<array{text: string, before: string, after: string}>}
+ * @phpstan-type ComparedField array{label: string, html: string, source: bool, links: list<Link>, captions: list<Edit>, settings: list<Setting>}
  * @phpstan-type RevisionChanges array{fields: array<string, ComparedField>, sameFields: array<string, string>, sections: list<Section>, count: int}
  */
 final readonly class RevisionComparator
@@ -31,6 +34,7 @@ final readonly class RevisionComparator
         private ContentPipelineFactory $pipelines,
         private RequestContext $context,
         private LocaleSwitcher $locales,
+        private BlockSettings $settings,
     ) {
     }
 
@@ -54,7 +58,7 @@ final readonly class RevisionComparator
             [$old, $new] = [$before[$field] ?? '', $after[$field] ?? ''];
             if ($old !== $new) {
                 $fields[$field] = ['label' => $label] + (\in_array($field, self::HTML_FIELDS, true)
-                    ? $this->compareRendered($old, $new, $old, $new)
+                    ? $this->compareField($old, $new)
                     : $this->compareSource($old, $new));
             }
         }
@@ -91,35 +95,96 @@ final readonly class RevisionComparator
     /** @return ComparedBlock */
     private function compareBlock(Page $page, BlockChange $change, int $index): array
     {
-        $before = $change->before->text ?? '';
-        $after = $change->after->text ?? '';
+        $before = $change->before;
+        $after = $change->after;
         if (BlockChange::MOVED === $change->type || BlockChange::UNCHANGED === $change->type) {
             $before = $after;
         }
 
-        $renderedAfter = $this->render($page, $after);
-        $renderedBefore = $before === $after ? $renderedAfter : $this->render($page, $before);
-        $comparison = null === $renderedBefore || null === $renderedAfter
-            ? $this->compareSource($before, $after)
-            : $this->compareRendered($renderedBefore, $renderedAfter, $before, $after);
+        $kind = ($after ?? $before)?->kind() ?? '';
 
         return [
             'type' => $change->type,
-            'kind' => ($change->after ?? $change->before)?->kind() ?? '',
+            'kind' => $kind,
+            'label' => 'versionKind'.ucfirst($kind),
             'index' => $index,
-            ...$comparison,
+            ...$this->compareBlocks($page, $kind, $before, $after),
         ];
     }
 
     /** @return Comparison */
-    private function compareRendered(string $before, string $after, string $sourceBefore, string $sourceAfter): array
+    private function compareBlocks(Page $page, string $kind, ?MarkdownBlock $before, ?MarkdownBlock $after): array
+    {
+        // One end of a group is not something to look at.
+        $isGroup = true === ($after ?? $before)?->isGroupBoundary();
+        $renderedAfter = $isGroup ? null : $this->render($page, $after);
+        $renderedBefore = $before === $after ? $renderedAfter : $this->render($page, $before);
+        $diff = null === $renderedBefore || null === $renderedAfter ? null : new HtmlDiff($renderedBefore, $renderedAfter);
+
+        $old = $this->settings->read($before);
+        $new = $this->settings->read($after);
+        $settings = $this->changedSettings($old['settings'], $new['settings']);
+        // Whether the settings alone tell all that differs.
+        $explained = $old['rest'] === $new['rest'] && (! $before instanceof MarkdownBlock || $before->kind() === $kind);
+
+        if (true === $diff?->visible && ($diff->changed || $before === $after || ($explained && [] !== $settings))) {
+            return [
+                'html' => $diff->html,
+                'source' => false,
+                'links' => array_values($diff->links),
+                // The settings of a video hold the text of its image.
+                'captions' => array_values(array_filter(
+                    $diff->captions,
+                    static fn (array $caption): bool => ! \in_array($caption, array_map(
+                        static fn (array $setting): array => ['before' => $setting['before'], 'after' => $setting['after']],
+                        $settings,
+                    ), true),
+                )),
+                // A block added or removed whole already shows.
+                'settings' => ! $before instanceof MarkdownBlock || ! $after instanceof MarkdownBlock ? [] : array_values(array_filter(
+                    $settings,
+                    // The title of an attachment is its text, where its change is marked.
+                    static fn (array $setting): bool => ! $diff->changed || BlockSettings::TITLE !== $setting['label']
+                        || ! str_contains(html_entity_decode(strip_tags($renderedAfter)), $setting['after']),
+                )),
+            ];
+        }
+
+        if ($explained && ([] !== $settings || $isGroup || ($before === $after && 'raw' !== $kind))) {
+            return ['html' => '', 'source' => false, 'links' => [], 'captions' => [], 'settings' => $settings];
+        }
+
+        return $this->compareSource($before->text ?? '', $after->text ?? '');
+    }
+
+    /**
+     * @param array<string, string> $before
+     * @param array<string, string> $after
+     *
+     * @return list<Setting>
+     */
+    private function changedSettings(array $before, array $after): array
+    {
+        $changed = [];
+        foreach (array_keys($before + $after) as $label) {
+            [$old, $new] = [$before[$label] ?? '', $after[$label] ?? ''];
+            if ($old !== $new) {
+                $changed[] = ['label' => $label, 'before' => $old, 'after' => $new];
+            }
+        }
+
+        return $changed;
+    }
+
+    /** @return Comparison */
+    private function compareField(string $before, string $after): array
     {
         $diff = new HtmlDiff($before, $after);
 
-        // Nothing a reader would notice: only the source can tell what differs.
-        return ! $diff->visible || (! $diff->changed && $sourceBefore !== $sourceAfter)
-            ? $this->compareSource($sourceBefore, $sourceAfter)
-            : ['html' => $diff->html, 'source' => false, 'links' => array_values($diff->links)];
+        // Nothing a reader would notice, or a link that leads elsewhere: only the source can tell what differs.
+        return $diff->visible && $diff->changed && [] === $diff->links && [] === $diff->captions
+            ? ['html' => $diff->html, 'source' => false, 'links' => [], 'captions' => [], 'settings' => []]
+            : $this->compareSource($before, $after);
     }
 
     /** @return Comparison */
@@ -130,18 +195,26 @@ final readonly class RevisionComparator
             [$before, $after],
         ));
 
-        return ['html' => $diff->html, 'source' => true, 'links' => []];
+        return ['html' => $diff->html, 'source' => true, 'links' => [], 'captions' => [], 'settings' => []];
     }
 
     /** @return string|null null when the block cannot render on its own */
-    private function render(Page $page, string $markdown): ?string
+    private function render(Page $page, ?MarkdownBlock $block): ?string
     {
-        if ('' === $markdown) {
+        if (! $block instanceof MarkdownBlock) {
             return '';
         }
 
+        if (MarkdownBlock::DELIMITER === $block->kind()) {
+            return '<hr>';
+        }
+
+        if ('quiz' === $block->kind()) {
+            return QuizOutline::of($block->text);
+        }
+
         try {
-            $html = $this->pipelines->get($page)->applyFilters($markdown, [Markdown::class], 'mainContent');
+            $html = $this->pipelines->get($page)->applyFilters($block->text, [Markdown::class], 'mainContent');
         } catch (Throwable) {
             return null;
         }

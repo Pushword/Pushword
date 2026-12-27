@@ -9,7 +9,7 @@
 {% for section in changes.sections %}
   {% for block in section.blocks %}
     {% if block.type != 'unchanged' %}
-      {% set changed = changed|merge([{anchor: 'block-' ~ block.index, label: ('versionKind' ~ block.kind|capitalize)|trans}]) %}
+      {% set changed = changed|merge([{anchor: 'block-' ~ block.index, label: block.label|trans}]) %}
     {% endif %}
   {% endfor %}
 {% endfor %}
@@ -48,21 +48,33 @@
   {% endif %}
   {% for block in section.blocks %}
     {% if block.type == 'unchanged' %}
-      <div class="version-page {{ first ? 'version-whole' : 'version-same' }}">{{ block.html|raw }}</div>
+      {% if block.html is empty %}
+        <p class="version-marker">{{ block.label|trans }}</p>
+      {% else %}
+        <div class="version-page {{ first ? 'version-whole' : 'version-same' }}">{{ block.html|raw }}</div>
+      {% endif %}
     {% else %}
       <section class="version-change" id="version-block-{{ block.index }}" tabindex="-1" data-version-change aria-labelledby="version-block-{{ block.index }}-title">
         <header>
-          <h3 id="version-block-{{ block.index }}-title">{{ ('versionKind' ~ block.kind|capitalize)|trans }} <small>{{ ('versionBlock' ~ block.type|capitalize)|trans }}</small></h3>
+          <h3 id="version-block-{{ block.index }}-title">{{ block.label|trans }} <small>{{ ('versionBlock' ~ block.type|capitalize)|trans }}</small></h3>
           {% if restorable %}
             <button type="button" class="btn btn-secondary btn-sm" data-version-restore="{{ block.index }}" aria-describedby="version-block-{{ block.index }}-title">{{ ('versionRestore' ~ block.type|capitalize)|trans }}</button>
           {% endif %}
         </header>
-        <div class="version-page">{{ block.html|raw }}</div>
+        {% if block.html is not empty %}
+          <div class="version-page">{{ block.html|raw }}</div>
+        {% endif %}
         {% if block.source and block.type == 'changed' %}
           <p class="small text-body-secondary mb-0">{{ 'versionSourceOnly'|trans }}</p>
         {% endif %}
+        {% for setting in block.settings %}
+          <p class="version-page small mb-0">{{ 'versionSetting'|trans({'%setting%': setting.label|trans}) }}{{ include('@PushwordVersion/_edit.html.twig', setting|merge({gone: block.type == 'removed'}), with_context: false) }}</p>
+        {% endfor %}
+        {% for caption in block.captions %}
+          <p class="version-page small mb-0">{{ 'versionImageText'|trans }}{{ include('@PushwordVersion/_edit.html.twig', caption, with_context: false) }}</p>
+        {% endfor %}
         {% for link in block.links %}
-          <p class="version-page small mb-0">{{ 'versionLinkChanged'|trans({'%link%': link.text}) }} <del>{{ link.before }}</del> <ins>{{ link.after }}</ins></p>
+          <p class="version-page small mb-0">{{ 'versionLinkChanged'|trans({'%link%': link.text}) }}{{ include('@PushwordVersion/_edit.html.twig', link, with_context: false) }}</p>
         {% endfor %}
       </section>
     {% endif %}

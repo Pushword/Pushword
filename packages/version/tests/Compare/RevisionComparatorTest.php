@@ -9,8 +9,12 @@ use PHPUnit\Framework\Attributes\Group;
 use Pushword\Core\Entity\Page;
 use Pushword\Core\Site\RequestContext;
 use Pushword\Version\Compare\RevisionComparator;
+
+use function Safe\preg_replace;
+
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Translation\LocaleSwitcher;
+use Twig\Environment;
 
 /**
  * @phpstan-import-type ComparedBlock from RevisionComparator
@@ -37,6 +41,14 @@ final class RevisionComparatorTest extends KernelTestCase
         self::assertFalse($changes['fields']['h1']['source']);
         self::assertSame('<pre>a: &lt;<del>b</del><ins>i</ins>&gt;</pre>', $changes['fields']['properties']['html']);
         self::assertTrue($changes['fields']['properties']['source']);
+    }
+
+    public function testAFieldWhoseLinkAloneChangesShowsItsSource(): void
+    {
+        $changes = $this->compare(['h1' => 'The <a href="/old">hut</a>'], ['h1' => 'The <a href="/new">hut</a>']);
+
+        self::assertTrue($changes['fields']['h1']['source']);
+        self::assertStringContainsString('<del>old</del><ins>new</ins>', $changes['fields']['h1']['html']);
     }
 
     public function testBlocksAreComparedAsThePageShowsThem(): void
@@ -93,9 +105,8 @@ final class RevisionComparatorTest extends KernelTestCase
     /** @return iterable<string, array{string, string, string}> */
     public static function sourceOnlyChanges(): iterable
     {
-        yield 'renders the same' => ["{#old-anchor}\n## A heading here", "{#new-anchor}\n## A heading here", '{#<del>old</del><ins>new</ins>-anchor}'];
         yield 'shows nothing' => ['{# hidden note one #}', '{# hidden note two #}', 'note <del>one</del><ins>two</ins>'];
-        yield 'a linked image goes elsewhere' => ['[![alt](https://example.tld/1.jpg)](/old)', '[![alt](https://example.tld/1.jpg)](/new)', '<del>old</del><ins>new</ins>'];
+        yield 'a setting changes with a comment no one sees' => ["{#old}\nA sentence that stays as it is <!-- note one -->", "{#new}\nA sentence that stays as it is <!-- note two -->", '<del>one</del><ins>two</ins>'];
         yield 'does not render' => ["{{ unknown_function('a', 1) }}", "{{ unknown_function('a', 2) }}", '<del>1</del><ins>2</ins>'];
     }
 
@@ -121,6 +132,32 @@ final class RevisionComparatorTest extends KernelTestCase
         self::assertNotContains(true, array_column($changes['sections'], 'folded'));
     }
 
+    public function testSettingsImageTextsAndLinksArePrintedInWords(): void
+    {
+        $html = $this->render(
+            "See [the map](https://a.tld)\n\n![The old hut](1.jpg)\n\n{{ startShowMore('<b>old') }}\n\n{.wide}\nText\n\n<div>",
+            "See #[the map](https://a.tld){target=\"_blank\"}\n\n![The new hut](1.jpg)\n\n{{ startShowMore('<i>new') }}\n\nText\n\n<div>",
+        );
+        $text = preg_replace('/\s+/', ' ', strip_tags($html));
+
+        self::assertStringContainsString('Link “the map” changed: https://a.tld https://a.tld (new tab) (obfuscated)', $text);
+        self::assertStringContainsString('Image text: The old hut The new hut', $text);
+        // Values are escaped, and a missing one is said.
+        self::assertStringContainsString('Start of group Changed Anchor: &lt;b&gt;old &lt;i&gt;new', $text);
+        self::assertStringContainsString('<del>&lt;b&gt;old</del>', $html);
+        self::assertStringContainsString('<ins>&lt;i&gt;new</ins>', $html);
+        self::assertStringContainsString('Class: wide Empty', $text);
+        // An unchanged block with nothing to show is only named.
+        self::assertStringContainsString('<p class="version-marker">Start of group</p>', $html);
+    }
+
+    public function testABlockAddedWholeDoesNotRepeatItsSettings(): void
+    {
+        $block = $this->blocks($this->compare(['mainContent' => ''], ['mainContent' => "```php\necho 1;\n```"]))[0];
+
+        self::assertSame(['added', []], [$block['type'], $block['settings']]);
+    }
+
     public function testComparingLeavesTheAdminContextAsItWas(): void
     {
         $context = self::getContainer()->get(RequestContext::class);
@@ -138,6 +175,25 @@ final class RevisionComparatorTest extends KernelTestCase
         self::assertSame('localhost.dev', $context->currentSite->getMainHost());
         self::assertSame($current, $context->currentPage);
         self::assertSame('fr', $locales->getLocale());
+    }
+
+    public function testARemovedGroupTellsItsSettingsWithoutCallingThemEmptied(): void
+    {
+        $html = $this->render("<div class=\"wide\">\n\none\n\n</div>", 'one');
+
+        self::assertStringContainsString('Class: <del>wide</del>', $html);
+        self::assertStringNotContainsString('Empty', $html);
+    }
+
+    private function render(string $before, string $after): string
+    {
+        $changes = $this->compare(['mainContent' => $before], ['mainContent' => $after]);
+        $twig = self::getContainer()->get(Environment::class);
+
+        return self::getContainer()->get(LocaleSwitcher::class)->runWithLocale('en', static fn (): string => $twig->render(
+            '@PushwordVersion/_changes.html.twig',
+            ['changes' => $changes, 'first' => false, 'restorable' => false],
+        ));
     }
 
     /**

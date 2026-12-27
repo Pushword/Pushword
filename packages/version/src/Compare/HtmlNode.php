@@ -31,7 +31,7 @@ final readonly class HtmlNode
         public string $attributes = '',
     ) {
         $this->signature = '' === $tag
-            ? implode('', array_map(static fn (HtmlToken $token): string => implode('.', $token->marks).'|'.$token->href.'|'.$token->key."\n", $tokens))
+            ? implode('', array_map(static fn (HtmlToken $token): string => implode('.', $token->marks).'|'.$token->href.'|'.$token->alt.'|'.$token->key."\n", $tokens))
             : '<'.$tag.$attributes.'>'.implode('', array_map(static fn (self $child): string => $child->signature, $children)).'</>';
         $this->text = '' === $tag
             ? implode('', array_map(static fn (HtmlToken $token): string => $token->key, $tokens))

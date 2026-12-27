@@ -15,6 +15,34 @@ use function Safe\preg_match_all;
  */
 final readonly class MarkdownBlock
 {
+    public const string DELIMITER = 'delimiter';
+
+    public const string GROUP_START = 'groupStart';
+
+    public const string GROUP_END = 'groupEnd';
+
+    private const array COMPONENTS = [
+        'attaches' => 'attaches',
+        'card_list' => 'cardList',
+        'endShowMore' => self::GROUP_END,
+        'gallery' => 'gallery',
+        'pages_list' => 'pagesList',
+        'quiz' => 'quiz',
+        'snippet' => 'snippet',
+        'startShowMore' => self::GROUP_START,
+        'video' => 'video',
+    ];
+
+    private const array SYNTAXES = [
+        self::DELIMITER => '/^(?:-{3,}|<!--break-->)$/',
+        self::GROUP_START => '/^(?:<div(?:\s+(?:id|class)="[^"]*")*\s*>|<!--start-show-more-->)$/',
+        self::GROUP_END => '/^(?:<\/div>|<!--end-show-more-->)$/',
+        'diagram' => '/^(?:`{3,}|~{3,})\s*mermaid\b/',
+        'image' => '/^(?:!\[[^\]]*\]\([^)]+\)|#?\[!\[[^\]]*\]\([^)]+\)\]\([^)]+\)(?:\{[^}]*\})?)$/',
+        'notice' => '/^>[ \t]*\[![a-zA-Z]/',
+        'quiz' => '/^\{%\s*quiz\s*%\}/',
+    ];
+
     private function __construct(
         public string $text,
         public int $start,
@@ -56,20 +84,38 @@ final readonly class MarkdownBlock
         return array_values(array_filter($blocks));
     }
 
+    /** Named after the block editor's tools, so a comparison speaks of the blocks an author inserted. */
     public function kind(): string
     {
-        $lines = explode("\n", $this->text);
-        if (isset($lines[1]) && MarkdownUtils::startWithAttribute($lines[0])) {
-            array_shift($lines);
+        [, $text] = $this->parts();
+        preg_match('/^\{\{\s*(?<name>\w+)\s*\(.*\}\}$/s', $text, $call);
+        $component = self::COMPONENTS[$call['name'] ?? ''] ?? null;
+        if (null !== $component) {
+            return $component;
         }
 
-        $text = ltrim(implode("\n", $lines));
+        foreach (self::SYNTAXES as $kind => $syntax) {
+            if (1 === preg_match($syntax, $text)) {
+                return $kind;
+            }
+        }
 
-        return match (true) {
-            1 === preg_match('/^\{\{\s*gallery\s*\(/', $text) => 'gallery',
-            str_starts_with($text, '![') => 'image',
-            default => MarkdownUtils::detectMarkdownBlockType($text),
-        };
+        return MarkdownUtils::detectMarkdownBlockType($text);
+    }
+
+    public function isGroupBoundary(): bool
+    {
+        return \in_array($this->kind(), [self::GROUP_START, self::GROUP_END], true);
+    }
+
+    /** @return array{string, string} the attributes line above the block, '' when there is none, and the block itself */
+    public function parts(): array
+    {
+        $lines = explode("\n", $this->text, 2);
+
+        return isset($lines[1]) && MarkdownUtils::startWithAttribute($lines[0])
+            ? [$lines[0], trim($lines[1])]
+            : ['', trim($this->text)];
     }
 
     private static function between(string $markdown, int $start, int $end): ?self
