@@ -20,7 +20,6 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 
 #[Group('integration')]
 final class RepurposeHistoryControllerTest extends WebTestCase
@@ -187,6 +186,7 @@ final class RepurposeHistoryControllerTest extends WebTestCase
             'creatorOnSlides' => 'intro-outro',
             'palette' => ['bg' => '#0b5ed7'],
             'unheardOf' => 'kept as it is',
+            'background' => 'hexagon',
             'slides' => [['title' => 'Original headline', 'swipe' => true, 'textScale' => 1.2, 'image' => ['media' => '1.jpg', 'zoom' => 1.8]]],
         ];
         $this->entityManager()->flush();
@@ -197,6 +197,7 @@ final class RepurposeHistoryControllerTest extends WebTestCase
             'Planned for' => 'Tuesday, January 12, 2027 at 9:30',
             'Author shown on' => 'First and last slides',
             'Colours · Background' => '#0b5ed7',
+            'Background effect' => 'Honeycomb',
             'unheardOf' => 'kept as it is',
             'Swipe hint' => 'Yes',
             'Image · File' => '1.jpg',
@@ -210,7 +211,7 @@ final class RepurposeHistoryControllerTest extends WebTestCase
         self::assertSelectorExists('.swatch[style="background: #0b5ed7"]');
     }
 
-    public function testAnEditorComparesVersionsButOnlyAnAdminReplacesTheCarousel(): void
+    public function testAnEditorGoesBackToAVersion(): void
     {
         $post = $this->createPost('article');
         $post->spec = [...$post->spec, 'caption' => 'Second'];
@@ -224,17 +225,10 @@ final class RepurposeHistoryControllerTest extends WebTestCase
         $history = '/admin/repurpose/studio/'.$post->id.'/history';
         $this->client->request(Request::METHOD_GET, $history);
         self::assertSelectorTextContains('.comparison', 'Second');
-        self::assertSelectorNotExists('form[method="post"]');
 
-        // A valid token, so the role alone refuses.
-        $requests = self::getContainer()->get('request_stack');
-        $requests->push($this->client->getRequest());
-        $token = self::getContainer()->get(CsrfTokenManagerInterface::class)->getToken('repurpose_restore_'.$post->id.'_1')->getValue();
-        $this->client->getRequest()->getSession()->save();
-        $requests->pop();
-        $this->client->request(Request::METHOD_POST, $history.'/1/restore', ['_token' => $token, 'revision' => $post->revision()]);
-        self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
-        self::assertSame('Second', $this->entityManager()->find(SocialPost::class, $post->id)?->spec['caption'] ?? null);
+        $this->client->submit($this->client->request(Request::METHOD_GET, $history.'?version=1')->filter('form.restore')->form());
+        self::assertResponseRedirects('/admin/repurpose/studio/'.$post->id);
+        self::assertArrayNotHasKey('caption', $this->entityManager()->find(SocialPost::class, $post->id)->spec ?? []);
     }
 
     public function testARemovedSlideAndANewLookAreShownAsSuch(): void

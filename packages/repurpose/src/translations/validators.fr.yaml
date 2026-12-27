@@ -17,7 +17,7 @@ repurpose:
   status:
     invalid: 'Le statut doit être « draft », « planned » ou « posted ».'
   plannedAt:
-    invalid: 'plannedAt doit être une date-heure valide.'
+    invalid: 'La date prévue doit être une date et une heure valides.'
   fontPairing:
     family:
       empty: 'Une association personnalisée a besoin d''une famille pour les titres et d''une pour le texte.'
@@ -36,7 +36,23 @@ repurpose:
     orientation:
       invalid: 'L''orientation du créateur doit être « horizontal » ou « vertical ».'
     onSlides:
-      invalid: 'creatorOnSlides doit être « all », « intro-outro », « first » ou « none ».'
+      invalid: 'L''affichage de l''auteur doit être « all », « intro-outro », « first » ou « none ».'
+    unknown:
+      brand: 'la signature du site, « %name% », s''affichera à la place'
+      message: 'Auteur « %creator% » inconnu : %byline%. Auteurs connus : %known%. Choisissez-en un, ou décrivez le vôtre dans le JSON : {name, role?, avatar?}.'
+      nobody: 'aucune signature ne s''affichera'
+      noneKnown: '(aucun)'
+  contrast:
+    advice:
+      darker: 'Choisissez une couleur de texte plus foncée.'
+      lighter: 'Choisissez une couleur de texte plus claire.'
+      lighterOrOverlay: 'Choisissez une couleur de texte plus claire, ou assombrissez l''image.'
+    background:
+      color: 'le fond %color%'
+      highlight: 'le surlignage %color%'
+      image: 'l''image « %media% » (assombrissement %overlay%)'
+      missingMedia: 'l''emplacement d''une image absente'
+    low: 'Texte %color% sur %background% : contraste estimé à %ratio%:1, sous le minimum de %min%:1 (WCAG AA, grand texte). Il risque d''être illisible. %advice%'
   counter:
     style:
       invalid: 'Le style du compteur doit être « none », « dots », « fraction » ou « bar ».'
@@ -56,7 +72,7 @@ repurpose:
       range: 'L''opacité du voile doit être entre 0 et 1.'
       noImage: 'Un voile ne s''applique qu''au-dessus d''une image ; cette slide n''en a pas.'
     textScale:
-      range: 'textScale doit être entre 0,5 et 2.'
+      range: 'L''échelle du texte doit être entre 0,5 et 2.'
     empty: 'Une slide doit afficher au moins un texte ou une image.'
   text:
     content:
@@ -72,7 +88,7 @@ repurpose:
     font:
       invalid: 'La police du texte doit être « body » ou « heading ».'
     box:
-      tooWide: 'La boîte de texte dépasse le bord droit : x + width doit rester ≤ 1.'
+      tooWide: 'Le bloc de texte dépasse le bord droit : réduisez sa largeur, ou déplacez-le vers la gauche.'
   image:
     media:
       empty: 'Une image de slide a besoin d''un nom de fichier média.'

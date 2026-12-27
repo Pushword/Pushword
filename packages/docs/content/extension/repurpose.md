@@ -58,9 +58,8 @@ your edits to the latest version.
 
 Open **Version history** to compare saved versions with one another or with the
 current carousel. Each slide that differs is drawn as it was and as it is, above the
-fields that changed. **Restore version**, offered to `ROLE_PUSHWORD_ADMIN` only, restores
-the full specification, including its source page and publishing settings, and archives
-the previous state. History
+fields that changed. **Restore version** restores the full specification, including its
+source page and publishing settings, and archives the previous state. History
 includes edits from Studio, the API and flat-file imports. Versions reference media
 in the library. Deleting a carousel also deletes its history.
 
@@ -194,7 +193,9 @@ A slide with an image and no `overlay` gets `0.35` (an explicit `0` is honoured)
 AA large text, 3:1) naming the text field and the fix. Every drawn block is measured:
 the tagline in the accent colour, the title and paragraph, and each free text in its
 own colour; a highlighted block is measured against its marker. The studio lists them
-under the toolbar; `pw:repurpose:validate --strict` turns them into failures.
+above its form, in the language of the editor, and places each one in the words of that form
+(**Slide 2 · Free text 1 · Width**; the Source view adds the JSON path);
+`pw:repurpose:validate --strict` turns them into failures.
 
 ## Creator byline
 

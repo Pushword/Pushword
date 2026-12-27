@@ -10,6 +10,7 @@ use Pushword\Repurpose\Repository\SocialPostRepository;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 final readonly class CarouselLiveEditing
 {
@@ -18,6 +19,7 @@ final readonly class CarouselLiveEditing
         private SocialPostRepository $posts,
         private CarouselFactory $factory,
         private ValidatorInterface $validator,
+        private TranslatorInterface $translator,
     ) {
     }
 
@@ -38,16 +40,16 @@ final readonly class CarouselLiveEditing
     {
         $spec = json_decode($content, true);
         if (! \is_array($spec) || array_is_list($spec)) {
-            return [['path' => '', 'message' => 'Expected a JSON carousel spec.']];
+            return [['path' => '', 'message' => $this->translator->trans('repurposeStudioSpecExpected')]];
         }
 
         /** @var array<string, mixed> $spec */
         if (($spec['network'] ?? null) !== $post->network) {
-            return [['path' => 'network', 'message' => 'Use the network switcher to change the carousel network.']];
+            return [['path' => 'network', 'message' => $this->translator->trans('repurposeStudioNetworkFixed')]];
         }
 
         if (! \is_string($spec['page'] ?? null) || '' === $spec['page']) {
-            return [['path' => 'page', 'message' => 'Select a source page or detach the carousel in the Studio.']];
+            return [['path' => 'page', 'message' => $this->translator->trans('repurposeStudioPageMissing')]];
         }
 
         $violations = [];
@@ -61,7 +63,7 @@ final readonly class CarouselLiveEditing
 
         $existing = $this->posts->findOneByKey($post->host, $spec['page'], $post->network);
         if ($existing instanceof SocialPost && $existing->id !== $post->id) {
-            return [['path' => 'page', 'message' => 'A carousel already exists for this page on this network.']];
+            return [['path' => 'page', 'message' => $this->translator->trans('repurposeStudioPageConflict')]];
         }
 
         if ($post->spec !== $spec) {

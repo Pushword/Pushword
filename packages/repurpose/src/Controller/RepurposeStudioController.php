@@ -42,6 +42,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * The carousel studio: renders a stored SocialPost's deck to inlined SVG slides
@@ -69,6 +70,7 @@ final class RepurposeStudioController extends AbstractController
         private readonly SiteRegistry $siteRegistry,
         private readonly MediaRepository $mediaRepository,
         private readonly FontInstaller $fontInstaller,
+        private readonly TranslatorInterface $translator,
     ) {
     }
 
@@ -144,7 +146,7 @@ final class RepurposeStudioController extends AbstractController
     public function create(Request $request): Response
     {
         if (! $request->isMethod('POST')) {
-            return $this->renderConfirmation('Create a carousel', 'Create a standalone carousel draft?', 'Create carousel', 'repurpose_create');
+            return $this->renderConfirmation('Carousel', 'repurpose_create');
         }
 
         if (! $this->isCsrfTokenValid('repurpose_create', $request->request->getString('_csrf_token'))) {
@@ -158,7 +160,7 @@ final class RepurposeStudioController extends AbstractController
             'network' => 'linkedin',
             'format' => 'linkedin-4-5',
             'status' => 'draft',
-            'slides' => [['layout' => 'center', 'align' => 'center', 'title' => 'New carousel']],
+            'slides' => [['layout' => 'center', 'align' => 'center', 'title' => $this->translator->trans('repurposeStudioNewCarousel')]],
         ];
 
         $this->entityManager->persist($post);
@@ -194,19 +196,18 @@ final class RepurposeStudioController extends AbstractController
 
         $csrfId = 'repurpose_network_'.$id.'_'.$network;
         if (! $request->isMethod('POST')) {
-            $label = NetworkRegistry::NETWORKS[$network]['label'];
             $note = match ($network) {
-                'x' => ' Only the first four images are copied. Review the caption in X before publishing.',
-                'youtube', 'tiktok' => ' The slides use the vertical format. Any attached video is kept as is.',
-                default => '',
+                'x' => 'X',
+                'youtube', 'tiktok' => 'Vertical',
+                default => null,
             };
 
             return $this->renderConfirmation(
-                'Create a '.$label.' version',
-                'Create a separate '.$label.' version from this post?'.$note,
-                'Create version',
+                'Network',
                 $csrfId,
                 $this->generateUrl('repurpose_studio', ['id' => $id]),
+                ['%network%' => NetworkRegistry::NETWORKS[$network]['label']],
+                $note,
             );
         }
 
@@ -332,7 +333,7 @@ final class RepurposeStudioController extends AbstractController
 
     private function pageConflict(): JsonResponse
     {
-        return new JsonResponse(['violations' => [['path' => 'page', 'message' => 'A carousel already exists for this page on this network.']]], Response::HTTP_UNPROCESSABLE_ENTITY);
+        return new JsonResponse(['violations' => [['path' => 'page', 'message' => $this->translator->trans('repurposeStudioPageConflict')]]], Response::HTTP_UNPROCESSABLE_ENTITY);
     }
 
     /**
@@ -378,14 +379,17 @@ final class RepurposeStudioController extends AbstractController
         ]);
     }
 
-    private function renderConfirmation(string $title, string $message, string $button, string $csrfId, string $cancelUrl = '/admin'): Response
+    /** @param array<string, string> $parameters */
+    private function renderConfirmation(string $action, string $csrfId, string $cancelUrl = '/admin', array $parameters = [], ?string $note = null): Response
     {
+        $key = 'repurposeConfirmation'.$action;
+
         return $this->render('@PushwordRepurpose/action_confirmation.html.twig', [
-            'button' => $button,
+            'button' => $this->translator->trans($key.'Button'),
             'cancelUrl' => $cancelUrl,
             'csrfId' => $csrfId,
-            'message' => $message,
-            'title' => $title,
+            'message' => $this->translator->trans($key, $parameters).(null === $note ? '' : ' '.$this->translator->trans($key.$note)),
+            'title' => $this->translator->trans($key.'Title', $parameters),
         ]);
     }
 
@@ -427,7 +431,7 @@ final class RepurposeStudioController extends AbstractController
 
         if (! $this->videoBuilder->available()) {
             return new JsonResponse([
-                'error' => 'Video export needs ffmpeg on the server. Install it (e.g. `apt install ffmpeg`, `brew install ffmpeg`) or set repurpose.ffmpeg_binary, then retry — the .zip and .svg exports work without it.',
+                'error' => $this->translator->trans('repurposeStudioFfmpegMissing'),
             ], Response::HTTP_SERVICE_UNAVAILABLE);
         }
 
@@ -436,9 +440,9 @@ final class RepurposeStudioController extends AbstractController
         try {
             $mp4 = $this->videoBuilder->build($pngs, $this->formats->width($format), $this->formats->height($format), $carousel->audio);
         } catch (AudioAssetException $audioAssetException) {
-            return new JsonResponse(['violations' => [['path' => $audioAssetException->path, 'message' => $audioAssetException->getMessage()]]], Response::HTTP_UNPROCESSABLE_ENTITY);
+            return new JsonResponse(['violations' => [['path' => $audioAssetException->path, 'message' => $this->translator->trans('repurposeStudioAudioUnusable')]]], Response::HTTP_UNPROCESSABLE_ENTITY);
         } catch (RuntimeException $runtimeException) {
-            return new JsonResponse(['error' => 'The video could not be encoded: '.$runtimeException->getMessage()], Response::HTTP_INTERNAL_SERVER_ERROR);
+            return new JsonResponse(['error' => $this->translator->trans('repurposeStudioVideoFailed', ['%error%' => $runtimeException->getMessage()])], Response::HTTP_INTERNAL_SERVER_ERROR);
         }
 
         return new Response($mp4, Response::HTTP_OK, [
@@ -696,7 +700,7 @@ final class RepurposeStudioController extends AbstractController
         foreach (BackgroundEffectRegistry::EFFECTS as $key => $effect) {
             $effects[] = [
                 'key' => $key,
-                'label' => $effect['label'],
+                'label' => $this->translator->trans('repurposeEffect'.ucfirst($key)),
                 'category' => $effect['category'],
                 'preview' => $this->renderer->effectPreview($key),
             ];

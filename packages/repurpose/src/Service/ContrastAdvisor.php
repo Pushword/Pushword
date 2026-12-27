@@ -8,6 +8,7 @@ use Pushword\Repurpose\Model\Carousel;
 use Pushword\Repurpose\Model\Palette;
 use Pushword\Repurpose\Model\Slide;
 use Pushword\Repurpose\Model\SlideImage;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * Flags text blocks — tagline, title, paragraph and each free text — that are
@@ -30,6 +31,7 @@ final readonly class ContrastAdvisor
 
     public function __construct(
         private MediaResolver $media,
+        private TranslatorInterface $translator,
     ) {
     }
 
@@ -50,7 +52,7 @@ final readonly class ContrastAdvisor
                 // A highlight marker is a flat rect painted right behind its text.
                 $message = null === $highlight
                     ? $this->warning($color, $bgLum, $bgLabel, $slide->hasImage())
-                    : $this->warning($color, $this->hexLuminance($highlight), \sprintf('highlight %s', $highlight), false);
+                    : $this->warning($color, $this->hexLuminance($highlight), $this->trans('background.highlight', ['%color%' => $highlight]), false);
                 if (null !== $message) {
                     $warnings[] = ['path' => \sprintf('slides[%d].%s', $index, $field), 'message' => $message];
                 }
@@ -107,15 +109,17 @@ final readonly class ContrastAdvisor
         // black, and vice versa ((bg+0.05)² = 0.0525 is the crossover).
         $suggestLighter = $bgLum < 0.179;
 
-        return \sprintf(
-            'Text %s over %s: estimated contrast %.1f:1, below %.0f:1 (WCAG AA large text) — likely unreadable. Use a %s text colour%s.',
-            $text,
-            $bgLabel,
-            $ratio,
-            self::MIN_RATIO,
-            $suggestLighter ? 'lighter' : 'darker',
-            $overImage && $suggestLighter ? ', or raise the overlay' : '',
-        );
+        return $this->trans('low', [
+            '%color%' => $text,
+            '%background%' => $bgLabel,
+            '%ratio%' => \sprintf('%.1F', $ratio),
+            '%min%' => \sprintf('%.0F', self::MIN_RATIO),
+            '%advice%' => $this->trans('advice.'.match (true) {
+                ! $suggestLighter => 'darker',
+                $overImage => 'lighterOrOverlay',
+                default => 'lighter',
+            }),
+        ]);
     }
 
     /**
@@ -129,20 +133,20 @@ final readonly class ContrastAdvisor
         if (! $image instanceof SlideImage) {
             $bg = $this->color($carousel, $slide, static fn (Palette $p): ?string => $p->bg) ?? SlideRenderer::DEFAULT_BG;
 
-            return [$this->hexLuminance($bg), \sprintf('background %s', $bg)];
+            return [$this->hexLuminance($bg), $this->trans('background.color', ['%color%' => $bg])];
         }
 
         $path = $this->media->derivativePath($image->media, 'md');
         $imageLum = null === $path ? null : $this->meanLuminance($path);
         if (null === $imageLum) {
             // Missing media renders as the flat placeholder, without overlay.
-            return [$this->hexLuminance(SlideRenderer::MISSING_MEDIA_BG), 'the missing-media placeholder'];
+            return [$this->hexLuminance(SlideRenderer::MISSING_MEDIA_BG), $this->trans('background.missingMedia')];
         }
 
         // The overlay is black at `overlay` opacity, composited over the image.
         return [
             $imageLum * (1.0 - $slide->overlay),
-            \sprintf('the image "%s" (overlay %s)', $image->media, round($slide->overlay, 2)),
+            $this->trans('background.image', ['%media%' => $image->media, '%overlay%' => (string) round($slide->overlay, 2)]),
         ];
     }
 
@@ -224,5 +228,11 @@ final readonly class ContrastAdvisor
     private function ratio(float $a, float $b): float
     {
         return (max($a, $b) + 0.05) / (min($a, $b) + 0.05);
+    }
+
+    /** @param array<string, string> $parameters */
+    private function trans(string $key, array $parameters = []): string
+    {
+        return $this->translator->trans('repurpose.contrast.'.$key, $parameters, 'validators');
     }
 }

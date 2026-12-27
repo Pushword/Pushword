@@ -5,15 +5,16 @@ declare(strict_types=1);
 namespace Pushword\Repurpose\Tests\Service;
 
 use PHPUnit\Framework\Attributes\Group;
-use PHPUnit\Framework\TestCase;
 use Pushword\Repurpose\Model\Carousel;
 use Pushword\Repurpose\Model\Creator;
 use Pushword\Repurpose\Service\CarouselFactory;
 use Pushword\Repurpose\Service\CreatorAdvisor;
 use Pushword\Repurpose\Service\CreatorResolverInterface;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[Group('integration')]
-final class CreatorAdvisorTest extends TestCase
+final class CreatorAdvisorTest extends KernelTestCase
 {
     /**
      * @param array<string, string> $known
@@ -39,7 +40,7 @@ final class CreatorAdvisorTest extends TestCase
             {
                 return $this->known;
             }
-        });
+        }, self::getContainer()->get(TranslatorInterface::class));
     }
 
     /**

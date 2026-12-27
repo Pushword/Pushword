@@ -6,6 +6,7 @@ namespace Pushword\Repurpose\Tests\Model;
 
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
+use Pushword\Repurpose\Service\BackgroundEffectRegistry;
 use Symfony\Component\Yaml\Yaml;
 
 /** The history names a field with these words, so one added to the schema needs its own. */
@@ -13,8 +14,11 @@ final class SpecWordingTest extends TestCase
 {
     private const string SOURCE = __DIR__.'/../../src/';
 
-    /** Shown as the studio shows them: a pattern, a network and a format go by their own name. */
-    private const array OWN_NAMES = ['background', 'format', 'network', 'template'];
+    /** Shown as the studio shows them: a network and a format go by their own name. */
+    private const array OWN_NAMES = ['format', 'network', 'template'];
+
+    /** Values that do not read the same from one field to the next. */
+    private const array PREFIXES = ['background' => 'repurposeEffect', 'status' => 'repurposeStatus'];
 
     #[TestWith(['en'])]
     #[TestWith(['fr'])]
@@ -30,12 +34,26 @@ final class SpecWordingTest extends TestCase
             }
 
             foreach (\in_array($field, self::OWN_NAMES, true) ? [] : $values as $value) {
-                $keys[] = ('status' === $field ? 'repurposeStatus' : 'repurposeWord').str_replace(' ', '', ucwords(str_replace('-', ' ', $value)));
+                $keys[] = (self::PREFIXES[$field] ?? 'repurposeWord').str_replace(' ', '', ucwords(str_replace('-', ' ', $value)));
             }
+        }
+
+        foreach (BackgroundEffectRegistry::EFFECTS as $effect) {
+            $keys[] = 'repurposeEffectCategory'.str_replace(' & ', '', $effect['category']);
         }
 
         self::assertContains('repurposeWordIntroOutro', $keys);
         self::assertSame([], array_values(array_filter($keys, static fn (string $key): bool => '' === ($words[$key] ?? ''))));
+    }
+
+    /** The studio places an issue with these, whatever field it is on. */
+    public function testTheStudioIsGivenEveryFieldOfACarousel(): void
+    {
+        $studio = (string) file_get_contents(self::SOURCE.'templates/studio.html.twig');
+        self::assertSame(1, preg_match('/^    fields: \[(.+)\]$/m', $studio, $matches));
+        self::assertGreaterThan(50, preg_match_all("/'(\w+)'/", $matches[1], $names));
+
+        self::assertSame([], array_values(array_diff(array_keys($this->fields()), ['slides'], $names[1])));
     }
 
     /** @return array<string, list<string>> each field of the schema => the values it offers */

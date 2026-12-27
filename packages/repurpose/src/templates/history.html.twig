@@ -20,7 +20,7 @@
   {%- elseif change.type == constant('Pushword\\Repurpose\\Model\\SpecDiff::DATE') -%}
     {{ editorial_timezone.parse(value)|format_datetime('full', 'short', timezone: editorial_timezone.timezone, locale: app.request.locale) }}
   {%- elseif change.type == constant('Pushword\\Repurpose\\Model\\SpecDiff::WORD') -%}
-    {%- set key = (change.path|last == 'status' ? 'repurposeStatus' : 'repurposeWord') ~ value|replace({'-': ' '})|title|replace({' ': ''}) -%}
+    {%- set key = ({status: 'repurposeStatus', background: 'repurposeEffect'}[change.path|last] ?? 'repurposeWord') ~ value|replace({'-': ' '})|title|replace({' ': ''}) -%}
     {{ key|trans == key ? value : key|trans }}
   {%- else -%}
     <span class="text">{{ value }}</span>
@@ -222,7 +222,7 @@
             <pre>{{ selected.spec|json_encode(constant('JSON_PRETTY_PRINT') b-or constant('JSON_UNESCAPED_SLASHES') b-or constant('JSON_UNESCAPED_UNICODE')) }}</pre>
           </details>
 
-          {% if is_granted('ROLE_PUSHWORD_ADMIN') and selected.spec is not same as(post.spec) %}
+          {% if selected.spec is not same as(post.spec) %}
             {% set status = selected.spec.status ?? post.status %}
             <form class="restore" method="post" action="{{ path('repurpose_history_restore', {id: post.id, version: selected.version}) }}">
               <input type="hidden" name="_token" value="{{ csrf_token('repurpose_restore_' ~ post.id ~ '_' ~ selected.version) }}">

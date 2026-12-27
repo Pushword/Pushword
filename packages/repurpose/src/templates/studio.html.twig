@@ -1,6 +1,6 @@
 {% import '@Pushword/component/context_help.html.twig' as contextHelp %}
 <!doctype html>
-<html lang="en">
+<html lang="{{ app.request.locale|replace({_: '-'}) }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -171,7 +171,7 @@
     .deck-fields { display: flex; flex-direction: column; gap: 1rem; }
     .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
     .field { display: flex; flex-direction: column; gap: .28rem; min-width: 0; }
-    .field > label { font-size: .8125rem; line-height: 1.4; color: var(--muted-2); display: flex; justify-content: space-between; gap: .5rem; }
+    .field > label, .field > .pw-help-label > label { font-size: .8125rem; line-height: 1.4; color: var(--muted-2); display: flex; justify-content: space-between; gap: .5rem; }
     .field > label .val { color: var(--muted); font-variant-numeric: tabular-nums; }
     .field.full { grid-column: 1 / -1; }
 
@@ -315,7 +315,7 @@
     .color-pop__top { display: flex; align-items: center; gap: .45rem; }
     .color-pop__top .sw { width: 1.7rem; height: 1.7rem; }
     .color-pop__top input[type=text] { padding: .3rem .45rem; font-family: ui-monospace, monospace; font-size: .76rem; }
-    .color-pop__native { width: 2rem; height: 2rem; flex: 0 0 auto; padding: 2px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--field); cursor: pointer; }
+    .color-pop__top .color-pop__native { width: 2rem; height: 2rem; flex: 0 0 auto; padding: 2px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--field); cursor: pointer; }
     .color-pop__clear { font-size: .68rem; color: var(--muted); background: none; border: 0; cursor: pointer; text-align: left; padding: 0; }
     .color-pop__clear:hover { color: var(--accent); }
     .tw-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; max-height: 11rem; overflow-y: auto; }
@@ -398,6 +398,35 @@
 </head>
 <body x-data="repurposeStudio()" @compositionstart="draftComposition(true)" @compositionend="draftComposition(false)" x-on:focus.window="checkRevision()" x-on:visibilitychange.document="checkRevision()" @keydown.window="editorKey($event)" @beforeinput="draftHistory($event)">
   {% set site = apps.findByHost(post.host) %}
+  {# What the script says. Names a field or a value goes by are those of the history. #}
+  {% set messages = {
+    audioChooseMusic: 'repurposeAudioChooseMusic'|trans,
+    audioChooseVoice: 'repurposeAudioChooseVoice'|trans,
+    audioConfigured: 'repurposeAudioConfigured'|trans,
+    audioDuckingHint: 'repurposeAudioDuckingHint'|trans,
+    audioDuckingNeedsTracks: 'repurposeAudioDuckingNeedsTracks'|trans,
+    audioEmpty: 'repurposeAudioEmpty'|trans,
+    audioExport: 'repurposeAudioExport'|trans,
+    audioInvalid: 'repurposeAudioInvalid'|trans,
+    audioReplace: 'repurposeAudioReplace'|trans,
+    audioTitle: 'repurposeAudioTitle'|trans,
+    canvasImageChoose: 'repurposeCanvasImageChoose'|trans,
+    canvasSlide: 'repurposeCanvasSlide'|trans,
+    canvasTextLabel: 'repurposeCanvasTextLabel'|trans,
+    videoInvalid: 'repurposeVideoInvalid'|trans,
+    videoTitle: 'repurposeVideoTitle'|trans,
+    canvasActions: ['convertText', 'copyText', 'cropImage', 'duplicateSlide', 'duplicateText', 'freeImageLayout', 'insertSlide', 'pasteHere', 'removeText', 'replaceImage', 'textHere', 'textSettings']
+      |reduce((all, name) => all|merge({(name): ('repurposeCanvas' ~ name|first|upper ~ name|slice(1))|trans}), {}),
+    effectTabs: ['All', 'Basic', 'Dots & Lines', 'Geometric', 'Playful', 'Textures']
+      |reduce((all, name) => all|merge({(name): ('repurposeEffectCategory' ~ name|replace({' & ': ''}))|trans}), {}),
+    fields: ['accent', 'align', 'audio', 'avatar', 'background', 'bg', 'body', 'caption', 'color', 'content', 'counter', 'creator', 'creatorOnSlides', 'creatorOrientation', 'ducking', 'fadeIn', 'fadeOut', 'focusX', 'focusY', 'font', 'fontPairing', 'format', 'hashtags', 'heading', 'height', 'highlight', 'image', 'imageLayout', 'images', 'layout', 'media', 'music', 'name', 'network', 'overlay', 'page', 'palette', 'paragraph', 'plannedAt', 'role', 'size', 'status', 'style', 'swipe', 'tagline', 'template', 'text', 'texts', 'textScale', 'title', 'type', 'video', 'voice', 'volume', 'width', 'x', 'y', 'zoom']
+      |reduce((all, name) => all|merge({(name): ('repurposeField' ~ name|first|upper ~ name|slice(1))|trans}), {json: 'JSON', slides: 'repurposePreviewSlides'|trans}),
+    words: ['all', 'bar', 'body', 'bottom', 'center', 'dots', 'first', 'fraction', 'heading', 'horizontal', 'intro-outro', 'left', 'none', 'right', 'top', 'vertical']
+      |reduce((all, name) => all|merge({(name): ('repurposeWord' ~ name|replace({'-': ' '})|title|replace({' ': ''}))|trans}), {
+        draft: 'repurposeStatusDraft'|trans, planned: 'repurposeStatusPlanned'|trans, posted: 'repurposeStatusPosted'|trans,
+      }),
+  }|merge(['contrast', 'contrastFail', 'contrastLarge', 'contrastPass', 'creatorInline', 'creatorUnknown', 'downloaded', 'effectInherit', 'effectInherited', 'exportFailed', 'exportSvg', 'exportVideo', 'exportZip', 'ffmpegRequired', 'inSync', 'inherit', 'invalidJson', 'issues', 'issuesNotSaved', 'newSlide', 'notSaved', 'pin', 'pinFailed', 'pinned', 'preparing', 'previewFailed', 'previewLive', 'rendering', 'save', 'saveFailed', 'saved', 'saving', 'slideMove', 'slideRemove', 'standalone', 'switchNetwork', 'untitled']
+    |reduce((all, name) => all|merge({(name): ('repurposeStudio' ~ name|first|upper ~ name|slice(1))|trans}), {})) %}
   <script>
     window.RP_STUDIO = {
       spec: {{ specJs|raw }},
@@ -409,27 +438,7 @@
       slideLimit: {{ slideLimit|json_encode|raw }},
       slides: {{ slidesJs|raw }},
       video: {{ videoJs|raw }},
-      messages: {
-        audioChooseMusic: {{ 'repurposeAudioChooseMusic'|trans|json_encode(constant('JSON_HEX_APOS') b-or constant('JSON_HEX_QUOT'))|raw }},
-        audioChooseVoice: {{ 'repurposeAudioChooseVoice'|trans|json_encode(constant('JSON_HEX_APOS') b-or constant('JSON_HEX_QUOT'))|raw }},
-        audioConfigured: {{ 'repurposeAudioConfigured'|trans|json_encode(constant('JSON_HEX_APOS') b-or constant('JSON_HEX_QUOT'))|raw }},
-        audioDuckingHint: {{ 'repurposeAudioDuckingHint'|trans|json_encode(constant('JSON_HEX_APOS') b-or constant('JSON_HEX_QUOT'))|raw }},
-        audioDuckingNeedsTracks: {{ 'repurposeAudioDuckingNeedsTracks'|trans|json_encode(constant('JSON_HEX_APOS') b-or constant('JSON_HEX_QUOT'))|raw }},
-        audioEmpty: {{ 'repurposeAudioEmpty'|trans|json_encode(constant('JSON_HEX_APOS') b-or constant('JSON_HEX_QUOT'))|raw }},
-        audioExport: {{ 'repurposeAudioExport'|trans|json_encode(constant('JSON_HEX_APOS') b-or constant('JSON_HEX_QUOT'))|raw }},
-        audioReplace: {{ 'repurposeAudioReplace'|trans|json_encode(constant('JSON_HEX_APOS') b-or constant('JSON_HEX_QUOT'))|raw }},
-        audioTitle: {{ 'repurposeAudioTitle'|trans|json_encode(constant('JSON_HEX_APOS') b-or constant('JSON_HEX_QUOT'))|raw }},
-        audioInvalid: {{ 'repurposeAudioInvalid'|trans|json_encode(constant('JSON_HEX_APOS') b-or constant('JSON_HEX_QUOT'))|raw }},
-        videoTitle: {{ 'repurposeVideoTitle'|trans|json_encode(constant('JSON_HEX_APOS') b-or constant('JSON_HEX_QUOT'))|raw }},
-        videoInvalid: {{ 'repurposeVideoInvalid'|trans|json_encode(constant('JSON_HEX_APOS') b-or constant('JSON_HEX_QUOT'))|raw }},
-        canvasSlide: {{ 'repurposeCanvasSlide'|trans|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_APOS') b-or constant('JSON_HEX_QUOT'))|raw }},
-        canvasTextLabel: {{ 'repurposeCanvasTextLabel'|trans|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_APOS') b-or constant('JSON_HEX_QUOT'))|raw }},
-        canvasActions: {
-          {% for action in ['convertText', 'copyText', 'cropImage', 'duplicateSlide', 'duplicateText', 'freeImageLayout', 'insertSlide', 'pasteHere', 'removeText', 'replaceImage', 'textHere', 'textSettings'] %}
-            {{ action }}: {{ ('repurposeCanvas' ~ action|first|upper ~ action|slice(1))|trans|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_APOS') b-or constant('JSON_HEX_QUOT'))|raw }},
-          {% endfor %}
-        }
-      },
+      messages: {{ messages|json_encode(constant('JSON_HEX_TAG'))|raw }},
       vocab: {{ vocabJs|raw }},
       backgroundEffects: {{ backgroundEffectsJs|raw }},
       network: {{ carousel.network|json_encode|raw }},
@@ -453,24 +462,24 @@
 
   <header x-bind:class="{ 'has-sync-notice': syncState || recovery }">
     <div class="studio-context">
-      <a class="back" href="{{ backUrl }}">← Back</a>
+      <a class="back" href="{{ backUrl }}">← {{ 'repurposeStudioBack'|trans }}</a>
       <h1>Repurpose Studio</h1>
       <span class="crumbs"><span x-text="pageLabel"></span> · <span x-text="vocab.networkLabels[network]"></span></span>
-      <span class="badge" :class="spec.status" x-text="spec.status"></span>
+      <span class="badge" :class="spec.status" x-text="word(spec.status)"></span>
     </div>
     <div class="studio-actions">
-      <div class="toggle" role="group" aria-label="Editor view">
-        <button type="button" :class="view === 'visual' && 'on'" aria-pressed="true" :aria-pressed="view === 'visual'" aria-controls="rp-visual-editor" @click="setView('visual')">Visual</button>
-        <button type="button" :class="view === 'source' && 'on'" aria-pressed="false" :aria-pressed="view === 'source'" aria-controls="rp-source-editor" @click="setView('source')">Source</button>
+      <div class="toggle" role="group" aria-label="{{ 'repurposeStudioView'|trans }}">
+        <button type="button" :class="view === 'visual' && 'on'" aria-pressed="true" :aria-pressed="view === 'visual'" aria-controls="rp-visual-editor" @click="setView('visual')">{{ 'repurposeStudioVisual'|trans }}</button>
+        <button type="button" :class="view === 'source' && 'on'" aria-pressed="false" :aria-pressed="view === 'source'" aria-controls="rp-source-editor" @click="setView('source')">{{ 'repurposeStudioSource'|trans }}</button>
       </div>
       <details class="studio-exports" @click.outside="$el.open = false" @keydown.escape="if ($el.open) { $el.open = false; $el.querySelector('summary').focus() }">
         <summary class="btn">{{ 'repurposeExport'|trans }} ▾</summary>
         <div class="export-menu">
           <a class="btn" x-show="video" x-cloak :href="video ? video.url : null" download>{{ 'repurposeVideoDownload'|trans }}</a>
-          <button class="btn" type="button" @click="exportZip()" :disabled="exporting" x-text="exportLabel">Export .zip</button>
-          <button class="btn" type="button" @click="exportSvg()" :disabled="exportingSvg" x-text="exportSvgLabel">Export .svg</button>
-          <button class="btn" type="button" @click="exportVideo()" :disabled="exportingVideo" x-text="exportVideoLabel">Slideshow .mp4</button>
-          <button class="btn" type="button" x-show="network === 'pinterest'" x-cloak @click="pinToPinterest()" :disabled="pinning" x-text="pinLabel">📌 Pin to Pinterest</button>
+          <button class="btn" type="button" @click="exportZip()" :disabled="exporting" x-text="exportLabel">{{ 'repurposeStudioExportZip'|trans }}</button>
+          <button class="btn" type="button" @click="exportSvg()" :disabled="exportingSvg" x-text="exportSvgLabel">{{ 'repurposeStudioExportSvg'|trans }}</button>
+          <button class="btn" type="button" @click="exportVideo()" :disabled="exportingVideo" x-text="exportVideoLabel">{{ 'repurposeStudioExportVideo'|trans }}</button>
+          <button class="btn" type="button" x-show="network === 'pinterest'" x-cloak @click="pinToPinterest()" :disabled="pinning" x-text="pinLabel">{{ 'repurposeStudioPin'|trans }}</button>
         </div>
       </details>
       <a class="btn" href="{{ path('repurpose_history_index', {id: post.id}) }}" target="_blank" rel="noopener" aria-label="{{ 'repurposeHistoryOpen'|trans }}">{{ 'repurposeHistory'|trans }}</a>
@@ -488,7 +497,7 @@
       </span>
       {% endif %}
       <button class="btn primary studio-save" type="button" aria-keyshortcuts="Control+S Meta+S" title="Ctrl+S / ⌘S"
-              x-show="!draftActive" @click="save()" :disabled="saving || syncState !== ''" x-text="saveLabel">Save</button>
+              x-show="!draftActive" @click="save()" :disabled="saving || syncState !== ''" x-text="saveLabel">{{ 'repurposeStudioSave'|trans }}</button>
     </div>
     <div class="notice studio-sync" x-show="recovery" x-cloak>
       <span role="status">{{ 'repurposeRecoveryAvailable'|trans }}</span>
@@ -589,9 +598,9 @@
           </template>
         </div>
         <p class="deck-note">
-          <span x-text="deckNote">Slides at {{ feedWidth }}px — the typical {{ carousel.network }} mobile feed width.</span>
-          {{ contextHelp.help('Preview zoom', 'repurposeHelpPreview'|trans) }}
-          <input type="range" min="0.5" max="3" step="0.05" x-model.number="zoom" aria-label="Preview zoom" title="Preview zoom (or Ctrl+scroll over the deck) — inspection only, 100% is the real feed size">
+          <span x-text="deckNote">{{ 'repurposeStudioFeedWidth'|trans({'%width%': feedWidth, '%network%': carousel.network}) }}</span>
+          {{ contextHelp.help('repurposeStudioZoom'|trans, 'repurposeHelpPreview'|trans) }}
+          <input type="range" min="0.5" max="3" step="0.05" x-model.number="zoom" aria-label="{{ 'repurposeStudioZoom'|trans }}" title="{{ 'repurposeStudioZoomHint'|trans }}">
           <button type="button" class="btn-xs" x-show="1 !== zoom" x-cloak @click="zoom = 1">100&nbsp;%</button>
         </p>
         <div class="selection-actions" x-show="canvasEditing && textSelection && !textPop.open" x-cloak>
@@ -629,29 +638,29 @@
         </section>
       {% endif %}
       <div class="panel-head">
-        <strong style="font-size:.8rem;">Editor</strong>
+        <strong style="font-size:.8rem;">{{ 'repurposeStudioEditor'|trans }}</strong>
         <span class="live" :class="live.state" x-text="live.text"></span>
       </div>
 
       <div class="notice" x-show="notice" x-cloak>
         <span x-text="notice"></span>
-        <button type="button" class="icon-btn" @click="notice = ''" aria-label="Dismiss">✕</button>
+        <button type="button" class="icon-btn" @click="notice = ''" aria-label="{{ 'repurposeListClose'|trans }}">✕</button>
       </div>
 
       <ul class="violations" x-show="violations.length" x-cloak>
         <template x-for="(v, i) in violations" :key="i">
-          <li><code x-text="v.path || 'spec'"></code> — <span x-text="v.message"></span></li>
+          <li><template x-if="v.path"><span><strong x-text="placeOf(v.path)"></strong> <code x-show="view === 'source'" x-text="v.path"></code> — </span></template><span x-text="v.message"></span></li>
         </template>
       </ul>
 
-      <ul class="violations warnings" x-show="warnings.length" x-cloak aria-label="Warnings">
+      <ul class="violations warnings" x-show="warnings.length" x-cloak aria-label="{{ 'repurposeStudioWarnings'|trans }}">
         <template x-for="(w, i) in warnings" :key="i">
-          <li><code x-text="w.path"></code> — <span x-text="w.message"></span></li>
+          <li><strong x-text="placeOf(w.path)"></strong> <code x-show="view === 'source'" x-text="w.path"></code> — <span x-text="w.message"></span></li>
         </template>
       </ul>
 
       {# ---------- VISUAL EDITOR ---------- #}
-      <div id="rp-visual-editor" role="region" aria-label="Visual editor" x-show="view === 'visual'" style="display:flex;flex-direction:column;gap:1rem;">
+      <div id="rp-visual-editor" role="region" aria-label="{{ 'repurposeStudioVisualEditor'|trans }}" x-show="view === 'visual'" style="display:flex;flex-direction:column;gap:1rem;">
         <section class="group">
           <details class="audio-panel" id="rp-audio-fields" x-init="$el.open = !!(spec.audio.voice.media || spec.audio.music.media)">
             <summary class="group-head audio-summary">
@@ -714,7 +723,7 @@
         <section class="group" :class="{ 'open': deckOpen }">
           <button type="button" class="group-head" @click="toggleDeck()" :aria-expanded="deckOpen" aria-controls="rp-deck-fields">
             <span class="chev" aria-hidden="true" x-text="deckOpen ? '▾' : '▸'"></span>
-            <span class="group-title">Deck</span>
+            <span class="group-title">{{ 'repurposeStudioDeck'|trans }}</span>
           </button>
           <div id="rp-deck-fields" x-show="deckOpen" x-cloak class="deck-fields">
             <div class="grid2">
@@ -728,121 +737,121 @@
                 </div>
               </div>
               <div class="field full" x-id="['field']">
-                <label :for="$id('field')">Page <span class="val" x-show="isStandalone" x-cloak>standalone — not linked</span></label>
+                <label :for="$id('field')">{{ 'repurposeFieldPage'|trans }} <span class="val" x-show="isStandalone" x-cloak>{{ 'repurposeStudioPageStandalone'|trans }}</span></label>
                 <div class="page-link">
-                  <input type="text" x-model="pageField" list="rp-pages" placeholder="Standalone — type or pick a slug to link a page" :id="$id('field')">
-                  <button type="button" class="btn-xs" @click="detachPage()" x-show="!isStandalone">Detach</button>
+                  <input type="text" x-model="pageField" list="rp-pages" placeholder="{{ 'repurposeStudioPagePlaceholder'|trans }}" :id="$id('field')">
+                  <button type="button" class="btn-xs" @click="detachPage()" x-show="!isStandalone">{{ 'repurposeStudioDetach'|trans }}</button>
                 </div>
                 <datalist id="rp-pages">
                   {% for slug in pageSlugs %}<option value="{{ slug }}"></option>{% endfor %}
                 </datalist>
               </div>
               <div class="field" x-id="['field']">
-                <label :for="$id('field')">Status</label>
+                <label :for="$id('field')">{{ 'repurposeFieldStatus'|trans }}</label>
                 <select x-model="spec.status" x-init="$nextTick(() => $el.value = spec.status)" :id="$id('field')">
-                  <template x-for="s in vocab.statuses" :key="s"><option :value="s" x-text="s"></option></template>
+                  <template x-for="s in vocab.statuses" :key="s"><option :value="s" x-text="word(s)"></option></template>
                 </select>
               </div>
               <div class="field" x-id="['field']">
-                <label :for="$id('field')">Font pairing</label>
+                <label :for="$id('field')">{{ 'repurposeFieldFontPairing'|trans }}</label>
                 <select x-effect="syncSelect($el, fontPairingChoice())" @change="chooseFontPairing($event.target.value)" :id="$id('field')">
-                  <option value="">— inherit —</option>
+                  <option value="">— {{ 'repurposeStudioInherit'|trans }} —</option>
                   <template x-for="f in vocab.fontPairings" :key="f"><option :value="f" x-text="f"></option></template>
-                  <option value="custom">Custom Google Fonts…</option>
+                  <option value="custom">{{ 'repurposeStudioFontsCustom'|trans }}</option>
                 </select>
               </div>
               <template x-if="'custom' === fontPairingChoice()">
                 <div class="field" x-id="['field']">
-                  <label :for="$id('field')">Heading font</label>
+                  <label :for="$id('field')">{{ 'repurposeFieldHeading'|trans }}</label>
                   <input type="text" x-model.lazy="spec.fontPairing.heading" placeholder="Gabarito" :id="$id('field')">
                 </div>
               </template>
               <template x-if="'custom' === fontPairingChoice()">
                 <div class="field" x-id="['field']">
-                  <label :for="$id('field')">Body font</label>
+                  <label :for="$id('field')">{{ 'repurposeFieldBody'|trans }}</label>
                   <input type="text" x-model.lazy="spec.fontPairing.body" placeholder="Poppins" :id="$id('field')">
                 </div>
               </template>
               <div class="field" x-id="['field']">
-                <label :for="$id('field')">Planned at</label>
+                <label :for="$id('field')">{{ 'repurposeFieldPlannedAt'|trans }}</label>
                 <input type="datetime-local" x-model="spec.plannedAt" :id="$id('field')">
               </div>
               <div class="field full" x-id="['field']">
-                <label :for="$id('field')">Caption</label>
-                <textarea class="autogrow" x-model="spec.caption" placeholder="The post caption…" :id="$id('field')"></textarea>
+                <label :for="$id('field')">{{ 'repurposeFieldCaption'|trans }}</label>
+                <textarea class="autogrow" x-model="spec.caption" placeholder="{{ 'repurposeStudioCaptionPlaceholder'|trans }}" :id="$id('field')"></textarea>
               </div>
               <div class="field full" x-id="['field']">
-                <label :for="$id('field')">Hashtags</label>
+                <label :for="$id('field')">{{ 'repurposeFieldHashtags'|trans }}</label>
                 <input type="text" x-model="hashtagsText" placeholder="pushword, carousel" :id="$id('field')">
               </div>
             </div>
 
             <div class="grid2">
               <div class="field" x-id="['field']">
-                <label :for="$id('field')">Palette · background</label>
+                <label :for="$id('field')">{{ 'repurposeFieldPalette'|trans }} · {{ 'repurposeFieldBg'|trans }}</label>
                 <button type="button" class="color-field" @click.stop="openColor(spec.palette, 'bg', $event)" :id="$id('field')">
                   <span class="sw" :style="spec.palette.bg ? ('background:' + spec.palette.bg) : ''"></span>
-                  <span class="hex" :class="!spec.palette.bg && 'empty'" x-text="spec.palette.bg || 'inherit'"></span>
+                  <span class="hex" :class="!spec.palette.bg && 'empty'" x-text="spec.palette.bg || messages.inherit"></span>
                   <span class="caret">▾</span>
                 </button>
               </div>
               <div class="field" x-id="['field']">
-                <label :for="$id('field')">Palette · text</label>
+                <label :for="$id('field')">{{ 'repurposeFieldPalette'|trans }} · {{ 'repurposeFieldText'|trans }}</label>
                 <button type="button" class="color-field" @click.stop="openColor(spec.palette, 'text', $event)" :id="$id('field')">
                   <span class="sw" :style="spec.palette.text ? ('background:' + spec.palette.text) : ''"></span>
-                  <span class="hex" :class="!spec.palette.text && 'empty'" x-text="spec.palette.text || 'inherit'"></span>
+                  <span class="hex" :class="!spec.palette.text && 'empty'" x-text="spec.palette.text || messages.inherit"></span>
                   <span class="caret">▾</span>
                 </button>
               </div>
               <div class="field" x-id="['field']">
-                <label :for="$id('field')">Palette · accent</label>
+                <label :for="$id('field')">{{ 'repurposeFieldPalette'|trans }} · {{ 'repurposeFieldAccent'|trans }}</label>
                 <button type="button" class="color-field" @click.stop="openColor(spec.palette, 'accent', $event)" :id="$id('field')">
                   <span class="sw" :style="spec.palette.accent ? ('background:' + spec.palette.accent) : ''"></span>
-                  <span class="hex" :class="!spec.palette.accent && 'empty'" x-text="spec.palette.accent || 'inherit'"></span>
+                  <span class="hex" :class="!spec.palette.accent && 'empty'" x-text="spec.palette.accent || messages.inherit"></span>
                   <span class="caret">▾</span>
                 </button>
               </div>
               <div class="field" x-id="['field']">
-                <label :for="$id('field')">Creator</label>
+                <label :for="$id('field')">{{ 'repurposeFieldCreator'|trans }}</label>
                 <template x-if="'object' === typeof spec.creator && null !== spec.creator">
-                  <input type="text" :value="'Inline: ' + spec.creator.name" disabled title="Inline creator set via API/JSON — edit it in the Source view" :id="$id('field')">
+                  <input type="text" :value="say('creatorInline', { name: spec.creator.name })" disabled title="{{ 'repurposeStudioCreatorInlineHint'|trans }}" :id="$id('field')">
                 </template>
                 <template x-if="'object' !== typeof spec.creator || null === spec.creator">
                   <select x-model="spec.creator" x-init="$nextTick(() => $el.value = spec.creator || '')" :id="$id('field')">
-                    <option value="">— brand —</option>
+                    <option value="">— {{ 'repurposeStudioBrand'|trans }} —</option>
                     <template x-for="(name, key) in vocab.creators" :key="key"><option :value="key" x-text="name"></option></template>
                     <template x-if="spec.creator && !((spec.creator || '') in vocab.creators)">
-                      <option :value="spec.creator" x-text="spec.creator + ' — unknown key'"></option>
+                      <option :value="spec.creator" x-text="say('creatorUnknown', { name: spec.creator })"></option>
                     </template>
                   </select>
                 </template>
               </div>
               <div class="field" x-id="['field']">
-                <label :for="$id('field')">Counter style</label>
+                <label :for="$id('field')">{{ 'repurposeFieldCounter'|trans }} · {{ 'repurposeFieldStyle'|trans }}</label>
                 <select x-model="spec.counter.style" x-init="$nextTick(() => $el.value = spec.counter.style)" :id="$id('field')">
-                  <option value="">— default —</option><template x-for="s in vocab.counterStyles" :key="s"><option :value="s" x-text="s"></option></template>
+                  <option value="">— {{ 'repurposeStudioDefault'|trans }} —</option><template x-for="s in vocab.counterStyles" :key="s"><option :value="s" x-text="word(s)"></option></template>
                 </select>
               </div>
               <div class="field" x-id="['field']">
-                <label :for="$id('field')">Counter align</label>
+                <label :for="$id('field')">{{ 'repurposeFieldCounter'|trans }} · {{ 'repurposeFieldAlign'|trans }}</label>
                 <select x-model="spec.counter.align" x-init="$nextTick(() => $el.value = spec.counter.align)" :id="$id('field')">
-                  <option value="">— default —</option><template x-for="a in vocab.counterAligns" :key="a"><option :value="a" x-text="a"></option></template>
+                  <option value="">— {{ 'repurposeStudioDefault'|trans }} —</option><template x-for="a in vocab.counterAligns" :key="a"><option :value="a" x-text="word(a)"></option></template>
                 </select>
               </div>
               <div class="field" x-id="['field']">
-                <label :for="$id('field')">Creator on slides</label>
+                <label :for="$id('field')">{{ 'repurposeFieldCreatorOnSlides'|trans }}</label>
                 <select x-model="spec.creatorOnSlides" x-init="$nextTick(() => $el.value = spec.creatorOnSlides)" :id="$id('field')">
-                  <option value="">— default —</option><template x-for="o in vocab.creatorOnSlides" :key="o"><option :value="o" x-text="o"></option></template>
+                  <option value="">— {{ 'repurposeStudioDefault'|trans }} —</option><template x-for="o in vocab.creatorOnSlides" :key="o"><option :value="o" x-text="word(o)"></option></template>
                 </select>
               </div>
               <div class="field" x-id="['field']">
-                <label :for="$id('field')">Creator orientation</label>
+                <label :for="$id('field')">{{ 'repurposeFieldCreatorOrientation'|trans }}</label>
                 <select x-model="spec.creatorOrientation" x-init="$nextTick(() => $el.value = spec.creatorOrientation)" :id="$id('field')">
-                  <option value="">— default —</option><template x-for="o in vocab.creatorOrientations" :key="o"><option :value="o" x-text="o"></option></template>
+                  <option value="">— {{ 'repurposeStudioDefault'|trans }} —</option><template x-for="o in vocab.creatorOrientations" :key="o"><option :value="o" x-text="word(o)"></option></template>
                 </select>
               </div>
               <div class="field full" x-id="['field']">
-                <div class="pw-help-label"><label :for="$id('field')">Background effect</label> {{ contextHelp.help('Background effect', 'repurposeHelpEffect'|trans) }}</div>
+                <div class="pw-help-label"><label :for="$id('field')">{{ 'repurposeFieldBackground'|trans }}</label> {{ contextHelp.help('repurposeFieldBackground'|trans, 'repurposeHelpEffect'|trans) }}</div>
                 <button type="button" class="fake-select" @click="openEffect('deck')" :id="$id('field')">
                   <span class="thumb" x-html="effectPreviewSvg(spec.background || 'none')"></span>
                   <span class="lbl" x-text="effectLabel(spec.background || 'none')"></span>
@@ -854,38 +863,38 @@
         </section>
 
         <section class="group">
-          <h2>Slides · <span x-text="spec.slides.length"></span></h2>
+          <h2>{{ 'repurposePreviewSlides'|trans }} · <span x-text="spec.slides.length"></span></h2>
           <div class="slides-list">
             <template x-for="(slide, i) in spec.slides" :key="slideKey(slide)">
               <div class="slide-item" :id="'rp-slide-item-' + i"
                    :class="{ 'open': slidesOpen[i], 'dragging': dragIndex === i, 'drag-over': dropIndex === i && dragIndex !== null && dragIndex !== i }"
                    @dragover.prevent="onDragOver(i)" @drop.prevent="onDrop(i)">
                 <div class="slide-item__head" @contextmenu="openSlideMenu(i, $event)">
-                  <button type="button" class="grip" title="Drag to reorder, or use the arrow keys" draggable="true" :aria-label="'Reorder slide ' + (i + 1)"
+                  <button type="button" class="grip" title="{{ 'repurposeStudioSlideMoveHint'|trans }}" draggable="true" :aria-label="say('slideMove', { number: i + 1 })"
                           @keydown.arrow-up.prevent="i > 0 && moveSlideTo(i, i - 1)" @keydown.arrow-down.prevent="i < spec.slides.length - 1 && moveSlideTo(i, i + 1)"
                           @dragstart="onDragStart(i, $event)" @dragend="onDragEnd()">⠿</button>
                   <button type="button" class="slide-item__toggle" @click="toggleSlide(i)" :aria-expanded="!!slidesOpen[i]" :aria-controls="'rp-slide-fields-' + i">
                     <span class="chev" aria-hidden="true" x-text="slidesOpen[i] ? '▾' : '▸'"></span>
-                    <span class="slide-item__title" x-text="slide.title || slide.tagline || (slide.texts && slide.texts[0] && slide.texts[0].content) || 'Untitled'"></span>
+                    <span class="slide-item__title" x-text="slide.title || slide.tagline || (slide.texts && slide.texts[0] && slide.texts[0].content) || messages.untitled"></span>
                   </button>
                   <span class="sp" @click.stop>
                     <button type="button" class="icon-btn" aria-haspopup="menu" aria-label="{{ 'repurposeCanvasSlideActions'|trans }}"
                             :aria-expanded="actionMenu && actionMenu.trigger === $el ? 'true' : 'false'" @click.stop="openSlideMenu(i, $event)">⋯</button>
-                    <button class="icon-btn danger" type="button" title="Remove" :aria-label="'Remove slide ' + (i + 1)" @click="removeSlide(i)">✕</button>
+                    <button class="icon-btn danger" type="button" title="{{ 'repurposeCanvasImageRemove'|trans }}" :aria-label="say('slideRemove', { number: i + 1 })" @click="removeSlide(i)">✕</button>
                   </span>
                 </div>
                 <div class="slide-item__body" :id="'rp-slide-fields-' + i" x-show="slidesOpen[i]" x-cloak>
                   <div class="field" x-id="['field']">
-                    <label :for="$id('field')">Title
-                      <button type="button" class="btn-xs" x-show="slide.title" x-cloak title="Convert to a free text box — same look, draggable anywhere on the slide" @click="freeTextFromField(i, 'title')">→ free text</button>
+                    <label :for="$id('field')">{{ 'repurposeFieldTitle'|trans }}
+                      <button type="button" class="btn-xs" x-show="slide.title" x-cloak title="{{ 'repurposeStudioToFreeTextHint'|trans }}" @click="freeTextFromField(i, 'title')">{{ 'repurposeStudioToFreeText'|trans }}</button>
                     </label>
                     <textarea class="autogrow one" x-model="slide.title" :id="$id('field')"></textarea>
                   </div>
                   <div class="grid2">
-                    <div class="field" x-id="['field']"><label :for="$id('field')">Tagline
-                      <button type="button" class="btn-xs" x-show="slide.tagline" x-cloak title="Convert to a free text box — same look, draggable anywhere on the slide" @click="freeTextFromField(i, 'tagline')">→ free text</button>
+                    <div class="field" x-id="['field']"><label :for="$id('field')">{{ 'repurposeFieldTagline'|trans }}
+                      <button type="button" class="btn-xs" x-show="slide.tagline" x-cloak title="{{ 'repurposeStudioToFreeTextHint'|trans }}" @click="freeTextFromField(i, 'tagline')">{{ 'repurposeStudioToFreeText'|trans }}</button>
                     </label><textarea class="autogrow one" x-model="slide.tagline" :id="$id('field')"></textarea></div>
-                    <div class="field" x-id="['field']"><label :for="$id('field')">Background effect</label>
+                    <div class="field" x-id="['field']"><label :for="$id('field')">{{ 'repurposeFieldBackground'|trans }}</label>
                       <button type="button" class="fake-select" @click="openEffect(i)" :id="$id('field')">
                         <span class="thumb" x-html="slideEffectPreview(slide)"></span>
                         <span class="lbl" x-text="slideEffectLabel(slide)"></span>
@@ -893,61 +902,61 @@
                       </button>
                     </div>
                   </div>
-                  <div class="field" x-id="['field']"><label :for="$id('field')">Paragraph
-                    <button type="button" class="btn-xs" x-show="slide.paragraph" x-cloak title="Convert to a free text box — same look, draggable anywhere on the slide" @click="freeTextFromField(i, 'paragraph')">→ free text</button>
+                  <div class="field" x-id="['field']"><label :for="$id('field')">{{ 'repurposeFieldParagraph'|trans }}
+                    <button type="button" class="btn-xs" x-show="slide.paragraph" x-cloak title="{{ 'repurposeStudioToFreeTextHint'|trans }}" @click="freeTextFromField(i, 'paragraph')">{{ 'repurposeStudioToFreeText'|trans }}</button>
                   </label><textarea class="autogrow" x-model="slide.paragraph" :id="$id('field')"></textarea></div>
                   <div class="grid2">
-                    <div class="field" x-id="['field']"><label :for="$id('field')">Layout</label>
+                    <div class="field" x-id="['field']"><label :for="$id('field')">{{ 'repurposeFieldLayout'|trans }}</label>
                       <select x-model="slide.layout" x-init="$nextTick(() => $el.value = slide.layout)" :id="$id('field')">
-                        <template x-for="l in vocab.layouts" :key="l"><option :value="l" x-text="l"></option></template>
+                        <template x-for="l in vocab.layouts" :key="l"><option :value="l" x-text="word(l)"></option></template>
                       </select>
                     </div>
-                    <div class="field" x-id="['field']"><label :for="$id('field')">Align</label>
+                    <div class="field" x-id="['field']"><label :for="$id('field')">{{ 'repurposeFieldAlign'|trans }}</label>
                       <select x-model="slide.align" x-init="$nextTick(() => $el.value = slide.align)" :id="$id('field')">
-                        <template x-for="a in vocab.aligns" :key="a"><option :value="a" x-text="a"></option></template>
+                        <template x-for="a in vocab.aligns" :key="a"><option :value="a" x-text="word(a)"></option></template>
                       </select>
                     </div>
                     <div class="field" x-id="['field']">
-                      <label :for="$id('field')">Overlay <span class="val" x-text="Number(slide.overlay || 0).toFixed(2)"></span></label>
+                      <label :for="$id('field')">{{ 'repurposeFieldOverlay'|trans }} <span class="val" x-text="Number(slide.overlay || 0).toFixed(2)"></span></label>
                       <input type="range" min="0" max="1" step="0.05" x-model.number="slide.overlay" :id="$id('field')">
                     </div>
                     <div class="field" x-id="['field']">
-                      <label :for="$id('field')">Text scale <span class="val" x-text="Number(slide.textScale || 1).toFixed(2)"></span></label>
+                      <label :for="$id('field')">{{ 'repurposeFieldTextScale'|trans }} <span class="val" x-text="Number(slide.textScale || 1).toFixed(2)"></span></label>
                       <input type="range" min="0.5" max="2" step="0.05" x-model.number="slide.textScale" :id="$id('field')">
                     </div>
                   </div>
-                  <label class="switch"><input type="checkbox" x-model="slide.swipe"> Swipe hint (“→”)</label>
+                  <label class="switch"><input type="checkbox" x-model="slide.swipe"> {{ 'repurposeFieldSwipe'|trans }} (“→”)</label>
 
                   <div class="grid2">
                     <div class="field" x-id="['field']">
-                      <div class="pw-help-label"><label :for="$id('field')">Palette · bg</label> {{ contextHelp.help('Palette', 'repurposeHelpPalette'|trans, true) }}</div>
+                      <div class="pw-help-label"><label :for="$id('field')">{{ 'repurposeFieldPalette'|trans }} · {{ 'repurposeFieldBg'|trans }}</label> {{ contextHelp.help('repurposeFieldPalette'|trans, 'repurposeHelpPalette'|trans, true) }}</div>
                       <button type="button" class="color-field" @click.stop="openColor(slide.palette, 'bg', $event)" :id="$id('field')">
                         <span class="sw" :style="slide.palette.bg ? ('background:' + slide.palette.bg) : ''"></span>
-                        <span class="hex" :class="!slide.palette.bg && 'empty'" x-text="slide.palette.bg || 'inherit'"></span>
+                        <span class="hex" :class="!slide.palette.bg && 'empty'" x-text="slide.palette.bg || messages.inherit"></span>
                         <span class="caret">▾</span>
                       </button>
                     </div>
                     <div class="field" x-id="['field']">
-                      <label :for="$id('field')">Palette · text</label>
+                      <label :for="$id('field')">{{ 'repurposeFieldPalette'|trans }} · {{ 'repurposeFieldText'|trans }}</label>
                       <button type="button" class="color-field" @click.stop="openColor(slide.palette, 'text', $event)" :id="$id('field')">
                         <span class="sw" :style="slide.palette.text ? ('background:' + slide.palette.text) : ''"></span>
-                        <span class="hex" :class="!slide.palette.text && 'empty'" x-text="slide.palette.text || 'inherit'"></span>
+                        <span class="hex" :class="!slide.palette.text && 'empty'" x-text="slide.palette.text || messages.inherit"></span>
                         <span class="caret">▾</span>
                       </button>
                     </div>
                     <div class="field" x-id="['field']">
-                      <label :for="$id('field')">Palette · accent</label>
+                      <label :for="$id('field')">{{ 'repurposeFieldPalette'|trans }} · {{ 'repurposeFieldAccent'|trans }}</label>
                       <button type="button" class="color-field" @click.stop="openColor(slide.palette, 'accent', $event)" :id="$id('field')">
                         <span class="sw" :style="slide.palette.accent ? ('background:' + slide.palette.accent) : ''"></span>
-                        <span class="hex" :class="!slide.palette.accent && 'empty'" x-text="slide.palette.accent || 'inherit'"></span>
+                        <span class="hex" :class="!slide.palette.accent && 'empty'" x-text="slide.palette.accent || messages.inherit"></span>
                         <span class="caret">▾</span>
                       </button>
                     </div>
                     <div class="field" x-id="['field']">
-                      <label :for="$id('field')">Title highlight</label>
+                      <label :for="$id('field')">{{ 'repurposeFieldTitle'|trans }} · {{ 'repurposeFieldHighlight'|trans }}</label>
                       <button type="button" class="color-field" @click.stop="openColor(slide, 'highlight', $event)" :id="$id('field')">
                         <span class="sw" :style="slide.highlight ? ('background:' + slide.highlight) : ''"></span>
-                        <span class="hex" :class="!slide.highlight && 'empty'" x-text="slide.highlight || 'none'"></span>
+                        <span class="hex" :class="!slide.highlight && 'empty'" x-text="slide.highlight || messages.words.none"></span>
                         <span class="caret">▾</span>
                       </button>
                     </div>
@@ -1049,64 +1058,64 @@
                       </div>
                       <div class="grid2">
                         <div class="field" x-id="['field']">
-                          <label :for="$id('field')">X <span class="val" x-text="Number(t.x ?? 0.08).toFixed(3)"></span></label>
+                          <label :for="$id('field')">{{ 'repurposeFieldX'|trans }} <span class="val" x-text="Number(t.x ?? 0.08).toFixed(3)"></span></label>
                           <input type="range" min="0" :max="1 - (t.width ?? 0.84)" step="0.001" x-model.number="t.x" :id="$id('field')">
                         </div>
                         <div class="field" x-id="['field']">
-                          <label :for="$id('field')">Y <span class="val" x-text="Number(t.y ?? 0.08).toFixed(2)"></span></label>
+                          <label :for="$id('field')">{{ 'repurposeFieldY'|trans }} <span class="val" x-text="Number(t.y ?? 0.08).toFixed(2)"></span></label>
                           <input type="range" min="0" max="0.95" step="0.01" x-model.number="t.y" :id="$id('field')">
                         </div>
                         <div class="field" x-id="['field']">
-                          <label :for="$id('field')">Width <span class="val" x-text="Number(t.width ?? 0.84).toFixed(3)"></span></label>
+                          <label :for="$id('field')">{{ 'repurposeFieldWidth'|trans }} <span class="val" x-text="Number(t.width ?? 0.84).toFixed(3)"></span></label>
                           <input type="range" min="0.05" :max="1 - (t.x ?? 0.08)" step="0.001" x-model.number="t.width" :id="$id('field')">
                         </div>
                         <div class="field" x-id="['field']">
-                          <label :for="$id('field')">Size <span class="val" x-text="(Number(t.size ?? 0.05) * 100).toFixed(1) + '% of slide width'"></span></label>
+                          <label :for="$id('field')">{{ 'repurposeFieldSize'|trans }} <span class="val"><span x-text="(Number(t.size ?? 0.05) * 100).toFixed(1)"></span>{{ 'repurposeStudioTextSize'|trans }}</span></label>
                           <input type="range" min="0.01" max="0.3" step="0.005" x-model.number="t.size" :id="$id('field')">
                         </div>
-                        <div class="field" x-id="['field']"><label :for="$id('field')">Align</label>
+                        <div class="field" x-id="['field']"><label :for="$id('field')">{{ 'repurposeFieldAlign'|trans }}</label>
                           <select x-model="t.align" x-init="$nextTick(() => $el.value = t.align)" :id="$id('field')">
-                            <template x-for="a in vocab.aligns" :key="a"><option :value="a" x-text="a"></option></template>
+                            <template x-for="a in vocab.aligns" :key="a"><option :value="a" x-text="word(a)"></option></template>
                           </select>
                         </div>
-                        <div class="field" x-id="['field']"><label :for="$id('field')">Font</label>
+                        <div class="field" x-id="['field']"><label :for="$id('field')">{{ 'repurposeFieldFont'|trans }}</label>
                           <select x-model="t.font" x-init="$nextTick(() => $el.value = t.font)" :id="$id('field')">
-                            <template x-for="f in vocab.textFonts" :key="f"><option :value="f" x-text="f"></option></template>
+                            <template x-for="f in vocab.textFonts" :key="f"><option :value="f" x-text="word(f)"></option></template>
                           </select>
                         </div>
                         <div class="field" x-id="['field']">
-                          <label :for="$id('field')">Colour</label>
+                          <label :for="$id('field')">{{ 'repurposeFieldColor'|trans }}</label>
                           <button type="button" class="color-field" @click.stop="openColor(t, 'color', $event)" :id="$id('field')">
                             <span class="sw" :style="t.color ? ('background:' + t.color) : ''"></span>
-                            <span class="hex" :class="!t.color && 'empty'" x-text="t.color || 'inherit'"></span>
+                            <span class="hex" :class="!t.color && 'empty'" x-text="t.color || messages.inherit"></span>
                             <span class="caret">▾</span>
                           </button>
                         </div>
                         <div class="field" x-id="['field']">
-                          <label :for="$id('field')">Highlight</label>
+                          <label :for="$id('field')">{{ 'repurposeFieldHighlight'|trans }}</label>
                           <button type="button" class="color-field" @click.stop="openColor(t, 'highlight', $event)" :id="$id('field')">
                             <span class="sw" :style="t.highlight ? ('background:' + t.highlight) : ''"></span>
-                            <span class="hex" :class="!t.highlight && 'empty'" x-text="t.highlight || 'none'"></span>
+                            <span class="hex" :class="!t.highlight && 'empty'" x-text="t.highlight || messages.words.none"></span>
                             <span class="caret">▾</span>
                           </button>
                         </div>
                       </div>
                     </div>
                   </template>
-                  <button class="btn-xs" type="button" @click="addText(slide)">+ Add free text</button>
+                  <button class="btn-xs" type="button" @click="addText(slide)">{{ 'repurposeStudioAddText'|trans }}</button>
                 </div>
               </div>
             </template>
           </div>
-          <button class="btn" type="button" @click="addSlide()" :disabled="!canInsertSlide" :title="!canInsertSlide ? '{{ 'repurposeCanvasSlideLimit'|trans|e('js') }}' : null">+ Add slide</button>
+          <button class="btn" type="button" @click="addSlide()" :disabled="!canInsertSlide" :title="!canInsertSlide ? '{{ 'repurposeCanvasSlideLimit'|trans|e('js') }}' : null">{{ 'repurposeStudioAddSlide'|trans }}</button>
         </section>
       </div>
 
       {# ---------- SOURCE EDITOR ---------- #}
-      <div id="rp-source-editor" role="region" aria-label="Source editor" x-show="view === 'source'" x-cloak style="display:flex;flex-direction:column;gap:.6rem;">
+      <div id="rp-source-editor" role="region" aria-label="{{ 'repurposeStudioSourceEditor'|trans }}" x-show="view === 'source'" x-cloak style="display:flex;flex-direction:column;gap:.6rem;">
         <div>JSON {{ contextHelp.help('JSON', 'repurposeHelpSource'|trans) }}</div>
         <div class="source-wrap">
-          <textarea id="rp-spec" x-ref="source" spellcheck="false" aria-label="Carousel spec JSON"></textarea>
+          <textarea id="rp-spec" x-ref="source" spellcheck="false" aria-label="{{ 'repurposeStudioSourceJson'|trans }}"></textarea>
         </div>
       </div>
     </aside>
@@ -1115,10 +1124,10 @@
   <dialog class="rp-modal" x-effect="mediaModal.open ? $el.showModal() : $el.close()" @cancel="closeMediaModal()" @close="closeMediaModal()" aria-labelledby="rp-media-title">
     <div class="rp-modal__panel">
       <div class="rp-modal__bar">
-        <span id="rp-media-title" x-text="_pickSlide === 'audio' ? messages.audioTitle : (_pickSlide === 'video' ? messages.videoTitle : 'Choose an image')"></span>
-        <button class="icon-btn" type="button" @click="closeMediaModal()" aria-label="Close">✕</button>
+        <span id="rp-media-title" x-text="_pickSlide === 'audio' ? messages.audioTitle : (_pickSlide === 'video' ? messages.videoTitle : messages.canvasImageChoose)"></span>
+        <button class="icon-btn" type="button" @click="closeMediaModal()" aria-label="{{ 'repurposeListClose'|trans }}">✕</button>
       </div>
-      <iframe class="rp-modal__frame" :src="mediaModal.src" title="Media picker"></iframe>
+      <iframe class="rp-modal__frame" :src="mediaModal.src" title="{{ 'repurposeStudioMediaPicker'|trans }}"></iframe>
     </div>
   </dialog>
 
@@ -1153,40 +1162,40 @@
        @click.outside="closeColor()" @keydown.escape.window="closeColor()">
     <div class="color-pop__top">
       <span class="sw" :style="colorValue ? ('background:' + colorValue) : ''"></span>
-      <input type="text" aria-label="Colour value" x-model="colorValue" spellcheck="false" placeholder="#rrggbb / inherit">
-      <input class="color-pop__native" type="color" title="Custom colour" aria-label="Custom colour"
+      <input type="text" aria-label="{{ 'repurposeStudioColorValue'|trans }}" x-model="colorValue" spellcheck="false" placeholder="#rrggbb / {{ 'repurposeStudioInherit'|trans }}">
+      <input class="color-pop__native" type="color" title="{{ 'repurposeStudioColorCustom'|trans }}" aria-label="{{ 'repurposeStudioColorCustom'|trans }}"
              :value="/^#[0-9a-fA-F]{6}$/.test(colorValue) ? colorValue : '#000000'"
              @input="colorValue = $event.target.value">
     </div>
     <p class="color-contrast" x-show="colorContrast" x-cloak
        :class="colorContrast && (colorContrast.pass ? 'ok' : (colorContrast.passLarge ? 'warn' : 'bad'))">
-      <span x-text="colorContrast ? ('Contrast ' + colorContrast.ratio + ':1') : ''"></span>
-      <span x-text="colorContrast ? (colorContrast.pass ? 'AA ✓' : (colorContrast.passLarge ? 'AA large only' : 'fails AA')) : ''"></span>
+      <span x-text="colorContrast ? say('contrast', { ratio: colorContrast.ratio }) : ''"></span>
+      <span x-text="colorContrast ? (colorContrast.pass ? messages.contrastPass : (colorContrast.passLarge ? messages.contrastLarge : messages.contrastFail)) : ''"></span>
     </p>
     <div class="color-suggest" x-show="suggestedColors.length" x-cloak>
       <template x-for="c in suggestedColors" :key="c.name">
         <button type="button" class="tw-sw" :style="'background:' + c.hex" :title="c.name + ' ' + c.hex" :aria-label="c.name + ' ' + c.hex" @click="pickSwatch(c.hex)"></button>
       </template>
-      <span class="color-suggest__label">deck / site</span>
+      <span class="color-suggest__label">{{ 'repurposeStudioColorSuggested'|trans }}</span>
     </div>
     <div class="tw-grid">
       <template x-for="c in tailwind" :key="c.name">
         <button type="button" class="tw-sw" :style="'background:' + c.hex" :title="c.name + ' ' + c.hex" :aria-label="c.name + ' ' + c.hex" @click="pickSwatch(c.hex)"></button>
       </template>
     </div>
-    <button type="button" class="color-pop__clear" @click="clearColor()">Clear — inherit site colour</button>
+    <button type="button" class="color-pop__clear" @click="clearColor()">{{ 'repurposeStudioColorClear'|trans }}</button>
   </div>
 
   {# ---------- BACKGROUND-EFFECT PICKER MODAL ---------- #}
   <dialog class="rp-modal effect-modal" x-effect="effectModal.open ? $el.showModal() : $el.close()" @cancel="closeEffect()" @close="closeEffect()" aria-labelledby="rp-effect-title">
     <div class="rp-modal__panel">
       <div class="rp-modal__bar">
-        <span id="rp-effect-title">Select a background effect</span>
-        <button class="icon-btn" type="button" @click="closeEffect()" aria-label="Close">✕</button>
+        <span id="rp-effect-title">{{ 'repurposeStudioEffectChoose'|trans }}</span>
+        <button class="icon-btn" type="button" @click="closeEffect()" aria-label="{{ 'repurposeListClose'|trans }}">✕</button>
       </div>
       <div class="effect-tabs">
         <template x-for="t in effectTabs" :key="t">
-          <button type="button" :class="effectModal.tab === t && 'on'" @click="effectModal.tab = t" x-text="t"></button>
+          <button type="button" :class="effectModal.tab === t && 'on'" @click="effectModal.tab = t" x-text="messages.effectTabs[t] || t"></button>
         </template>
       </div>
       <div class="effect-grid">

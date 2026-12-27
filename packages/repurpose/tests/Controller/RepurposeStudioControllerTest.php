@@ -11,6 +11,7 @@ use Iterator;
 use Override;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\TestWith;
 use Pushword\Core\Entity\Media;
 use Pushword\Core\Entity\Page;
 use Pushword\Core\Entity\User;
@@ -18,7 +19,11 @@ use Pushword\Core\Site\SiteRegistry;
 use Pushword\Core\Tests\PathTrait;
 use Pushword\Repurpose\Entity\SocialPost;
 use Pushword\Repurpose\Entity\SocialPostRevision;
+use Pushword\Repurpose\Model\Carousel;
+use Pushword\Repurpose\Model\Counter;
 use Pushword\Repurpose\Model\FontPairing;
+use Pushword\Repurpose\Model\FreeText;
+use Pushword\Repurpose\Model\Slide;
 use Pushword\Repurpose\Service\AudioAssetResolver;
 use Pushword\Repurpose\Service\CarouselFactory;
 use Pushword\Repurpose\Service\FontResolver;
@@ -105,6 +110,95 @@ final class RepurposeStudioControllerTest extends WebTestCase
 
         $em->flush();
         parent::tearDown();
+    }
+
+    /**
+     * @param array<string, string> $expected what the script says, by its own key
+     */
+    #[TestWith(['en', ['inherit' => 'inherit', 'notSaved' => 'Not saved', 'save' => 'Save'], 'Back', 'Honeycomb'])]
+    #[TestWith(['fr', ['inherit' => 'hérité', 'notSaved' => 'Non enregistré', 'save' => 'Enregistrer'], 'Retour', 'Nid d’abeille'])]
+    public function testTheStudioSpeaksTheLanguageOfItsEditor(string $locale, array $expected, string $back, string $effect): void
+    {
+        $this->speak($locale);
+        $post = $this->persistPost();
+        $crawler = $this->client->request(Request::METHOD_GET, '/admin/repurpose/studio/'.$post->id);
+
+        self::assertResponseIsSuccessful();
+        $html = (string) $this->client->getResponse()->getContent();
+        self::assertSame($locale, $crawler->filter('html')->attr('lang'));
+        self::assertSelectorTextSame('header .back', '← '.$back);
+        self::assertStringContainsString('"label":"'.$effect.'"', $html);
+        self::assertDoesNotMatchRegularExpression('/\brepurpose(?:Studio|Field|Word|Status|Effect|Canvas|Audio|Video|List|Preview|Help)[A-Z]/', $html, 'every key has its words');
+
+        self::assertSame(1, preg_match('/^ +messages: (\{.+\}),$/m', $html, $matches));
+        $messages = json_decode($matches[1], true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsArray($messages);
+        self::assertSame($expected, array_intersect_key($messages, $expected));
+
+        self::assertIsArray($messages['words']);
+        $values = [...Slide::LAYOUTS, ...Slide::ALIGNS, ...FreeText::FONTS, ...Counter::STYLES, ...Counter::ALIGNS, ...Carousel::STATUSES, ...Carousel::CREATOR_ORIENTATIONS, ...Carousel::CREATOR_ON_SLIDES];
+        self::assertSame([], array_values(array_diff($values, array_keys($messages['words']))), 'a value on offer reads as a word');
+    }
+
+    public function testWhatIsWrongIsToldInTheLanguageOfTheEditor(): void
+    {
+        $this->speak('fr');
+        $post = $this->persistPost();
+        $url = '/admin/repurpose/studio/'.$post->id;
+
+        $refused = $this->postJson($url.'/preview', [...$post->spec, 'slides' => [['title' => 'A', 'textScale' => 9]]]);
+        self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
+        self::assertSame([['path' => 'slides[0].textScale', 'message' => "L'échelle du texte doit être entre 0,5 et 2."]], $refused['violations']);
+
+        $warned = $this->postJson($url.'/preview', [...$post->spec, 'creator' => 'jane', 'slides' => [['title' => 'A', 'palette' => ['bg' => '#ffffff', 'text' => '#eeeeee']]]]);
+        self::assertResponseIsSuccessful();
+        self::assertIsArray($warned['warnings']);
+        $messages = array_filter(array_column($warned['warnings'], 'message', 'path'), is_string(...));
+        self::assertSame(['slides[0].title', 'creator'], array_keys($messages));
+        self::assertStringStartsWith('Texte #eeeeee sur le fond #ffffff : contraste estimé à 1.2:1, sous le minimum de 3:1', $messages['slides[0].title']);
+        self::assertStringEndsWith('Choisissez une couleur de texte plus foncée.', $messages['slides[0].title']);
+        self::assertStringStartsWith('Auteur « jane » inconnu : la signature du site,', $messages['creator']);
+        self::assertStringContainsString('Auteurs connus : robin.', $messages['creator']);
+
+        $this->persistPost([...$post->spec, 'page' => 'blog/taken']);
+        $refused = $this->saveSpec($post, [...$post->spec, 'page' => 'blog/taken']);
+        self::assertSame([['path' => 'page', 'message' => 'Un carrousel existe déjà pour cette page sur ce réseau.']], $refused['violations'] ?? null);
+
+        $this->client->request(Request::METHOD_GET, $url.'/network/youtube');
+        self::assertSelectorTextSame('h1', 'Créer une version YouTube Shorts');
+        self::assertSelectorTextSame('main p', 'Créer une version YouTube Shorts distincte à partir de ce carrousel ? Les slides passent au format vertical. La vidéo jointe est conservée telle quelle.');
+        self::assertSelectorTextSame('main button', 'Créer la version');
+    }
+
+    public function testCreationsAreConfirmedInTheLanguageOfTheEditor(): void
+    {
+        $this->speak('fr');
+        $page = new Page();
+        $page->host = self::HOST;
+        $page->slug = 'repurpose-confirmation-test';
+        $page->h1 = 'Repurpose source';
+        $this->em->persist($page);
+        $this->em->flush();
+        $post = $this->persistPost();
+
+        try {
+            foreach ([
+                '/admin/repurpose/studio/new' => ['Créer un carrousel', 'Créer un brouillon de carrousel indépendant ?', 'Créer le carrousel'],
+                '/admin/repurpose/from-page/'.$page->id => ['Repurposer la page', 'Créer un brouillon de carrousel à partir de cette page ?', 'Créer le carrousel'],
+                '/admin/repurpose/studio/'.$post->id.'/network/x' => ['Créer une version X', 'Créer une version X distincte à partir de ce carrousel ? Seules les quatre premières images sont copiées. Relisez la légende dans X avant de publier.', 'Créer la version'],
+                '/admin/repurpose/studio/'.$post->id.'/network/instagram' => ['Créer une version Instagram', 'Créer une version Instagram distincte à partir de ce carrousel ?', 'Créer la version'],
+            ] as $url => [$title, $message, $button]) {
+                $this->client->request(Request::METHOD_GET, $url);
+                self::assertSelectorTextSame('h1', $title);
+                self::assertSelectorTextSame('main p', $message);
+                self::assertSelectorTextSame('main button', $button);
+            }
+        } finally {
+            $page = $this->em->find(Page::class, $page->id);
+            self::assertInstanceOf(Page::class, $page);
+            $this->em->remove($page);
+            $this->em->flush();
+        }
     }
 
     public function testStudioCoeditingFollowsTheSiteOfTheCarousel(): void
@@ -205,6 +299,7 @@ final class RepurposeStudioControllerTest extends WebTestCase
         $this->client->jsonRequest(Request::METHOD_POST, $apiUrl, $edit(1, 'network'), $agent);
         self::assertResponseStatusCodeSame(422);
         self::assertSame('invalid_content', $this->readJson()['error']);
+        self::assertSame([['path' => 'network', 'message' => 'Use the network switcher to change the carousel network.']], $this->readJson()['violations']);
 
         $this->persistPost([...$post->spec, 'page' => 'blog/live-collision']);
         $this->client->jsonRequest(Request::METHOD_POST, $apiUrl, $edit(1, 'collision'), $agent);
@@ -555,6 +650,7 @@ final class RepurposeStudioControllerTest extends WebTestCase
         self::assertInstanceOf(SocialPost::class, $created);
         // A page-less draft: a generated standalone slug, not linked to any page.
         self::assertStringStartsWith('standalone/', $created->page);
+        self::assertSame([['layout' => 'center', 'align' => 'center', 'title' => 'New carousel']], $created->spec['slides'] ?? null);
 
         $this->em->remove($created); // created on the default host, outside tearDown's HOST scope
         $this->em->flush();
@@ -890,7 +986,7 @@ final class RepurposeStudioControllerTest extends WebTestCase
         }
 
         self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
-        self::assertSame([['path' => 'audio.voice.media', 'message' => 'Audio media is missing or unsupported: missing-narration.wav']], $body['violations'] ?? null);
+        self::assertSame([['path' => 'audio.voice.media', 'message' => 'This audio file is missing from the media library, unreadable or in an unsupported format.']], $body['violations'] ?? null);
         $post->spec = [...$post->spec, 'audio' => $audio];
         $this->em->flush();
         $this->postJson('/admin/repurpose/studio/'.$post->id.'/export-video', ['slides' => [$this->pngDataUrl()], 'audio' => null]);
@@ -1095,6 +1191,21 @@ final class RepurposeStudioControllerTest extends WebTestCase
         return $payload;
     }
 
+    public function testAVideoThatCannotBeEncodedSaysWhy(): void
+    {
+        $prefix = 'La vidéo n’a pas pu être encodée : ';
+        $this->speak('fr');
+        $post = $this->persistPost();
+        self::getContainer()->set(VideoBuilder::class, new VideoBuilder(self::getContainer()->get(AudioAssetResolver::class), '/bin/false'));
+
+        $body = $this->postJson('/admin/repurpose/studio/'.$post->id.'/export-video', ['slides' => [$this->pngDataUrl()], 'audio' => null]);
+
+        self::assertResponseStatusCodeSame(Response::HTTP_INTERNAL_SERVER_ERROR);
+        self::assertIsString($body['error'] ?? null);
+        self::assertStringStartsWith($prefix, $body['error']);
+        self::assertGreaterThan(\strlen($prefix), \strlen($body['error']));
+    }
+
     /** @param array<string, mixed>|null $spec */
     private function persistPost(?array $spec = null): SocialPost
     {
@@ -1106,6 +1217,14 @@ final class RepurposeStudioControllerTest extends WebTestCase
         $this->em->flush();
 
         return $post;
+    }
+
+    private function speak(string $locale): void
+    {
+        $user = $this->em->getRepository(User::class)->findOneBy(['email' => $this->testUserEmail]);
+        self::assertInstanceOf(User::class, $user);
+        $user->locale = $locale;
+        $this->em->flush();
     }
 
     private function persistPinterestPost(): SocialPost

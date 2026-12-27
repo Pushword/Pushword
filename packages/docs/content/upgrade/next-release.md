@@ -104,6 +104,11 @@ that never chose were stored as `en` and would turn to English, reset them once 
 `php bin/console doctrine:query:dql "UPDATE App\Entity\User u SET u.locale = '' WHERE u.locale = 'en'"`,
 and drop `locale: en` from `config/users.yaml` for whoever should follow the site.
 
+## The carousel studio is translated, and places its errors in the words of its form
+
+**Sites that override `@PushwordRepurpose/studio.html.twig`:** copy the new template,
+`repurpose.js` now takes all its texts from the `messages` it defines.
+
 ## Newsletter rules and carousel versions are told in words
 
 **Sites that override `@PushwordRepurpose/history.html.twig` or

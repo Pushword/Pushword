@@ -11,6 +11,7 @@ use Pushword\Repurpose\Service\CarouselFactory;
 use Pushword\Repurpose\Service\ContrastAdvisor;
 use Pushword\Repurpose\Service\MediaResolver;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[Group('integration')]
 final class ContrastAdvisorTest extends KernelTestCase
@@ -28,7 +29,7 @@ final class ContrastAdvisorTest extends KernelTestCase
             $this->publicDir.'/media',
             self::getContainer()->get(MediaRepository::class),
             self::getContainer()->get(ImageCacheGenerator::class),
-        ));
+        ), self::getContainer()->get(TranslatorInterface::class));
     }
 
     protected function tearDown(): void
@@ -86,7 +87,7 @@ final class ContrastAdvisorTest extends KernelTestCase
 
         self::assertCount(1, $warnings);
         self::assertSame('slides[0].title', $warnings[0]['path']);
-        self::assertStringContainsString('contrast', $warnings[0]['message']);
+        self::assertSame('Text #1e293b over background #0b1120: estimated contrast 1.3:1, below 3:1 (WCAG AA large text) — likely unreadable. Use a lighter text colour.', $warnings[0]['message']);
     }
 
     /**
@@ -101,12 +102,11 @@ final class ContrastAdvisorTest extends KernelTestCase
             'title' => 'Hello',
             'palette' => ['text' => '#1a202c'],
             'image' => ['media' => 'photo.png'],
-            'overlay' => 0,
+            'overlay' => 0.126,
         ]));
 
         self::assertCount(1, $warnings);
-        self::assertStringContainsString('photo.png', $warnings[0]['message']);
-        self::assertStringContainsString('lighter', $warnings[0]['message']);
+        self::assertSame('Text #1a202c over the image "photo.png" (overlay 0.13): estimated contrast 2.2:1, below 3:1 (WCAG AA large text) — likely unreadable. Use a lighter text colour, or darken the image (overlay).', $warnings[0]['message']);
     }
 
     public function testLightTextOverADarkenedImagePasses(): void
@@ -171,7 +171,7 @@ final class ContrastAdvisorTest extends KernelTestCase
 
         self::assertCount(1, $warnings);
         self::assertSame('slides[0].texts[1]', $warnings[0]['path']);
-        self::assertStringContainsString('#efe6d2 over background #f5efe0', $warnings[0]['message']);
+        self::assertSame('Text #efe6d2 over background #f5efe0: estimated contrast 1.1:1, below 3:1 (WCAG AA large text) — likely unreadable. Use a darker text colour.', $warnings[0]['message']);
     }
 
     public function testFreeTextInheritsTheSlideTextColour(): void

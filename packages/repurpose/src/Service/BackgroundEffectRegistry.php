@@ -18,22 +18,22 @@ namespace Pushword\Repurpose\Service;
 final class BackgroundEffectRegistry
 {
     /**
-     * @var array<string, array{label: string, category: string, type: string}>
+     * @var array<string, array{category: string, type: string}>
      */
     public const array EFFECTS = [
-        'none' => ['label' => 'None', 'category' => 'Basic', 'type' => 'none'],
-        'dots' => ['label' => 'Dots', 'category' => 'Dots & Lines', 'type' => 'pattern'],
-        'rings' => ['label' => 'Rings', 'category' => 'Dots & Lines', 'type' => 'pattern'],
-        'waves' => ['label' => 'Waves', 'category' => 'Dots & Lines', 'type' => 'pattern'],
-        'scales' => ['label' => 'Scales', 'category' => 'Dots & Lines', 'type' => 'pattern'],
-        'chevron' => ['label' => 'Chevron', 'category' => 'Geometric', 'type' => 'pattern'],
-        'hexagon' => ['label' => 'Honeycomb', 'category' => 'Geometric', 'type' => 'pattern'],
-        'triangles' => ['label' => 'Triangles', 'category' => 'Geometric', 'type' => 'pattern'],
-        'plus' => ['label' => 'Plus', 'category' => 'Geometric', 'type' => 'pattern'],
-        'diamonds' => ['label' => 'Diamonds', 'category' => 'Geometric', 'type' => 'pattern'],
-        'memphis' => ['label' => 'Memphis', 'category' => 'Playful', 'type' => 'pattern'],
-        'sketchy' => ['label' => 'Casual Doodles', 'category' => 'Playful', 'type' => 'doodle'],
-        'paper' => ['label' => 'Paper Grain', 'category' => 'Textures', 'type' => 'filter'],
+        'none' => ['category' => 'Basic', 'type' => 'none'],
+        'dots' => ['category' => 'Dots & Lines', 'type' => 'pattern'],
+        'rings' => ['category' => 'Dots & Lines', 'type' => 'pattern'],
+        'waves' => ['category' => 'Dots & Lines', 'type' => 'pattern'],
+        'scales' => ['category' => 'Dots & Lines', 'type' => 'pattern'],
+        'chevron' => ['category' => 'Geometric', 'type' => 'pattern'],
+        'hexagon' => ['category' => 'Geometric', 'type' => 'pattern'],
+        'triangles' => ['category' => 'Geometric', 'type' => 'pattern'],
+        'plus' => ['category' => 'Geometric', 'type' => 'pattern'],
+        'diamonds' => ['category' => 'Geometric', 'type' => 'pattern'],
+        'memphis' => ['category' => 'Playful', 'type' => 'pattern'],
+        'sketchy' => ['category' => 'Playful', 'type' => 'doodle'],
+        'paper' => ['category' => 'Textures', 'type' => 'filter'],
     ];
 
     /**
@@ -69,7 +69,7 @@ final class BackgroundEffectRegistry
     }
 
     /**
-     * @return array{label: string, category: string, type: string}|null
+     * @return array{category: string, type: string}|null
      */
     public function get(string $key): ?array
     {

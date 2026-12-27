@@ -6,6 +6,7 @@ namespace Pushword\Repurpose\Service;
 
 use Pushword\Repurpose\Model\Carousel;
 use Pushword\Repurpose\Model\Creator;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * Flags a `creator` key no resolver knows: the byline silently falls back to the
@@ -19,6 +20,7 @@ final readonly class CreatorAdvisor
 {
     public function __construct(
         private CreatorResolverInterface $resolver,
+        private TranslatorInterface $translator,
     ) {
     }
 
@@ -40,12 +42,17 @@ final readonly class CreatorAdvisor
 
         return [[
             'path' => 'creator',
-            'message' => \sprintf(
-                'Unknown creator "%s" — %s. Known keys: %s. Use one of them, or an inline {name, role?, avatar?} object.',
-                $carousel->creator,
-                $fallback instanceof Creator ? \sprintf('the brand byline "%s" will be shown instead', $fallback->name) : 'no byline will be shown',
-                [] === $known ? '(none configured)' : implode(', ', array_keys($known)),
-            ),
+            'message' => $this->trans('message', [
+                '%creator%' => $carousel->creator,
+                '%byline%' => $fallback instanceof Creator ? $this->trans('brand', ['%name%' => $fallback->name]) : $this->trans('nobody'),
+                '%known%' => [] === $known ? $this->trans('noneKnown') : implode(', ', array_keys($known)),
+            ]),
         ]];
+    }
+
+    /** @param array<string, string> $parameters */
+    private function trans(string $key, array $parameters = []): string
+    {
+        return $this->translator->trans('repurpose.creator.unknown.'.$key, $parameters, 'validators');
     }
 }

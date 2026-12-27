@@ -18,6 +18,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * The "Repurpose" entry point on a page: if the page has no carousel yet, draft
@@ -35,6 +36,7 @@ final class RepurposeFromPageController extends AbstractController
         private readonly EntityManagerInterface $entityManager,
         private readonly AdminUrlGenerator $adminUrlGenerator,
         private readonly SourcePageResolver $sourcePageResolver,
+        private readonly TranslatorInterface $translator,
     ) {
     }
 
@@ -67,11 +69,11 @@ final class RepurposeFromPageController extends AbstractController
         $csrfId = 'repurpose_from_page_'.$id;
         if (! $request->isMethod('POST')) {
             return $this->render('@PushwordRepurpose/action_confirmation.html.twig', [
-                'button' => 'Create carousel',
+                'button' => $this->translator->trans('repurposeConfirmationCarouselButton'),
                 'cancelUrl' => $this->adminUrlGenerator->setController(PageCrudController::class)->setAction('edit')->setEntityId($id)->generateUrl(),
                 'csrfId' => $csrfId,
-                'message' => 'Create a carousel draft from this page?',
-                'title' => 'Repurpose page',
+                'message' => $this->translator->trans('repurposeConfirmationPage'),
+                'title' => $this->translator->trans('repurposeConfirmationPageTitle'),
             ]);
         }
 

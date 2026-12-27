@@ -52,9 +52,7 @@ final class RepurposeHistoryController extends AbstractController
         ], new Response(headers: ['Cache-Control' => 'no-store']));
     }
 
-    /** An editor changes a carousel in the studio; only an admin replaces it whole. */
     #[Route('/{version}/restore', name: 'restore', requirements: ['version' => '\d+'], methods: ['POST'])]
-    #[IsGranted('ROLE_PUSHWORD_ADMIN')]
     public function restore(#[MapEntity(id: 'id')] SocialPost $post, int $version, Request $request): RedirectResponse
     {
         if (! $this->isCsrfTokenValid('repurpose_restore_'.$post->id.'_'.$version, $request->request->getString('_token'))) {

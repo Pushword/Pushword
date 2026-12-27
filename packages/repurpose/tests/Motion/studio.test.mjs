@@ -4,12 +4,41 @@ import {test} from 'node:test';
 
 const source = readFileSync(new URL('../../src/Resources/public/repurpose.js', import.meta.url), 'utf8');
 const origin = 'https://example.test';
+const messages = {
+  audioInvalid: 'Choose audio',
+  canvasSlide: 'Slide',
+  canvasTextLabel: 'New text',
+  effectInherit: 'Inherit deck',
+  effectInherited: 'Inherit — %effect%',
+  exportFailed: 'Export failed',
+  exportSvg: 'Export .svg',
+  exportVideo: 'Slideshow .mp4',
+  exportZip: 'Export .zip',
+  ffmpegRequired: 'ffmpeg required',
+  fields: {background: 'Background effect', bg: 'Background', images: 'Image', media: 'File', palette: 'Colours', slides: 'Slides', text: 'Text', texts: 'Free text', title: 'Title', width: 'Width'},
+  inSync: 'in sync',
+  invalidJson: 'invalid JSON',
+  issues: '%count% to fix',
+  issuesNotSaved: '%count% to fix — not saved',
+  newSlide: 'New slide',
+  notSaved: 'Not saved',
+  pin: 'Pin to Pinterest',
+  previewFailed: 'preview failed',
+  previewLive: 'preview live',
+  rendering: 'rendering…',
+  save: 'Save',
+  saved: 'Saved ✓',
+  standalone: 'Standalone',
+  switchNetwork: 'Discard unsaved changes and switch to %network%?',
+  videoInvalid: 'Choose a video',
+  words: {'intro-outro': 'First and last slides', left: 'Left'},
+};
 function studio(config = {}, fetch, confirm, globals = {}) {
   let factory;
   const window = {location: {origin}, confirm, localStorage: globals.localStorage, RP_STUDIO: {
     spec: {slides: [{title: 'Test', images: [{}]}]},
     urls: {mediaIndex: '/admin/media', mediaUpload: '/admin/media/new'},
-    messages: {videoInvalid: 'Choose a video', audioInvalid: 'Choose audio'},
+    messages,
     ...config,
   }, Alpine: {data: (_, value) => { factory = value; }}, addEventListener() {}, removeEventListener() {}};
   const context = {
@@ -1361,4 +1390,114 @@ test('a save during the module import cannot race automatic entry with a classic
   await new Promise(setImmediate);
   assert.equal(state.draftActive, true);
   assert.deepEqual(requests, []);
+});
+
+test('an issue is placed in the words of the form, whatever its depth', () => {
+  const {placeOf} = studio();
+
+  assert.equal(placeOf('slides[1].texts[0].width'), 'Slide 2 · Free text 1 · Width');
+  assert.equal(placeOf('slides[0].title'), 'Slide 1 · Title');
+  assert.equal(placeOf('slides'), 'Slides');
+  assert.equal(placeOf('palette.bg'), 'Colours · Background');
+  assert.equal(placeOf('slides[10].unheardOf'), 'Slide 11 · unheardOf', 'a field without words goes by its own name');
+});
+
+test('a value reads as a word, or as itself until it has one', () => {
+  const {word} = studio();
+
+  assert.equal(word('intro-outro'), 'First and last slides');
+  assert.equal(word('diagonal'), 'diagonal');
+  assert.equal(studio({messages: undefined}).word('left'), 'left');
+});
+
+test('the studio names what it edits like the form does', () => {
+  const state = studio({backgroundEffects: [{key: 'none', label: 'None', category: 'Basic'}, {key: 'dots', label: 'Dots', category: 'Dots & Lines'}]});
+
+  const labels = ['new', 'title', 'texts.2'].map((ref) => { state.textPop.ref = ref; return state.textPopLabel; });
+  assert.deepEqual(labels, ['New text', 'Title', 'Free text 3']);
+
+  assert.equal(state.slideEffectLabel({}), 'Inherit — None');
+  assert.equal(state.slideEffectLabel({background: 'dots'}), 'Dots');
+  state.effectModal.target = 0;
+  assert.deepEqual(state.effectsInTab.map((effect) => effect.label), ['Inherit deck', 'None', 'Dots']);
+
+  state.spec.palette = {bg: '#ffffff'};
+  assert.deepEqual(state.suggestedColors.map((color) => color.name), ['Colours · Background']);
+
+  const slide = {};
+  state.addText(slide);
+  assert.equal(slide.texts[0].content, 'Text');
+});
+
+test('a refused preview or save counts what is left to fix', async () => {
+  const violations = [{path: 'slides[0].title', message: 'Empty'}, {path: 'caption', message: 'Too long'}];
+  const state = studio({urls: {preview: '/preview', save: '/save'}}, async () => ({ok: false, status: 422, json: async () => ({violations})}),
+    undefined, {setTimeout() {}});
+
+  await state.preview();
+  assert.deepEqual(state.live, {state: 'bad', text: '2 to fix'});
+  assert.deepEqual(state.violations, violations);
+
+  await state.save();
+  assert.deepEqual(state.live, {state: 'bad', text: '2 to fix — not saved'});
+  assert.equal(state.saveLabel, 'Not saved');
+});
+
+test('the studio opens with its texts and names the linked page', () => {
+  const state = studio();
+  assert.deepEqual(state.live, {state: 'ok', text: 'in sync'});
+  assert.deepEqual([state.saveLabel, state.exportLabel, state.exportSvgLabel, state.exportVideoLabel, state.pinLabel],
+    ['Save', 'Export .zip', 'Export .svg', 'Slideshow .mp4', 'Pin to Pinterest']);
+
+  assert.equal(state.pageLabel, '—');
+  state.spec.page = 'blog/article';
+  assert.equal(state.pageLabel, 'blog/article');
+  state.spec.page = 'standalone/abc';
+  assert.equal(state.pageLabel, 'Standalone');
+});
+
+test('a preview that fails tells what the server said, or that it failed', async () => {
+  const answers = [async () => ({error: 'Fonts are missing'}), async () => ({}), async () => { throw new Error('offline'); }];
+  const state = studio({urls: {preview: '/preview'}}, async () => {
+    assert.deepEqual(state.live, {state: 'busy', text: 'rendering…'});
+    return {ok: false, status: 500, json: answers.shift()};
+  }, undefined, {console: {error() {}}});
+
+  for (const text of ['Fonts are missing', 'preview failed', 'preview failed']) {
+    await state.preview();
+    assert.deepEqual(state.live, {state: 'bad', text});
+  }
+});
+
+test('a broken source says where, or only that it is broken', () => {
+  const state = studio();
+  state.badJson(new SyntaxError('Unexpected token'));
+  assert.deepEqual(state.violations, [{path: 'json', message: 'Unexpected token'}]);
+  assert.deepEqual(state.live, {state: 'bad', text: 'invalid JSON'});
+  state.badJson();
+  assert.deepEqual(state.violations, [{path: 'json', message: 'invalid JSON'}]);
+});
+
+test('a finished action gives its button back its name', async () => {
+  const later = [];
+  const state = studio({urls: {save: '/save', exportVideo: '/export-video'}}, async (url) => '/save' === url
+    ? {ok: true, json: async () => ({revision: '"1-2"'})}
+    : {ok: false, status: 503, json: async () => ({})}, undefined, {
+    document: {addEventListener: (_, callback) => callback(), querySelectorAll: () => [{getAttribute: () => '64'}],
+      createElement: () => ({getContext: () => ({drawImage() {}}), toDataURL: () => 'data:image/png;base64,AA=='})},
+    XMLSerializer: class { serializeToString() { return '<svg/>'; } },
+    btoa: value => Buffer.from(value, 'binary').toString('base64'),
+    Image: class { set src(_) { this.onload(); } },
+    setTimeout(callback) { later.push(callback); },
+  });
+
+  await state.save();
+  assert.equal(state.saveLabel, 'Saved ✓');
+  await state.exportVideo();
+  assert.equal(state.exportVideoLabel, 'ffmpeg required');
+  assert.equal(state.notice, 'Export failed (503)');
+
+  later.forEach((callback) => callback());
+  assert.equal(state.saveLabel, 'Save');
+  assert.equal(state.exportVideoLabel, 'Slideshow .mp4');
 });

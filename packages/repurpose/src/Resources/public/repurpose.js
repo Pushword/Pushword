@@ -304,6 +304,7 @@
     var appliedVisualSpec
     var recoveryKey = cfg.recoveryKey && cfg.recoveryKey + Date.now().toString(36) + Math.random().toString(36).slice(2)
     var restoredKey
+    var messages = cfg.messages || {}
 
     return {
       spec: cfg.spec || { slides: [] },
@@ -313,7 +314,7 @@
       videoError: false,
       selectedVideo: (cfg.spec && cfg.spec.video) || '',
       previewMode: cfg.spec && cfg.spec.video ? 'video' : 'slides',
-      messages: cfg.messages || {},
+      messages: messages,
       backgroundEffects: cfg.backgroundEffects || [],
       tailwind: TW_SWATCHES,
       defaults: cfg.defaults || {},
@@ -325,7 +326,7 @@
       slideLimit: cfg.slideLimit || null,
       zoom: 1,
       view: 'visual',
-      live: { state: 'ok', text: 'in sync' },
+      live: { state: 'ok', text: messages.inSync },
       violations: [],
       warnings: [],
       slidesOpen: [],
@@ -353,19 +354,19 @@
       revision: cfg.revision,
       syncState: '',
       saving: false,
-      saveLabel: 'Save',
+      saveLabel: messages.save,
       recovery: null,
       draftState: '',
       draftActive: false,
       draftAvailable: false,
       exporting: false,
-      exportLabel: 'Export .zip',
+      exportLabel: messages.exportZip,
       exportingSvg: false,
-      exportSvgLabel: 'Export .svg',
+      exportSvgLabel: messages.exportSvg,
       exportingVideo: false,
-      exportVideoLabel: 'Slideshow .mp4',
+      exportVideoLabel: messages.exportVideo,
       pinning: false,
-      pinLabel: '📌 Pin to Pinterest',
+      pinLabel: messages.pin,
       notice: '',
       _timer: null,
       _previewQueuedAt: null,
@@ -787,6 +788,27 @@
         this.spec.hashtags = value.split(',').map(function (t) { return t.trim() }).filter(Boolean)
       },
 
+      say: function (key, values) {
+        return (messages[key] || '').replace(/%(\w+)%/g, function (_, name) { return values[name] })
+      },
+      // A value goes by its own name until it has a word.
+      word: function (value) {
+        return (messages.words || {})[value] || value
+      },
+      // Where an issue is, in the words of the form: `slides[1].texts[0].width`
+      // reads "Slide 2 · Free text 1 · Width".
+      placeOf: function (path) {
+        return path.split('.').map(function (part) {
+          var [, name, index] = /^([^[]*)(?:\[(\d+)\])?/.exec(part)
+          var label = (messages.fields || {})[name] || name
+          if (undefined === index) {
+            return label
+          }
+
+          return ('slides' === name ? messages.canvasSlide : label) + ' ' + (Number(index) + 1)
+        }).join(' · ')
+      },
+
       // Page link. Standalone carousels carry a generated `standalone/<token>` slug
       // so they stay keyable and flat-syncable; the field shows it as blank, and
       // clearing it (or Detach) keeps/mints one. Linking = typing/picking a real slug.
@@ -794,7 +816,7 @@
         return 0 === String(this.spec.page || '').indexOf('standalone/')
       },
       get pageLabel() {
-        return this.isStandalone ? 'Standalone' : (this.spec.page || '—')
+        return this.isStandalone ? messages.standalone : (this.spec.page || '—')
       },
       get pageField() {
         return this.isStandalone ? '' : (this.spec.page || '')
@@ -882,7 +904,7 @@
         // Mid-drag previews overlap; a response only lands if no newer one started.
         var seq = ++this._previewSeq
         var targets = 'visual' === this.view ? this.previewTargets() : null
-        this.live = { state: 'busy', text: 'rendering…' }
+        this.live = { state: 'busy', text: messages.rendering }
         try {
           var response = await fetch(this.urls.preview, jsonPost(spec))
           var body = await response.json()
@@ -894,16 +916,16 @@
           } else if (body && Array.isArray(body.violations)) {
             this.violations = body.violations
             this.warnings = []
-            this.live = { state: 'bad', text: body.violations.length + ' issue(s)' }
+            this.live = { state: 'bad', text: this.say('issues', { count: body.violations.length }) }
           } else {
-            this.live = { state: 'bad', text: (body && body.error) || 'preview failed' }
+            this.live = { state: 'bad', text: (body && body.error) || messages.previewFailed }
           }
         } catch (error) {
           if (seq !== this._previewSeq) {
             return
           }
           console.error('[repurpose] preview failed', error)
-          this.live = { state: 'bad', text: 'preview failed' }
+          this.live = { state: 'bad', text: messages.previewFailed }
         }
       },
 
@@ -924,7 +946,7 @@
         }
         this.violations = []
         this.warnings = Array.isArray(body.warnings) ? body.warnings : []
-        this.live = { state: 'ok', text: 'preview live' }
+        this.live = { state: 'ok', text: messages.previewLive }
       },
 
       save: async function () {
@@ -947,12 +969,12 @@
         }
 
         this.saving = true
-        this.saveLabel = 'Saving…'
+        this.saveLabel = messages.saving
         try {
           var response = await fetch(this.urls.save, options)
           if (409 === response.status || 404 === response.status) {
             this.syncState = 409 === response.status ? 'changed' : 'deleted'
-            this.saveLabel = 'Not saved'
+            this.saveLabel = messages.notSaved
             return
           }
 
@@ -975,27 +997,27 @@
               this.clearRecovery()
             }
             if (!this.dirty) this.draftState = ''
-            this.saveLabel = 'Saved ✓'
-            this.live = { state: 'ok', text: 'saved' }
+            this.saveLabel = messages.saved
+            this.live = { state: 'ok', text: messages.saved }
           } else {
             if (body && Array.isArray(body.violations)) {
               this.violations = body.violations
-              this.live = { state: 'bad', text: body.violations.length + ' issue(s) — not saved' }
+              this.live = { state: 'bad', text: this.say('issuesNotSaved', { count: body.violations.length }) }
             }
-            this.saveLabel = 'Not saved'
+            this.saveLabel = messages.notSaved
           }
         } catch (error) {
           console.error('[repurpose] save failed', error)
-          this.saveLabel = 'Save failed'
+          this.saveLabel = messages.saveFailed
         } finally {
           var self = this
-          setTimeout(function () { self.saveLabel = 'Save' }, 2000)
+          setTimeout(function () { self.saveLabel = messages.save }, 2000)
           this.saving = false
         }
       },
 
       addSlide: function (after = this.spec.slides.length - 1) {
-        this.insertSlide(after, { layout: 'bottom', align: 'left', title: 'New slide', imageLayout: 'full', images: [{ focusX: 0.5, focusY: 0.5, zoom: 1 }], palette: {}, texts: [] })
+        this.insertSlide(after, { layout: 'bottom', align: 'left', title: messages.newSlide, imageLayout: 'full', images: [{ focusX: 0.5, focusY: 0.5, zoom: 1 }], palette: {}, texts: [] })
       },
       duplicateSlide: function (index) {
         this.insertSlide(index, JSON.parse(JSON.stringify(this.spec.slides[index])))
@@ -1015,7 +1037,7 @@
         if (!Array.isArray(slide.texts)) {
           slide.texts = []
         }
-        slide.texts.push({ content: 'Text', x: 0.08, y: 0.08, width: 0.84, size: 0.05, align: 'left', font: 'body', color: '', highlight: '' })
+        slide.texts.push({ content: this.placeOf('text'), x: 0.08, y: 0.08, width: 0.84, size: 0.05, align: 'left', font: 'body', color: '', highlight: '' })
       },
       removeText: function (slide, index) {
         var text = slide.texts[index]
@@ -1103,7 +1125,7 @@
           return
         }
         var url = this.networkUrls[target]
-        if (url && (!this.dirty || window.confirm('Discard unsaved changes and switch to ' + (this.vocab.networkLabels[target] || target) + '?'))) {
+        if (url && (!this.dirty || window.confirm(this.say('switchNetwork', { network: this.vocab.networkLabels[target] || target })))) {
           window.location.href = url
           return
         }
@@ -1728,11 +1750,8 @@
         if ('new' === ref) {
           return this.messages.canvasTextLabel
         }
-        if (0 === ref.indexOf('texts.')) {
-          return 'Free text ' + (parseInt(ref.slice(6), 10) + 1)
-        }
 
-        return ref.charAt(0).toUpperCase() + ref.slice(1)
+        return this.placeOf(ref.replace(/\.(\d+)$/, '[$1]'))
       },
       get editValue() {
         return (this._editObj && this._editObj[this._editKey]) || ''
@@ -2309,7 +2328,7 @@
           var hex = (self.spec.palette && self.spec.palette[role]) || self.defaults[role]
           if (hex && HEX6.test(hex) && ! seen[hex]) {
             seen[hex] = true
-            out.push({ name: 'deck ' + role, hex: hex })
+            out.push({ name: self.placeOf('palette.' + role), hex: hex })
           }
         })
 
@@ -2391,7 +2410,7 @@
           : this.backgroundEffects.filter(function (effect) { return effect.category === tab })
 
         if (! this.isDeckEffect && ('All' === tab || 'Basic' === tab)) {
-          return [{ key: '', label: 'Inherit deck', category: 'Basic', preview: this.effectPreviewSvg(this.spec.background || 'none') }].concat(tiles)
+          return [{ key: '', label: messages.effectInherit, category: 'Basic', preview: this.effectPreviewSvg(this.spec.background || 'none') }].concat(tiles)
         }
 
         return tiles
@@ -2420,7 +2439,7 @@
       // The per-slide control: the slide's own effect, or the inherited deck effect
       // prefixed with "Inherit —".
       slideEffectLabel: function (slide) {
-        return slide.background ? this.effectLabel(slide.background) : 'Inherit — ' + this.effectLabel(this.spec.background || 'none')
+        return slide.background ? this.effectLabel(slide.background) : this.say('effectInherited', { effect: this.effectLabel(this.spec.background || 'none') })
       },
       slideEffectPreview: function (slide) {
         return this.effectPreviewSvg(slide.background || this.spec.background || 'none')
@@ -2514,8 +2533,8 @@
       },
 
       badJson: function (error) {
-        this.violations = [{ path: 'json', message: (error && error.message) || 'invalid JSON' }]
-        this.live = { state: 'bad', text: 'invalid JSON' }
+        this.violations = [{ path: 'json', message: (error && error.message) || messages.invalidJson }]
+        this.live = { state: 'bad', text: messages.invalidJson }
       },
 
       exportZip: async function () {
@@ -2525,7 +2544,7 @@
         }
 
         this.exporting = true
-        this.exportLabel = 'Rendering…'
+        this.exportLabel = messages.preparing
         try {
           var pngs = []
           for (var i = 0; i < svgs.length; i++) {
@@ -2536,13 +2555,13 @@
             throw new Error('Export failed (' + response.status + ')')
           }
           download(await response.blob(), this.filename + '.zip')
-          this.exportLabel = 'Downloaded ✓'
+          this.exportLabel = messages.downloaded
         } catch (error) {
           console.error('[repurpose] export failed', error)
-          this.exportLabel = 'Export failed'
+          this.exportLabel = messages.exportFailed
         } finally {
           var self = this
-          setTimeout(function () { self.exportLabel = 'Export .zip' }, 2000)
+          setTimeout(function () { self.exportLabel = messages.exportZip }, 2000)
           this.exporting = false
         }
       },
@@ -2555,7 +2574,7 @@
         }
 
         this.exportingSvg = true
-        this.exportSvgLabel = 'Bundling…'
+        this.exportSvgLabel = messages.preparing
         try {
           var serializer = new XMLSerializer()
           var sources = svgs.map(function (svg) {
@@ -2569,13 +2588,13 @@
             throw new Error('Export failed (' + response.status + ')')
           }
           download(await response.blob(), this.filename + '-svg.zip')
-          this.exportSvgLabel = 'Downloaded ✓'
+          this.exportSvgLabel = messages.downloaded
         } catch (error) {
           console.error('[repurpose] svg export failed', error)
-          this.exportSvgLabel = 'Export failed'
+          this.exportSvgLabel = messages.exportFailed
         } finally {
           var self = this
-          setTimeout(function () { self.exportSvgLabel = 'Export .svg' }, 2000)
+          setTimeout(function () { self.exportSvgLabel = messages.exportSvg }, 2000)
           this.exportingSvg = false
         }
       },
@@ -2590,7 +2609,7 @@
         }
 
         this.exportingVideo = true
-        this.exportVideoLabel = 'Encoding…'
+        this.exportVideoLabel = messages.preparing
         this.notice = ''
         try {
           var pngs = []
@@ -2600,7 +2619,7 @@
           var response = await fetch(this.urls.exportVideo, jsonPost({ slides: pngs, audio: this.payload().audio || null }))
           if (response.ok) {
             download(await response.blob(), this.filename + '.mp4')
-            this.exportVideoLabel = 'Downloaded ✓'
+            this.exportVideoLabel = messages.downloaded
           } else {
             var body = await response.json().catch(function () { return {} })
             // Audio problems come back as field violations, shown on their track.
@@ -2608,15 +2627,15 @@
             if (violations.length) {
               this.violations = violations
             }
-            this.notice = body.error || (violations.length ? violations[0].message : 'Video export failed (' + response.status + ')')
-            this.exportVideoLabel = 503 === response.status ? 'ffmpeg required' : 'Export failed'
+            this.notice = body.error || (violations.length ? violations[0].message : messages.exportFailed + ' (' + response.status + ')')
+            this.exportVideoLabel = 503 === response.status ? messages.ffmpegRequired : messages.exportFailed
           }
         } catch (error) {
           console.error('[repurpose] video export failed', error)
-          this.exportVideoLabel = 'Export failed'
+          this.exportVideoLabel = messages.exportFailed
         } finally {
           var self = this
-          setTimeout(function () { self.exportVideoLabel = 'Slideshow .mp4' }, 2500)
+          setTimeout(function () { self.exportVideoLabel = messages.exportVideo }, 2500)
           this.exportingVideo = false
         }
       },
@@ -2631,7 +2650,7 @@
         }
 
         this.pinning = true
-        this.pinLabel = 'Preparing…'
+        this.pinLabel = messages.preparing
         try {
           var png = await svgToPng(svgs[0])
           var response = await fetch(this.urls.pinImage, jsonPost({ png: png, spec: this.payload() }))
@@ -2640,13 +2659,13 @@
           }
           var body = await response.json()
           window.open(body.pinUrl, '_blank', 'noopener')
-          this.pinLabel = 'Opened Pinterest ✓'
+          this.pinLabel = messages.pinned
         } catch (error) {
           console.error('[repurpose] pin failed', error)
-          this.pinLabel = 'Pin failed'
+          this.pinLabel = messages.pinFailed
         } finally {
           var self = this
-          setTimeout(function () { self.pinLabel = '📌 Pin to Pinterest' }, 2500)
+          setTimeout(function () { self.pinLabel = messages.pin }, 2500)
           this.pinning = false
         }
       },

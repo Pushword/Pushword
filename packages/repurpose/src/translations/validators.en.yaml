@@ -17,7 +17,7 @@ repurpose:
   status:
     invalid: 'Status must be "draft", "planned" or "posted".'
   plannedAt:
-    invalid: 'plannedAt must be a valid date-time.'
+    invalid: 'The planned date must be a valid date and time.'
   fontPairing:
     family:
       empty: 'A custom font pairing needs both a heading and a body family.'
@@ -36,7 +36,23 @@ repurpose:
     orientation:
       invalid: 'Creator orientation must be "horizontal" or "vertical".'
     onSlides:
-      invalid: 'creatorOnSlides must be "all", "intro-outro", "first" or "none".'
+      invalid: 'Where the author shows must be "all", "intro-outro", "first" or "none".'
+    unknown:
+      brand: 'the brand byline "%name%" will be shown instead'
+      message: 'Unknown creator "%creator%" — %byline%. Known creators: %known%. Choose one, or describe yours in the JSON: {name, role?, avatar?}.'
+      nobody: 'no byline will be shown'
+      noneKnown: '(none configured)'
+  contrast:
+    advice:
+      darker: 'Use a darker text colour.'
+      lighter: 'Use a lighter text colour.'
+      lighterOrOverlay: 'Use a lighter text colour, or darken the image (overlay).'
+    background:
+      color: 'background %color%'
+      highlight: 'highlight %color%'
+      image: 'the image "%media%" (overlay %overlay%)'
+      missingMedia: 'the missing-media placeholder'
+    low: 'Text %color% over %background%: estimated contrast %ratio%:1, below %min%:1 (WCAG AA large text) — likely unreadable. %advice%'
   counter:
     style:
       invalid: 'Counter style must be "none", "dots", "fraction" or "bar".'
@@ -56,7 +72,7 @@ repurpose:
       range: 'Overlay must be between 0 and 1.'
       noImage: 'An overlay only applies over an image; this slide has none.'
     textScale:
-      range: 'textScale must be between 0.5 and 2.'
+      range: 'The text scale must be between 0.5 and 2.'
     empty: 'A slide must show at least a text field or an image.'
   text:
     content:
@@ -72,7 +88,7 @@ repurpose:
     font:
       invalid: 'Text font must be "body" or "heading".'
     box:
-      tooWide: 'The text box runs off the right edge: x + width must stay ≤ 1.'
+      tooWide: 'The text box runs off the right edge: make it narrower, or move it to the left.'
   image:
     media:
       empty: 'A slide image needs a media filename.'
