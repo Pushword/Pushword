@@ -12,6 +12,7 @@ use Pushword\Admin\PushwordAdminBundle;
 use Pushword\Core\Entity\Page;
 use Pushword\Core\Utils\PathGuard;
 use Pushword\StaticGenerator\Cache\PageCachePublication;
+use Pushword\StaticGenerator\DependencyInjection\Compiler\PageResetterPass;
 use Pushword\StaticGenerator\DependencyInjection\Configuration;
 
 use function Safe\preg_match;
@@ -20,10 +21,17 @@ use Symfony\Component\Filesystem\Path;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Contracts\Service\Attribute\Required;
+use Symfony\Contracts\Service\ResetInterface;
 use Throwable;
 
 class PageGenerator extends AbstractGenerator
 {
+    /** Bounds the memory of a batch: its entities are dropped every so many renders. */
+    private const int RENDERS_PER_ENTITY_MANAGER = 50;
+
+    /** Renders of the running batch, null when a page is generated on its own. */
+    protected ?int $batchRenders = null;
+
     private ?string $previousStaticDir = null;
 
     /** @var array<int, true>|null */
@@ -37,6 +45,9 @@ class PageGenerator extends AbstractGenerator
 
     #[Required]
     public HtmlMinification $htmlMinification;
+
+    #[Required]
+    public HtmlPublisher $htmlPublisher;
 
     #[Required]
     public PageCachePublication $cachePublication;
@@ -157,6 +168,20 @@ class PageGenerator extends AbstractGenerator
         }
     }
 
+    /**
+     * The pages of a batch read one corpus, so they share the entities already loaded.
+     * A page generated on its own starts afresh: its process may have been alive, and
+     * its entities stale, for hours.
+     */
+    private function resetRenderServices(): void
+    {
+        $sharesEntities = null !== $this->batchRenders && 0 !== $this->batchRenders++ % self::RENDERS_PER_ENTITY_MANAGER;
+
+        /** @var ResetInterface $resetter */
+        $resetter = static::getKernel()->getContainer()->get($sharesEntities ? PageResetterPass::SERVICE : 'services_resetter');
+        $resetter->reset();
+    }
+
     /** Returns the next page number, including when the file is unchanged. */
     private function saveStaticFile(string $liveUri, string $destination, ?Page $page, bool $feed): ?int
     {
@@ -172,7 +197,7 @@ class PageGenerator extends AbstractGenerator
             $stopwatch?->start('page.render');
 
             try {
-                $renderKernel->getContainer()->get('services_resetter')->reset();
+                $this->resetRenderServices();
                 /** @var StaticPageRenderer $renderer */
                 $renderer = $renderKernel->getContainer()->get(StaticPageRenderer::class);
                 $renderEpoch = $this->staticAppGenerator->getSampledRenderEpoch($this->app->getMainHost());
@@ -241,6 +266,11 @@ class PageGenerator extends AbstractGenerator
                 $next = (int) ($match[1] ?? 0);
             }
 
+            // Under a publication lock the page must be on disk before the lock is released.
+            if (null === $revision && $this->publishNatively($destination, $content)) {
+                return $next;
+            }
+
             $stopwatch?->start('html.compress');
             $content = $this->compress($content);
             $stopwatch?->stop('html.compress');
@@ -257,46 +287,77 @@ class PageGenerator extends AbstractGenerator
             return $next;
         }
 
-        $write = function () use ($stopwatch, $destination, $content, $isHtml, $revision): void {
-            $stopwatch?->start('file.write');
-            $this->filesystem->dumpFile($destination, $content);
-            $stopwatch?->stop('file.write');
-
-            if ($isHtml || str_contains($destination, '.xml')) {
-                $this->generateCompressedSidecars($destination);
-            }
-
-            // An async compressor must finish under the publication lock too:
-            // otherwise it could recreate an old sidecar after invalidation.
-            if (null !== $revision) {
-                $this->finishCompression();
-            }
-        };
-
-        if (null !== $revision) {
-            $this->cachePublication->publish($page, $revision, $write);
+        if (null === $revision) {
+            $this->writeFile($destination, $content, $isHtml);
         } else {
-            $write();
+            $this->cachePublication->publish($page, $revision, function () use ($destination, $content, $isHtml): void {
+                $this->writeFile($destination, $content, $isHtml);
+                // An async compressor must finish under the publication lock too:
+                // otherwise it could recreate an old sidecar after invalidation.
+                $this->finishCompression();
+            });
         }
 
         return $next;
     }
 
-    private ?Compressor $compressor = null;
-
-    private function generateCompressedSidecars(string $filePath): void
+    /** Hands a rendered page over, to be minified, written and compressed while PHP renders the next one. */
+    private function publishNatively(string $destination, string $html): bool
     {
-        if (! $this->useGenerator(PagesCompressor::class)) {
-            return;
+        $operation = $this->htmlMinification->nativeOperation($html);
+        if (null === $operation) {
+            return false;
         }
 
-        $previousFilePath = null;
-        if (null !== $this->previousStaticDir && $this->previousStaticDir !== Path::canonicalize($this->getStaticDir())) {
-            $previousFilePath = PathGuard::joinUnder($this->previousStaticDir, Path::makeRelative($filePath, $this->getStaticDir()));
+        $previousFilePath = $this->previousFilePath($destination);
+        $compressor = $this->compressor(null !== $previousFilePath);
+
+        return $this->htmlPublisher->publish(
+            $html,
+            $operation,
+            $destination,
+            $previousFilePath,
+            $compressor->availableCompressors ?? [],
+            $compressor->brotliQuality ?? CompressionAlgorithm::BROTLI_QUALITY,
+            $compressor->reuseBrotli ?? true,
+            // Even over an identical page: the worker may have failed between it and its compressed files.
+            fn () => $this->writeFile($destination, $this->compress($html), true),
+        );
+    }
+
+    private function writeFile(string $destination, string $content, bool $isHtml): void
+    {
+        $stopwatch = $this->staticAppGenerator->getStopwatch();
+        $stopwatch?->start('file.write');
+        $this->filesystem->dumpFile($destination, $content);
+        $stopwatch?->stop('file.write');
+
+        if ($isHtml || str_contains($destination, '.xml')) {
+            $previousFilePath = $this->previousFilePath($destination);
+            $this->compressor(null !== $previousFilePath)?->compressFile($destination, $previousFilePath);
+        }
+    }
+
+    private ?Compressor $compressor = null;
+
+    /** The same file in the export this build replaces. */
+    private function previousFilePath(string $filePath): ?string
+    {
+        if (null === $this->previousStaticDir || $this->previousStaticDir === Path::canonicalize($this->getStaticDir())) {
+            return null;
+        }
+
+        return PathGuard::joinUnder($this->previousStaticDir, Path::makeRelative($filePath, $this->getStaticDir()));
+    }
+
+    private function compressor(bool $hasPreviousExport): ?Compressor
+    {
+        if (! $this->useGenerator(PagesCompressor::class)) {
+            return null;
         }
 
         $quality = Configuration::brotliQuality($this->app);
-        $reuseBrotli = null === $previousFilePath
+        $reuseBrotli = ! $hasPreviousExport
             || $quality === $this->staticAppGenerator->getStateManager()->getBrotliQuality($this->app->getMainHost());
         if (! $this->compressor instanceof Compressor
             || $this->compressor->brotliQuality !== $quality
@@ -306,7 +367,7 @@ class PageGenerator extends AbstractGenerator
             $this->compressor = new Compressor(brotliQuality: $quality, reuseBrotli: $reuseBrotli);
         }
 
-        $this->compressor->compressFile($filePath, $previousFilePath);
+        return $this->compressor;
     }
 
     private int $minificationSkippedReported = 0;
@@ -339,6 +400,7 @@ class PageGenerator extends AbstractGenerator
      */
     public function finishCompression(): void
     {
+        $this->htmlPublisher->finish();
         if ($this->compressor instanceof Compressor) {
             $this->compressor->waitForCompressionToFinish();
         }

@@ -15,7 +15,7 @@ binaries.
 
 | Package | Operation | Executable |
 |---|---|---|
-| `pushword/static-generator` | HTML minification | `pushword-html-minifier` |
+| `pushword/static-generator` | HTML minification, page writing and compression | `pushword-html-minifier` |
 | `pushword/core` | aggregate `SplitContent` analysis, experimental Markdown conversion | `pushword-content-analyzer` |
 | `pushword/page-scanner` | rendered-page fact extraction | `pushword-page-facts` |
 
@@ -96,6 +96,14 @@ for a reused Rust worker over 1,000 calls, IPC included; a single call is slower
 (1.48 ms versus 0.64 ms). Minification was ~12% of the measured build, so even a large
 gain saves a fraction of it. `packages/static-generator/rust/README.md` holds the build
 instructions, wire contract, test scope and raw samples.
+
+### Writing and compressing the pages
+
+In a static export the same executable also writes each page and its `.br`, `.gz` and
+`.zst` files, on its own threads, while PHP renders the next page. PHP publishes the pages
+it refuses. The gain shows when the HTML changes, after a deployment for example: a page
+identical to the previous export keeps its compressed files with either backend. Cache
+mode (`cache: static`) keeps publishing in PHP.
 
 ## Aggregate content analysis
 

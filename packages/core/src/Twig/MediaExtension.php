@@ -18,12 +18,16 @@ use Pushword\Core\Site\SiteRegistry;
 use function Safe\preg_match;
 
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Contracts\Service\ResetInterface;
 use Throwable;
 use Twig\Attribute\AsTwigFunction;
 use Twig\Environment as Twig;
 
-class MediaExtension
+class MediaExtension implements ResetInterface
 {
+    /** @var array<int, Media> media captioned by the page being rendered */
+    private array $captionedMedia = [];
+
     public function __construct(
         public Twig $twig,
         private readonly ExternalImageImporter $externalImageImporter,
@@ -35,6 +39,19 @@ class MediaExtension
         #[Autowire(param: 'pw.public_media_dir')]
         private readonly string $publicMediaDir,
     ) {
+    }
+
+    /**
+     * A caption describes an image in the page that wrote it. The entity outlives that
+     * page in a batch of renders, and the next one would show it under that caption.
+     */
+    public function reset(): void
+    {
+        foreach ($this->captionedMedia as $media) {
+            $media->setAlt('', true);
+        }
+
+        $this->captionedMedia = [];
     }
 
     /**
@@ -232,6 +249,7 @@ class MediaExtension
 
             if ('' !== $name) {
                 $media->setAlt($name, true);
+                $this->captionedMedia[spl_object_id($media)] = $media;
             }
 
             return $media;

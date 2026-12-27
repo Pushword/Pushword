@@ -8,8 +8,11 @@ without `proc_open`, Cargo, FFI or a native executable. No Hugo or Zola dependen
 
 - `src/lib.rs`: the port of `../src/Generator/HtmlMinifier.php`, with legacy
   libxml and HTML5 serialization profiles selected to match PHP.
-- `src/main.rs`: a private stdin/stdout worker; no HTTP server, filesystem writes,
-  database access or publication policy.
+- `src/publish.rs`: the `publish` mode, which also writes and compresses the pages.
+- `src/main.rs`: a private stdin/stdout worker; no HTTP server, database access or
+  publication policy. Only the `publish` mode writes files, at the paths PHP gives it.
+- `../src/Generator/HtmlPublisher.php`: hands pages to the `publish` mode and
+  publishes in PHP the ones it could not.
 - `../src/Generator/HtmlMinification.php`: PHP selection and fallback; bounded
   process transport is shared with content analysis in `Core\Service\NativeWorker`.
 - `tests/corpus.json`: fixed and seeded examples shared by differential tests.
@@ -127,6 +130,23 @@ additional memory. Large or invalid inputs retain the PHP behavior through
 fallback. Native failures stop the child and log a warning once per service
 lifetime/reset; subsequent calls use PHP. This avoids paying the same failing
 startup/timeout for every page. A Symfony reset permits a fresh attempt.
+
+## Publishing mode
+
+`pushword-html-minifier publish` takes a rendered page through the rest of its
+publication, on up to four threads, while PHP renders the next one: minify, compare with
+the file already there, write, then compress with brotli, gzip and zstd or keep the
+compressed files of an identical page in the previous export.
+
+A frame on stdin is two little-endian 32-bit lengths, a JSON job of the first length, then
+the raw page of the second. The page is not JSON-encoded. A frame on stdout acknowledges a
+job, in any order: its 32-bit id, then the 32-bit length of an error message and the
+message, empty on success. Files are written under a `.pw-tmp` name, then renamed.
+
+PHP keeps at most 32 MiB of unacknowledged pages and publishes itself those the worker
+refuses, or was holding when it exited, timed out or broke the protocol. In cache mode
+(`cache: static`) PHP publishes every page, under the lock that keeps an old render from
+replacing a newer one. Compressed files hold the same content as PHP's, not the same bytes.
 
 Structural response validation is not proof of HTML equivalence. Differential
 tests compare exact output with PHP, including a second pass, Unicode boundaries,

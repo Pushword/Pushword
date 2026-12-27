@@ -58,6 +58,7 @@ class PagesGenerator extends PageGenerator implements IncrementalGeneratorInterf
 
         $totalPages = \count($pages);
         $currentPage = 0;
+        $this->batchRenders = 0;
 
         foreach ($pages as $page) {
             ++$currentPage;
@@ -126,12 +127,9 @@ class PagesGenerator extends PageGenerator implements IncrementalGeneratorInterf
 
                 $this->setError(\sprintf('Failed to generate %s/%s: %s', $hostName, $slug, $e->getMessage()));
             }
-
-            if (0 === $currentPage % 2) {
-                static::getKernel()->getContainer()->get('doctrine.orm.entity_manager')->clear();
-            }
         }
 
+        $this->batchRenders = null;
         $this->finishCompression();
 
         $notice = $this->minificationSkippedNotice();
@@ -215,6 +213,7 @@ class PagesGenerator extends PageGenerator implements IncrementalGeneratorInterf
         $epoch = $this->staticAppGenerator->getSampledRenderEpoch($hostName);
         $totalPages = \count($pages);
         $currentPage = 0;
+        $this->batchRenders = 0;
         $pageStates = [];
 
         foreach ($pages as $page) {
@@ -245,12 +244,9 @@ class PagesGenerator extends PageGenerator implements IncrementalGeneratorInterf
             } catch (Throwable $e) {
                 $this->setError(\sprintf('Failed to generate %s/%s: %s', $hostName, $slug, $e->getMessage()));
             }
-
-            if (0 === $currentPage % 2) {
-                static::getKernel()->getContainer()->get('doctrine.orm.entity_manager')->clear();
-            }
         }
 
+        $this->batchRenders = null;
         $this->finishCompression();
 
         $notice = $this->minificationSkippedNotice();

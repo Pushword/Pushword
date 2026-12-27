@@ -35,7 +35,9 @@ use Pushword\StaticGenerator\Generator\CopierGenerator;
 use Pushword\StaticGenerator\Generator\ErrorPageGenerator;
 use Pushword\StaticGenerator\Generator\GeneratorInterface;
 use Pushword\StaticGenerator\Generator\HtaccessGenerator;
+use Pushword\StaticGenerator\Generator\HtmlMinification;
 use Pushword\StaticGenerator\Generator\HtmlMinifier;
+use Pushword\StaticGenerator\Generator\HtmlPublisher;
 use Pushword\StaticGenerator\Generator\MediaGenerator;
 use Pushword\StaticGenerator\Generator\PageGenerator;
 use Pushword\StaticGenerator\Generator\PagesGenerator;
@@ -1864,6 +1866,171 @@ final class StaticGeneratorTest extends KernelTestCase
             $em->remove($page);
             $em->flush();
         }
+    }
+
+    public function testPagesOfABatchShareEntitiesButNotCaptions(): void
+    {
+        self::bootKernel();
+        $this->overrideStaticDir();
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $contents = [
+            'batch-probe-a' => "{% set image = media_from_string('1.jpg', 'Caption of the first page') %}[{{ image.alt }}]",
+            'batch-probe-b' => "[{{ media_from_string('1.jpg').alt }}]",
+            'batch-probe-c' => 'Last page of the batch.',
+        ];
+        foreach ($contents as $slug => $content) {
+            $page = $this->makeProbePage($slug);
+            $page->mainContent = $content;
+            $em->persist($page);
+        }
+
+        $em->flush();
+
+        $generator = $this->getGenerator(PagesGenerator::class);
+        self::assertInstanceOf(PagesGenerator::class, $generator);
+        $clears = $this->countEntityManagerClears($generator);
+
+        try {
+            $generator->generateSlugs(array_keys($contents), $this->getStaticDir().'/state.json', $this->getStaticDir().'/redirections.json', 'localhost.dev');
+
+            self::assertSame(1, $clears->count, 'Only the first page of a batch starts from an empty entity manager.');
+            self::assertStringContainsString('[Caption of the first page]', (string) file_get_contents($this->getStaticDir().'/batch-probe-a.html'));
+            $second = (string) file_get_contents($this->getStaticDir().'/batch-probe-b.html');
+            self::assertStringNotContainsString('Caption of the first page', $second);
+
+            $generator->generatePageBySlug('batch-probe-c', 'localhost.dev');
+            self::assertGreaterThan(1, $clears->count, 'A page generated on its own starts afresh.');
+        } finally {
+            foreach ($em->getRepository(Page::class)->findBy(['slug' => array_keys($contents)]) as $page) {
+                $em->remove($page);
+            }
+
+            $em->flush();
+        }
+    }
+
+    public function testALongBatchDropsItsEntitiesNowAndThen(): void
+    {
+        self::bootKernel();
+        $this->overrideStaticDir();
+        $generator = $this->getGenerator(PagesGenerator::class);
+        self::assertInstanceOf(PagesGenerator::class, $generator);
+        $generator->generatePageBySlug('homepage', 'localhost.dev');
+        $page = self::getContainer()->get(PageRepository::class)->findOneBy(['host' => 'localhost.dev', 'slug' => 'kitchen-sink']);
+        self::assertInstanceOf(Page::class, $page);
+        $clears = $this->countEntityManagerClears($generator);
+
+        new ReflectionProperty(PageGenerator::class, 'batchRenders')->setValue($generator, 49);
+        $generator->generatePage($page);
+        self::assertSame(0, $clears->count);
+        $generator->generatePage($page);
+        $generator->finishCompression();
+        self::assertSame(1, $clears->count);
+    }
+
+    /** @return object{count: int} */
+    private function countEntityManagerClears(PagesGenerator $generator): object
+    {
+        $clears = new class {
+            public int $count = 0;
+
+            public function onClear(): void
+            {
+                ++$this->count;
+            }
+        };
+        $generator::getKernel()->getContainer()->get('doctrine.orm.entity_manager')->getEventManager()->addEventListener('onClear', $clears);
+
+        return $clears;
+    }
+
+    public function testAnExportHandsItsPagesToTheNativeWorker(): void
+    {
+        $generator = $this->nativeGenerator('normal');
+        $generator->generatePageBySlug('homepage', 'localhost.dev');
+
+        $index = $this->getStaticDir().'/index.html';
+        self::assertMatchesRegularExpression('/^\d+:<!DOCTYPE html>/', (string) file_get_contents($index));
+        /** @var array{operation: string, algorithms: list<string>, brotli_quality: int, previous: ?string} $job */
+        $job = json_decode((string) file_get_contents($index.'.job'), true);
+        self::assertStringStartsWith('minify_html', $job['operation']);
+        self::assertContains('gzip', $job['algorithms']);
+        self::assertSame(CompressionAlgorithm::BROTLI_QUALITY, $job['brotli_quality']);
+        self::assertNull($job['previous']);
+    }
+
+    public function testABatchKeepsOneWorkerAndTellsItWhereThePreviousExportIs(): void
+    {
+        $generator = $this->nativeGenerator('normal');
+        $previous = $this->getStaticDir().'/previous';
+        $generator->setPreviousStaticDir($previous);
+        $generator->generateSlugs(['homepage', 'kitchen-sink'], $this->getStaticDir().'/state.json', $this->getStaticDir().'/redirections.json', 'localhost.dev');
+
+        $pids = [];
+        foreach (['index.html', 'kitchen-sink.html'] as $file) {
+            $pids[] = explode(':', (string) file_get_contents($this->getStaticDir().'/'.$file))[0];
+            /** @var array{previous: ?string} $job */
+            $job = json_decode((string) file_get_contents($this->getStaticDir().'/'.$file.'.job'), true);
+            self::assertSame($previous.'/'.$file, $job['previous']);
+        }
+
+        self::assertCount(1, array_unique($pids), 'Resetting render services between pages must not restart the worker.');
+    }
+
+    public function testTheNativeWorkerCompressesNothingWithoutTheCompressor(): void
+    {
+        $generator = $this->nativeGenerator('normal');
+        $site = self::getContainer()->get(SiteRegistry::class)->switchSite('localhost.dev')->get();
+        $site->setCustomProperty('static_generators', [PagesGenerator::class]);
+        $generator->generatePageBySlug('homepage', 'localhost.dev');
+
+        self::assertStringContainsString('"algorithms":[]', (string) file_get_contents($this->getStaticDir().'/index.html.job'));
+    }
+
+    /** The page is already the right one: only its compressed files are missing. */
+    public function testAPageTheNativeWorkerLeftHalfPublishedIsCompleted(): void
+    {
+        $generator = $this->nativeGenerator('half', minifierMode: 'php');
+        $generator->generatePageBySlug('homepage', 'localhost.dev');
+
+        $index = $this->getStaticDir().'/index.html';
+        $html = file_get_contents($index);
+        self::assertNotFalse($html);
+        self::assertStringStartsWith('<!DOCTYPE html>', $html);
+        self::assertSame($html, gzdecode((string) file_get_contents($index.'.gz')));
+    }
+
+    /** The lock that refuses an outdated render is released once PHP has written the page. */
+    public function testCacheModeKeepsPublishingInPhp(): void
+    {
+        $generator = $this->nativeGenerator('normal');
+        self::getContainer()->get(SiteRegistry::class)->switchSite('localhost.dev')->get()->setCustomProperty('cache', 'static');
+        $generator->generatePageBySlug('homepage', 'localhost.dev');
+
+        // The fake minifier's output, not the fake publisher's.
+        self::assertStringStartsWith('native:', (string) file_get_contents($this->getStaticDir().'/index.html'));
+    }
+
+    private function nativeGenerator(string $publisherMode, string $minifierMode = 'normal'): PagesGenerator
+    {
+        self::bootKernel();
+        $this->overrideStaticDir();
+        $generator = $this->getGenerator(PagesGenerator::class);
+        self::assertInstanceOf(PagesGenerator::class, $generator);
+        $generator->htmlMinification = new HtmlMinification($this->installFakeBinary('html-worker', $minifierMode));
+        $generator->htmlPublisher = new HtmlPublisher($this->installFakeBinary('html-publisher', $publisherMode));
+
+        return $generator;
+    }
+
+    private function installFakeBinary(string $fixture, string $mode): string
+    {
+        $binary = $this->getStaticDir().'/'.$fixture;
+        new Filesystem()->copy(__DIR__.'/Generator/fixtures/'.$fixture.'.php', $binary);
+        chmod($binary, 0700);
+        file_put_contents($binary.'.mode', $mode);
+
+        return $binary;
     }
 
     public function testGetDebugKernelIsAlwaysDebug(): void

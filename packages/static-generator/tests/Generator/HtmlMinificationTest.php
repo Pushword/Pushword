@@ -64,6 +64,24 @@ final class HtmlMinificationTest extends TestCase
         self::assertNotSame('native:'.$pid.':first', $this->minifier->compress('first'));
     }
 
+    public function testAPageIsOnlyHandedOverToAMinifierThatMatchesPhp(): void
+    {
+        self::assertNull(new HtmlMinification()->nativeOperation($this->html()));
+
+        $this->minifier = new HtmlMinification($this->worker('normal'));
+        self::assertStringStartsWith('minify_html', (string) $this->minifier->nativeOperation($this->html()));
+        self::assertNull($this->minifier->nativeOperation("<p>\x01</p>"));
+        self::assertNull($this->minifier->nativeOperation('<p>&#1;</p>'));
+        $this->minifier->reset();
+
+        $this->minifier = new HtmlMinification($this->worker('mismatch'));
+        self::assertNull($this->minifier->nativeOperation($this->html()));
+        file_put_contents($this->directory."/worker ' $ &.mode", 'normal');
+        self::assertNull($this->minifier->nativeOperation($this->html()), 'A failure lasts until the reset.');
+        $this->minifier->reset();
+        self::assertNotNull($this->minifier->nativeOperation($this->html()));
+    }
+
     #[DataProvider('failures')]
     public function testFailureFallsBackForTheWholeBatchAndStopsRetrying(string $mode): void
     {

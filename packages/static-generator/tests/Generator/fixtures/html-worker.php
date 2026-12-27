@@ -36,7 +36,7 @@ while (false !== $line = fgets(\STDIN)) {
                     throw new RuntimeException('Expected HTML from the adapter');
                 }
 
-                if (str_contains($html, '/?x=&quot;[\\]^`{|}')) {
+                if ('php' === $mode || str_contains($html, '/?x=&quot;[\\]^`{|}')) {
                     if ('mismatch' === $mode) {
                         return 'different';
                     }

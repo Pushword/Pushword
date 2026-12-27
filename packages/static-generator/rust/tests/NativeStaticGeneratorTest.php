@@ -8,6 +8,7 @@ use Pushword\Core\Site\SiteRegistry;
 use Pushword\StaticGenerator\Generator\AbstractGenerator;
 use Pushword\StaticGenerator\Generator\ErrorPageGenerator;
 use Pushword\StaticGenerator\Generator\HtmlMinification;
+use Pushword\StaticGenerator\Generator\HtmlPublisher;
 use Pushword\StaticGenerator\Generator\PagesGenerator;
 use Pushword\StaticGenerator\StaticAppGenerator;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -19,13 +20,14 @@ final class NativeStaticGeneratorTest extends KernelTestCase
     public function testRealPublicationMatchesPhpIncludingLocalizedErrorPages(): void
     {
         $directory = sys_get_temp_dir().'/pushword-native-build-'.bin2hex(random_bytes(8));
-        $native = new HtmlMinification(__DIR__.'/../target/release/pushword-html-minifier');
+        $binary = __DIR__.'/../target/release/pushword-html-minifier';
+        $native = new HtmlMinification($binary);
 
         try {
             // The first publication warms render caches; compare minifiers on the same content.
-            $this->build($directory.'/warmup', new HtmlMinification());
-            $expected = $this->build($directory.'/php', new HtmlMinification());
-            $actual = $this->build($directory.'/rust', $native);
+            $this->build($directory.'/warmup', new HtmlMinification(), new HtmlPublisher());
+            $expected = $this->build($directory.'/php', new HtmlMinification(), new HtmlPublisher());
+            $actual = $this->build($directory.'/rust', $native, new HtmlPublisher($binary));
             self::assertArrayHasKey('index.html', $expected);
             self::assertStringContainsString('not-prose lg:-mx-40', $expected['index.html']);
             self::assertArrayHasKey('404.html', $expected);
@@ -45,6 +47,11 @@ final class NativeStaticGeneratorTest extends KernelTestCase
 
                 self::assertSame($html, $actual[$path], $path);
             }
+
+            $gzip = (string) file_get_contents($directory.'/rust/index.html.gz');
+            self::assertSame($expected['index.html'], gzdecode($gzip));
+            // Two deflate implementations: the same bytes would mean PHP published the page.
+            self::assertNotSame((string) file_get_contents($directory.'/php/index.html.gz'), $gzip);
         } finally {
             $native->reset();
             new Filesystem()->remove($directory);
@@ -52,7 +59,7 @@ final class NativeStaticGeneratorTest extends KernelTestCase
     }
 
     /** @return array<string, string> */
-    private function build(string $directory, HtmlMinification $minifier): array
+    private function build(string $directory, HtmlMinification $minifier, HtmlPublisher $publisher): array
     {
         // Each build starts with fresh entities and render services (gallery/quiz IDs).
         self::bootKernel();
@@ -63,6 +70,7 @@ final class NativeStaticGeneratorTest extends KernelTestCase
             $site->setCustomProperty('cache', 'none');
             $site->setCustomProperty('static_dir', $directory);
             $container->get(PagesGenerator::class)->htmlMinification = $minifier;
+            $container->get(PagesGenerator::class)->htmlPublisher = $publisher;
             $container->get(ErrorPageGenerator::class)->htmlMinification = $minifier;
             $generator = $container->get(StaticAppGenerator::class);
             $generator->setWorkers(1);

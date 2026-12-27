@@ -12,6 +12,7 @@ use Pushword\StaticGenerator\Generator\CaddyfileGenerator;
 use Pushword\StaticGenerator\Generator\ErrorPageGenerator;
 use Pushword\StaticGenerator\Generator\HtaccessGenerator;
 use Pushword\StaticGenerator\Generator\HtmlMinification;
+use Pushword\StaticGenerator\Generator\HtmlPublisher;
 use Pushword\StaticGenerator\Generator\PageGenerator;
 use Pushword\StaticGenerator\Generator\PagesGenerator;
 use Pushword\StaticGenerator\Generator\RobotsGenerator;
@@ -43,6 +44,7 @@ final class ConfigurationTest extends KernelTestCase
         $minifier = $container->get(HtmlMinification::class);
         self::assertSame($minifier, $container->get(PageGenerator::class)->htmlMinification);
         self::assertSame($minifier, $container->get(PagesGenerator::class)->htmlMinification);
+        self::assertSame($container->get(HtmlPublisher::class), $container->get(PagesGenerator::class)->htmlPublisher);
         self::assertSame($minifier, $container->get(ErrorPageGenerator::class)->htmlMinification);
     }
 

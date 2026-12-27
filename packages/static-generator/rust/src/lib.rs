@@ -1,5 +1,7 @@
 //! Port of Pushword's HtmlMinifier rules; HTML parsing uses html5ever via scraper.
 //! Runtime-dependent control serialization belongs to the PHP adapter.
+pub mod publish;
+
 use ego_tree::{NodeId, NodeRef};
 use html5ever::{ParseOpts, parse_document, tendril::TendrilSink, tree_builder::TreeBuilderOpts};
 use regex::Regex;
@@ -300,6 +302,17 @@ fn collapse_whitespace(mut output: String) -> String {
     output = replace_whitespace(&HORIZONTAL, output, " ");
     output = replace_whitespace(&BEFORE_BLOCK, output, "$1");
     replace_whitespace(&AFTER_BLOCK, output, "$1")
+}
+
+/// The minifier PHP names after probing its own serializer.
+pub fn operation(name: &str) -> Option<fn(&str) -> String> {
+    match name {
+        "minify_html" => Some(minify),
+        "minify_html4_with_escaped_uris" => Some(minify_html4_with_escaped_uris),
+        "minify_html5" => Some(minify_html5),
+        "minify_html5_with_xml_prefixes" => Some(minify_html5_with_xml_prefixes),
+        _ => None,
+    }
 }
 
 pub fn minify(html: &str) -> String {

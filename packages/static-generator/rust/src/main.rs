@@ -1,6 +1,4 @@
-use pushword_html_minifier::{
-    minify, minify_html4_with_escaped_uris, minify_html5, minify_html5_with_xml_prefixes,
-};
+use pushword_html_minifier::{operation, publish};
 use serde::{Deserialize, Serialize};
 use std::io::{self, BufRead, Read, Write};
 use std::process::ExitCode;
@@ -44,13 +42,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         if request.version != 1 {
             return Err("unsupported protocol version".into());
         }
-        let minifier = match request.operation.as_str() {
-            "minify_html" => minify,
-            "minify_html4_with_escaped_uris" => minify_html4_with_escaped_uris,
-            "minify_html5" => minify_html5,
-            "minify_html5_with_xml_prefixes" => minify_html5_with_xml_prefixes,
-            _ => return Err("unsupported operation".into()),
-        };
+        let minifier = operation(&request.operation).ok_or("unsupported operation")?;
         let documents = request
             .documents
             .iter()
@@ -70,7 +62,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn main() -> ExitCode {
-    match run() {
+    let result = match std::env::args().nth(1).as_deref() {
+        Some("publish") => publish::run(io::stdin().lock(), io::stdout()),
+        _ => run(),
+    };
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("pushword-html-minifier: {error}");

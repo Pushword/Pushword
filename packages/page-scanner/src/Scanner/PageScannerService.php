@@ -104,8 +104,9 @@ final class PageScannerService
 
         // A list skips the pages already linked above it. Kept from one page to the
         // next, that memory would shorten every list, and the links it dropped would
-        // go unchecked.
+        // go unchecked. Likewise a caption would hide a missing alt on another page.
         $this->linkCollector->reset();
+        $this->mediaExtension->reset();
 
         $this->requestContext->setPager($page->getRealSlug(), 1);
         $pageHtml = $this->getHtml($page);

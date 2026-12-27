@@ -93,6 +93,28 @@ final class PageScannerTest extends KernelTestCase
         self::assertNotContains('<code>/dropped</code> not found', $messages);
     }
 
+    public function testACaptionDoesNotReachTheNextPage(): void
+    {
+        $scanner = self::getContainer()->get(PageScannerService::class);
+        self::getContainer()->get(RequestContext::class)->currentSite->setStatic(true);
+
+        $previous = $this->getPage();
+        $previous->host = 'localhost.dev';
+        $previous->mainContent = "{{ media_from_string('1.jpg', 'Caption')|length }}";
+
+        $page = $this->getPage();
+        $page->host = 'localhost.dev';
+        $page->mainContent = "{% if media_from_string('1.jpg').alt == 'Caption' %}<a href='/leaked'>Leaked</a>{% else %}<a href='/own-alt'>Own alt</a>{% endif %}";
+
+        $scanner->scan($previous);
+        $errors = $scanner->scan($page);
+
+        self::assertIsArray($errors);
+        $messages = array_column($errors, 'message');
+        self::assertContains('<code>/own-alt</code> not found', $messages);
+        self::assertNotContains('<code>/leaked</code> not found', $messages);
+    }
+
     public function testARedirectionIsReportedInItsOwnLanguage(): void
     {
         $scanner = self::getContainer()->get(PageScannerService::class);

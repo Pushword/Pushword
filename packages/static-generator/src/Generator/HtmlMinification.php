@@ -119,6 +119,23 @@ final class HtmlMinification implements ResetInterface
         return array_values($results);
     }
 
+    /**
+     * The minifier a native worker must run to match PHP on this document, null when
+     * PHP has to minify it.
+     */
+    public function nativeOperation(string $html): ?string
+    {
+        if (! $this->usesNative() || 1 === preg_match(self::PHP_SERIALIZATION_REQUIRED, $html)) {
+            return null;
+        }
+
+        if (! $this->parityChecked) {
+            $this->compressUncached([self::PARITY_PROBE]);
+        }
+
+        return $this->parityChecked ? $this->operation : null;
+    }
+
     private function usesNative(): bool
     {
         return null !== $this->binary && '' !== $this->binary && ! $this->failed;
