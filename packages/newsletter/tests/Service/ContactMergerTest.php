@@ -185,6 +185,7 @@ final class ContactMergerTest extends AbstractNewsletterTestCase
         self::assertNull($this->merger()->keeper($one, $other));
 
         $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageMatches('/^\w.+ address/');
         $this->merger()->merge($one, $other);
     }
 

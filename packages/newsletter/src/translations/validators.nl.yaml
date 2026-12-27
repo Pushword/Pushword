@@ -1,1 +1,8 @@
+newsletter.audience.slug.invalid: "De referentie mag alleen kleine letters, cijfers en koppeltekens bevatten en niet met een koppelteken beginnen of eindigen."
+newsletter.automation.source.unknown: "Er is geen trigger met de naam “%source%”. Mogelijke triggers: %known%."
+newsletter.campaign.translations.invalidJson: "De vertalingen moeten een geldig JSON-object zijn."
+newsletter.campaign.translations.invalidLocale: "De vertaling “%locale%” moet een JSON-object zijn."
+newsletter.contact.email.taken: "Dit e-mailadres staat al op deze lijst."
 newsletter.contact.identifier.missing: "Een contact heeft een e-mailadres of een telefoonnummer nodig."
+newsletter.contact.phone.taken: "Dit telefoonnummer staat al op deze lijst."
+newsletter.editorial.titleRequired: "Vul een werktitel of een onderwerp in."

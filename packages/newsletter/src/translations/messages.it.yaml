@@ -66,6 +66,10 @@ newsletter:
       setup: "La tua automazione"
       steps: "Sequenza di email"
       trigger: "Attivazione"
+    flash:
+      eachContact: "Ogni contatto interessato riceve la sequenza."
+      eachMails: "{0} Nessun contatto riceverebbe un’email.|{1} Ognuno invierebbe un’email a %count% contatto.|[2,Inf] Ognuno invierebbe un’email a %count% contatti."
+      waiting: "{0} Nessun evento in attesa.|{1} %count% evento in attesa.|[2,Inf] %count% eventi in attesa."
     label:
       plural: "Automazioni"
       singular: "Automazione"
@@ -201,7 +205,13 @@ newsletter:
       notDraft: "Questa newsletter non è più una bozza."
       notFound: "Newsletter non trovata."
       paused: "Invio in pausa."
+      queued: "{0} Nessun destinatario.|{1} %count% destinatario in coda, un’email ogni %seconds% s.|[2,Inf] %count% destinatari in coda, un’email ogni %seconds% s."
       resumed: "L’invio riprenderà al prossimo ciclo."
+      segmentCount: "{0} Nessun contatto iscritto corrisponde a questo segmento.|{1} %count% contatto iscritto corrisponde a questo segmento.|[2,Inf] %count% contatti iscritti corrispondono a questo segmento."
+      segmentCountMailable: "{1} %count% contatto iscritto corrisponde a questo segmento, raggiungibile via email: %mailable%.|[2,Inf] %count% contatti iscritti corrispondono a questo segmento, raggiungibili via email: %mailable%."
+      sendFailed: "Impossibile avviare l’invio: %error%"
+      testFailed: "Test non inviato a: %addresses%"
+      testSent: "Test inviato a %addresses%."
     label:
       plural: "Newsletter"
       singular: "Newsletter"
@@ -345,6 +355,7 @@ newsletter:
       merged: "Le due righe ora sono un unico contatto."
       noAudience: "Crea prima un pubblico."
       notFound: "Contatto non trovato."
+      optInFailed: "L’iscrizione non è riuscita: %error%"
       resubscribed: "Di nuovo nella lista."
       subscribed: "Iscritto."
       unsubscribed: "Disiscritto."
@@ -353,6 +364,11 @@ newsletter:
       singular: "Contatto"
     merge:
       help: "%kept% e %dropped% sembrano la stessa persona. L’unione conserva %kept% — la sua iscrizione, il suo link di disiscrizione e tutto ciò che gli è stato inviato — e gli aggiunge il numero. %dropped% scompare."
+      refused:
+        itself: "Un contatto non può essere unito a se stesso."
+        oneAddress: "Per unire due contatti, solo uno dei due può avere un indirizzo email."
+        otherAudience: "Questi due contatti sono su liste diverse: ognuno mantiene la propria iscrizione e il proprio consenso."
+        otherPhone: "Questi due contatti hanno numeri di telefono diversi. Rimuovi prima quello non più valido."
       title: "La stessa persona, inserita due volte?"
     optIn:
       alreadyConsented: "Ha già dato il consenso"
@@ -381,6 +397,19 @@ newsletter:
     durationMinutes: "%count% minuto|%count% minuti"
     durationWeeks: "%count% settimana|%count% settimane"
     empty: "Nessuna condizione — tutto corrisponde."
+    error:
+      badDuration: "Condizione %position%: «%value%» non è una durata. Esempi: 90m, 6h, 7d, 2w."
+      contactField: "Condizione %position%: «%field%» filtra un contatto, non una pagina."
+      emptyGroup: "Condizione %position%: questo gruppo è vuoto."
+      missingKey: "Condizione %position%: manca «%key%»."
+      needsProperty: "Condizione %position%: indica la chiave della proprietà."
+      needsValue: "Condizione %position% (%field% %operator%): indica un valore."
+      notACondition: "Condizione %position%: non è una condizione valida."
+      pageField: "Condizione %position%: «%field%» filtra una pagina, non un contatto."
+      refusedField: "Condizione %position%: «%field%» non può essere usato qui."
+      unknownField: "Condizione %position%: il campo «%field%» non esiste. Campi possibili: %known%, prop.<chiave>."
+      unknownOperator: "Condizione %position%: «%operator%» non si applica a «%field%». Operatori possibili: %allowed%."
+      unreadable: "Questa regola non è un elenco di condizioni valido."
     field: "Campo"
     fields:
       ancestor: "Sezione"
@@ -548,6 +577,12 @@ newsletter:
     label:
       plural: "Destinatari"
       singular: "Destinatario"
+    state:
+      bounced: "Respinto"
+      failed: "Non riuscito"
+      pending: "In attesa"
+      sent: "Inviato"
+      skipped: "Escluso"
   resubscribed:
     body: "Riceverai di nuovo le email di %audience%."
     title: "Iscrizione riattivata"

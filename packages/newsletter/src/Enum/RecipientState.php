@@ -17,4 +17,15 @@ enum RecipientState: string
     case Failed = 'failed';
 
     case Bounced = 'bounced';
+
+    /** @return array<string, self> the states by the name the admin gives them */
+    public static function choices(self ...$states): array
+    {
+        $states = [] === $states ? self::cases() : $states;
+
+        return array_combine(
+            array_map(static fn (self $state): string => 'newsletter.recipient.state.'.$state->value, $states),
+            $states,
+        );
+    }
 }

@@ -35,6 +35,10 @@ newsletter:
       utmSource.help: Add analytics tags to links pointing to your sites. Leave empty to keep links unchanged.
   automation:
     contactRecipients: "Only the contact who triggers the sequence receives these emails."
+    flash:
+      eachContact: "Each contact concerned receives the sequence."
+      eachMails: "{0} No contact would be mailed.|{1} Each would mail %count% contact.|[2,Inf] Each would mail %count% contacts."
+      waiting: "{0} No event is waiting.|{1} %count% event is waiting.|[2,Inf] %count% events are waiting."
     label:
       plural: Automations
       singular: Automation
@@ -204,7 +208,13 @@ newsletter:
       notDraft: This newsletter is not a draft any more.
       notFound: Newsletter not found.
       paused: "Sending paused."
+      queued: "{0} No recipient.|{1} %count% recipient queued, one mail every %seconds% s.|[2,Inf] %count% recipients queued, one mail every %seconds% s."
       resumed: "Sending will resume on the next run."
+      segmentCount: "{0} No subscribed contact matches this segment.|{1} %count% subscribed contact matches this segment.|[2,Inf] %count% subscribed contacts match this segment."
+      segmentCountMailable: "{1} %count% subscribed contact matches this segment, reachable by email: %mailable%.|[2,Inf] %count% subscribed contacts match this segment, reachable by email: %mailable%."
+      sendFailed: "Sending could not start: %error%"
+      testFailed: "Test not sent to: %addresses%"
+      testSent: "Test sent to %addresses%."
     progress:
       accepted: "%count% with gateway"
       bounced: "incl. %count% bounced"
@@ -348,11 +358,17 @@ newsletter:
       merged: The two rows are one contact now.
       noAudience: Create an audience first.
       notFound: Contact not found.
+      optInFailed: "The opt-in failed: %error%"
       resubscribed: Back on the list.
       subscribed: Subscribed.
       unsubscribed: Unsubscribed.
     merge:
       help: "%kept% and %dropped% look like one person. Merging keeps %kept% — its subscription, its unsubscribe link and everything it was sent — and gives it the number. %dropped% disappears."
+      refused:
+        itself: "A contact cannot be merged with itself."
+        oneAddress: "To merge two contacts, only one of them may have an email address."
+        otherAudience: "These two contacts are on different lists: each keeps its own subscription and consent."
+        otherPhone: "These two contacts have different phone numbers. Remove the outdated one first."
       title: The same person, entered twice?
     optIn:
       alreadyConsented: They already consented
@@ -381,6 +397,19 @@ newsletter:
     durationMinutes: '%count% minute|%count% minutes'
     durationWeeks: '%count% week|%count% weeks'
     empty: No condition — everything matches.
+    error:
+      badDuration: "Condition %position%: “%value%” is not a duration. Examples: 90m, 6h, 7d, 2w."
+      contactField: "Condition %position%: “%field%” filters a contact, not a page."
+      emptyGroup: "Condition %position%: this group is empty."
+      missingKey: "Condition %position%: “%key%” is missing."
+      needsProperty: "Condition %position%: enter the property key."
+      needsValue: "Condition %position% (%field% %operator%): enter a value."
+      notACondition: "Condition %position%: this is not a valid condition."
+      pageField: "Condition %position%: “%field%” filters a page, not a contact."
+      refusedField: "Condition %position%: “%field%” cannot be used here."
+      unknownField: "Condition %position%: there is no “%field%” field. Available fields: %known%, prop.<key>."
+      unknownOperator: "Condition %position%: “%operator%” does not apply to “%field%”. Available operators: %allowed%."
+      unreadable: "This rule is not a valid list of conditions."
     field: Field
     fields:
       ancestor: 'Section'
@@ -548,6 +577,12 @@ newsletter:
       error: Error
       sentAt: Sent at
       state: State
+    state:
+      bounced: "Bounced"
+      failed: "Failed"
+      pending: "Pending"
+      sent: "Sent"
+      skipped: "Excluded"
   resubscribed:
     body: You will receive mail from %audience% again.
     title: Resubscribed

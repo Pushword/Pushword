@@ -66,6 +66,10 @@ newsletter:
       setup: "Ihre Automation"
       steps: "E-Mail-Sequenz"
       trigger: "Auslöser"
+    flash:
+      eachContact: "Jeder betroffene Kontakt erhält die Sequenz."
+      eachMails: "{0} Kein Kontakt würde eine E-Mail erhalten.|{1} Jedes würde eine E-Mail an %count% Kontakt senden.|[2,Inf] Jedes würde eine E-Mail an %count% Kontakte senden."
+      waiting: "{0} Kein Ereignis wartet.|{1} %count% Ereignis wartet.|[2,Inf] %count% Ereignisse warten."
     label:
       plural: "Automationen"
       singular: "Automation"
@@ -201,7 +205,13 @@ newsletter:
       notDraft: "Dieser Newsletter ist kein Entwurf mehr."
       notFound: "Newsletter nicht gefunden."
       paused: "Der Versand wurde pausiert."
+      queued: "{0} Keine Empfänger.|{1} %count% Empfänger in der Warteschlange, eine E-Mail alle %seconds% s.|[2,Inf] %count% Empfänger in der Warteschlange, eine E-Mail alle %seconds% s."
       resumed: "Der Versand wird beim nächsten Lauf fortgesetzt."
+      segmentCount: "{0} Kein abonnierter Kontakt entspricht diesem Segment.|{1} %count% abonnierter Kontakt entspricht diesem Segment.|[2,Inf] %count% abonnierte Kontakte entsprechen diesem Segment."
+      segmentCountMailable: "{1} %count% abonnierter Kontakt entspricht diesem Segment, per E-Mail erreichbar: %mailable%.|[2,Inf] %count% abonnierte Kontakte entsprechen diesem Segment, per E-Mail erreichbar: %mailable%."
+      sendFailed: "Der Versand konnte nicht gestartet werden: %error%"
+      testFailed: "Test nicht gesendet an: %addresses%"
+      testSent: "Test an %addresses% gesendet."
     label:
       plural: "Newsletter"
       singular: "Newsletter"
@@ -345,6 +355,7 @@ newsletter:
       merged: "Die beiden Einträge sind jetzt ein Kontakt."
       noAudience: "Erstellen Sie zuerst eine Zielgruppe."
       notFound: "Kontakt nicht gefunden."
+      optInFailed: "Die Anmeldung ist fehlgeschlagen: %error%"
       resubscribed: "Wieder angemeldet."
       subscribed: "Angemeldet."
       unsubscribed: "Abgemeldet."
@@ -353,6 +364,11 @@ newsletter:
       singular: "Kontakt"
     merge:
       help: "%kept% und %dropped% scheinen dieselbe Person zu sein. Beim Zusammenführen bleibt %kept% erhalten – mit Abonnement, Abmeldelink und allem, was an diesen Kontakt gesendet wurde – und übernimmt die Nummer. %dropped% wird entfernt."
+      refused:
+        itself: "Ein Kontakt kann nicht mit sich selbst zusammengeführt werden."
+        oneAddress: "Um zwei Kontakte zusammenzuführen, darf nur einer von ihnen eine E-Mail-Adresse haben."
+        otherAudience: "Diese beiden Kontakte stehen auf verschiedenen Listen: Jeder behält sein Abonnement und seine Einwilligung."
+        otherPhone: "Diese beiden Kontakte haben verschiedene Telefonnummern. Entfernen Sie zuerst die veraltete."
       title: "Dieselbe Person, zweimal erfasst?"
     optIn:
       alreadyConsented: "Einwilligung liegt bereits vor"
@@ -381,6 +397,19 @@ newsletter:
     durationMinutes: "%count% Minute|%count% Minuten"
     durationWeeks: "%count% Woche|%count% Wochen"
     empty: "Keine Bedingung – alles trifft zu."
+    error:
+      badDuration: "Bedingung %position%: „%value%“ ist keine Dauer. Beispiele: 90m, 6h, 7d, 2w."
+      contactField: "Bedingung %position%: „%field%“ filtert einen Kontakt, keine Seite."
+      emptyGroup: "Bedingung %position%: Diese Gruppe ist leer."
+      missingKey: "Bedingung %position%: „%key%“ fehlt."
+      needsProperty: "Bedingung %position%: Geben Sie den Eigenschaftsschlüssel ein."
+      needsValue: "Bedingung %position% (%field% %operator%): Geben Sie einen Wert ein."
+      notACondition: "Bedingung %position%: Das ist keine gültige Bedingung."
+      pageField: "Bedingung %position%: „%field%“ filtert eine Seite, keinen Kontakt."
+      refusedField: "Bedingung %position%: „%field%“ kann hier nicht verwendet werden."
+      unknownField: "Bedingung %position%: Das Feld „%field%“ gibt es nicht. Mögliche Felder: %known%, prop.<Schlüssel>."
+      unknownOperator: "Bedingung %position%: „%operator%“ ist für „%field%“ nicht möglich. Mögliche Operatoren: %allowed%."
+      unreadable: "Diese Regel ist keine gültige Liste von Bedingungen."
     field: "Feld"
     fields:
       ancestor: "Rubrik"
@@ -548,6 +577,12 @@ newsletter:
     label:
       plural: "Empfänger"
       singular: "Empfänger"
+    state:
+      bounced: "Rückläufer"
+      failed: "Fehlgeschlagen"
+      pending: "Ausstehend"
+      sent: "Gesendet"
+      skipped: "Ausgeschlossen"
   resubscribed:
     body: "Sie erhalten wieder E-Mails von %audience%."
     title: "Wieder angemeldet"

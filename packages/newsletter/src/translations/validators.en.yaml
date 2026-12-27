@@ -1,1 +1,8 @@
+newsletter.audience.slug.invalid: "The reference may only contain lowercase letters, digits and hyphens, and cannot start or end with a hyphen."
+newsletter.automation.source.unknown: "No trigger is named “%source%”. Available triggers: %known%."
+newsletter.campaign.translations.invalidJson: "The translations must be a valid JSON object."
+newsletter.campaign.translations.invalidLocale: "The “%locale%” translation must be a JSON object."
+newsletter.contact.email.taken: "This email address is already on this list."
 newsletter.contact.identifier.missing: A contact needs an email address or a phone number.
+newsletter.contact.phone.taken: "This phone number is already on this list."
+newsletter.editorial.titleRequired: "Enter a working title or a subject."

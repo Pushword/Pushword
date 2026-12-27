@@ -66,13 +66,11 @@ class CampaignRecipientCrudController extends AbstractCrudController
     #[Override]
     public function configureFilters(Filters $filters): Filters
     {
-        // The states read the same in the dropdown as they do in the badges, so
-        // the label of a choice is its value.
-        $states = array_column(RecipientState::cases(), 'value');
-
         return $filters
             ->add('campaign')
-            ->add(ChoiceFilter::new('state', 'newsletter.recipient.field.state')->setChoices(array_combine($states, $states)))
+            ->add(ChoiceFilter::new('state', 'newsletter.recipient.field.state')
+                ->setChoices(array_map(static fn (RecipientState $state): string => $state->value, RecipientState::choices()))
+                ->setFormTypeOption('value_type_options.choice_translation_domain', 'messages'))
             ->add('sentAt');
     }
 
@@ -90,6 +88,7 @@ class CampaignRecipientCrudController extends AbstractCrudController
         yield AssociationField::new('campaign', 'newsletter.recipient.field.campaign');
         yield AssociationField::new('contact', 'newsletter.recipient.field.contact');
         yield ChoiceField::new('state', 'newsletter.recipient.field.state')
+            ->setChoices(RecipientState::choices())
             ->renderAsBadges([
                 RecipientState::Pending->value => 'secondary',
                 RecipientState::Sent->value => 'success',

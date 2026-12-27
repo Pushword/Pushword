@@ -1,1 +1,8 @@
+newsletter.audience.slug.invalid: "La référence ne peut contenir que des minuscules, des chiffres et des tirets, sans tiret au début ni à la fin."
+newsletter.automation.source.unknown: "Aucun déclencheur ne s’appelle « %source% ». Déclencheurs possibles : %known%."
+newsletter.campaign.translations.invalidJson: "Les traductions doivent être un objet JSON valide."
+newsletter.campaign.translations.invalidLocale: "La traduction « %locale% » doit être un objet JSON."
+newsletter.contact.email.taken: "Cette adresse email est déjà inscrite dans cette audience."
 newsletter.contact.identifier.missing: Un contact a besoin d'une adresse email ou d'un numéro de téléphone.
+newsletter.contact.phone.taken: "Ce numéro de téléphone est déjà inscrit dans cette audience."
+newsletter.editorial.titleRequired: "Indiquez un titre de travail ou un objet."

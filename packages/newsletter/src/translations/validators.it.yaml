@@ -1,1 +1,8 @@
+newsletter.audience.slug.invalid: "Il riferimento può contenere solo minuscole, cifre e trattini, e non può iniziare o finire con un trattino."
+newsletter.automation.source.unknown: "Nessun attivatore si chiama «%source%». Attivatori possibili: %known%."
+newsletter.campaign.translations.invalidJson: "Le traduzioni devono essere un oggetto JSON valido."
+newsletter.campaign.translations.invalidLocale: "La traduzione «%locale%» deve essere un oggetto JSON."
+newsletter.contact.email.taken: "Questo indirizzo email è già in questa lista."
 newsletter.contact.identifier.missing: "Un contatto ha bisogno di un indirizzo email o di un numero di telefono."
+newsletter.contact.phone.taken: "Questo numero di telefono è già in questa lista."
+newsletter.editorial.titleRequired: "Indica un titolo di lavoro o un oggetto."

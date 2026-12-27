@@ -219,7 +219,10 @@ class AutomationCrudController extends RevisionedNewsletterCrudController
         }
 
         if (! $source instanceof TriggerSource) {
-            $this->addFlash('danger', \sprintf('No trigger source is named "%s".', $automation->source));
+            $this->addFlash('danger', $this->translator->trans('newsletter.automation.source.unknown', [
+                '%source%' => htmlspecialchars($automation->source),
+                '%known%' => implode(', ', $this->sources->names()),
+            ], 'validators'));
 
             return new RedirectResponse($this->indexUrl());
         }
@@ -232,12 +235,14 @@ class AutomationCrudController extends RevisionedNewsletterCrudController
             // A drip is addressed to whoever triggered it, so counting a segment
             // over the audience would answer a question nobody asked.
             $addressed = [] !== $occurrences && null !== $occurrences[0]->contact
-                ? 'each of them receives the sequence'
-                : \sprintf('each would mail %d contact(s)', $this->segmentResolver->countMailable($audience, $automation->recipientWhen));
+                ? $this->translator->trans('newsletter.automation.flash.eachContact')
+                : $this->translator->trans('newsletter.automation.flash.eachMails', [
+                    '%count%' => $this->segmentResolver->countMailable($audience, $automation->recipientWhen),
+                ]);
 
-            $this->addFlash('info', \sprintf('%d waiting — %s.', $total, $addressed));
+            $this->addFlash('info', $this->translator->trans('newsletter.automation.flash.waiting', ['%count%' => $total]).' '.$addressed);
         } catch (SegmentException $segmentException) {
-            $this->addFlash('danger', $segmentException->getMessage());
+            $this->addFlash('danger', htmlspecialchars($segmentException->trans($this->translator)));
         }
 
         return new RedirectResponse($this->indexUrl());

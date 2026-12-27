@@ -42,8 +42,8 @@ final class ValidTriggerWhenValidator extends ConstraintValidator
 
         if (! $source instanceof TriggerSource) {
             $this->context->buildViolation($constraint->unknownSource)
-                ->setParameter('{{ source }}', $value->source)
-                ->setParameter('{{ known }}', implode(', ', $this->registry->names()))
+                ->setParameter('%source%', $value->source)
+                ->setParameter('%known%', implode(', ', $this->registry->names()))
                 ->atPath('source')
                 ->addViolation();
 
@@ -62,9 +62,7 @@ final class ValidTriggerWhenValidator extends ConstraintValidator
             $value->triggerWhen = $criteria::fromJson($json);
             $value->criteriaJsonParsed('triggerWhen');
         } catch (SegmentException $segmentException) {
-            $this->context->buildViolation($segmentException->getMessage())
-                ->atPath('triggerWhenAsJson')
-                ->addViolation();
+            $segmentException->addViolation($this->context, 'triggerWhenAsJson');
         }
     }
 }

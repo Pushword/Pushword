@@ -536,9 +536,7 @@ class Campaign implements IdInterface, Stringable
             $this->segment = SegmentCriteria::fromJson($this->segmentJson);
             $this->segmentJsonProvided = false;
         } catch (SegmentException $segmentException) {
-            $executionContext->buildViolation($segmentException->getMessage())
-                ->atPath('segmentAsJson')
-                ->addViolation();
+            $segmentException->addViolation($executionContext, 'segmentAsJson');
         }
     }
 

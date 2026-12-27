@@ -57,13 +57,15 @@ class AutomationDeliveryCrudController extends AbstractCrudController
     public function configureFilters(Filters $filters): Filters
     {
         // A drip row is born final, so only the states it can be born in are
-        // offered; they read the same in the dropdown as in the badges.
-        $states = array_column([RecipientState::Sent, RecipientState::Failed, RecipientState::Bounced], 'value');
+        // offered.
+        $states = RecipientState::choices(RecipientState::Sent, RecipientState::Failed, RecipientState::Bounced);
 
         return $filters
             ->add('automation')
             ->add('contact')
-            ->add(ChoiceFilter::new('state', 'newsletter.delivery.field.state')->setChoices(array_combine($states, $states)))
+            ->add(ChoiceFilter::new('state', 'newsletter.delivery.field.state')
+                ->setChoices(array_map(static fn (RecipientState $state): string => $state->value, $states))
+                ->setFormTypeOption('value_type_options.choice_translation_domain', 'messages'))
             ->add('attemptedAt');
     }
 
@@ -87,6 +89,7 @@ class AutomationDeliveryCrudController extends AbstractCrudController
         yield IntegerField::new('position', 'newsletter.delivery.field.position');
         yield TextField::new('subject', 'newsletter.delivery.field.subject');
         yield ChoiceField::new('state', 'newsletter.delivery.field.state')
+            ->setChoices(RecipientState::choices())
             ->renderAsBadges([
                 RecipientState::Sent->value => 'success',
                 RecipientState::Failed->value => 'danger',

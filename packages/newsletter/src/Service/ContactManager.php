@@ -236,14 +236,14 @@ final readonly class ContactManager
      * admin and the API both offer once this refusal has been read — and never
      * the side effect of a write that meant to fill in a field.
      *
-     * @throws InvalidArgumentException
+     * @throws PhoneTakenException
      */
     private function assertPhoneIsFree(Audience $audience, string $phone, ?Contact $contact): void
     {
         $holder = $this->contactRepository->findOneByPhone($audience, $phone);
 
         if ($holder instanceof Contact && $holder->id !== $contact?->id) {
-            throw new InvalidArgumentException(\sprintf('Phone %s already belongs to contact #%s in this audience.', $phone, $holder->id ?? '?'));
+            throw new PhoneTakenException(\sprintf('Phone %s already belongs to contact #%s in this audience.', $phone, $holder->id ?? '?'));
         }
     }
 

@@ -8,6 +8,7 @@ use Pushword\Core\Query\Condition;
 use Pushword\Core\Query\Conjunction;
 use Pushword\Core\Query\Group;
 use Pushword\Newsletter\Segment\CriteriaGroup;
+use Pushword\Newsletter\Segment\SegmentCriteria;
 use Pushword\Newsletter\Segment\SegmentException;
 
 /**
@@ -89,7 +90,7 @@ abstract class AbstractCriteria
     public static function validate(mixed $criteria): void
     {
         if (! \is_array($criteria)) {
-            throw new SegmentException('Criteria must be a list of conditions.');
+            throw SegmentException::because('unreadable', [], 'Criteria must be a list of conditions.');
         }
 
         static::normalize($criteria);
@@ -130,7 +131,7 @@ abstract class AbstractCriteria
             // failure there is a JSON failure; reading it as a search would
             // store a typo as a tag named `{ "field"…` and say nothing.
             if (str_starts_with($json, '[') || str_starts_with($json, '{')) {
-                throw new SegmentException('Criteria must be a JSON list of conditions.');
+                throw SegmentException::because('unreadable', [], 'Criteria must be a JSON list of conditions.');
             }
 
             // Otherwise a language may also be written as a search string. What
@@ -197,7 +198,7 @@ abstract class AbstractCriteria
      */
     protected static function fromSearch(string $search): Group|Condition
     {
-        throw new SegmentException('Criteria must be a JSON list of conditions.');
+        throw SegmentException::because('unreadable', [], 'Criteria must be a JSON list of conditions.');
     }
 
     /**
@@ -223,7 +224,7 @@ abstract class AbstractCriteria
             $childPath = '' === $path ? (string) $index : $path.'.'.$index;
 
             if (! \is_array($child)) {
-                throw new SegmentException(\sprintf('Condition #%s is not an object.', $childPath));
+                throw SegmentException::because('notACondition', ['%position%' => self::position($childPath)], \sprintf('Condition #%s is not an object.', $childPath));
             }
 
             // A nested group says which operator it carries; only the outermost
@@ -233,7 +234,7 @@ abstract class AbstractCriteria
                 $nestedGroup = self::group($nestedAny, $nested, $childPath);
 
                 if (! $nestedGroup instanceof Group) {
-                    throw new SegmentException(\sprintf('Condition #%s is an empty group.', $childPath));
+                    throw SegmentException::because('emptyGroup', ['%position%' => self::position($childPath)], \sprintf('Condition #%s is an empty group.', $childPath));
                 }
 
                 $children[] = $nestedGroup;
@@ -271,7 +272,7 @@ abstract class AbstractCriteria
         if (\in_array($op, self::VALUELESS_OPERATORS, true)) {
             $value = '';
         } elseif ('' === $value) {
-            throw new SegmentException(\sprintf('Condition #%s (%s %s) needs a value.', $path, $field, $op));
+            throw SegmentException::because('needsValue', ['%position%' => self::position($path), '%field%' => CriteriaLabel::field($field), '%operator%' => CriteriaLabel::operator($op)], \sprintf('Condition #%s (%s %s) needs a value.', $path, $field, $op));
         }
 
         static::assertValue($field, $op, $value, $path);
@@ -318,7 +319,7 @@ abstract class AbstractCriteria
         $value = $condition[$key] ?? null;
 
         if (! \is_string($value) || '' === trim($value)) {
-            throw new SegmentException(\sprintf('Condition #%s is missing "%s".', $path, $key));
+            throw SegmentException::because('missingKey', ['%position%' => self::position($path), '%key%' => $key], \sprintf('Condition #%s is missing "%s".', $path, $key));
         }
 
         return trim($value);
@@ -332,32 +333,43 @@ abstract class AbstractCriteria
             : (static::FIELD_OPERATORS[$field] ?? null);
 
         if (null === $allowed) {
-            throw new SegmentException(self::unknownField($field, $path));
+            throw self::unknownField($field, $path);
         }
 
         if (self::PROP_PREFIX === $field) {
-            throw new SegmentException(\sprintf('Condition #%s: "prop." needs a property name.', $path));
+            throw SegmentException::because('needsProperty', ['%position%' => self::position($path)], \sprintf('Condition #%s: "prop." needs a property name.', $path));
         }
 
         if (! \in_array($op, $allowed, true)) {
-            throw new SegmentException(\sprintf('Condition #%s: operator "%s" does not apply to "%s". Allowed: %s.', $path, $op, $field, implode(', ', $allowed)));
+            throw SegmentException::because('unknownOperator', ['%position%' => self::position($path), '%operator%' => $op, '%field%' => $field, '%allowed%' => implode(', ', $allowed)], \sprintf('Condition #%s: operator "%s" does not apply to "%s". Allowed: %s.', $path, $op, $field, implode(', ', $allowed)));
         }
     }
 
-    private static function unknownField(string $field, string $path): string
+    private static function unknownField(string $field, string $path): SegmentException
     {
+        $details = ['%position%' => self::position($path), '%field%' => $field];
         $refusals = static::refusals();
 
         if (isset($refusals[$field])) {
-            return \sprintf('Condition #%s: "%s" cannot be used here — it %s.', $path, $field, $refusals[$field]);
+            return SegmentException::because('refusedField', $details, \sprintf('Condition #%s: "%s" cannot be used here — it %s.', $path, $field, $refusals[$field]));
         }
 
         $neighbour = static::neighbour();
 
         if (null !== $neighbour && isset($neighbour::FIELD_OPERATORS[$field])) {
-            return \sprintf('Condition #%s: "%s" filters %s, not %s.', $path, $field, $neighbour::SUBJECT, static::SUBJECT);
+            $error = SegmentCriteria::class === $neighbour ? 'contactField' : 'pageField';
+
+            return SegmentException::because($error, $details, \sprintf('Condition #%s: "%s" filters %s, not %s.', $path, $field, $neighbour::SUBJECT, static::SUBJECT));
         }
 
-        return \sprintf('Condition #%s: unknown field "%s". Known fields: %s, prop.<key>.', $path, $field, implode(', ', array_keys(static::FIELD_OPERATORS)));
+        $known = implode(', ', array_keys(static::FIELD_OPERATORS));
+
+        return SegmentException::because('unknownField', [...$details, '%known%' => $known], \sprintf('Condition #%s: unknown field "%s". Known fields: %s, prop.<key>.', $path, $field, $known));
+    }
+
+    /** The place of a condition as someone counts it in the form: "1.0" is the first of the second row. */
+    final protected static function position(string $path): string
+    {
+        return implode('.', array_map(static fn (string $index): int => (int) $index + 1, explode('.', $path)));
     }
 }

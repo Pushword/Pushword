@@ -72,24 +72,12 @@ final readonly class CriteriaVocabulary
 
     public function fieldLabel(string $field): string
     {
-        return $this->labelOf('fields', rtrim($field, '.'), $field);
+        return CriteriaLabel::field($field)->trans($this->translator);
     }
 
     public function operatorLabel(string $operator): string
     {
-        return $this->labelOf('operators', match ($operator) {
-            '=' => 'is',
-            '!=' => 'isNot',
-            default => $operator,
-        }, $operator);
-    }
-
-    private function labelOf(string $family, string $name, string $default): string
-    {
-        $key = 'newsletter.criteria.'.$family.'.'.$name;
-        $label = $this->translator->trans($key);
-
-        return $label === $key ? $default : $label;
+        return CriteriaLabel::operator($operator)->trans($this->translator);
     }
 
     /**

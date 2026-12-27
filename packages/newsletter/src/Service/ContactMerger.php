@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Pushword\Newsletter\Service;
 
 use Doctrine\ORM\EntityManagerInterface;
-use InvalidArgumentException;
 use Pushword\Newsletter\Entity\Contact;
 use Pushword\Newsletter\Entity\DeliveryMessage;
 use Pushword\Newsletter\Entity\SmsSend;
@@ -48,7 +47,7 @@ final readonly class ContactMerger
     {
         try {
             return $this->resolve($left, $right)[0];
-        } catch (InvalidArgumentException) {
+        } catch (MergeException) {
             return null;
         }
     }
@@ -56,7 +55,7 @@ final readonly class ContactMerger
     /**
      * @return Contact the surviving row, which may not be the one passed first
      *
-     * @throws InvalidArgumentException when the two rows are not two halves of one person
+     * @throws MergeException when the two rows are not two halves of one person
      */
     public function merge(Contact $left, Contact $right): Contact
     {
@@ -86,22 +85,22 @@ final readonly class ContactMerger
     /**
      * @return array{Contact, Contact} the survivor, then the row that disappears
      *
-     * @throws InvalidArgumentException
+     * @throws MergeException
      */
     private function resolve(Contact $left, Contact $right): array
     {
         if ($left === $right) {
-            throw new InvalidArgumentException('A contact cannot be merged with itself.');
+            throw new MergeException('itself', 'A contact cannot be merged with itself.');
         }
 
         if ($left->audience->id !== $right->audience->id) {
-            throw new InvalidArgumentException('Two rows on different lists are two subscriptions, each with its own consent.');
+            throw new MergeException('otherAudience', 'Two rows on different lists are two subscriptions, each with its own consent.');
         }
 
         $addressed = array_values(array_filter([$left, $right], static fn (Contact $contact): bool => null !== $contact->email));
 
         if (1 !== \count($addressed)) {
-            throw new InvalidArgumentException('A merge keeps the address and the links keyed on it, so exactly one of the two rows may hold one.');
+            throw new MergeException('oneAddress', 'A merge keeps the address and the links keyed on it, so exactly one of the two rows may hold one.');
         }
 
         $keeper = $addressed[0];
@@ -110,7 +109,7 @@ final readonly class ContactMerger
         // Refused rather than arbitrated: one of the two numbers would go, and
         // nothing here knows which one the site still calls.
         if (null !== $keeper->phone && $keeper->phone !== $absorbed->phone) {
-            throw new InvalidArgumentException(\sprintf('Contact #%s already holds another number.', $keeper->id ?? '?'));
+            throw new MergeException('otherPhone', \sprintf('Contact #%s already holds another number.', $keeper->id ?? '?'));
         }
 
         return [$keeper, $absorbed];

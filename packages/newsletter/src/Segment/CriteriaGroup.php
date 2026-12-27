@@ -28,13 +28,13 @@ final class CriteriaGroup
         $any = \array_key_exists('any', $criteria);
 
         if ($any && \array_key_exists('all', $criteria)) {
-            throw new SegmentException('A rule matches "any" of its conditions or "all" of them, not both.');
+            throw SegmentException::because('unreadable', [], 'A rule matches "any" of its conditions or "all" of them, not both.');
         }
 
         $conditions = $any ? $criteria['any'] : ($criteria['all'] ?? $criteria);
 
         if (! \is_array($conditions)) {
-            throw new SegmentException(\sprintf('"%s" must hold a list of conditions.', $any ? 'any' : 'all'));
+            throw SegmentException::because('unreadable', [], \sprintf('"%s" must hold a list of conditions.', $any ? 'any' : 'all'));
         }
 
         return ['any' => $any, 'conditions' => $conditions];

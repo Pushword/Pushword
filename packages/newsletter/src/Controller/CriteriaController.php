@@ -23,6 +23,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * What the admin's condition builder needs and a textarea does not: which fields
@@ -58,6 +59,7 @@ final class CriteriaController extends AbstractController
         private readonly SegmentResolver $segmentResolver,
         private readonly AutomationRepository $automationRepository,
         private readonly AudienceRepository $audienceRepository,
+        private readonly TranslatorInterface $translator,
     ) {
     }
 
@@ -108,7 +110,7 @@ final class CriteriaController extends AbstractController
                 ? $this->countTrigger($source, $rule, $payload)
                 : $this->countContacts($rule, $payload));
         } catch (SegmentException $segmentException) {
-            return new JsonResponse(['error' => $segmentException->getMessage()]);
+            return new JsonResponse(['error' => $segmentException->trans($this->translator)]);
         }
     }
 
@@ -204,7 +206,10 @@ final class CriteriaController extends AbstractController
     {
         return new JsonResponse(
             ['error' => self::SIDE_TRIGGER === $side
-                ? \sprintf('No trigger source is named "%s". Known sources: %s.', $source, implode(', ', $this->sources->names()))
+                ? $this->translator->trans('newsletter.automation.source.unknown', [
+                    '%source%' => $source,
+                    '%known%' => implode(', ', $this->sources->names()),
+                ], 'validators')
                 : \sprintf('Unknown criteria side "%s".', $side)],
             Response::HTTP_BAD_REQUEST,
         );

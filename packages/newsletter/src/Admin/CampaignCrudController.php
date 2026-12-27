@@ -404,6 +404,13 @@ class CampaignCrudController extends RevisionedNewsletterCrudController
 
         yield TextField::new('subject', 'newsletter.campaign.field.subject')->setFormTypeOption('disabled', ! $editingEmail)->setRequired(false)->hideOnIndex()->setColumns('col-12');
         $statusField = ChoiceField::new('status', 'newsletter.campaign.field.status')
+            ->setChoices([
+                'newsletter.campaign.review.status.draft' => CampaignStatus::Draft,
+                'newsletter.campaign.review.status.scheduled' => CampaignStatus::Scheduled,
+                'newsletter.campaign.review.status.sending' => CampaignStatus::Sending,
+                'newsletter.campaign.review.status.paused' => CampaignStatus::Paused,
+                'newsletter.campaign.review.status.sent' => CampaignStatus::Sent,
+            ])
             ->renderAsBadges([
                 CampaignStatus::Draft->value => 'secondary',
                 CampaignStatus::Scheduled->value => 'info',
@@ -637,13 +644,20 @@ class CampaignCrudController extends RevisionedNewsletterCrudController
 
         try {
             $count = $this->campaignSender->send($campaign);
-            $this->addFlash('success', $campaign->isScheduled() ? 'newsletter.calendar.scheduled' : \sprintf('%d recipient(s) queued at 1 mail / %d s.', $count, $campaign->getEffectiveRateSeconds()));
+            $this->addFlash('success', $campaign->isScheduled()
+                ? 'newsletter.calendar.scheduled'
+                : $this->translator->trans('newsletter.campaign.flash.queued', [
+                    '%count%' => $count,
+                    '%seconds%' => $campaign->getEffectiveRateSeconds(),
+                ]));
         } catch (CampaignValidationFailed) {
             $this->addFlash('danger', 'newsletter.preflight.blocked');
 
             return $this->redirectToRoute('admin_newsletter_campaign_detail', ['entityId' => $campaign->id]);
         } catch (Throwable $throwable) {
-            $this->addFlash('danger', $throwable->getMessage());
+            $this->addFlash('danger', $this->translator->trans('newsletter.campaign.flash.sendFailed', [
+                '%error%' => htmlspecialchars($throwable->getMessage()),
+            ]));
         }
 
         return new RedirectResponse($this->indexUrl());
@@ -754,11 +768,12 @@ class CampaignCrudController extends RevisionedNewsletterCrudController
             $subscribed = $this->segmentResolver->count($audience, $campaign->segment);
             $mailable = $this->segmentResolver->countMailable($audience, $campaign->segment);
 
-            $this->addFlash('info', $subscribed === $mailable
-                ? \sprintf('%d subscribed contact(s) match this segment.', $subscribed)
-                : \sprintf('%d subscribed contact(s) match this segment, %d of them can be mailed.', $subscribed, $mailable));
+            $this->addFlash('info', $this->translator->trans(
+                $subscribed === $mailable ? 'newsletter.campaign.flash.segmentCount' : 'newsletter.campaign.flash.segmentCountMailable',
+                ['%count%' => $subscribed, '%mailable%' => $mailable],
+            ));
         } catch (SegmentException $segmentException) {
-            $this->addFlash('danger', $segmentException->getMessage());
+            $this->addFlash('danger', htmlspecialchars($segmentException->trans($this->translator)));
         }
 
         return new RedirectResponse($this->detailUrl($campaign));
@@ -832,11 +847,15 @@ class CampaignCrudController extends RevisionedNewsletterCrudController
         }
 
         if ([] !== $sent) {
-            $this->addFlash('success', \sprintf('Test sent to %s.', implode(', ', $sent)));
+            $this->addFlash('success', $this->translator->trans('newsletter.campaign.flash.testSent', [
+                '%addresses%' => htmlspecialchars(implode(', ', $sent)),
+            ]));
         }
 
         if ([] !== $failed) {
-            $this->addFlash('danger', \sprintf('Not sent: %s', implode(', ', $failed)));
+            $this->addFlash('danger', $this->translator->trans('newsletter.campaign.flash.testFailed', [
+                '%addresses%' => htmlspecialchars(implode(', ', $failed)),
+            ]));
         }
     }
 

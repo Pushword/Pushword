@@ -66,6 +66,10 @@ newsletter:
       setup: "Je automatisering"
       steps: "E-mailreeks"
       trigger: "Trigger"
+    flash:
+      eachContact: "Elk betrokken contact ontvangt de reeks."
+      eachMails: "{0} Geen enkel contact zou een e-mail ontvangen.|{1} Elke gebeurtenis zou %count% contact mailen.|[2,Inf] Elke gebeurtenis zou %count% contacten mailen."
+      waiting: "{0} Er wacht geen gebeurtenis.|{1} Er wacht %count% gebeurtenis.|[2,Inf] Er wachten %count% gebeurtenissen."
     label:
       plural: "Automatiseringen"
       singular: "Automatisering"
@@ -201,7 +205,13 @@ newsletter:
       notDraft: "Deze nieuwsbrief is geen concept meer."
       notFound: "Nieuwsbrief niet gevonden."
       paused: "Verzending gepauzeerd."
+      queued: "{0} Geen ontvangers.|{1} %count% ontvanger in de wachtrij, één e-mail per %seconds% s.|[2,Inf] %count% ontvangers in de wachtrij, één e-mail per %seconds% s."
       resumed: "De verzending wordt bij de volgende ronde hervat."
+      segmentCount: "{0} Geen geabonneerd contact komt overeen met dit segment.|{1} %count% geabonneerd contact komt overeen met dit segment.|[2,Inf] %count% geabonneerde contacten komen overeen met dit segment."
+      segmentCountMailable: "{1} %count% geabonneerd contact komt overeen met dit segment, bereikbaar per e-mail: %mailable%.|[2,Inf] %count% geabonneerde contacten komen overeen met dit segment, bereikbaar per e-mail: %mailable%."
+      sendFailed: "De verzending kon niet starten: %error%"
+      testFailed: "Test niet verzonden naar: %addresses%"
+      testSent: "Test verzonden naar %addresses%."
     label:
       plural: "Nieuwsbrieven"
       singular: "Nieuwsbrief"
@@ -345,6 +355,7 @@ newsletter:
       merged: "De twee regels zijn nu één contact."
       noAudience: "Maak eerst een doelgroep aan."
       notFound: "Contact niet gevonden."
+      optInFailed: "De aanmelding is mislukt: %error%"
       resubscribed: "Weer op de lijst."
       subscribed: "Aangemeld."
       unsubscribed: "Afgemeld."
@@ -353,6 +364,11 @@ newsletter:
       singular: "Contact"
     merge:
       help: "%kept% en %dropped% lijken dezelfde persoon. Samenvoegen behoudt %kept% — het abonnement, de afmeldlink en alles wat ernaar is verzonden — en voegt het nummer toe. %dropped% verdwijnt."
+      refused:
+        itself: "Een contact kan niet met zichzelf worden samengevoegd."
+        oneAddress: "Om twee contacten samen te voegen, mag maar één van beide een e-mailadres hebben."
+        otherAudience: "Deze twee contacten staan op verschillende lijsten: elk behoudt zijn eigen abonnement en toestemming."
+        otherPhone: "Deze twee contacten hebben verschillende telefoonnummers. Verwijder eerst het verouderde nummer."
       title: "Dezelfde persoon, twee keer ingevoerd?"
     optIn:
       alreadyConsented: "Heeft al toestemming gegeven"
@@ -381,6 +397,19 @@ newsletter:
     durationMinutes: "%count% minuut|%count% minuten"
     durationWeeks: "%count% week|%count% weken"
     empty: "Geen voorwaarde — alles komt overeen."
+    error:
+      badDuration: "Voorwaarde %position%: “%value%” is geen duur. Voorbeelden: 90m, 6h, 7d, 2w."
+      contactField: "Voorwaarde %position%: “%field%” filtert een contact, geen pagina."
+      emptyGroup: "Voorwaarde %position%: deze groep is leeg."
+      missingKey: "Voorwaarde %position%: “%key%” ontbreekt."
+      needsProperty: "Voorwaarde %position%: vul de eigenschapssleutel in."
+      needsValue: "Voorwaarde %position% (%field% %operator%): vul een waarde in."
+      notACondition: "Voorwaarde %position%: dit is geen geldige voorwaarde."
+      pageField: "Voorwaarde %position%: “%field%” filtert een pagina, geen contact."
+      refusedField: "Voorwaarde %position%: “%field%” kan hier niet worden gebruikt."
+      unknownField: "Voorwaarde %position%: het veld “%field%” bestaat niet. Mogelijke velden: %known%, prop.<sleutel>."
+      unknownOperator: "Voorwaarde %position%: “%operator%” is niet van toepassing op “%field%”. Mogelijke operatoren: %allowed%."
+      unreadable: "Deze regel is geen geldige lijst met voorwaarden."
     field: "Veld"
     fields:
       ancestor: "Rubriek"
@@ -548,6 +577,12 @@ newsletter:
     label:
       plural: "Ontvangers"
       singular: "Ontvanger"
+    state:
+      bounced: "Bounce"
+      failed: "Mislukt"
+      pending: "In afwachting"
+      sent: "Verzonden"
+      skipped: "Uitgesloten"
   resubscribed:
     body: "Je ontvangt weer e-mails van %audience%."
     title: "Opnieuw aangemeld"

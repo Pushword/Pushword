@@ -35,6 +35,10 @@ newsletter:
       utmSource.help: Ajoute les paramètres de suivi aux liens vers vos sites. Laissez vide pour conserver les liens inchangés.
   automation:
     contactRecipients: "Seul le contact qui déclenche la séquence reçoit ces emails."
+    flash:
+      eachContact: "Chaque contact concerné reçoit la séquence."
+      eachMails: "{0} Aucun contact ne recevrait d’email.|{1} Chacun enverrait un email à %count% contact.|[2,Inf] Chacun enverrait un email à %count% contacts."
+      waiting: "{0} Aucun événement en attente.|{1} %count% événement en attente.|[2,Inf] %count% événements en attente."
     label:
       plural: Automatisations
       singular: Automatisation
@@ -204,7 +208,13 @@ newsletter:
       notDraft: Cette newsletter n'est plus un brouillon.
       notFound: Newsletter introuvable.
       paused: "L’envoi est en pause."
+      queued: "{0} Aucun destinataire.|{1} %count% destinataire en file d’attente, un mail toutes les %seconds% s.|[2,Inf] %count% destinataires en file d’attente, un mail toutes les %seconds% s."
       resumed: "L’envoi reprendra au prochain passage."
+      segmentCount: "{0} Aucun contact inscrit ne correspond à ce segment.|{1} %count% contact inscrit correspond à ce segment.|[2,Inf] %count% contacts inscrits correspondent à ce segment."
+      segmentCountMailable: "{1} %count% contact inscrit correspond à ce segment, joignable par email : %mailable%.|[2,Inf] %count% contacts inscrits correspondent à ce segment, joignables par email : %mailable%."
+      sendFailed: "L’envoi n’a pas pu démarrer : %error%"
+      testFailed: "Test non envoyé à : %addresses%"
+      testSent: "Test envoyé à %addresses%."
     progress:
       accepted: "%count% chez la passerelle"
       bounced: "dont %count% en rejet"
@@ -348,11 +358,17 @@ newsletter:
       merged: Les deux lignes n'en font plus qu'une.
       noAudience: Créez d'abord une audience.
       notFound: Contact introuvable.
+      optInFailed: "L’inscription n’a pas abouti : %error%"
       resubscribed: Réinscrit.
       subscribed: Inscrit.
       unsubscribed: Désinscrit.
     merge:
       help: "%kept% et %dropped% semblent être la même personne. La fusion garde %kept% — son inscription, son lien de désinscription et tout ce qui lui a été envoyé — et lui ajoute le numéro. %dropped% disparaît."
+      refused:
+        itself: "Un contact ne peut pas être fusionné avec lui-même."
+        oneAddress: "Pour fusionner deux contacts, un seul des deux doit avoir une adresse email."
+        otherAudience: "Ces deux contacts sont sur des listes différentes : chacun garde son inscription et son consentement."
+        otherPhone: "Ces deux contacts ont des numéros de téléphone différents. Retirez d’abord celui qui n’est plus bon."
       title: La même personne, saisie deux fois ?
     optIn:
       alreadyConsented: A déjà consenti
@@ -381,6 +397,19 @@ newsletter:
     durationMinutes: '%count% minute|%count% minutes'
     durationWeeks: '%count% semaine|%count% semaines'
     empty: Aucune condition — tout correspond.
+    error:
+      badDuration: "Condition %position% : « %value% » n’est pas une durée. Exemples : 90m, 6h, 7d, 2w."
+      contactField: "Condition %position% : « %field% » filtre un contact, pas une page."
+      emptyGroup: "Condition %position% : ce groupe est vide."
+      missingKey: "Condition %position% : il manque « %key% »."
+      needsProperty: "Condition %position% : indiquez la clé de la propriété."
+      needsValue: "Condition %position% (%field% %operator%) : indiquez une valeur."
+      notACondition: "Condition %position% : ce n’est pas une condition valide."
+      pageField: "Condition %position% : « %field% » filtre une page, pas un contact."
+      refusedField: "Condition %position% : « %field% » ne peut pas être utilisé ici."
+      unknownField: "Condition %position% : le champ « %field% » n’existe pas. Champs possibles : %known%, prop.<clé>."
+      unknownOperator: "Condition %position% : « %operator% » ne s’applique pas à « %field% ». Opérateurs possibles : %allowed%."
+      unreadable: "Cette règle n’est pas une liste de conditions valide."
     field: Champ
     fields:
       ancestor: 'Rubrique'
@@ -548,6 +577,12 @@ newsletter:
       error: Erreur
       sentAt: Envoyé le
       state: État
+    state:
+      bounced: "Rejeté"
+      failed: "Échec"
+      pending: "En attente"
+      sent: "Envoyé"
+      skipped: "Exclu"
   resubscribed:
     body: Vous recevrez de nouveau les messages de %audience%.
     title: Réinscription effectuée

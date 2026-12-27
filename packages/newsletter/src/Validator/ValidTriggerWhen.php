@@ -16,7 +16,7 @@ use Symfony\Component\Validator\Constraint;
 #[Attribute(Attribute::TARGET_CLASS)]
 final class ValidTriggerWhen extends Constraint
 {
-    public string $unknownSource = 'No trigger source is named "{{ source }}". Known sources: {{ known }}.';
+    public string $unknownSource = 'newsletter.automation.source.unknown';
 
     #[Override]
     public function getTargets(): string

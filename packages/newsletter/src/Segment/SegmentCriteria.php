@@ -112,7 +112,7 @@ final class SegmentCriteria extends AbstractCriteria
     private static function parseDuration(string $duration, string $path): array
     {
         if (1 !== preg_match(self::DURATION_PATTERN, $duration, $matches)) {
-            throw new SegmentException(\sprintf('Condition #%s: "%s" is not a duration (expected e.g. 90m, 6h, 7d, 2w).', $path, $duration));
+            throw SegmentException::because('badDuration', ['%position%' => self::position($path), '%value%' => $duration], \sprintf('Condition #%s: "%s" is not a duration (expected e.g. 90m, 6h, 7d, 2w).', $path, $duration));
         }
 
         return [(int) $matches[1], $matches[2]];

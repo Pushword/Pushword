@@ -1505,7 +1505,7 @@ final class NewsletterAdminTest extends AbstractAdminTestClass
         $client->submit($form);
 
         self::assertSame(422, $client->getResponse()->getStatusCode());
-        self::assertStringContainsString('unknown field', (string) $client->getResponse()->getContent());
+        self::assertStringContainsString('there is no “nope” field', (string) $client->getResponse()->getContent());
     }
 
     public function testAValidCampaignIsCreatedWithItsSegment(): void
@@ -1839,7 +1839,7 @@ final class NewsletterAdminTest extends AbstractAdminTestClass
         $client->request(Request::METHOD_GET, '/admin/newsletter/automation/'.$automation->id.'/preview-trigger');
         $client->followRedirect();
 
-        self::assertStringContainsString('0 waiting', (string) $client->getResponse()->getContent());
+        self::assertStringContainsString('No event is waiting.', (string) $client->getResponse()->getContent());
     }
 
     /**
@@ -1934,7 +1934,7 @@ final class NewsletterAdminTest extends AbstractAdminTestClass
         $client->request(Request::METHOD_GET, '/admin/newsletter/criteria/vocabulary?side=trigger&source=nope');
 
         self::assertSame(400, $client->getResponse()->getStatusCode());
-        self::assertStringContainsString('No trigger source is named', (string) $client->getResponse()->getContent());
+        self::assertStringContainsString('No trigger is named', (string) $client->getResponse()->getContent());
     }
 
     /** Neither side named means no language to read the rule in, and no guess. */
@@ -2056,7 +2056,7 @@ final class NewsletterAdminTest extends AbstractAdminTestClass
 
         $error = $preview['error'] ?? null;
         self::assertIsString($error);
-        self::assertStringContainsString('unknown field', $error);
+        self::assertStringContainsString('there is no “nope” field', $error);
     }
 
     /** Contacts are only ever created by an opt-in, never by hand in the admin. */

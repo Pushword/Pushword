@@ -27,7 +27,6 @@ use EasyCorp\Bundle\EasyAdminBundle\Field\TelephoneField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\TextareaField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\TextField;
 use EasyCorp\Bundle\EasyAdminBundle\Router\AdminUrlGenerator;
-use InvalidArgumentException;
 use Override;
 use Pushword\Newsletter\Admin\Filter\ContactTagFilter;
 use Pushword\Newsletter\Entity\Audience;
@@ -39,6 +38,8 @@ use Pushword\Newsletter\Repository\ContactEventRepository;
 use Pushword\Newsletter\Repository\ContactRepository;
 use Pushword\Newsletter\Service\ContactManager;
 use Pushword\Newsletter\Service\ContactMerger;
+use Pushword\Newsletter\Service\MergeException;
+use Pushword\Newsletter\Service\PhoneTakenException;
 use Pushword\Newsletter\Sms\SmsSettings;
 use Symfony\Component\Form\Event\PreSubmitEvent;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
@@ -47,6 +48,7 @@ use Symfony\Component\Form\FormEvents;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Contracts\Translation\TranslatorInterface;
 use Throwable;
 
 /**
@@ -69,6 +71,7 @@ class ContactCrudController extends AbstractCrudController
         private readonly AdminUrlGenerator $adminUrlGenerator,
         private readonly EntityManagerInterface $entityManager,
         private readonly SmsSettings $smsSettings,
+        private readonly TranslatorInterface $translator,
     ) {
     }
 
@@ -464,8 +467,8 @@ class ContactCrudController extends AbstractCrudController
 
         try {
             $kept = $this->contactMerger->merge($contact, $other);
-        } catch (InvalidArgumentException $invalidArgumentException) {
-            $this->addFlash('danger', $invalidArgumentException->getMessage());
+        } catch (MergeException $mergeException) {
+            $this->addFlash('danger', $mergeException->trans($this->translator));
 
             return new RedirectResponse($this->editUrl($contact));
         }
@@ -551,10 +554,16 @@ class ContactCrudController extends AbstractCrudController
                 requireDoubleOptIn: $request->request->getBoolean('alreadyConsented') ? false : null,
                 phone: $hasPhone ? $phone : null,
             );
+        } catch (PhoneTakenException) {
+            $this->addFlash('danger', 'newsletter.contact.field.phone.taken');
+
+            return new RedirectResponse($this->optInUrl($email, $phone));
         } catch (Throwable $throwable) {
             // A confirmation mail the transport refuses is the usual one, and it
             // leaves nothing behind: ContactManager sends before it flushes.
-            $this->addFlash('danger', $throwable->getMessage());
+            $this->addFlash('danger', $this->translator->trans('newsletter.contact.flash.optInFailed', [
+                '%error%' => htmlspecialchars($throwable->getMessage()),
+            ]));
 
             return new RedirectResponse($this->optInUrl($email, $phone));
         }

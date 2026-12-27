@@ -268,9 +268,7 @@ class Automation implements IdInterface, RestorableInterface, Stringable
 
                 $this->criteriaJsonParsed($key);
             } catch (SegmentException $segmentException) {
-                $executionContext->buildViolation($segmentException->getMessage())
-                    ->atPath($key.'AsJson')
-                    ->addViolation();
+                $segmentException->addViolation($executionContext, $key.'AsJson');
             }
         }
     }
