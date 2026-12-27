@@ -219,7 +219,7 @@ final readonly class RevisionComparator
 
         $words = static fn (string $text): string => ' '.trim(preg_replace('/[^\p{L}\p{N}]+/u', ' ', $text)).' ';
         [$shownBefore, $shownAfter] = array_map(
-            static fn (string $html): string => $words(html_entity_decode(preg_replace('/<[^>]*>/', ' ', $html))),
+            static fn (string $html): string => $words(implode(' ', array_column(HtmlReader::read($html), 'text'))),
             [$before, $after],
         );
         [$old, $new] = [$words($setting['before']), $words($setting['after'])];

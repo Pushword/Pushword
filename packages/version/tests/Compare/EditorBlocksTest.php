@@ -6,7 +6,10 @@ namespace Pushword\Version\Tests\Compare;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use Pushword\Core\Entity\Media;
 use Pushword\Core\Entity\Page;
+use Pushword\Core\Image\License\MediaLicense;
+use Pushword\Core\Repository\MediaRepository;
 use Pushword\Quiz\Editor\QuizEditorToolProvider;
 use Pushword\Snippet\Editor\SnippetEditorToolProvider;
 use Pushword\Version\Compare\RevisionComparator;
@@ -156,6 +159,20 @@ final class EditorBlocksTest extends KernelTestCase
         $video = $this->compare("{{ video('https://youtu.be/aaaaaaaaaaa', '1.jpg', 'Old') }}", "{{ video('https://youtu.be/aaaaaaaaaaa', '1.jpg', 'New') }}");
         self::assertSame(['versionSettingAlternativeText'], array_column($video['settings'], 'label'));
         self::assertSame([], $video['captions']);
+    }
+
+    /** The licence of an image repeats its text in a script nobody reads. */
+    public function testASettingOnlyAScriptRepeatsIsTold(): void
+    {
+        $image = self::getContainer()->get(MediaRepository::class)->findOneBy(['fileName' => '1.jpg']);
+        self::assertInstanceOf(Media::class, $image);
+        // Read back from the same entity manager, so nothing has to be saved.
+        $image->setCustomProperty(MediaLicense::CREDIT_TEXT, 'Example');
+        $image->setCustomProperty(MediaLicense::LICENSE, 'https://example.test/terms');
+
+        $video = $this->compare("{{ video('https://youtu.be/aaaaaaaaaaa', '1.jpg', 'Old') }}", "{{ video('https://youtu.be/aaaaaaaaaaa', '1.jpg', 'New') }}");
+
+        self::assertSame(['versionSettingAlternativeText'], array_column($video['settings'], 'label'));
     }
 
     /** Settings alone never hide that something else changed out of sight. */
