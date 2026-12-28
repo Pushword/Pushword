@@ -35,7 +35,7 @@ const messages = {
 };
 function studio(config = {}, fetch, confirm, globals = {}) {
   let factory;
-  const window = {location: {origin}, confirm, localStorage: globals.localStorage, RP_STUDIO: {
+  const window = {location: {origin}, confirm, localStorage: globals.localStorage, innerWidth: globals.innerWidth, innerHeight: globals.innerHeight, RP_STUDIO: {
     spec: {slides: [{title: 'Test', images: [{}]}]},
     urls: {mediaIndex: '/admin/media', mediaUpload: '/admin/media/new'},
     messages,
@@ -557,7 +557,7 @@ test('arrow keys move the keyboard-focused text in slide pixels and keep it sele
   const text = {content: 'Move me', x: 0.1, y: 0.949, width: 0.3};
   let active;
   const state = studio({spec: {slides: [{texts: [{content: ''}, text]}]}}, undefined, undefined, {
-    document: {addEventListener: (_, callback) => callback(), get activeElement() { return active; }},
+    document: {addEventListener: (_, callback) => callback(), querySelector: () => null, get activeElement() { return active; }},
   });
   state.$nextTick = callback => callback();
   state._previewTargets = state.previewTargets();
@@ -654,7 +654,8 @@ test('text menus open at the keyboard focus, pointer or sidebar button', () => {
 test('placed text uses the SVG position, fits the edge and only exists while it has content', () => {
   const state = studio({spec: {slides: [{texts: []}]}}, undefined, undefined, {performance: {now: () => 1000}});
   state._previewTargets = state.previewTargets();
-  state.showTextPop = () => {};
+  let shown;
+  state.showTextPop = (...args) => { shown = args; };
   const slide = state.spec.slides[0];
   const svg = canvasSvg();
   const event = {
@@ -664,6 +665,7 @@ test('placed text uses the SVG position, fits the edge and only exists while it 
 
   state.placingText = true;
   state.deckTextClick(0, event);
+  assert.deepEqual(shown, [{left: 550, right: 550, top: 307.5, bottom: 307.5}, 'new', svg.getBoundingClientRect()]);
   assert.equal(state.placingText, false);
   assert.equal(slide.texts.length, 0);
   state.closeTextPop();
@@ -675,6 +677,7 @@ test('placed text uses the SVG position, fits the edge and only exists while it 
   assert.equal(slide.texts.length, 0);
   state.editValue = 'Right edge';
   const inserted = slide.texts[0];
+  assert.equal(state.openText, inserted, 'its settings open as soon as it exists');
   assert.equal(inserted.x, 0.54);
   assert.equal(inserted.y, 0.95);
   assert.equal(inserted.x + inserted.width, 0.9);
@@ -777,14 +780,9 @@ test('opening crop scrolls the selected slide into view below the sticky header'
   let canvasBox = {left: 420, right: 810, bottom: 320};
   let toolbarTop = -200;
   const toolbar = {getBoundingClientRect: () => ({top: toolbarTop})};
-  const deck = {
-    scrollLeft: 25,
-    getBoundingClientRect: () => ({left: 16, right: 374}),
-    closest: selector => selector === '.deck-wrap' ? {
-      querySelector: name => name === '.preview-toolbar' ? toolbar : null,
-    } : null,
-  };
-  const canvas = {getBoundingClientRect: () => canvasBox, closest: selector => selector === '.deck' ? deck : null};
+  const deck = {scrollLeft: 25, getBoundingClientRect: () => ({left: 16, right: 374})};
+  const wrap = {querySelector: name => name === '.preview-toolbar' ? toolbar : null};
+  const canvas = {getBoundingClientRect: () => canvasBox, closest: selector => ({'.deck': deck, '.deck-wrap': wrap})[selector]};
   const pageScroll = [];
   let finishedButtonFocused = false;
   const done = {focus: ({preventScroll}) => { finishedButtonFocused = preventScroll; }};
@@ -1446,9 +1444,328 @@ test('the studio names what it edits like the form does', () => {
   state.spec.palette = {bg: '#ffffff'};
   assert.deepEqual(state.suggestedColors.map((color) => color.name), ['Colours · Background']);
 
-  const slide = {};
+  state.$nextTick = () => {};
+  const slide = state.spec.slides[0];
+  delete slide.texts;
   state.addText(slide);
   assert.equal(slide.texts[0].content, 'Text');
+  assert.equal(state.openText, slide.texts[0], 'a new text opens on its settings');
+});
+
+function box(left, top, width, height) {
+  return {left, top, right: left + width, bottom: top + height, width, height};
+}
+
+/** A studio with two rendered slides beside a panel that scrolls on its own. */
+function studioWithPanel(slides, globals = {}) {
+  const panel = {scrollTop: 100, getBoundingClientRect: () => box(800, 170, 450, 600)};
+  const settings = {rect: box(820, 1500, 400, 300), closest: selector => selector === 'aside' ? panel : null, getBoundingClientRect() { return this.rect; }};
+  const deck = {scrollLeft: 0, getBoundingClientRect: () => box(24, 200, 760, 520)};
+  const blocks = {};
+  const canvases = slides.map((_, index) => ({
+    rect: box(24 + index * 410, 220, 390, 488),
+    closest: () => deck,
+    getBoundingClientRect() { return this.rect; },
+    querySelectorAll: () => Object.values(blocks[index] ?? {}),
+    querySelector: selector => blocks[index]?.[/data-rp-edit="([^"]+)"/.exec(selector)?.[1]] ?? null,
+  }));
+  const timers = new Map();
+  const document = {
+    addEventListener: (_, callback) => callback(),
+    getElementById: id => id.startsWith('rp-slide-canvas-') ? canvases[id.slice(16)] : (id.startsWith('rp-slide-item-') ? settings : null),
+    querySelector: selector => ({'.deck': deck, '.text-settings[aria-current]': settings})[selector],
+    querySelectorAll: () => [],
+  };
+  const state = studio({spec: {slides}}, undefined, undefined, {
+    document, innerHeight: 725,
+    setTimeout: callback => { const id = timers.size + 1; timers.set(id, callback); return id; },
+    clearTimeout: id => timers.delete(id),
+    performance: {now: () => 1000},
+    ...globals,
+  });
+  state.$nextTick = callback => callback();
+  state.normalize();
+  state._previewTargets = state.previewTargets();
+  const draw = (index, ref) => {
+    const block = {
+      isConnected: true, setAttribute() {}, removeAttribute() {}, focus() {},
+      matches: () => true, closest: selector => selector === '.slide-canvas' ? canvases[index] : block,
+      getAttribute: () => ref, getBBox: () => ({x: 100, y: 50, width: 200, height: 100}),
+      getBoundingClientRect: () => box(60, 240, 200, 100),
+      ownerSVGElement: canvasSvg(),
+      querySelector: () => ({getAttribute: name => ({'font-size': '110', y: '140.2', textLength: '300'})[name] ?? null}),
+      querySelectorAll: () => [{getAttribute: () => '300'}],
+    };
+    (blocks[index] ??= {})[ref] = block;
+    return block;
+  };
+  return {state, panel, settings, deck, canvases, draw, elapse: () => { const due = [...timers.values()]; timers.clear(); due.forEach(callback => callback()); }};
+}
+
+test('a text selected on its slide opens its settings and scrolls the panel only when they are out of sight', () => {
+  const {state, panel, settings, draw} = studioWithPanel([{title: 'Cover'}, {texts: [{content: 'First'}, {content: 'Second'}]}]);
+  const [first, second] = state.spec.slides[1].texts;
+
+  state.canvasTextFocus(1, {target: draw(1, 'texts.1')});
+  assert.deepEqual(Array.from(state.slidesOpen), [false, true]);
+  assert.equal(state.openText, second);
+  assert.equal(state.isCurrentText(state.spec.slides[1], second), true);
+  assert.equal(state.isCurrentText(state.spec.slides[1], first), false);
+  assert.equal(state.isCurrentText(state.spec.slides[1]), false, 'the stack is not what is selected');
+  assert.equal(panel.scrollTop, 1414, 'the settings come to the top of the panel');
+
+  settings.rect = box(820, 170, 400, 555);
+  state.revealSelectedText();
+  assert.equal(panel.scrollTop, 1414, 'settings filling the visible panel stay in place');
+  settings.rect = box(820, 169, 400, 300);
+  state.revealSelectedText();
+  assert.equal(panel.scrollTop, 1397, 'settings cut at the top come back');
+  settings.rect = box(820, 300, 400, 426);
+  state.revealSelectedText();
+  assert.equal(panel.scrollTop, 1511, 'settings below the viewport come up, even inside the panel');
+
+  state.canvasTextFocus(0, {target: draw(0, 'title')});
+  assert.equal(state.isCurrentText(state.spec.slides[0]), true);
+  assert.equal(state.isCurrentText(state.spec.slides[1]), false, 'the stack of another slide is not selected');
+  assert.equal(state.openText, second, 'selecting the stack leaves the free texts as they were');
+});
+
+test('settings below a short panel come up although the viewport is taller', () => {
+  const {state, panel, settings} = studioWithPanel([{texts: [{content: 'One'}]}], {innerHeight: 2000});
+  settings.rect = box(820, 600, 400, 171);
+  state.revealSelectedText();
+  assert.equal(panel.scrollTop, 514);
+});
+
+test('focusing a text in the panel outlines it on its slide, once the preview has drawn it', () => {
+  const {state, deck, canvases, draw} = studioWithPanel([{title: 'Cover'}, {texts: [{content: 'First'}]}]);
+  const text = state.spec.slides[1].texts[0];
+  const block = draw(1, 'texts.0');
+  canvases[1].rect = box(500, 220, 390, 488);
+
+  state.selectFromPanel(1, text);
+  assert.equal(state.textSelection.block, block);
+  assert.equal(state.textSelection.outline.left, '10%');
+  assert.equal(deck.scrollLeft, 476, 'the slide comes into view');
+  const selected = state.textSelection;
+  state.selectFromPanel(1, text);
+  assert.equal(state.textSelection, selected, 'moving between its controls keeps the selection');
+
+  state.selectFromPanel(0, null, 'title');
+  assert.equal(state.textSelection.outline, null, 'nothing is outlined before the title is drawn');
+  assert.equal(state.isCurrentText(state.spec.slides[0]), true);
+  state.editSelectedText();
+  assert.equal(state.textPop.open, false);
+  state.canvasKey(0, {key: 'ArrowRight', currentTarget: canvases[0], preventDefault: () => assert.fail('no block to move')});
+  const title = draw(0, 'title');
+  state.syncCanvas(0, canvases[0], true);
+  assert.equal(state.textSelection.block, title);
+  assert.equal(state.textSelection.field, 'title');
+
+  state.spec.slides[0].title = ' ';
+  state.syncCanvas(0, canvases[0], true);
+  assert.equal(state.textSelection.outline, null, 'an emptied text loses its outline');
+  state.spec.slides[0].title = 'Retyped';
+  state.syncCanvas(0, canvases[0], true);
+  assert.equal(state.textSelection.block, title, 'and finds it back once retyped');
+
+  state.selectFromPanel(0, null, 'tagline');
+  assert.equal(state.textSelection.field, 'tagline', 'the fields of the stack are told apart');
+
+  state.spec.slides.push({title: 'Not drawn yet', texts: []});
+  state.selectFromPanel(2, null, 'title');
+  assert.equal(state.isCurrentText(state.spec.slides[2]), true, 'a slide the preview has not drawn can be edited too');
+});
+
+test('the panel leaves the preview alone while it places a text, crops an image or shows the video', () => {
+  for (const mode of [{placingText: true}, {crop: {}}, {previewMode: 'video'}]) {
+    const {state, draw} = studioWithPanel([{texts: [{content: 'First'}]}]);
+    draw(0, 'texts.0');
+    Object.assign(state, mode);
+    state.selectFromPanel(0, state.spec.slides[0].texts[0]);
+    assert.equal(state.textSelection, null);
+  }
+});
+
+test('the panel stays on the selected text while the pointer crosses other slides', () => {
+  const {state, panel, draw, elapse} = studioWithPanel([{title: 'Cover'}, {texts: [{content: 'First'}]}]);
+  const block = draw(1, 'texts.0');
+  const event = {button: 0, pointerId: 1, clientX: 100, clientY: 100, preventDefault() {}, target: block, currentTarget: {focus() {}}};
+
+  state.hoverSlide(1);
+  state.deckTextDown(1, event);
+  panel.scrollTop = 0;
+  elapse();
+  assert.equal(panel.scrollTop, 0, 'pressing a text cancels the pending reveal of its slide');
+  state._drag = null;
+
+  state.hoverSlide(0);
+  elapse();
+  assert.deepEqual(Array.from(state.slidesOpen), [false, true]);
+
+  const background = {target: {closest: () => null}, currentTarget: {querySelector: () => null}};
+  state.deckTextClick(0, background);
+  assert.equal(state.textSelection, null);
+  assert.deepEqual(Array.from(state.slidesOpen), [true, false], 'clicking a slide shows its settings');
+  assert.equal(panel.scrollTop, 1314);
+  state.deckTextClick(0, background);
+  assert.equal(panel.scrollTop, 1314, 'clicking the open slide leaves the panel in place');
+
+  state.hoverSlide(1);
+  elapse();
+  assert.deepEqual(Array.from(state.slidesOpen), [false, true], 'hovering works again without a selection');
+  state.hoverSlide(0);
+  elapse();
+  assert.deepEqual(Array.from(state.slidesOpen), [true, false]);
+  state.hoverSlide(7);
+  elapse();
+  assert.deepEqual(Array.from(state.slidesOpen), [true, false], 'a slide removed since the preview is ignored');
+});
+
+test('the inline editor sits beside the text it sizes, or below or above it without room', () => {
+  const {state} = studioWithPanel([{}], {innerWidth: 1290});
+  const position = (text, slide) => ({...state.textPopPosition(text, slide)});
+
+  assert.deepEqual(position(box(60, 240, 200, 100), box(24, 220, 390, 488)), {left: 422, top: 240}, 'right of the slide');
+  assert.deepEqual(position(box(120, 240, 200, 100), box(80, 220, 408, 488)), {left: 480, top: 240}, 'over the slide edge, inside the deck');
+  assert.deepEqual(position(box(480, 700, 200, 20), box(434, 220, 390, 488)), {left: 122, top: 437}, 'left of the slide, inside the viewport');
+  assert.deepEqual(position(box(336, 240, 400, 100), box(200, 220, 390, 488)), {left: 24, top: 240}, 'the gap is enough on the left too');
+  assert.deepEqual(position(box(335, 240, 400, 100), box(200, 220, 390, 488)), {left: 335, top: 348});
+  assert.deepEqual(position(box(273, 337, 200, 100), box(200, 220, 390, 488)), {left: 273, top: 445}, 'exactly fits below');
+  assert.deepEqual(position(box(480, -40, 200, 100), box(434, -60, 390, 488)), {left: 122, top: 8});
+  assert.deepEqual(position(box(272, 240, 200, 100), box(200, 220, 390, 488)), {left: 480, top: 240}, 'the gap is enough');
+  assert.deepEqual(position(box(273, 240, 200, 100), box(200, 220, 390, 488)), {left: 273, top: 348}, 'below');
+  assert.deepEqual(position(box(273, 340, 200, 98), box(200, 220, 390, 488)), {left: 273, top: 52}, 'above');
+  assert.deepEqual(position(box(273, 100, 200, 500), box(200, 90, 390, 520)), {left: 273, top: 8});
+});
+
+test('the inline editor stays inside a phone', () => {
+  const {state, deck} = studioWithPanel([{}], {innerWidth: 390, innerHeight: 800});
+  deck.getBoundingClientRect = () => box(16, 200, 358, 520);
+  assert.deepEqual({...state.textPopPosition(box(150, 240, 200, 60), box(16, 220, 390, 488))}, {left: 78, top: 308});
+  assert.deepEqual({...state.textPopPosition(box(-20, 240, 300, 60), box(-60, 220, 390, 488))}, {left: 8, top: 308});
+});
+
+test('the inline editor sizes a free text alone, and says when a scale is shared', () => {
+  const {state, draw} = studioWithPanel([{title: 'Cover', paragraph: 'Body', layout: 'top'}, {texts: [{content: 'First'}, {content: 'Second'}]}],
+    {innerWidth: 1290});
+  let focused = 0;
+  state.$refs = {textPopField: {focus: () => { focused += 1; }}};
+  const [cover, slide] = state.spec.slides;
+  assert.equal(state.editedText, null);
+  assert.equal(state.editedStack, null);
+
+  state.editSelectedText();
+  assert.equal(state.textPop.open, false, 'nothing is selected yet');
+  state.selectText(1, draw(1, 'texts.1'));
+  state.editSelectedText();
+  assert.deepEqual({...state.textPop}, {open: true, ref: 'texts.1', left: 480, top: 240});
+  assert.equal(state.editedText, slide.texts[1]);
+  assert.equal(state.editedStack, null);
+  const revealed = [];
+  state.revealControl = (...args) => revealed.push(args);
+  state.openEditedSettings();
+  assert.equal(state.textPop.open, false);
+  assert.equal(state.openText, slide.texts[1]);
+
+  state.selectText(0, draw(0, 'title'));
+  state.editSelectedText();
+  assert.equal(state.editedText, null);
+  assert.equal(state.editedStack, cover);
+  state.openEditedSettings();
+  assert.deepEqual(revealed, [[1, '.free-text', 1, 'input[type="range"]'], [0, '.stack-text', 0, 'input[type="range"]']]);
+
+  state.editSelectedText();
+  focused = 0;
+  state.freeEditedField();
+  const freed = cover.texts[0];
+  assert.equal(cover.title, '');
+  assert.equal(freed.content, 'Cover');
+  assert.equal(state.editedText, freed, 'the editor goes on with the converted text');
+  assert.equal(state.textPopLabel, 'Free text 1');
+  assert.equal(state.openText, freed);
+  assert.equal(state.isCurrentText(cover, freed), true);
+  assert.equal(focused, 1);
+  state.editValue = 'Still typing';
+  assert.equal(freed.content, 'Still typing');
+  assert.equal(cover.paragraph, 'Body');
+});
+
+test('adding, duplicating, restoring or opening the settings of a free text focuses its own card', () => {
+  const {state} = studioWithPanel([{}, {texts: [{content: 'First'}, {content: 'Second'}]}]);
+  const slide = state.spec.slides[1];
+  const trigger = {focus() {}};
+  const revealed = [];
+  state.revealControl = (...args) => revealed.push([...args, state.openText.content]);
+
+  state.addText(slide);
+  state.duplicateText(1, 0);
+  state.removeText(slide, 1);
+  state.undoRemoveText();
+  state.actionMenu = {slide, text: slide.texts[0], trigger};
+  state.runCanvasAction('textSettings');
+  assert.deepEqual(revealed, [
+    [1, '.free-text', 2, 'textarea', 'Text'],
+    [1, '.free-text', 3, 'textarea', 'First'],
+    [1, '.free-text', 1, 'textarea', 'Second'],
+    [1, '.free-text', 0, 'input[type="range"]', 'First'],
+  ]);
+});
+
+test('a stack field turned into a free text brings its new settings into view', () => {
+  const {state, panel} = studioWithPanel([{tagline: 'Kicker', title: ' '}]);
+  assert.equal(state.freeTextFromField(0, 'title'), undefined, 'a blank field has nothing to convert');
+  assert.equal(state.textSelection, null);
+  assert.equal(state.openText, null);
+  assert.equal(panel.scrollTop, 100);
+
+  const freed = state.freeTextFromField(0, 'tagline');
+  assert.equal(state.openText, freed);
+  assert.equal(panel.scrollTop, 1414);
+});
+
+test('a text dragged on its slide opens its settings once dropped', () => {
+  const {state, panel, draw} = studioWithPanel([{title: 'Cover'}, {texts: [{content: 'First', x: 0.1, y: 0.1, width: 0.3}]}]);
+  const block = draw(1, 'texts.0');
+  const currentTarget = {focus() {}, setPointerCapture() {}};
+  const event = {button: 0, pointerId: 1, clientX: 100, clientY: 100, preventDefault() {}, target: block, currentTarget};
+  state._showAlignmentGuides = () => ({columns: [], rows: [], overlay: {remove() {}}});
+  state.deckTextDown(1, event);
+  state.deckTextMove({...event, clientX: 140, altKey: true});
+  state.deckTextUp(event);
+
+  assert.equal(state.openText, state.spec.slides[1].texts[0]);
+  assert.deepEqual(Array.from(state.slidesOpen), [false, true]);
+  assert.equal(panel.scrollTop, 1414);
+});
+
+test('the arrow keys leave the selected text alone while a text is placed or an image cropped', () => {
+  for (const mode of [{placingText: true}, {crop: {}}]) {
+    const {state, canvases, draw} = studioWithPanel([{texts: [{content: 'First'}]}]);
+    state.selectText(0, draw(0, 'texts.0'));
+    Object.assign(state, mode);
+    state.canvasKey(0, {key: 'ArrowRight', currentTarget: canvases[0], preventDefault: () => assert.fail('nothing moves')});
+    state.textSelection = null;
+    state.canvasTextFocus(0, {target: draw(0, 'texts.0')});
+    assert.equal(state.textSelection, null, 'nor does it take the focus');
+  }
+});
+
+test('one free text is open at a time, and the stack settings show with a stack to act on', () => {
+  const {state} = studioWithPanel([{texts: [{content: 'First'}, {content: 'Second'}]}]);
+  const [first, second] = state.spec.slides[0].texts;
+  state.toggleText(first);
+  assert.equal(state.openText, first);
+  state.toggleText(second);
+  assert.equal(state.openText, second);
+  state.toggleText(second);
+  assert.equal(state.openText, null);
+
+  assert.equal(state.hasStackText({}), false);
+  assert.equal(state.hasStackText({title: ' ', tagline: '', paragraph: null}), false);
+  for (const field of ['title', 'tagline', 'paragraph']) {
+    assert.equal(state.hasStackText({[field]: 'Typed'}), true);
+  }
 });
 
 test('a refused preview or save counts what is left to fix', async () => {

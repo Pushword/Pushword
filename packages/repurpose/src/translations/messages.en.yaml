@@ -54,7 +54,6 @@ repurposeCanvasDuplicateSlide: "Duplicate slide"
 repurposeCanvasDuplicateText: "Duplicate text box"
 repurposeCanvasEditText: "Edit text"
 repurposeCanvasFreeImageLayout: "Free positioning"
-repurposeCanvasFreeText: "Free text"
 repurposeCanvasImage: "Image"
 repurposeCanvasImageChoose: "Choose an image"
 repurposeCanvasImageCropSettings: "Fine-tune crop"
@@ -199,7 +198,7 @@ repurposeFieldY: 'Vertical position'
 repurposeFieldZoom: 'Zoom'
 repurposeFormat: 'Format'
 repurposeHelpEffect: "Applies to the whole deck. Each slide can override this effect."
-repurposeHelpPalette: "Overrides the deck background for this slide. Leave empty to inherit."
+repurposeHelpPalette: "Overrides the deck colours and background effect for this slide. Leave empty to inherit."
 repurposeHelpPreview: "100% is the typical mobile feed width for the selected network. Zoom changes the preview only."
 repurposeHelpSource: "JSON is validated as you type. The visual editor and source stay in sync when you switch."
 repurposeHistory: 'Version history'
@@ -259,8 +258,10 @@ repurposeStatusPlanned: Planned
 repurposeStatusPosted: Posted
 repurposeStudioAddSlide: '+ Add slide'
 repurposeStudioAddText: '+ Add free text'
+repurposeStudioAllSettings: 'All settings'
 repurposeStudioAudioUnusable: 'This audio file is missing from the media library, unreadable or in an unsupported format.'
 repurposeStudioBack: 'Back'
+repurposeStudioBackdrop: 'Colours and background'
 repurposeStudioBrand: 'brand'
 repurposeStudioCaptionPlaceholder: 'The post caption…'
 repurposeStudioColorClear: 'Clear — inherit site colour'
@@ -290,6 +291,7 @@ repurposeStudioFeedWidth: 'Slides at %width%px — the typical %network% mobile 
 repurposeStudioFfmpegMissing: 'Video export needs ffmpeg on the server. Install it (e.g. `apt install ffmpeg`, `brew install ffmpeg`) or set repurpose.ffmpeg_binary, then retry — the .zip and .svg exports work without it.'
 repurposeStudioFfmpegRequired: 'ffmpeg required'
 repurposeStudioFontsCustom: 'Custom Google Fonts…'
+repurposeStudioFreeTexts: 'Free texts'
 repurposeStudioInherit: 'inherit'
 repurposeStudioInSync: 'in sync'
 repurposeStudioInvalidJson: 'invalid JSON'
@@ -322,9 +324,12 @@ repurposeStudioSource: 'Source'
 repurposeStudioSourceEditor: 'Source editor'
 repurposeStudioSourceJson: 'Carousel spec JSON'
 repurposeStudioSpecExpected: 'Expected a JSON carousel spec.'
+repurposeStudioStackText: 'Title, tagline and paragraph'
 repurposeStudioStandalone: 'Standalone'
 repurposeStudioSwitchNetwork: 'Discard unsaved changes and switch to %network%?'
+repurposeStudioTextScaleHint: 'Shared by the title, tagline and paragraph. Convert this text to free text to size it on its own.'
 repurposeStudioTextSize: '% of slide width'
+repurposeStudioTitleHighlight: 'Title highlight'
 repurposeStudioToFreeText: '→ free text'
 repurposeStudioToFreeTextHint: 'Convert to a free text box — same look, draggable anywhere on the slide'
 repurposeStudioUntitled: 'Untitled'

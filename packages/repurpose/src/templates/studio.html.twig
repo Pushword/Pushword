@@ -1,4 +1,19 @@
 {% import '@Pushword/component/context_help.html.twig' as contextHelp %}
+{% import _self as textFields %}
+{# The panel and the inline editor size a text with the same control: its own size
+   for a free text (`t`), the shared scale for a field of the stack (`slide`). #}
+{% macro size() %}
+  <div class="field" x-id="['field']">
+    <label :for="$id('field')">{{ 'repurposeFieldSize'|trans }} <span class="val"><span x-text="(Number(t.size ?? 0.05) * 100).toFixed(1)"></span>{{ 'repurposeStudioTextSize'|trans }}</span></label>
+    <input type="range" min="0.01" max="0.3" step="0.005" x-model.number="t.size" :id="$id('field')">
+  </div>
+{% endmacro %}
+{% macro scale() %}
+  <div class="field" x-id="['field']">
+    <label :for="$id('field')">{{ 'repurposeFieldTextScale'|trans }} <span class="val" x-text="Number(slide.textScale || 1).toFixed(2)"></span></label>
+    <input type="range" min="0.5" max="2" step="0.05" x-model.number="slide.textScale" :id="$id('field')">
+  </div>
+{% endmacro %}
 <!doctype html>
 <html lang="{{ app.request.locale|replace({_: '-'}) }}">
 <head>
@@ -134,7 +149,7 @@
 
     /* Floating inline text editor for the selected block. */
     .text-pop { position: fixed; z-index: 60; width: min(19rem, calc(100vw - 1rem)); background: var(--panel); border: 1px solid var(--line-2); border-radius: 12px; box-shadow: 0 12px 40px #00000026; padding: .7rem; display: flex; flex-direction: column; gap: .35rem; }
-    .text-pop label { font-size: .68rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+    .text-pop > .text-heading label { font-size: .68rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
     .canvas-menu, .text-undo { position: fixed; z-index: 65; background: var(--panel); border: 1px solid var(--line-2); border-radius: 8px; box-shadow: 0 6px 24px #00000026; padding: .3rem; }
     .canvas-menu { display: grid; max-width: calc(100vw - 1rem); max-height: calc(100dvh - 1rem); overflow: auto; }
     .canvas-menu button { color: var(--text); background: transparent; border: 0; border-radius: 5px; padding: .48rem .7rem; text-align: start; cursor: pointer; font: inherit; font-size: .85rem; }
@@ -142,7 +157,10 @@
     .canvas-menu button[aria-disabled=true] { color: var(--muted); cursor: default; }
     .canvas-menu button.danger { color: var(--bad); }
     .text-undo { right: 1rem; bottom: 1rem; display: flex; align-items: center; gap: .75rem; padding: .45rem .55rem .45rem .75rem; font-size: .85rem; }
-    .free-text .text-heading { display: flex; justify-content: space-between; align-items: center; }
+    .text-heading { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+    .text-pop__note { margin: 0; color: var(--muted-2); font-size: .8125rem; line-height: 1.4; }
+    .text-pop .btn-xs { align-self: start; }
+    .text-pop > .text-heading .btn-xs { margin-inline-end: -.625rem; }
 
     aside { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 1.1rem; display: flex; flex-direction: column; gap: 1rem; box-shadow: 0 1px 3px #0000000d; }
     .panel-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
@@ -268,7 +286,7 @@
     .notice span { flex: 1; }
     .notice .icon-btn { flex: 0 0 auto; width: 1.5rem; height: 1.5rem; }
     .has-sync-notice { flex-wrap: wrap; }
-    .has-sync-notice + .layout .deck-wrap { position: static; }
+    .has-sync-notice + .layout :is(.deck-wrap, aside) { position: static; }
     .studio-sync { flex: 1 0 100%; flex-wrap: wrap; align-items: center; font-size: .82rem; }
     .studio-sync > span { min-width: min(100%, 19rem); }
     .studio-restored { align-items: center; margin: 1rem 1.5rem 0; color: var(--ok); background: var(--panel); border-color: var(--line); }
@@ -281,8 +299,24 @@
     /* Single-line start for short fields (title, tagline) that accept explicit line breaks. */
     textarea.autogrow.one { min-height: 2.1rem; }
 
-    /* One free-text box's controls, separated like image cells. */
-    .free-text { padding-top: .55rem; border-top: 1px dashed var(--line-2); display: flex; flex-direction: column; gap: .55rem; }
+    /* A slide's settings, grouped by what they act on. */
+    .slide-group { display: flex; flex-direction: column; gap: .65rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+    .slide-group:first-child { padding-top: 0; border-top: 0; }
+    .slide-group h3 { margin: 0; font-size: .875rem; font-weight: 600; }
+    .slide-group .pw-help-label { margin: 0; }
+    .slide-group > .btn-xs { align-self: start; }
+
+    /* The settings of one text: the stack, or a free text box. aria-current marks the
+       text selected on its slide. */
+    .text-settings { display: flex; flex-direction: column; gap: .65rem; margin: 0 -.6rem; padding: .5rem .6rem; border: 1px solid transparent; border-radius: 8px; }
+    .text-settings[aria-current] { border-color: var(--accent); background: #e7f1ff; }
+    .text-settings[aria-current] :is(h3, .free-text__name) { color: #084298; }
+    .text-settings :is(textarea, input) { scroll-margin-block: 4rem; }
+    .free-text__toggle { display: flex; align-items: center; gap: .5rem; flex: 1; min-width: 0; padding: .25rem 0; border: 0; background: none; color: inherit; font: inherit; font-size: .875rem; text-align: left; cursor: pointer; }
+    .free-text__name { flex: 0 0 auto; font-weight: 600; }
+    .free-text__excerpt { min-width: 0; color: var(--muted-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .free-text__body { display: flex; flex-direction: column; gap: .65rem; }
+    :is(.slide-item__body, .free-text__body)[hidden] { display: none; }
 
     /* Collapsible group header (Deck). */
     .group-head { display: flex; align-items: center; gap: .45rem; width: 100%; border: 0; background: none; padding: .6rem 0; text-align: left; font: inherit; cursor: pointer; user-select: none; }
@@ -351,6 +385,12 @@
     .effect-tile .name { padding: .5rem .6rem; font-size: .76rem; font-weight: 600; color: var(--muted-2); text-align: center; }
     .effect-tile.on .name { color: var(--accent); }
 
+    /* Beside the preview, the panel scrolls on its own: reaching a setting never moves
+       the slide being edited. */
+    @media (min-width: 1025px) {
+      aside { position: sticky; top: 4.75rem; max-height: calc(100dvh - 6.25rem); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+      aside > * { flex-shrink: 0; }
+    }
     @media (max-width: 1024px) {
       header { flex-wrap: wrap; }
       .studio-context { flex: 1 1 100%; }
@@ -380,7 +420,7 @@
       .studio-target { grid-template-columns: minmax(0, 1fr); }
     }
     @media (pointer: coarse) {
-      .btn, .btn-xs, .icon-btn, .toggle button, .slide-item__toggle, .grip, .group-head, header .back {
+      .btn, .btn-xs, .icon-btn, .toggle button, .slide-item__toggle, .free-text__toggle, .grip, .group-head, header .back {
         min-height: 44px;
         min-width: 44px;
       }
@@ -583,7 +623,7 @@
                        @click="deckTextClick(i, $event)" @pointerdown="deckTextDown(i, $event)"
                        @dblclick="canvasDoubleClick(i, $event)" @focusin="canvasTextFocus(i, $event)"
                        @contextmenu="openCanvasMenu(i, $event)" @keydown="canvasKey(i, $event)"></div>
-                  <div class="slide-selection" x-show="canvasEditing && textSelection && previewMatches(i, textSelection.slide)" x-cloak aria-hidden="true">
+                  <div class="slide-selection" x-show="canvasEditing && textSelection?.outline && previewMatches(i, textSelection.slide)" x-cloak aria-hidden="true">
                     <div class="slide-selection-box" :style="textSelection?.outline || {}"></div>
                   </div>
                   <div class="placement-mark" x-show="textDraft && previewMatches(i, textDraft.slide)" x-cloak aria-hidden="true" :style="textDraft ? draftMarker() : {}"></div>
@@ -608,7 +648,7 @@
           <input type="range" min="0.5" max="3" step="0.05" x-model.number="zoom" aria-label="{{ 'repurposeStudioZoom'|trans }}" title="{{ 'repurposeStudioZoomHint'|trans }}">
           <button type="button" class="btn-xs" x-show="1 !== zoom" x-cloak @click="zoom = 1">100&nbsp;%</button>
         </p>
-        <div class="selection-actions" x-show="canvasEditing && textSelection && !textPop.open" x-cloak>
+        <div class="selection-actions" x-show="canvasEditing && textSelection?.outline && !textPop.open" x-cloak>
           <button class="btn-xs" type="button" @click="editSelectedText()">{{ 'repurposeCanvasEditText'|trans }}</button>
           <span class="preview-hint">{{ 'repurposeCanvasMoveHint'|trans }}</span>
         </div>
@@ -888,226 +928,243 @@
                     <button class="icon-btn danger" type="button" title="{{ 'repurposeCanvasImageRemove'|trans }}" :aria-label="say('slideRemove', { number: i + 1 })" @click="removeSlide(i)">✕</button>
                   </span>
                 </div>
-                <div class="slide-item__body" :id="'rp-slide-fields-' + i" x-show="slidesOpen[i]" x-cloak>
-                  <div class="field" x-id="['field']">
-                    <label :for="$id('field')">{{ 'repurposeFieldTitle'|trans }}
-                      <button type="button" class="btn-xs" x-show="slide.title" x-cloak title="{{ 'repurposeStudioToFreeTextHint'|trans }}" @click="freeTextFromField(i, 'title')">{{ 'repurposeStudioToFreeText'|trans }}</button>
-                    </label>
-                    <textarea class="autogrow one" x-model="slide.title" :id="$id('field')"></textarea>
-                  </div>
-                  <div class="grid2">
-                    <div class="field" x-id="['field']"><label :for="$id('field')">{{ 'repurposeFieldTagline'|trans }}
-                      <button type="button" class="btn-xs" x-show="slide.tagline" x-cloak title="{{ 'repurposeStudioToFreeTextHint'|trans }}" @click="freeTextFromField(i, 'tagline')">{{ 'repurposeStudioToFreeText'|trans }}</button>
-                    </label><textarea class="autogrow one" x-model="slide.tagline" :id="$id('field')"></textarea></div>
-                    <div class="field" x-id="['field']"><label :for="$id('field')">{{ 'repurposeFieldBackground'|trans }}</label>
-                      <button type="button" class="fake-select" @click="openEffect(i)" :id="$id('field')">
-                        <span class="thumb" x-html="slideEffectPreview(slide)"></span>
-                        <span class="lbl" x-text="slideEffectLabel(slide)"></span>
-                        <span class="caret">▾</span>
-                      </button>
+                <div class="slide-item__body" :id="'rp-slide-fields-' + i" :hidden="!slidesOpen[i]">
+                  <section class="slide-group">
+                    <div class="text-settings stack-text" :aria-current="isCurrentText(slide) ? 'true' : null">
+                      <h3>{{ 'repurposeStudioStackText'|trans }}</h3>
+                      <div class="field" x-id="['field']" @focusin="selectFromPanel(i, null, 'title')">
+                        <label :for="$id('field')">{{ 'repurposeFieldTitle'|trans }}
+                          <button type="button" class="btn-xs" x-show="slide.title" x-cloak title="{{ 'repurposeStudioToFreeTextHint'|trans }}" @click="freeTextFromField(i, 'title')">{{ 'repurposeStudioToFreeText'|trans }}</button>
+                        </label>
+                        <textarea class="autogrow one" x-model="slide.title" :id="$id('field')"></textarea>
+                      </div>
+                      <div class="field" x-id="['field']" @focusin="selectFromPanel(i, null, 'tagline')">
+                        <label :for="$id('field')">{{ 'repurposeFieldTagline'|trans }}
+                          <button type="button" class="btn-xs" x-show="slide.tagline" x-cloak title="{{ 'repurposeStudioToFreeTextHint'|trans }}" @click="freeTextFromField(i, 'tagline')">{{ 'repurposeStudioToFreeText'|trans }}</button>
+                        </label>
+                        <textarea class="autogrow one" x-model="slide.tagline" :id="$id('field')"></textarea>
+                      </div>
+                      <div class="field" x-id="['field']" @focusin="selectFromPanel(i, null, 'paragraph')">
+                        <label :for="$id('field')">{{ 'repurposeFieldParagraph'|trans }}
+                          <button type="button" class="btn-xs" x-show="slide.paragraph" x-cloak title="{{ 'repurposeStudioToFreeTextHint'|trans }}" @click="freeTextFromField(i, 'paragraph')">{{ 'repurposeStudioToFreeText'|trans }}</button>
+                        </label>
+                        <textarea class="autogrow" x-model="slide.paragraph" :id="$id('field')"></textarea>
+                      </div>
+                      {# Without a text in the stack, these act on nothing. #}
+                      <div class="grid2" x-show="hasStackText(slide)">
+                        {{ textFields.scale() }}
+                        <div class="field" x-show="slide.title" x-id="['field']">
+                          <label :for="$id('field')">{{ 'repurposeStudioTitleHighlight'|trans }}</label>
+                          <button type="button" class="color-field" @click.stop="openColor(slide, 'highlight', $event)" :id="$id('field')">
+                            <span class="sw" :style="slide.highlight ? ('background:' + slide.highlight) : ''"></span>
+                            <span class="hex" :class="!slide.highlight && 'empty'" x-text="slide.highlight || messages.words.none"></span>
+                            <span class="caret">▾</span>
+                          </button>
+                        </div>
+                        <div class="field" x-id="['field']"><label :for="$id('field')">{{ 'repurposeFieldLayout'|trans }}</label>
+                          <select x-model="slide.layout" x-init="$nextTick(() => $el.value = slide.layout)" :id="$id('field')">
+                            <template x-for="l in vocab.layouts" :key="l"><option :value="l" x-text="word(l)"></option></template>
+                          </select>
+                        </div>
+                        <div class="field" x-id="['field']"><label :for="$id('field')">{{ 'repurposeFieldAlign'|trans }}</label>
+                          <select x-model="slide.align" x-init="$nextTick(() => $el.value = slide.align)" :id="$id('field')">
+                            <template x-for="a in vocab.aligns" :key="a"><option :value="a" x-text="word(a)"></option></template>
+                          </select>
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                  <div class="field" x-id="['field']"><label :for="$id('field')">{{ 'repurposeFieldParagraph'|trans }}
-                    <button type="button" class="btn-xs" x-show="slide.paragraph" x-cloak title="{{ 'repurposeStudioToFreeTextHint'|trans }}" @click="freeTextFromField(i, 'paragraph')">{{ 'repurposeStudioToFreeText'|trans }}</button>
-                  </label><textarea class="autogrow" x-model="slide.paragraph" :id="$id('field')"></textarea></div>
-                  <div class="grid2">
-                    <div class="field" x-id="['field']"><label :for="$id('field')">{{ 'repurposeFieldLayout'|trans }}</label>
-                      <select x-model="slide.layout" x-init="$nextTick(() => $el.value = slide.layout)" :id="$id('field')">
-                        <template x-for="l in vocab.layouts" :key="l"><option :value="l" x-text="word(l)"></option></template>
-                      </select>
-                    </div>
-                    <div class="field" x-id="['field']"><label :for="$id('field')">{{ 'repurposeFieldAlign'|trans }}</label>
-                      <select x-model="slide.align" x-init="$nextTick(() => $el.value = slide.align)" :id="$id('field')">
-                        <template x-for="a in vocab.aligns" :key="a"><option :value="a" x-text="word(a)"></option></template>
-                      </select>
+                  </section>
+
+                  <section class="slide-group">
+                    <h3>{{ 'repurposeStudioFreeTexts'|trans }}</h3>
+                    <template x-for="(t, k) in slide.texts" :key="k">
+                      <div class="free-text text-settings" x-id="['text']" :aria-current="isCurrentText(slide, t) ? 'true' : null" @focusin="selectFromPanel(i, t)">
+                        <div class="text-heading">
+                          <button type="button" class="free-text__toggle" @click="toggleText(t)" :aria-expanded="openText === t" :aria-controls="$id('text')">
+                            <span class="chev" aria-hidden="true" x-text="openText === t ? '▾' : '▸'"></span>
+                            <span class="free-text__name" x-text="placeOf('texts[' + k + ']')"></span>
+                            <span class="free-text__excerpt" x-show="openText !== t" x-text="t.content"></span>
+                          </button>
+                          <button class="icon-btn" type="button" aria-haspopup="menu" aria-label="{{ 'repurposeCanvasTextActions'|trans }}"
+                                  :aria-expanded="actionMenu && actionMenu.trigger === $el ? 'true' : 'false'" @click.stop="openTextMenu(i, k, $event)">⋯</button>
+                        </div>
+                        <div class="free-text__body" :id="$id('text')" :hidden="openText !== t">
+                          <textarea class="autogrow one" x-model="t.content" :aria-label="placeOf('texts[' + k + ']')"></textarea>
+                          {{ textFields.size() }}
+                          <div class="grid2">
+                            <div class="field" x-id="['field']"><label :for="$id('field')">{{ 'repurposeFieldFont'|trans }}</label>
+                              <select x-model="t.font" x-init="$nextTick(() => $el.value = t.font)" :id="$id('field')">
+                                <template x-for="f in vocab.textFonts" :key="f"><option :value="f" x-text="word(f)"></option></template>
+                              </select>
+                            </div>
+                            <div class="field" x-id="['field']"><label :for="$id('field')">{{ 'repurposeFieldAlign'|trans }}</label>
+                              <select x-model="t.align" x-init="$nextTick(() => $el.value = t.align)" :id="$id('field')">
+                                <template x-for="a in vocab.aligns" :key="a"><option :value="a" x-text="word(a)"></option></template>
+                              </select>
+                            </div>
+                            <div class="field" x-id="['field']">
+                              <label :for="$id('field')">{{ 'repurposeFieldColor'|trans }}</label>
+                              <button type="button" class="color-field" @click.stop="openColor(t, 'color', $event)" :id="$id('field')">
+                                <span class="sw" :style="t.color ? ('background:' + t.color) : ''"></span>
+                                <span class="hex" :class="!t.color && 'empty'" x-text="t.color || messages.inherit"></span>
+                                <span class="caret">▾</span>
+                              </button>
+                            </div>
+                            <div class="field" x-id="['field']">
+                              <label :for="$id('field')">{{ 'repurposeFieldHighlight'|trans }}</label>
+                              <button type="button" class="color-field" @click.stop="openColor(t, 'highlight', $event)" :id="$id('field')">
+                                <span class="sw" :style="t.highlight ? ('background:' + t.highlight) : ''"></span>
+                                <span class="hex" :class="!t.highlight && 'empty'" x-text="t.highlight || messages.words.none"></span>
+                                <span class="caret">▾</span>
+                              </button>
+                            </div>
+                            <div class="field" x-id="['field']">
+                              <label :for="$id('field')">{{ 'repurposeFieldX'|trans }} <span class="val" x-text="Number(t.x ?? 0.08).toFixed(3)"></span></label>
+                              <input type="range" min="0" :max="1 - (t.width ?? 0.84)" step="0.001" x-model.number="t.x" :id="$id('field')">
+                            </div>
+                            <div class="field" x-id="['field']">
+                              <label :for="$id('field')">{{ 'repurposeFieldY'|trans }} <span class="val" x-text="Number(t.y ?? 0.08).toFixed(2)"></span></label>
+                              <input type="range" min="0" max="0.95" step="0.01" x-model.number="t.y" :id="$id('field')">
+                            </div>
+                            <div class="field full" x-id="['field']">
+                              <label :for="$id('field')">{{ 'repurposeFieldWidth'|trans }} <span class="val" x-text="Number(t.width ?? 0.84).toFixed(3)"></span></label>
+                              <input type="range" min="0.05" :max="1 - (t.x ?? 0.08)" step="0.001" x-model.number="t.width" :id="$id('field')">
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </template>
+                    <button class="btn-xs" type="button" @click="addText(slide)">{{ 'repurposeStudioAddText'|trans }}</button>
+                  </section>
+
+                  <section class="slide-group">
+                    <h3>{{ 'repurposeCanvasImageSettings'|trans }}</h3>
+                    <div class="image-controls">
+                      {% set imageLayoutLabels = {
+                        full: 'repurposeCanvasImageLayoutFull'|trans,
+                        'split-v': 'repurposeCanvasImageLayoutStacked'|trans,
+                        'split-h': 'repurposeCanvasImageLayoutSideBySide'|trans,
+                        free: 'repurposeCanvasFreeImageLayout'|trans,
+                      } %}
+                      <fieldset class="image-layout">
+                        <legend>{{ 'repurposeCanvasImageLayout'|trans }}</legend>
+                        <div class="grid2">
+                          <template x-for="mode in vocab.imageLayouts" x-bind:key="mode">
+                            <label class="image-layout-option">
+                              <input type="radio" x-bind:name="'rp-image-layout-' + i" x-bind:value="mode"
+                                     x-bind:checked="slide.imageLayout === mode" x-on:change="setImageLayout(slide, mode)">
+                              <span x-text="({{ imageLayoutLabels|json_encode|e('html_attr') }})[mode]"></span>
+                            </label>
+                          </template>
+                        </div>
+                      </fieldset>
+                      <div class="preview-hint" x-show="slide.imageLayout === 'free' && slideHasMedia(slide)" x-cloak>
+                        {{ 'repurposeCanvasImageMoveHint'|trans }}
+                        <button type="button" class="btn-xs image-secondary image-preview-return" x-show="canvasEditing && previewIndexOf(slide) >= 0" x-cloak
+                                x-on:click="scrollPreviewTo(previewIndexOf(slide))?.focus({ preventScroll: true })">{{ 'repurposeCanvasImagePreview'|trans }}</button>
+                      </div>
+
+                      <template x-for="k in imageSlots(slide)" x-bind:key="k">
+                        <div class="image-cell">
+                          <span class="image-slot-name" x-show="cellCount(slide) > 1" x-cloak>
+                            {{ 'repurposeCanvasImage'|trans }} <span x-text="slide.imageLayout === 'free' ? k + 1 : (k === 0 ? 'A' : 'B')"></span>
+                          </span>
+                          <div class="media-picker" x-bind:class="!cellImage(slide, k).media && 'is-empty'">
+                            <div class="media-picker__thumb" x-show="cellImage(slide, k).media" x-cloak aria-hidden="true"
+                                 x-bind:style="{'background-image': cellImage(slide, k).media ? 'url(' + thumbUrl(cellImage(slide, k).media) + ')' : ''}"></div>
+                            <div class="media-picker__meta">
+                              <span class="media-picker__name" x-bind:title="cellImage(slide, k).media"
+                                    x-text="cellImage(slide, k).media || {{ 'repurposeCanvasImageEmpty'|trans|json_encode|e('html_attr') }}"></span>
+                              <div class="media-picker__actions">
+                                <button type="button" class="btn-xs" x-on:click="beginCrop(i, k)"
+                                        x-show="cellImage(slide, k).media" x-cloak>{{ 'repurposeCanvasCropImage'|trans }}</button>
+                                <button type="button" class="btn-xs" x-on:click="pickMedia(i, k, 'choose')"
+                                        x-bind:class="cellImage(slide, k).media && 'image-secondary'"
+                                        x-text="cellImage(slide, k).media ? {{ 'repurposeCanvasImageReplace'|trans|json_encode|e('html_attr') }} : {{ 'repurposeCanvasImageChoose'|trans|json_encode|e('html_attr') }}"></button>
+                                <button type="button" class="btn-xs image-secondary" x-on:click="pickMedia(i, k, 'upload')">{{ 'repurposeCanvasImageUpload'|trans }}</button>
+                                <button type="button" class="btn-xs image-secondary danger" x-on:click="clearMedia(i, k)"
+                                        x-show="cellImage(slide, k).media || (slide.imageLayout === 'free' && cellCount(slide) > 1)" x-cloak
+                                        x-text="cellImage(slide, k).media ? {{ 'repurposeCanvasImageRemove'|trans|json_encode|e('html_attr') }} : {{ 'repurposeCanvasImageRemoveSlot'|trans|json_encode|e('html_attr') }}"></button>
+                              </div>
+                            </div>
+                          </div>
+                          <template x-if="slide.imageLayout === 'free' && cellImage(slide, k).media">
+                            <fieldset class="image-frame-fields">
+                              <legend>{{ 'repurposeCanvasImageFrame'|trans }}</legend>
+                              <div class="grid2">
+                                {% for key, limit in {x: 'width', y: 'height', width: 'x', height: 'y'} %}
+                                  <div class="field" x-id="['field']">
+                                    <label x-bind:for="$id('field')">{{ ('repurposeCanvasImage' ~ key|capitalize)|trans }} <span class="val" x-text="Math.round(cellImage(slide, k).{{ key }} * 100) + '%'" aria-hidden="true"></span></label>
+                                    <input type="range" min="{{ key in ['width', 'height'] ? '0.05' : '0' }}" step="0.01"
+                                           x-bind:max="1 - cellImage(slide, k).{{ limit }}" x-model.number="cellImage(slide, k).{{ key }}" x-bind:id="$id('field')">
+                                  </div>
+                                {% endfor %}
+                              </div>
+                            </fieldset>
+                          </template>
+                          <details class="image-crop-settings" x-show="cellImage(slide, k).media" x-cloak>
+                            <summary>{{ 'repurposeCanvasImageCropSettings'|trans }}</summary>
+                            <div class="grid2">
+                              {% for key, label in {focusX: 'repurposeCanvasImageFocusX', focusY: 'repurposeCanvasImageFocusY'} %}
+                                <div class="field" x-id="['field']">
+                                  <label x-bind:for="$id('field')">{{ label|trans }} <span class="val" x-text="Number(cellImage(slide, k).{{ key }} ?? 0.5).toFixed(2)" aria-hidden="true"></span></label>
+                                  <input type="range" min="0" max="1" step="0.01" x-model.number="cellImage(slide, k).{{ key }}" x-bind:id="$id('field')">
+                                </div>
+                              {% endfor %}
+                              <div class="field full" x-id="['field']">
+                                <label x-bind:for="$id('field')">{{ 'repurposeCanvasImageZoom'|trans }} <span class="val" x-text="Number(cellImage(slide, k).zoom ?? 1).toFixed(2)" aria-hidden="true"></span></label>
+                                <input type="range" min="1" max="5" step="0.1" x-model.number="cellImage(slide, k).zoom" x-bind:id="$id('field')">
+                              </div>
+                            </div>
+                          </details>
+                        </div>
+                      </template>
+                      <button class="btn-xs" type="button" x-show="slide.imageLayout === 'free' && slide.images.every(image => image.media)" x-cloak
+                              x-on:click="addImage(slide)">{{ 'repurposeCanvasAddImage'|trans }}</button>
                     </div>
                     <div class="field" x-id="['field']">
                       <label :for="$id('field')">{{ 'repurposeFieldOverlay'|trans }} <span class="val" x-text="Number(slide.overlay || 0).toFixed(2)"></span></label>
                       <input type="range" min="0" max="1" step="0.05" x-model.number="slide.overlay" :id="$id('field')">
                     </div>
-                    <div class="field" x-id="['field']">
-                      <label :for="$id('field')">{{ 'repurposeFieldTextScale'|trans }} <span class="val" x-text="Number(slide.textScale || 1).toFixed(2)"></span></label>
-                      <input type="range" min="0.5" max="2" step="0.05" x-model.number="slide.textScale" :id="$id('field')">
-                    </div>
-                  </div>
-                  <label class="switch"><input type="checkbox" x-model="slide.swipe"> {{ 'repurposeFieldSwipe'|trans }} (“→”)</label>
+                  </section>
 
-                  <div class="grid2">
-                    <div class="field" x-id="['field']">
-                      <div class="pw-help-label"><label :for="$id('field')">{{ 'repurposeFieldPalette'|trans }} · {{ 'repurposeFieldBg'|trans }}</label> {{ contextHelp.help('repurposeFieldPalette'|trans, 'repurposeHelpPalette'|trans, true) }}</div>
-                      <button type="button" class="color-field" @click.stop="openColor(slide.palette, 'bg', $event)" :id="$id('field')">
-                        <span class="sw" :style="slide.palette.bg ? ('background:' + slide.palette.bg) : ''"></span>
-                        <span class="hex" :class="!slide.palette.bg && 'empty'" x-text="slide.palette.bg || messages.inherit"></span>
-                        <span class="caret">▾</span>
-                      </button>
-                    </div>
-                    <div class="field" x-id="['field']">
-                      <label :for="$id('field')">{{ 'repurposeFieldPalette'|trans }} · {{ 'repurposeFieldText'|trans }}</label>
-                      <button type="button" class="color-field" @click.stop="openColor(slide.palette, 'text', $event)" :id="$id('field')">
-                        <span class="sw" :style="slide.palette.text ? ('background:' + slide.palette.text) : ''"></span>
-                        <span class="hex" :class="!slide.palette.text && 'empty'" x-text="slide.palette.text || messages.inherit"></span>
-                        <span class="caret">▾</span>
-                      </button>
-                    </div>
-                    <div class="field" x-id="['field']">
-                      <label :for="$id('field')">{{ 'repurposeFieldPalette'|trans }} · {{ 'repurposeFieldAccent'|trans }}</label>
-                      <button type="button" class="color-field" @click.stop="openColor(slide.palette, 'accent', $event)" :id="$id('field')">
-                        <span class="sw" :style="slide.palette.accent ? ('background:' + slide.palette.accent) : ''"></span>
-                        <span class="hex" :class="!slide.palette.accent && 'empty'" x-text="slide.palette.accent || messages.inherit"></span>
-                        <span class="caret">▾</span>
-                      </button>
-                    </div>
-                    <div class="field" x-id="['field']">
-                      <label :for="$id('field')">{{ 'repurposeFieldTitle'|trans }} · {{ 'repurposeFieldHighlight'|trans }}</label>
-                      <button type="button" class="color-field" @click.stop="openColor(slide, 'highlight', $event)" :id="$id('field')">
-                        <span class="sw" :style="slide.highlight ? ('background:' + slide.highlight) : ''"></span>
-                        <span class="hex" :class="!slide.highlight && 'empty'" x-text="slide.highlight || messages.words.none"></span>
-                        <span class="caret">▾</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  <div class="image-controls">
-                    {% set imageLayoutLabels = {
-                      full: 'repurposeCanvasImageLayoutFull'|trans,
-                      'split-v': 'repurposeCanvasImageLayoutStacked'|trans,
-                      'split-h': 'repurposeCanvasImageLayoutSideBySide'|trans,
-                      free: 'repurposeCanvasFreeImageLayout'|trans,
-                    } %}
-                    <fieldset class="image-layout">
-                      <legend>{{ 'repurposeCanvasImageLayout'|trans }}</legend>
-                      <div class="grid2">
-                        <template x-for="mode in vocab.imageLayouts" x-bind:key="mode">
-                          <label class="image-layout-option">
-                            <input type="radio" x-bind:name="'rp-image-layout-' + i" x-bind:value="mode"
-                                   x-bind:checked="slide.imageLayout === mode" x-on:change="setImageLayout(slide, mode)">
-                            <span x-text="({{ imageLayoutLabels|json_encode|e('html_attr') }})[mode]"></span>
-                          </label>
-                        </template>
-                      </div>
-                    </fieldset>
-                    <div class="preview-hint" x-show="slide.imageLayout === 'free' && slideHasMedia(slide)" x-cloak>
-                      {{ 'repurposeCanvasImageMoveHint'|trans }}
-                      <button type="button" class="btn-xs image-secondary image-preview-return" x-show="canvasEditing && previewIndexOf(slide) >= 0" x-cloak
-                              x-on:click="scrollPreviewTo(previewIndexOf(slide))?.focus({ preventScroll: true })">{{ 'repurposeCanvasImagePreview'|trans }}</button>
-                    </div>
-
-                    <template x-for="k in imageSlots(slide)" x-bind:key="k">
-                      <div class="image-cell">
-                        <span class="image-slot-name" x-show="cellCount(slide) > 1" x-cloak>
-                          {{ 'repurposeCanvasImage'|trans }} <span x-text="slide.imageLayout === 'free' ? k + 1 : (k === 0 ? 'A' : 'B')"></span>
-                        </span>
-                        <div class="media-picker" x-bind:class="!cellImage(slide, k).media && 'is-empty'">
-                          <div class="media-picker__thumb" x-show="cellImage(slide, k).media" x-cloak aria-hidden="true"
-                               x-bind:style="{'background-image': cellImage(slide, k).media ? 'url(' + thumbUrl(cellImage(slide, k).media) + ')' : ''}"></div>
-                          <div class="media-picker__meta">
-                            <span class="media-picker__name" x-bind:title="cellImage(slide, k).media"
-                                  x-text="cellImage(slide, k).media || {{ 'repurposeCanvasImageEmpty'|trans|json_encode|e('html_attr') }}"></span>
-                            <div class="media-picker__actions">
-                              <button type="button" class="btn-xs" x-on:click="beginCrop(i, k)"
-                                      x-show="cellImage(slide, k).media" x-cloak>{{ 'repurposeCanvasCropImage'|trans }}</button>
-                              <button type="button" class="btn-xs" x-on:click="pickMedia(i, k, 'choose')"
-                                      x-bind:class="cellImage(slide, k).media && 'image-secondary'"
-                                      x-text="cellImage(slide, k).media ? {{ 'repurposeCanvasImageReplace'|trans|json_encode|e('html_attr') }} : {{ 'repurposeCanvasImageChoose'|trans|json_encode|e('html_attr') }}"></button>
-                              <button type="button" class="btn-xs image-secondary" x-on:click="pickMedia(i, k, 'upload')">{{ 'repurposeCanvasImageUpload'|trans }}</button>
-                              <button type="button" class="btn-xs image-secondary danger" x-on:click="clearMedia(i, k)"
-                                      x-show="cellImage(slide, k).media || (slide.imageLayout === 'free' && cellCount(slide) > 1)" x-cloak
-                                      x-text="cellImage(slide, k).media ? {{ 'repurposeCanvasImageRemove'|trans|json_encode|e('html_attr') }} : {{ 'repurposeCanvasImageRemoveSlot'|trans|json_encode|e('html_attr') }}"></button>
-                            </div>
-                          </div>
-                        </div>
-                        <template x-if="slide.imageLayout === 'free' && cellImage(slide, k).media">
-                          <fieldset class="image-frame-fields">
-                            <legend>{{ 'repurposeCanvasImageFrame'|trans }}</legend>
-                            <div class="grid2">
-                              {% for key, limit in {x: 'width', y: 'height', width: 'x', height: 'y'} %}
-                                <div class="field" x-id="['field']">
-                                  <label x-bind:for="$id('field')">{{ ('repurposeCanvasImage' ~ key|capitalize)|trans }} <span class="val" x-text="Math.round(cellImage(slide, k).{{ key }} * 100) + '%'" aria-hidden="true"></span></label>
-                                  <input type="range" min="{{ key in ['width', 'height'] ? '0.05' : '0' }}" step="0.01"
-                                         x-bind:max="1 - cellImage(slide, k).{{ limit }}" x-model.number="cellImage(slide, k).{{ key }}" x-bind:id="$id('field')">
-                                </div>
-                              {% endfor %}
-                            </div>
-                          </fieldset>
-                        </template>
-                        <details class="image-crop-settings" x-show="cellImage(slide, k).media" x-cloak>
-                          <summary>{{ 'repurposeCanvasImageCropSettings'|trans }}</summary>
-                          <div class="grid2">
-                            {% for key, label in {focusX: 'repurposeCanvasImageFocusX', focusY: 'repurposeCanvasImageFocusY'} %}
-                              <div class="field" x-id="['field']">
-                                <label x-bind:for="$id('field')">{{ label|trans }} <span class="val" x-text="Number(cellImage(slide, k).{{ key }} ?? 0.5).toFixed(2)" aria-hidden="true"></span></label>
-                                <input type="range" min="0" max="1" step="0.01" x-model.number="cellImage(slide, k).{{ key }}" x-bind:id="$id('field')">
-                              </div>
-                            {% endfor %}
-                            <div class="field full" x-id="['field']">
-                              <label x-bind:for="$id('field')">{{ 'repurposeCanvasImageZoom'|trans }} <span class="val" x-text="Number(cellImage(slide, k).zoom ?? 1).toFixed(2)" aria-hidden="true"></span></label>
-                              <input type="range" min="1" max="5" step="0.1" x-model.number="cellImage(slide, k).zoom" x-bind:id="$id('field')">
-                            </div>
-                          </div>
-                        </details>
-                      </div>
-                    </template>
-                    <button class="btn-xs" type="button" x-show="slide.imageLayout === 'free' && slide.images.every(image => image.media)" x-cloak
-                            x-on:click="addImage(slide)">{{ 'repurposeCanvasAddImage'|trans }}</button>
-                  </div>
-
-                  <template x-for="(t, k) in slide.texts" :key="k">
-                    <div class="free-text">
+                  <section class="slide-group">
+                    <div class="pw-help-label"><h3>{{ 'repurposeStudioBackdrop'|trans }}</h3> {{ contextHelp.help('repurposeStudioBackdrop'|trans, 'repurposeHelpPalette'|trans, true) }}</div>
+                    <div class="grid2">
                       <div class="field" x-id="['field']">
-                        <div class="text-heading">
-                          <label :for="$id('field')">{{ 'repurposeCanvasFreeText'|trans }}</label>
-                          <button class="icon-btn" type="button" aria-haspopup="menu" aria-label="{{ 'repurposeCanvasTextActions'|trans }}"
-                                  :aria-expanded="actionMenu && actionMenu.trigger === $el ? 'true' : 'false'" @click.stop="openTextMenu(i, k, $event)">⋯</button>
-                        </div>
-                        <textarea class="autogrow one" x-model="t.content" :id="$id('field')"></textarea>
+                        <label :for="$id('field')">{{ 'repurposeFieldBg'|trans }}</label>
+                        <button type="button" class="color-field" @click.stop="openColor(slide.palette, 'bg', $event)" :id="$id('field')">
+                          <span class="sw" :style="slide.palette.bg ? ('background:' + slide.palette.bg) : ''"></span>
+                          <span class="hex" :class="!slide.palette.bg && 'empty'" x-text="slide.palette.bg || messages.inherit"></span>
+                          <span class="caret">▾</span>
+                        </button>
                       </div>
-                      <div class="grid2">
-                        <div class="field" x-id="['field']">
-                          <label :for="$id('field')">{{ 'repurposeFieldX'|trans }} <span class="val" x-text="Number(t.x ?? 0.08).toFixed(3)"></span></label>
-                          <input type="range" min="0" :max="1 - (t.width ?? 0.84)" step="0.001" x-model.number="t.x" :id="$id('field')">
-                        </div>
-                        <div class="field" x-id="['field']">
-                          <label :for="$id('field')">{{ 'repurposeFieldY'|trans }} <span class="val" x-text="Number(t.y ?? 0.08).toFixed(2)"></span></label>
-                          <input type="range" min="0" max="0.95" step="0.01" x-model.number="t.y" :id="$id('field')">
-                        </div>
-                        <div class="field" x-id="['field']">
-                          <label :for="$id('field')">{{ 'repurposeFieldWidth'|trans }} <span class="val" x-text="Number(t.width ?? 0.84).toFixed(3)"></span></label>
-                          <input type="range" min="0.05" :max="1 - (t.x ?? 0.08)" step="0.001" x-model.number="t.width" :id="$id('field')">
-                        </div>
-                        <div class="field" x-id="['field']">
-                          <label :for="$id('field')">{{ 'repurposeFieldSize'|trans }} <span class="val"><span x-text="(Number(t.size ?? 0.05) * 100).toFixed(1)"></span>{{ 'repurposeStudioTextSize'|trans }}</span></label>
-                          <input type="range" min="0.01" max="0.3" step="0.005" x-model.number="t.size" :id="$id('field')">
-                        </div>
-                        <div class="field" x-id="['field']"><label :for="$id('field')">{{ 'repurposeFieldAlign'|trans }}</label>
-                          <select x-model="t.align" x-init="$nextTick(() => $el.value = t.align)" :id="$id('field')">
-                            <template x-for="a in vocab.aligns" :key="a"><option :value="a" x-text="word(a)"></option></template>
-                          </select>
-                        </div>
-                        <div class="field" x-id="['field']"><label :for="$id('field')">{{ 'repurposeFieldFont'|trans }}</label>
-                          <select x-model="t.font" x-init="$nextTick(() => $el.value = t.font)" :id="$id('field')">
-                            <template x-for="f in vocab.textFonts" :key="f"><option :value="f" x-text="word(f)"></option></template>
-                          </select>
-                        </div>
-                        <div class="field" x-id="['field']">
-                          <label :for="$id('field')">{{ 'repurposeFieldColor'|trans }}</label>
-                          <button type="button" class="color-field" @click.stop="openColor(t, 'color', $event)" :id="$id('field')">
-                            <span class="sw" :style="t.color ? ('background:' + t.color) : ''"></span>
-                            <span class="hex" :class="!t.color && 'empty'" x-text="t.color || messages.inherit"></span>
-                            <span class="caret">▾</span>
-                          </button>
-                        </div>
-                        <div class="field" x-id="['field']">
-                          <label :for="$id('field')">{{ 'repurposeFieldHighlight'|trans }}</label>
-                          <button type="button" class="color-field" @click.stop="openColor(t, 'highlight', $event)" :id="$id('field')">
-                            <span class="sw" :style="t.highlight ? ('background:' + t.highlight) : ''"></span>
-                            <span class="hex" :class="!t.highlight && 'empty'" x-text="t.highlight || messages.words.none"></span>
-                            <span class="caret">▾</span>
-                          </button>
-                        </div>
+                      <div class="field" x-id="['field']">
+                        <label :for="$id('field')">{{ 'repurposeFieldText'|trans }}</label>
+                        <button type="button" class="color-field" @click.stop="openColor(slide.palette, 'text', $event)" :id="$id('field')">
+                          <span class="sw" :style="slide.palette.text ? ('background:' + slide.palette.text) : ''"></span>
+                          <span class="hex" :class="!slide.palette.text && 'empty'" x-text="slide.palette.text || messages.inherit"></span>
+                          <span class="caret">▾</span>
+                        </button>
+                      </div>
+                      <div class="field" x-id="['field']">
+                        <label :for="$id('field')">{{ 'repurposeFieldAccent'|trans }}</label>
+                        <button type="button" class="color-field" @click.stop="openColor(slide.palette, 'accent', $event)" :id="$id('field')">
+                          <span class="sw" :style="slide.palette.accent ? ('background:' + slide.palette.accent) : ''"></span>
+                          <span class="hex" :class="!slide.palette.accent && 'empty'" x-text="slide.palette.accent || messages.inherit"></span>
+                          <span class="caret">▾</span>
+                        </button>
+                      </div>
+                      <div class="field" x-id="['field']"><label :for="$id('field')">{{ 'repurposeFieldBackground'|trans }}</label>
+                        <button type="button" class="fake-select" @click="openEffect(i)" :id="$id('field')">
+                          <span class="thumb" x-html="slideEffectPreview(slide)"></span>
+                          <span class="lbl" x-text="slideEffectLabel(slide)"></span>
+                          <span class="caret">▾</span>
+                        </button>
                       </div>
                     </div>
-                  </template>
-                  <button class="btn-xs" type="button" @click="addText(slide)">{{ 'repurposeStudioAddText'|trans }}</button>
+                    <label class="switch"><input type="checkbox" x-model="slide.swipe"> {{ 'repurposeFieldSwipe'|trans }} (“→”)</label>
+                  </section>
                 </div>
               </div>
             </template>
@@ -1142,8 +1199,21 @@
      when its value did not change, so the wipe would stick (ghost popover). #}
   <div class="text-pop" x-show="textPop.open" x-cloak :style="{ top: textPop.top + 'px', left: textPop.left + 'px' }"
        @click.outside="closeTextPop()" @keydown.escape.stop.prevent="closeTextPop(true)">
-    <label for="rp-inline-text" x-text="textPopLabel"></label>
+    <div class="text-heading">
+      <label for="rp-inline-text" x-text="textPopLabel"></label>
+      <button type="button" class="btn-xs image-secondary" x-show="editValue.trim()" @click="openEditedSettings()">{{ 'repurposeStudioAllSettings'|trans }}</button>
+    </div>
     <textarea id="rp-inline-text" class="autogrow" x-ref="textPopField" x-model="editValue"></textarea>
+    <template x-for="t in editedText ? [editedText] : []">
+      {{ textFields.size() }}
+    </template>
+    <template x-for="slide in editedStack ? [editedStack] : []">
+      <div class="field">
+        {{ textFields.scale() }}
+        <p class="text-pop__note">{{ 'repurposeStudioTextScaleHint'|trans }}</p>
+        <button type="button" class="btn-xs" x-show="editValue.trim()" title="{{ 'repurposeStudioToFreeTextHint'|trans }}" @click="freeEditedField()">{{ 'repurposeStudioToFreeText'|trans }}</button>
+      </div>
+    </template>
   </div>
 
   <div class="canvas-menu" x-ref="actionMenu" x-show="actionMenu" x-cloak role="menu" aria-label="{{ 'repurposeCanvasActions'|trans }}"

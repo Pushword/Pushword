@@ -21,6 +21,7 @@
   var PLACED_TEXT_WIDTH = 0.36
   var SNAP_DISTANCE_PX = 6
   var ALIGNMENT_ANCHORS = [0, 0.5, 1]
+  var TEXT_POP = { width: 304, height: 280, gap: 8 }
   var FREE_IMAGE_FRAME = { x: 0.25, y: 0.25, width: 0.5, height: 0.5 }
   var ARROW_DIRECTIONS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
 
@@ -343,6 +344,7 @@
       textDraft: null,
       textPopTrigger: null,
       textSelection: null,
+      openText: null,
       copiedText: null,
       removedText: null,
       actionMenu: null,
@@ -1038,6 +1040,11 @@
           slide.texts = []
         }
         slide.texts.push({ content: this.placeOf('text'), x: 0.08, y: 0.08, width: 0.84, size: 0.05, align: 'left', font: 'body', color: '', highlight: '' })
+        this.revealText(this.spec.slides.indexOf(slide), slide.texts.length - 1, 'textarea')
+      },
+      // The layout, alignment, scale and title highlight only act on these fields.
+      hasStackText: function (slide) {
+        return [slide.title, slide.tagline, slide.paragraph].some(text => String(text || '').trim())
       },
       removeText: function (slide, index) {
         var text = slide.texts[index]
@@ -1055,7 +1062,7 @@
         this.removedText = null
         if (removed && this.spec.slides.includes(removed.slide)) {
           removed.slide.texts.splice(removed.index, 0, removed.text)
-          this.revealControl(this.spec.slides.indexOf(removed.slide), '.free-text textarea', removed.index)
+          this.revealText(this.spec.slides.indexOf(removed.slide), removed.index, 'textarea')
         }
       },
       removeSlide: function (index) {
@@ -1477,7 +1484,7 @@
           if (slideIndex >= 0 && svg) {
             this.startTextAt(slideIndex, svg, { x: 0.5, y: 0.5 })
           }
-        } else if (this.placingText || this.crop || !this.textSelection || !this.previewMatches(index, this.textSelection.slide)) {
+        } else if (this.placingText || this.crop || !this.textSelection?.block || !this.previewMatches(index, this.textSelection.slide)) {
           return
         } else if ('Enter' === event.key) {
           event.preventDefault()
@@ -1638,7 +1645,7 @@
           case 'convertText': this.freeTextFromField(index, menu.ref); break
           case 'copyText': this.copiedText = Object.assign({}, menu.text); break
           case 'duplicateText': this.duplicateText(index, textIndex); break
-          case 'textSettings': this.revealControl(index, '.free-text', textIndex, 'input[type="range"]'); break
+          case 'textSettings': this.revealText(index, textIndex, 'input[type="range"]'); break
           case 'removeText':
             this.removeText(slide, textIndex)
             this.$nextTick(() => document.getElementById('rp-undo-text').focus({ preventScroll: true }))
@@ -1661,7 +1668,7 @@
           x: clamp(Number((original.x + dx).toFixed(3)), 0, 1 - original.width),
           y: Number(clamp(original.y + dy, 0, 0.95).toFixed(3)),
         }))
-        this.revealControl(slideIndex, '.free-text textarea', texts.length - 1)
+        this.revealText(slideIndex, texts.length - 1, 'textarea')
       },
 
       startTextAt: function (slideIndex, svg, point) {
@@ -1676,7 +1683,7 @@
         var screen = svg.getBoundingClientRect()
         var x = screen.left + screen.width * point.x
         var y = screen.top + screen.height * box.y
-        this.showTextPop({ left: x, top: y, bottom: y }, 'new')
+        this.showTextPop({ left: x, right: x, top: y, bottom: y }, 'new', screen)
         this.revealSlide(slideIndex, false)
       },
 
@@ -1703,6 +1710,9 @@
         var block = event.target.closest('[data-rp-edit]')
         if (!block) {
           this.textSelection = null
+          if (!this.slidesOpen[slideIndex]) {
+            this.showSlideSettings(slideIndex)
+          }
           return
         }
         if (this.selectText(index, block)) {
@@ -1710,13 +1720,14 @@
         }
       },
       canvasTextFocus: function (index, event) {
-        if (!this.placingText && !this.crop && !this._drag && event.target.matches('[data-rp-edit]')) {
-          this.selectText(index, event.target)
+        if (!this.placingText && !this.crop && !this._drag && event.target.matches('[data-rp-edit]')
+            && this.selectText(index, event.target)) {
+          this.revealSelectedText()
         }
       },
       editSelectedText: function () {
         var selected = this.textSelection
-        if (!selected?.block.isConnected) {
+        if (!selected?.block?.isConnected) {
           return
         }
         this.closeTextPop()
@@ -1724,7 +1735,7 @@
         this._editKey = selected.text ? 'content' : selected.field
         this.textPopTrigger = selected.block.closest('.slide-canvas')
         var ref = selected.text ? 'texts.' + selected.slide.texts.indexOf(selected.text) : selected.field
-        this.showTextPop(selected.block.getBoundingClientRect(), ref)
+        this.showTextPop(selected.block.getBoundingClientRect(), ref, this.textPopTrigger.getBoundingClientRect())
       },
       canvasDoubleClick: function (index, event) {
         var block = event.target.closest('[data-rp-edit]')
@@ -1733,18 +1744,64 @@
           this.editSelectedText()
         }
       },
-      showTextPop: function (rect, ref) {
+      showTextPop: function (rect, ref, slide) {
         clearTimeout(this._hoverTimer)
-        var width = Math.min(304, window.innerWidth - 16)
-        var left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))
-        // Flip above the block when the editor would overflow the viewport bottom.
-        var top = rect.bottom + 8 + 160 > window.innerHeight ? Math.max(8, rect.top - 168) : rect.bottom + 8
-        this.textPop = { open: true, top: top, left: left, ref: ref }
+        this.textPop = Object.assign({ open: true, ref: ref }, this.textPopPosition(rect, slide))
         this.$nextTick(() => {
           if (this.textPop.open) {
             this.$refs.textPopField.focus({ preventScroll: true })
           }
         })
+      },
+      // Beside the text when the preview has room, so it stays in sight while its size
+      // changes. Otherwise below it, or above when that would overflow the viewport.
+      textPopPosition: function (rect, slide) {
+        var gap = TEXT_POP.gap
+        var width = Math.min(TEXT_POP.width, window.innerWidth - 2 * gap)
+        var deck = document.querySelector('.deck').getBoundingClientRect()
+        var right = Math.min(slide.right + gap, deck.right - width)
+        var left = Math.max(slide.left - gap - width, deck.left)
+        var beside = null
+        if (right >= rect.right + gap) {
+          beside = right
+        } else if (left + width <= rect.left - gap) {
+          beside = left
+        }
+        if (null !== beside) {
+          return { left: beside, top: Math.max(gap, Math.min(rect.top, window.innerHeight - TEXT_POP.height - gap)) }
+        }
+        var below = rect.bottom + gap
+
+        return {
+          left: Math.max(gap, Math.min(rect.left, window.innerWidth - width - gap)),
+          top: below + TEXT_POP.height > window.innerHeight ? Math.max(gap, rect.top - TEXT_POP.height - gap) : below,
+        }
+      },
+      // What the inline editor edits: a free text, or the slide holding a stack field.
+      get editedText() {
+        return 'content' === this._editKey ? this._editObj : null
+      },
+      get editedStack() {
+        return this.editedText ? null : this._editObj
+      },
+      openEditedSettings: function () {
+        var text = this.editedText
+        var slide = this.editedStack || this.spec.slides.find(candidate => candidate.texts.includes(text))
+        var index = this.spec.slides.indexOf(slide)
+        this.closeTextPop()
+        if (text) {
+          this.revealText(index, slide.texts.indexOf(text), 'input[type="range"]')
+        } else {
+          this.revealControl(index, '.stack-text', 0, 'input[type="range"]')
+        }
+      },
+      freeEditedField: function () {
+        var slide = this._editObj
+        var text = this.freeTextFromField(this.spec.slides.indexOf(slide), this._editKey)
+        this._editObj = text
+        this._editKey = 'content'
+        this.textPop.ref = 'texts.' + slide.texts.indexOf(text)
+        this.$refs.textPopField.focus({ preventScroll: true })
       },
       get textPopLabel() {
         var ref = this.textPop.ref
@@ -1766,6 +1823,7 @@
           var index = draft.slide.texts.indexOf(draft.box)
           if (index < 0 && value.trim()) {
             draft.slide.texts.push(draft.box)
+            this.openText = draft.box
           } else if (index >= 0 && !value.trim()) {
             draft.slide.texts.splice(index, 1)
           }
@@ -1809,19 +1867,72 @@
           }
         })
       },
-      scrollPreviewTo: function (index) {
-        var canvas = document.getElementById('rp-slide-canvas-' + index)
-        if (!canvas) {
-          return null
+      revealText: function (slideIndex, textIndex, child) {
+        this.openText = this.spec.slides[slideIndex].texts[textIndex]
+        this.revealControl(slideIndex, '.free-text', textIndex, child)
+      },
+      // One free text open at a time, like the slides.
+      toggleText: function (text) {
+        this.openText = this.openText === text ? null : text
+      },
+      isCurrentText: function (slide, text = null) {
+        var selected = this.textSelection
+        return Boolean(selected) && selected.slide === slide && selected.text === text
+      },
+      showSlideSettings: function (index) {
+        this.revealSlide(index, false)
+        this.$nextTick(() => this.scrollPanelTo(document.getElementById('rp-slide-item-' + index)))
+      },
+      revealSelectedText: function () {
+        this.openText = this.textSelection?.text || this.openText
+        this.$nextTick(() => this.scrollPanelTo(document.querySelector('.text-settings[aria-current]')))
+      },
+      // Pointing at the preview scrolls the panel, never the page: the slide must not
+      // move under the pointer.
+      scrollPanelTo: function (settings) {
+        if (!settings) {
+          return
         }
+        var panel = settings.closest('aside')
+        var view = panel.getBoundingClientRect()
+        var box = settings.getBoundingClientRect()
+        if (box.top < view.top || box.bottom > Math.min(view.bottom, window.innerHeight)) {
+          panel.scrollTop += box.top - view.top - 16
+        }
+      },
+      // Focusing a text in the panel outlines it on its slide. The preview may not have
+      // drawn it yet: syncCanvas finds its block when it does.
+      selectFromPanel: function (slideIndex, text, field = null) {
+        var slide = this.spec.slides[slideIndex]
+        if (!this.canvasEditing || this.placingText || this.crop
+            || (this.isCurrentText(slide, text) && this.textSelection.field === field)) {
+          return
+        }
+        this.textSelection = { slide: slide, text: text, field: field, block: null, outline: null }
+        var index = this.previewIndexOf(slide)
+        var canvas = document.getElementById('rp-slide-canvas-' + index)
+        if (canvas) {
+          this.scrollDeckTo(canvas)
+          this.syncCanvas(index, canvas, true)
+        }
+      },
+      scrollDeckTo: function (canvas) {
         var deck = canvas.closest('.deck')
         var canvasBox = canvas.getBoundingClientRect()
         var deckBox = deck.getBoundingClientRect()
         if (canvasBox.left < deckBox.left || canvasBox.right > deckBox.right) {
           deck.scrollLeft += canvasBox.left - deckBox.left
         }
+      },
+      scrollPreviewTo: function (index) {
+        var canvas = document.getElementById('rp-slide-canvas-' + index)
+        if (!canvas) {
+          return null
+        }
+        this.scrollDeckTo(canvas)
+        var canvasBox = canvas.getBoundingClientRect()
         // Keep the toolbar below the sticky header when returning to the preview.
-        var toolbar = deck.closest('.deck-wrap').querySelector('.preview-toolbar')
+        var toolbar = canvas.closest('.deck-wrap').querySelector('.preview-toolbar')
         var toolbarTop = toolbar.getBoundingClientRect().top
         var headerBottom = document.querySelector('header').getBoundingClientRect().bottom
         if (toolbarTop < headerBottom || canvasBox.bottom > innerHeight) {
@@ -1831,15 +1942,16 @@
         return canvas
       },
       // Dwelling on a slide in the deck syncs the panel to it — long enough that
-      // a mouse merely crossing the deck does not jump the panel around.
+      // a mouse merely crossing the deck does not jump the panel around. A selected
+      // text keeps the panel on its settings.
       hoverSlide: function (index) {
         clearTimeout(this._hoverTimer)
         index = this.previewSlideIndex(index)
-        if (index < 0 || this._drag || this.textPop.open || this.actionMenu || this.placingText || this.crop || this.slidesOpen[index]) {
+        if (index < 0 || this._drag || this.textSelection || this.textPop.open || this.actionMenu || this.placingText || this.crop || this.slidesOpen[index]) {
           return
         }
         var self = this
-        this._hoverTimer = setTimeout(function () { self.revealSlide(index) }, 400)
+        this._hoverTimer = setTimeout(function () { self.showSlideSettings(index) }, 400)
       },
       hoverSlideLeave: function () {
         clearTimeout(this._hoverTimer)
@@ -1860,7 +1972,9 @@
             return
           }
           if (!(selected.text ? hasText(selected.text) : String(selected.slide[selected.field] || '').trim())) {
-            this.textSelection = null
+            // Emptied to be retyped: the next preview that draws it outlines it again.
+            selected.block = null
+            selected.outline = null
             return
           }
           var ref = selected.text
@@ -1892,7 +2006,7 @@
         }
         var bounds = block.getBBox()
         var selected = {
-          block: block, slide: slide, text: entry?.text, field: geom ? ref : null, geom: geom,
+          block: block, slide: slide, text: entry?.text ?? null, field: geom ? ref : null, geom: geom,
           x0: entry ? Number(entry.x) : this._freeTextX(slide.align, geom.width),
           y0: entry ? Number(entry.y) : geom.y,
           bounds: {
@@ -1959,6 +2073,7 @@
 
       // Move the SVG group locally while dragging, then update the spec on release.
       deckTextDown: function (index, event) {
+        clearTimeout(this._hoverTimer)
         if (this._drag || !this.canvasEditing || this.placingText || 0 !== event.button) {
           return
         }
@@ -2115,6 +2230,7 @@
           d.freeImage.y = d.ny
         } else {
           this.commitTextPosition(d.selection, d.position)
+          this.revealSelectedText()
         }
       },
       deckTextCancel: function (event) {
@@ -2164,7 +2280,14 @@
         var svg = document.querySelectorAll('.slide-canvas > svg')[index]
         var block = svg ? svg.querySelector('[data-rp-edit="' + field + '"]') : null
         var geom = (block ? this._measureBlock(svg, block, field) : null) || this._fallbackGeometry(slide, field)
-        this._fieldToFreeText(slide, field, geom, this._freeTextX(slide.align, geom.width), geom.y)
+        var text = this._fieldToFreeText(slide, field, geom, this._freeTextX(slide.align, geom.width), geom.y)
+        if (text) {
+          this.openText = text
+          this.selectFromPanel(slideIndex, text)
+          this.revealSelectedText()
+        }
+
+        return text
       },
       _measureBlock: function (svg, block, field) {
         var line = block.querySelector('text')

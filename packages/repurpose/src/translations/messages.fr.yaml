@@ -54,7 +54,6 @@ repurposeCanvasDuplicateSlide: "Dupliquer la slide"
 repurposeCanvasDuplicateText: "Dupliquer le bloc de texte"
 repurposeCanvasEditText: "Modifier le texte"
 repurposeCanvasFreeImageLayout: "Positionnement libre"
-repurposeCanvasFreeText: "Texte libre"
 repurposeCanvasImage: "Image"
 repurposeCanvasImageChoose: "Choisir une image"
 repurposeCanvasImageCropSettings: "Affiner le cadrage"
@@ -199,7 +198,7 @@ repurposeFieldY: 'Position verticale'
 repurposeFieldZoom: 'Zoom'
 repurposeFormat: 'Format'
 repurposeHelpEffect: "S’applique à tout le carrousel. Chaque slide peut remplacer cet effet."
-repurposeHelpPalette: "Remplace le fond du carrousel pour cette slide. Laissez vide pour hériter."
+repurposeHelpPalette: "Remplace les couleurs et l’effet de fond du carrousel pour cette slide. Laissez vide pour hériter."
 repurposeHelpPreview: "100 % correspond à la largeur habituelle du fil mobile du réseau choisi. Le zoom ne change que l’aperçu."
 repurposeHelpSource: "Le JSON est validé pendant la saisie. L’éditeur visuel et la source restent synchronisés lors du changement de vue."
 repurposeHistory: 'Historique des versions'
@@ -259,8 +258,10 @@ repurposeStatusPlanned: Planifié
 repurposeStatusPosted: Publié
 repurposeStudioAddSlide: '+ Ajouter une slide'
 repurposeStudioAddText: '+ Ajouter un texte libre'
+repurposeStudioAllSettings: 'Tous les réglages'
 repurposeStudioAudioUnusable: 'Ce fichier audio est absent de la médiathèque, illisible ou dans un format non pris en charge.'
 repurposeStudioBack: 'Retour'
+repurposeStudioBackdrop: 'Couleurs et fond'
 repurposeStudioBrand: 'marque du site'
 repurposeStudioCaptionPlaceholder: 'Le texte de la publication…'
 repurposeStudioColorClear: 'Effacer et reprendre la couleur du site'
@@ -290,6 +291,7 @@ repurposeStudioFeedWidth: 'Slides à %width% px, la largeur habituelle du fil mo
 repurposeStudioFfmpegMissing: 'L’export vidéo a besoin de ffmpeg sur le serveur. Demandez son installation (par exemple `apt install ffmpeg`) ou le réglage de repurpose.ffmpeg_binary. Les exports .zip et .svg fonctionnent sans lui.'
 repurposeStudioFfmpegRequired: 'ffmpeg requis'
 repurposeStudioFontsCustom: 'Autres polices Google Fonts…'
+repurposeStudioFreeTexts: 'Textes libres'
 repurposeStudioInherit: 'hérité'
 repurposeStudioInSync: 'à jour'
 repurposeStudioInvalidJson: 'JSON invalide'
@@ -322,9 +324,12 @@ repurposeStudioSource: 'Source'
 repurposeStudioSourceEditor: 'Éditeur de source'
 repurposeStudioSourceJson: 'JSON du carrousel'
 repurposeStudioSpecExpected: 'Le JSON du carrousel est attendu.'
+repurposeStudioStackText: 'Titre, surtitre et paragraphe'
 repurposeStudioStandalone: 'Indépendant'
 repurposeStudioSwitchNetwork: 'Abandonner les modifications non enregistrées et passer à %network% ?'
+repurposeStudioTextScaleHint: 'Commune au titre, au surtitre et au paragraphe. Convertissez ce texte en texte libre pour régler sa taille à part.'
 repurposeStudioTextSize: ' % de la largeur'
+repurposeStudioTitleHighlight: 'Surlignage du titre'
 repurposeStudioToFreeText: '→ texte libre'
 repurposeStudioToFreeTextHint: 'Convertir en texte libre : même aspect, à placer où vous voulez sur la slide'
 repurposeStudioUntitled: 'Sans titre'

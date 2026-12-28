@@ -352,8 +352,19 @@ final class RepurposeStudioControllerTest extends WebTestCase
         self::assertStringContainsString('sliderWheel($event)', $html);
         self::assertStringContainsString('hoverSlide(i)', $html);
         // Each stack field carries a convert-to-free-text button (title, tagline,
-        // paragraph) beside dragging the block on the slide.
-        self::assertSame(3, substr_count($html, '→ free text'));
+        // paragraph) beside dragging the block on the slide. The inline editor offers
+        // it too, next to the scale the three share.
+        self::assertSame(4, substr_count($html, '→ free text'));
+        // A text is sized where it is edited: the inline editor and the panel bind the
+        // same two controls.
+        self::assertSame(2, substr_count($html, 'x-model.number="t.size"'));
+        self::assertSame(2, substr_count($html, 'x-model.number="slide.textScale"'));
+        // The panel is scrolled to these by class.
+        self::assertStringContainsString('class="text-settings stack-text"', $html);
+        self::assertStringContainsString('class="free-text text-settings"', $html);
+        // Focusing a text's settings outlines it on its slide.
+        self::assertStringContainsString('@focusin="selectFromPanel(i, t)"', $html);
+        self::assertStringContainsString("@focusin=\"selectFromPanel(i, null, 'title')\"", $html);
         self::assertStringContainsString("freeTextFromField(i, 'title')", $html);
         // The popovers must position through an object :style: a string binding
         // rewrites the whole style attribute, wiping the display x-show manages,
