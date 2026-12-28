@@ -81,7 +81,7 @@ Choose **+ Text** or press **T** in the preview, then click or tap where you wan
 the text. Press **Enter** to place it at the centre of the focused slide. Right-click
 to add or paste text or act on the element under the pointer. On a focused text
 block, **Shift+F10** opens its menu. Use **⋯** beside a slide number or in the slide
-list to duplicate a slide or insert one after it.
+list to duplicate or delete a slide, or insert one after it.
 
 ## Author with an agent
 

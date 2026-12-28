@@ -1540,7 +1540,7 @@
         var slide = this.spec.slides[index]
         if (slide && 'visual' === this.view) {
           event.preventDefault()
-          this.openActionMenu(event, { slide: slide, items: ['duplicateSlide', 'insertSlide'] })
+          this.openActionMenu(event, { slide: slide, items: ['duplicateSlide', 'insertSlide', 'removeSlide'] })
         }
       },
       openPreviewSlideMenu: function (index, event) {
@@ -1648,6 +1648,7 @@
           case 'freeImageLayout': this.setImageLayout(slide, 'free'); break
           case 'duplicateSlide': this.duplicateSlide(index); break
           case 'insertSlide': this.addSlide(index); break
+          case 'removeSlide': this.removeSlide(index); break
         }
       },
 

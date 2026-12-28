@@ -415,7 +415,7 @@
     canvasTextLabel: 'repurposeCanvasTextLabel'|trans,
     videoInvalid: 'repurposeVideoInvalid'|trans,
     videoTitle: 'repurposeVideoTitle'|trans,
-    canvasActions: ['convertText', 'copyText', 'cropImage', 'duplicateSlide', 'duplicateText', 'freeImageLayout', 'insertSlide', 'pasteHere', 'removeText', 'replaceImage', 'textHere', 'textSettings']
+    canvasActions: ['convertText', 'copyText', 'cropImage', 'duplicateSlide', 'duplicateText', 'freeImageLayout', 'insertSlide', 'pasteHere', 'removeSlide', 'removeText', 'replaceImage', 'textHere', 'textSettings']
       |reduce((all, name) => all|merge({(name): ('repurposeCanvas' ~ name|first|upper ~ name|slice(1))|trans}), {}),
     effectTabs: ['All', 'Basic', 'Dots & Lines', 'Geometric', 'Playful', 'Textures']
       |reduce((all, name) => all|merge({(name): ('repurposeEffectCategory' ~ name|replace({' & ': ''}))|trans}), {}),
@@ -1151,7 +1151,7 @@
        @click.outside="closeActionMenu(false)" @resize.window="closeActionMenu()" @keydown="actionMenuKey($event)">
     <template x-for="action in (actionMenu ? actionMenu.items : [])" :key="action">
       <button type="button" role="menuitem" tabindex="-1" :aria-disabled="actionUnavailable(action)"
-              :class="{ danger: action === 'removeText' }" :title="actionUnavailable(action) ? '{{ 'repurposeCanvasSlideLimit'|trans|e('js') }}' : null"
+              :class="{ danger: ['removeSlide', 'removeText'].includes(action) }" :title="actionUnavailable(action) ? '{{ 'repurposeCanvasSlideLimit'|trans|e('js') }}' : null"
               @click="runCanvasAction(action)" x-text="messages.canvasActions[action]"></button>
     </template>
   </div>

@@ -750,6 +750,28 @@ test('slide duplication and insertion follow the target and respect the network 
   assert.equal(state.spec.slides.length, 4);
 });
 
+test('the slide menu deletes the slide it was opened on, even at the network limit', () => {
+  const slides = ['First', 'Second', 'Third'].map(title => ({title, texts: []}));
+  const state = studio({slideLimit: 3, spec: {slides: [...slides]}});
+  state.$nextTick = () => {};
+  state._previewTargets = state.previewTargets();
+  state.slidesOpen = [false, false, true];
+  const button = {getBoundingClientRect: () => ({left: 340, bottom: 240}), focus() {}};
+  state.openPreviewSlideMenu(1, {type: 'click', currentTarget: button, preventDefault() {}});
+  assert.deepEqual(Array.from(state.actionMenu.items), ['duplicateSlide', 'insertSlide', 'removeSlide']);
+  state.moveSlideTo(1, 0);
+  state.runCanvasAction('removeSlide');
+  assert.deepEqual(state.spec.slides.map(slide => slide.title), ['First', 'Third']);
+  assert.deepEqual(Array.from(state.slidesOpen), [false, true]);
+  assert.equal(state.actionMenu, null);
+  // A menu left open on a slide deleted meanwhile must not delete another one.
+  state._previewTargets = state.previewTargets();
+  state.openPreviewSlideMenu(0, {type: 'click', currentTarget: button, preventDefault() {}});
+  state.removeSlide(0);
+  state.runCanvasAction('removeSlide');
+  assert.deepEqual(state.spec.slides.map(slide => slide.title), ['Third']);
+});
+
 test('opening crop scrolls the selected slide into view below the sticky header', () => {
   const slides = [{images: [{}]}, {images: [{media: 'photo.jpg'}]}];
   let canvasBox = {left: 420, right: 810, bottom: 320};

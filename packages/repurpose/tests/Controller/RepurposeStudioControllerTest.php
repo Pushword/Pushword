@@ -134,6 +134,8 @@ final class RepurposeStudioControllerTest extends WebTestCase
         $messages = json_decode($matches[1], true, flags: \JSON_THROW_ON_ERROR);
         self::assertIsArray($messages);
         self::assertSame($expected, array_intersect_key($messages, $expected));
+        self::assertIsArray($messages['canvasActions']);
+        self::assertSame('fr' === $locale ? 'Supprimer la slide' : 'Delete slide', $messages['canvasActions']['removeSlide'] ?? null);
 
         self::assertIsArray($messages['words']);
         $values = [...Slide::LAYOUTS, ...Slide::ALIGNS, ...FreeText::FONTS, ...Counter::STYLES, ...Counter::ALIGNS, ...Carousel::STATUSES, ...Carousel::CREATOR_ORIENTATIONS, ...Carousel::CREATOR_ON_SLIDES];
