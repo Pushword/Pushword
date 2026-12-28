@@ -119,13 +119,25 @@ composer require knpuniversity/oauth2-client-bundle
 composer require league/oauth2-google        # Google
 composer require thenetworg/oauth2-azure     # Microsoft/Azure
 composer require league/oauth2-github        # GitHub
-composer require league/oauth2-facebook      # Facebook
 # Full list: https://github.com/thephpleague/oauth2-client/blob/master/docs/providers/thirdparty.md
 ```
 
 2. Declare each provider in `config/packages/knpu_oauth2_client.yaml` with `redirect_route: pushword_oauth_check` and `redirect_params: { provider: <name> }` — see the [provider examples](#provider-examples) below. A login button appears for each configured provider.
 
 OAuth never creates users: only accounts that already exist (from `users.yaml` or the admin) can log in, and an unknown email is refused.
+
+### Verified Emails {id=oauth-verified-email}
+
+The email is what links a provider's identity to a Pushword account, so a login is refused
+unless the provider vouches for it:
+
+| Provider | Accepted when |
+| --- | --- |
+| GitHub | the address is the primary one and is verified |
+| Microsoft | `tenant` names your own directory, or the ID token carries a true `xms_edov` claim |
+| Google and any other | the user info carries a true `email_verified` (or `verified_email`) |
+
+A provider that sends no such flag, Facebook for instance, needs its own authenticator.
 
 ### Provider Examples
 
@@ -161,12 +173,12 @@ knpu_oauth2_client:
 1. Go to [Azure Portal - App registrations](https://portal.azure.com/#blade/Microsoft_AAD_RegisteredApps/ApplicationsListBlade)
 2. Click **New registration**
 3. Enter a name and select account types:
-   - **Single tenant**: Only your organization
+   - **Single tenant**: Only your organization (recommended)
    - **Multitenant**: Any Azure AD directory
    - **Personal accounts**: Include personal Microsoft accounts
 4. Add redirect URI: `https://your-domain.com/login/oauth/microsoft/check`
 5. Go to **Certificates & secrets** → **New client secret**
-6. Copy the **Application (client) ID** and **Secret value**
+6. Copy the **Application (client) ID**, the **Directory (tenant) ID** and the **Secret value**
 
 Configuration:
 
@@ -180,12 +192,15 @@ knpu_oauth2_client:
             client_secret: '%env(OAUTH_MICROSOFT_CLIENT_SECRET)%'
             redirect_route: pushword_oauth_check
             redirect_params: { provider: microsoft }
-            # Optional: restrict to specific tenant (default: "common" for any account)
-            tenant: '%env(default:oauth_microsoft_tenant_default:OAUTH_MICROSOFT_TENANT)%'
-
-parameters:
-    oauth_microsoft_tenant_default: common
+            tenant: '%env(OAUTH_MICROSOFT_TENANT)%'
+            # The 1.0 endpoint, the bundle's default, leaves out the email of your own users
+            default_end_point_version: '2.0'
 ```
+
+The administrator of any directory chooses the email of its users. With a shared tenant
+(`common`, `organizations` or `consumers`), Pushword therefore refuses every login until you add
+the [`xms_edov` optional claim](https://learn.microsoft.com/entra/identity-platform/optional-claims-reference)
+to the app's ID token: it tells whether the owner of the email's domain has been verified.
 
 #### GitHub {id=github-oauth}
 
@@ -220,6 +235,7 @@ OAUTH_GOOGLE_CLIENT_SECRET=your-client-secret
 # Microsoft
 OAUTH_MICROSOFT_CLIENT_ID=your-azure-client-id
 OAUTH_MICROSOFT_CLIENT_SECRET=your-azure-client-secret
+OAUTH_MICROSOFT_TENANT=your-directory-tenant-id
 
 # GitHub
 OAUTH_GITHUB_CLIENT_ID=your-github-client-id
@@ -260,7 +276,7 @@ accounts and check that unknown identities are refused before switching provider
 
 2. **Restrict OAuth domains** when possible:
    - Google: Use `OAUTH_GOOGLE_HOSTED_DOMAIN` to limit to your organization
-   - Microsoft: Use a specific `OAUTH_MICROSOFT_TENANT` instead of "common"
+   - Microsoft: Set `OAUTH_MICROSOFT_TENANT` to your directory ID, never to "common"
 
 3. **Use HTTPS** in production. OAuth providers require HTTPS for redirect URIs (except localhost for testing).
 
@@ -277,6 +293,10 @@ php bin/console pw:flat:user-sync
 ### "Could not retrieve email from OAuth provider"
 
 The OAuth provider didn't return an email. Ensure your OAuth app has the `email` scope permission configured in the provider's console.
+
+### "The OAuth provider did not confirm that this email address is yours"
+
+See [which emails are accepted](#oauth-verified-email). On Microsoft, set `tenant` to your directory ID.
 
 ### OAuth buttons don't appear
 

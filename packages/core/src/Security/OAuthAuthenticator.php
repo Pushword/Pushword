@@ -5,8 +5,12 @@ declare(strict_types=1);
 namespace Pushword\Core\Security;
 
 use KnpU\OAuth2ClientBundle\Client\ClientRegistry;
+use KnpU\OAuth2ClientBundle\Client\OAuth2ClientInterface;
+use KnpU\OAuth2ClientBundle\Client\Provider\GithubClient;
 use KnpU\OAuth2ClientBundle\Security\Authenticator\OAuth2Authenticator;
-use League\OAuth2\Client\Provider\ResourceOwnerInterface;
+use League\OAuth2\Client\Exception\HostedDomainException;
+use League\OAuth2\Client\Provider\AbstractProvider;
+use League\OAuth2\Client\Token\AccessToken;
 use Pushword\Core\Entity\User;
 use Pushword\Core\Repository\UserRepository;
 use Symfony\Component\HttpFoundation\RedirectResponse;
@@ -18,6 +22,7 @@ use Symfony\Component\Security\Core\Exception\CustomUserMessageAuthenticationExc
 use Symfony\Component\Security\Http\Authenticator\Passport\Badge\RememberMeBadge;
 use Symfony\Component\Security\Http\Authenticator\Passport\Badge\UserBadge;
 use Symfony\Component\Security\Http\Authenticator\Passport\SelfValidatingPassport;
+use TheNetworg\OAuth2\Client\Provider\Azure;
 
 /**
  * Generic OAuth authenticator that works with any provider configured in knpu_oauth2_client.
@@ -42,17 +47,13 @@ final class OAuthAuthenticator extends OAuth2Authenticator
         $provider = $request->attributes->get('provider');
 
         $client = $this->clientRegistry->getClient($provider);
-        $accessToken = $this->fetchAccessToken($client);
+        $accessToken = $this->exchangeCode($client);
 
         return new SelfValidatingPassport(
             new UserBadge($accessToken->getToken(), function () use ($accessToken, $client): object {
-                $oauthUser = $client->fetchUserFromToken($accessToken);
-
-                $email = $this->extractEmail($oauthUser);
-
-                if (null === $email || '' === $email) {
-                    throw new CustomUserMessageAuthenticationException('oauthNoEmail');
-                }
+                $email = $client instanceof GithubClient
+                    ? $this->fetchVerifiedGithubEmail($client, $accessToken)
+                    : $this->fetchVerifiedEmail($client, $accessToken);
 
                 $user = $this->userRepository->findOneBy(['email' => $email]);
 
@@ -66,27 +67,89 @@ final class OAuthAuthenticator extends OAuth2Authenticator
         );
     }
 
-    private function extractEmail(ResourceOwnerInterface $oauthUser): ?string
+    private function exchangeCode(OAuth2ClientInterface $client): AccessToken
     {
-        // Try getEmail() method (Google, GitHub, Facebook, etc.)
-        if (method_exists($oauthUser, 'getEmail')) {
-            $email = $oauthUser->getEmail();
+        $provider = $client->getOAuth2Provider();
+        $tenant = $provider instanceof Azure ? $provider->tenant : null;
 
-            return \is_string($email) ? $email : null;
+        try {
+            return $this->fetchAccessToken($client);
+        } finally {
+            // Decoding an ID token replaces a configured `common` with the tenant that issued it.
+            // Left in place, the next request of a worker would take that tenant for a pinned one.
+            if ($provider instanceof Azure) {
+                $provider->tenant = $tenant;
+            }
+        }
+    }
+
+    /**
+     * The email is the only link to a Pushword account, so the provider must vouch for it:
+     * anyone can type someone else's address in a profile.
+     */
+    private function fetchVerifiedEmail(OAuth2ClientInterface $client, AccessToken $accessToken): string
+    {
+        try {
+            $claims = $client->fetchUserFromToken($accessToken)->toArray();
+        } catch (HostedDomainException $e) {
+            throw new CustomUserMessageAuthenticationException('oauthUserNotFound', previous: $e);
         }
 
-        // Try claim() method (Azure/Microsoft)
-        if (method_exists($oauthUser, 'claim')) {
-            $email = $oauthUser->claim('email') ?? $oauthUser->claim('preferred_username');
+        $email = $claims['email'] ?? null;
 
-            return \is_string($email) ? $email : null;
+        if (! \is_string($email) || '' === $email) {
+            throw new CustomUserMessageAuthenticationException('oauthNoEmail');
         }
 
-        // Fallback: try to get from array representation
-        $data = $oauthUser->toArray();
-        $email = $data['email'] ?? $data['mail'] ?? null;
+        $oauthProvider = $client->getOAuth2Provider();
+        $isVerified = $oauthProvider instanceof Azure
+            ? $this->isPinnedTenant($oauthProvider->tenant) || $this->isTrue($claims['xms_edov'] ?? null)
+            : $this->isTrue($claims['email_verified'] ?? $claims['verified_email'] ?? null);
 
-        return \is_string($email) ? $email : null;
+        if (! $isVerified) {
+            throw new CustomUserMessageAuthenticationException('oauthEmailNotVerified');
+        }
+
+        return $email;
+    }
+
+    /**
+     * GitHub's profile carries no verification flag, only the list of addresses does.
+     */
+    private function fetchVerifiedGithubEmail(GithubClient $client, AccessToken $accessToken): string
+    {
+        $provider = $client->getOAuth2Provider();
+        $emails = $provider->getParsedResponse($provider->getAuthenticatedRequest(
+            AbstractProvider::METHOD_GET,
+            $provider->getResourceOwnerDetailsUrl($accessToken).'/emails',
+            $accessToken,
+        ));
+
+        /** @var array{email: string, primary: bool, verified: bool} $email */
+        foreach (\is_array($emails) ? $emails : [] as $email) {
+            if ($email['primary'] && $email['verified']) {
+                return $email['email'];
+            }
+        }
+
+        throw new CustomUserMessageAuthenticationException('oauthEmailNotVerified');
+    }
+
+    /**
+     * Any Entra ID directory can sign in through the shared tenants, and its administrator
+     * chooses the email of its users.
+     */
+    private function isPinnedTenant(mixed $tenant): bool
+    {
+        return \is_string($tenant) && ! \in_array($tenant, ['', 'common', 'organizations', 'consumers'], true);
+    }
+
+    /**
+     * Providers send a boolean, "true" or "1".
+     */
+    private function isTrue(mixed $claim): bool
+    {
+        return filter_var($claim, \FILTER_VALIDATE_BOOL);
     }
 
     public function onAuthenticationSuccess(Request $request, TokenInterface $token, string $firewallName): RedirectResponse

@@ -24,7 +24,5 @@ knpu_oauth2_client:
             client_secret: '%env(default::OAUTH_MICROSOFT_CLIENT_SECRET)%'
             redirect_route: pushword_oauth_check
             redirect_params: { provider: microsoft }
-            tenant: '%env(default:oauth_microsoft_tenant_default:OAUTH_MICROSOFT_TENANT)%'
-
-parameters:
-    oauth_microsoft_tenant_default: common
+            tenant: '%env(default::OAUTH_MICROSOFT_TENANT)%'
+            default_end_point_version: '2.0'

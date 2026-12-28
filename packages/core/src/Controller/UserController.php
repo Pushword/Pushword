@@ -6,6 +6,8 @@ namespace Pushword\Core\Controller;
 
 use Doctrine\ORM\EntityManagerInterface;
 use KnpU\OAuth2ClientBundle\Client\ClientRegistry;
+use KnpU\OAuth2ClientBundle\Client\Provider\AzureClient;
+use KnpU\OAuth2ClientBundle\Client\Provider\GithubClient;
 use LogicException;
 use Pushword\Core\Entity\LoginToken;
 use Pushword\Core\Entity\User;
@@ -40,6 +42,7 @@ final class UserController extends AbstractController
         #[Autowire(service: 'limiter.login_address')]
         private readonly RateLimiterFactory $loginAddressLimiter,
         private readonly bool $enablePasswordReset = false,
+        private readonly ?ClientRegistry $clientRegistry = null,
     ) {
     }
 
@@ -253,15 +256,20 @@ final class UserController extends AbstractController
     #[Route('/login/oauth/{provider}', name: 'pushword_oauth_start')]
     public function oauthStart(string $provider): Response
     {
-        if (! class_exists(ClientRegistry::class)) {
+        if (! $this->clientRegistry instanceof ClientRegistry) {
             return $this->redirectToRoute('pushword_login');
         }
 
-        /** @var ClientRegistry $clientRegistry */
-        $clientRegistry = $this->container->get('knpu.oauth2.registry');
+        $client = $this->clientRegistry->getClient($provider);
 
-        // Default scopes - providers may override via their config
-        return $clientRegistry->getClient($provider)->redirect(['email'], []);
+        $scopes = match (true) {
+            // Without `openid`, Microsoft returns no ID token, hence no email.
+            $client instanceof AzureClient => ['openid', 'email', 'profile'],
+            $client instanceof GithubClient => ['user:email'],
+            default => ['email'],
+        };
+
+        return $client->redirect($scopes, []);
     }
 
     #[Route('/login/oauth/{provider}/check', name: 'pushword_oauth_check')]

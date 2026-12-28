@@ -68,6 +68,7 @@ magicLinkLoginButton: "Se connecter maintenant"
 magicLinkRecoveryTitle: 'Recevez un code de connexion'
 magicLinkSetPasswordButton: "Définir un mot de passe"
 newPassword: "Nouveau mot de passe"
+oauthEmailNotVerified: "Le fournisseur OAuth n'a pas confirmé que cette adresse email est la vôtre."
 oauthNoEmail: "Impossible de récupérer l'email depuis le fournisseur OAuth."
 oauthOrContinueWith: "Ou continuer avec"
 oauthUnsupportedProvider: "Fournisseur OAuth non supporté."
