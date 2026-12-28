@@ -217,6 +217,20 @@
         "php": "<pre><code class=\"language-php\">echo &quot;hello&quot;;\n</code></pre>\n"
     },
     {
+        "name": "fenced_unclosed",
+        "markdown": "```php\necho 1;",
+        "pre_class": "",
+        "compatible": true,
+        "php": "<pre><code class=\"language-php\">echo 1;\n</code></pre>\n"
+    },
+    {
+        "name": "link_in_link_text",
+        "markdown": "[[a](b)[x]](c)",
+        "pre_class": "",
+        "compatible": true,
+        "php": "<p>[<a href=\"b\">a</a>[x]](c)</p>\n"
+    },
+    {
         "name": "fenced_prefix",
         "markdown": "```language-php\n<b>&\n```",
         "pre_class": "",
