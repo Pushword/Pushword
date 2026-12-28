@@ -94,6 +94,7 @@ final class ExportBuilderTest extends TestCase
         self::assertStringContainsString('/Count 3', $pdf);
         // MediaBox from the pixel dimensions.
         self::assertStringContainsString('/MediaBox[0 0 1080 1350]', $pdf);
+        self::assertStringNotContainsString('gd-jpeg', $pdf, 'GD signs its JPEGs with a comment.');
     }
 
     public function testPdfWithoutSlidesInZipIsSkipped(): void

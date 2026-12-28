@@ -14,6 +14,7 @@ use Pushword\Repurpose\Model\AudioMix;
 use Pushword\Repurpose\Model\AudioTrack;
 use Pushword\Repurpose\Service\AudioAssetException;
 use Pushword\Repurpose\Service\AudioAssetResolver;
+use Pushword\Repurpose\Service\AudioMetadataStripper;
 use Pushword\Repurpose\Service\CarouselFactory;
 use Pushword\Repurpose\Service\FormatRegistry;
 use Pushword\Repurpose\Service\MotionProjectExporter;
@@ -34,10 +35,13 @@ final class AudioExportTest extends KernelTestCase
         $storage->write('music.wav', $this->wav(0.5, 1000));
         $storage->write('stereo.wav', $this->wav(0.5, 1000, rightOnly: true));
 
+        $storage->write('tagged.wav', $this->taggedWav());
+        $storage->write('broken.wav', 'not a sound');
+
         $repository = self::createStub(MediaRepository::class);
         $repository->method('findOneByFileNameOrHistory')->willReturnCallback(static fn (string $name): ?Media => match ($name) {
             'voice.wav', 'old-voice.wav' => new Media()->setFileName('voice.wav')->setMimeType('audio/wav'),
-            'music.wav', 'stereo.wav', 'missing.wav' => new Media()->setFileName($name)->setMimeType('audio/wav'),
+            'music.wav', 'stereo.wav', 'missing.wav', 'tagged.wav', 'broken.wav' => new Media()->setFileName($name)->setMimeType('audio/wav'),
             'photo.mp3' => new Media()->setFileName($name)->setMimeType('image/jpeg'),
             'no-mime.wav' => new Media()->setFileName($name),
             default => null,
@@ -64,7 +68,7 @@ final class AudioExportTest extends KernelTestCase
     public function testMotionExportCopiesSeparateSourcesAndMixSettings(): void
     {
         self::bootKernel();
-        $exporter = new MotionProjectExporter(self::getContainer()->get(SlideRenderer::class), new FormatRegistry(), $this->resolver());
+        $exporter = new MotionProjectExporter(self::getContainer()->get(SlideRenderer::class), new FormatRegistry(), new AudioMetadataStripper($this->resolver()));
         $spec = ['page' => 'x', 'network' => 'instagram', 'format' => 'story-9-16', 'slides' => [['title' => 'Audio']], 'audio' => [
             'voice' => ['media' => 'old-voice.wav', 'volume' => 0, 'fadeOut' => 0.5],
             'music' => ['media' => 'music.wav', 'fadeIn' => 1], 'ducking' => false,
@@ -79,6 +83,58 @@ final class AudioExportTest extends KernelTestCase
         self::assertSame(['src' => 'audio/music.wav', 'volume' => 0.3, 'fadeIn' => 1, 'fadeOut' => 0], $timeline['audio']['music']);
         self::assertFalse($timeline['audio']['ducking']);
         self::assertSame($files, $exporter->files(new CarouselFactory()->fromArray($spec), $spec));
+    }
+
+    public function testAnExportedRecordingLosesItsTagsAndKeepsItsSound(): void
+    {
+        self::assertStringContainsString(PictureFixture::SECRET, $this->taggedWav());
+
+        self::assertSame($this->wav(0.5, 1000), new AudioMetadataStripper($this->resolver())->bytes('voice', new AudioTrack('tagged.wav')));
+    }
+
+    public function testARecordingWhoseMetadataCannotBeRemovedIsNotExported(): void
+    {
+        foreach ([
+            ['tagged.wav', '/nonexistent/ffmpeg-binary', 'FFmpeg is required to remove the metadata of tagged.wav.'],
+            ['broken.wav', null, 'The metadata of broken.wav could not be removed.'],
+        ] as [$media, $binary, $message]) {
+            try {
+                new AudioMetadataStripper($this->resolver(), $binary)->bytes('voice', new AudioTrack($media));
+                self::fail($media.' was exported.');
+            } catch (AudioAssetException $exception) {
+                self::assertSame('audio.voice.media', $exception->path);
+                self::assertSame($message, $exception->getMessage());
+            }
+        }
+    }
+
+    public function testTheWorkingCopyOfARecordingIsRemovedWhenFfmpegFails(): void
+    {
+        $directory = sys_get_temp_dir().'/pw-fake-ffmpeg-'.bin2hex(random_bytes(6));
+        mkdir($directory);
+        file_put_contents($directory.'/ffmpeg', "#!/bin/sh\nfor output; do :; done\nls \"\$(dirname \"\$output\")\" > ".$directory."/files\nprintf %s \"\$output\" > ".$directory."/output\nexit 1\n");
+        chmod($directory.'/ffmpeg', 0o700);
+
+        try {
+            new AudioMetadataStripper($this->resolver(), $directory.'/ffmpeg')->bytes('voice', new AudioTrack('tagged.wav'));
+            self::fail('The fake ffmpeg cannot copy.');
+        } catch (AudioAssetException) {
+            self::assertStringEqualsFile($directory.'/files', "source.wav\n");
+            self::assertDirectoryDoesNotExist(\dirname((string) file_get_contents($directory.'/output')));
+        } finally {
+            new Filesystem()->remove($directory);
+        }
+    }
+
+    public function testTheVideoCarriesNoMetadataFromItsSoundNorFromTheEncoder(): void
+    {
+        $image = PictureFixture::raw('png', 64, 64);
+        $mp4 = new VideoBuilder($this->resolver())->build([$image], 64, 64, new AudioMix(new AudioTrack('tagged.wav')));
+
+        self::assertStringContainsString('ftyp', $mp4);
+        foreach ([PictureFixture::SECRET, 'Lavf', 'Lavc', 'x264'] as $trace) {
+            self::assertStringNotContainsString($trace, $mp4);
+        }
     }
 
     public function testEncodedAudioHasIndependentLevelsFadesLoopsAndSignalDrivenDucking(): void
@@ -145,6 +201,20 @@ final class AudioExportTest extends KernelTestCase
         } finally {
             new Filesystem()->remove($directory);
         }
+    }
+
+    /** The music, with a title and a named marker, which ffmpeg reads as a chapter. */
+    private function taggedWav(): string
+    {
+        $wav = $this->wav(0.5, 1000);
+        $title = 'INAM'.pack('V', \strlen(PictureFixture::SECRET) + 1).PictureFixture::SECRET."\0";
+        $label = 'labl'.pack('VV', \strlen(PictureFixture::SECRET) + 5, 1).PictureFixture::SECRET."\0";
+        $body = substr($wav, 12)
+            .'LIST'.pack('V', 4 + \strlen($title)).'INFO'.$title
+            .'cue '.pack('VVVVa4VVV', 28, 1, 1, 0, 'data', 0, 0, 0)
+            .'LIST'.pack('V', 4 + \strlen($label)).'adtl'.$label;
+
+        return 'RIFF'.pack('V', 4 + \strlen($body)).'WAVE'.$body;
     }
 
     private function wav(float $seconds, int $frequency, bool $pauses = false, bool $rightOnly = false): string

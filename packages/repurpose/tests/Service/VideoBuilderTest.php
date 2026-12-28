@@ -31,6 +31,14 @@ final class VideoBuilderTest extends TestCase
         return new VideoBuilder(new AudioAssetResolver(self::createStub(MediaRepository::class), $storage), $binary, $timeout);
     }
 
+    public function testLocateFindsAnExecutableByPathOrName(): void
+    {
+        self::assertSame(\PHP_BINARY, VideoBuilder::locate(\PHP_BINARY));
+        self::assertNotNull(VideoBuilder::locate('sh'));
+        self::assertNull(VideoBuilder::locate('/nonexistent/ffmpeg-binary'));
+        self::assertNull(VideoBuilder::locate(__FILE__), 'A file that cannot be run is not a binary.');
+    }
+
     public function testAvailableIsFalseWhenTheConfiguredBinaryIsMissing(): void
     {
         self::assertFalse($this->builder('/nonexistent/ffmpeg-binary')->available());

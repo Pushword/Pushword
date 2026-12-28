@@ -1,6 +1,7 @@
-import {spawn, spawnSync} from 'node:child_process';
-import {watch} from 'node:fs';
+import {execFileSync, spawn, spawnSync} from 'node:child_process';
+import {renameSync, watch} from 'node:fs';
 import {copyFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {build} from './build.mjs';
 
@@ -20,6 +21,33 @@ if (command === 'still') {
 } else {
   args = ['render', '--output', 'out/video.mp4', '--workers', '2', ...options];
 }
+
+// HyperFrames signs its renders: copy the streams into a file that carries no tag.
+function stripMetadata(file) {
+  const codec = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name', '-of', 'csv=p=0', file], {encoding: 'utf8'}).trim();
+  const clean = file.replace(/(\.\w+)$/, '.clean$1');
+  const isWebm = /\.webm$/i.test(file);
+  // Picture and sound only: a MOV or MP4 also stores its chapters as a text track.
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', file, '-map', '0:v', '-map', '0:a?', '-c', 'copy',
+    // A WebM declares its transparency in a tag of its video stream.
+    '-map_metadata', '-1', ...(isWebm ? ['-map_metadata:s:v', '0:s:v'] : ['-map_metadata:s', '-1']),
+    '-map_chapters', '-1', '-fflags', '+bitexact', '-metadata:s', 'encoder=',
+    // x264 also writes its settings into the stream itself, as an SEI unit.
+    ...(codec === 'h264' ? ['-bsf:v', 'filter_units=remove_types=6'] : []),
+    ...(isWebm ? [] : ['-movflags', '+faststart']), clean], {stdio: ['ignore', 'ignore', 'inherit']});
+  renameSync(clean, file);
+}
+
+// The last output option wins, as the renderer is given the default one first.
+function outputFile(options) {
+  let output = 'out/video.mp4';
+  for (const [index, option] of options.entries()) {
+    if (['-o', '--output'].includes(option)) output = options[index + 1];
+    else output = /^--output=(.+)/.exec(option)?.[1] ?? output;
+  }
+  return output;
+}
+
 const cli = fileURLToPath(new URL('bin/hyperframes.mjs', import.meta.resolve('hyperframes/package.json')));
 const settings = {
   cwd: fileURLToPath(new URL('../', import.meta.url)),
@@ -53,5 +81,8 @@ if (command === 'studio') {
     const snapshot = JSON.parse(result.stdout);
     await copyFile(snapshot.frames[0].path, new URL('../out/preview.png', import.meta.url));
     console.log(JSON.stringify({result: 'done', frame, file: 'out/preview.png'}));
+  } else {
+    const output = outputFile(options);
+    if (/\.(mp4|mov|webm)$/i.test(output)) stripMetadata(resolve(settings.cwd, output));
   }
 }

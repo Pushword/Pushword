@@ -28,6 +28,7 @@ use Pushword\Repurpose\Service\ExportBuilder;
 use Pushword\Repurpose\Service\FontInstaller;
 use Pushword\Repurpose\Service\FontPairingRegistry;
 use Pushword\Repurpose\Service\FormatRegistry;
+use Pushword\Repurpose\Service\MetadataStripper;
 use Pushword\Repurpose\Service\NetworkRegistry;
 use Pushword\Repurpose\Service\PinImageStore;
 use Pushword\Repurpose\Service\PinterestShare;
@@ -60,6 +61,7 @@ final class RepurposeStudioController extends AbstractController
         private readonly CreatorAdvisor $creatorAdvisor,
         private readonly CreatorResolverInterface $creatorResolver,
         private readonly ExportBuilder $exportBuilder,
+        private readonly MetadataStripper $stripper,
         private readonly VideoBuilder $videoBuilder,
         private readonly PinImageStore $pinImageStore,
         private readonly PinterestShare $pinterestShare,
@@ -452,8 +454,8 @@ final class RepurposeStudioController extends AbstractController
     }
 
     /**
-     * Decode the browser-posted `data:image/…;base64,…` slide URLs into raw PNG
-     * bytes, dropping any that fail to decode. Shared by the .zip and .mp4 exports.
+     * Decode the browser-posted slide URLs, dropping any that fail to decode. Shared
+     * by the .zip and .mp4 exports.
      *
      * @param array<mixed> $slides
      *
@@ -464,11 +466,20 @@ final class RepurposeStudioController extends AbstractController
         $pngs = [];
         foreach ($slides as $dataUrl) {
             if (\is_string($dataUrl)) {
-                $pngs[] = base64_decode((string) preg_replace('#^data:image/\w+;base64,#', '', $dataUrl), true) ?: '';
+                $pngs[] = $this->decodePng($dataUrl);
             }
         }
 
-        return array_values(array_filter($pngs, static fn (string $p): bool => '' !== $p));
+        return array_values(array_filter($pngs, static fn (?string $png): bool => null !== $png));
+    }
+
+    /**
+     * The picture of a browser-posted `data:image/png;base64,…` URL, or null when it is
+     * not one. Some browsers add their own blocks to a canvas PNG, so it is stripped.
+     */
+    private function decodePng(string $dataUrl): ?string
+    {
+        return $this->stripper->strip((string) base64_decode((string) preg_replace('#^data:image/\w+;base64,#', '', $dataUrl), true));
     }
 
     /**
@@ -508,8 +519,8 @@ final class RepurposeStudioController extends AbstractController
             return new JsonResponse(['violations' => $violations], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
-        $png = base64_decode((string) preg_replace('#^data:image/\w+;base64,#', '', $dataUrl), true);
-        if (false === $png || '' === $png) {
+        $png = $this->decodePng($dataUrl);
+        if (null === $png) {
             return new JsonResponse(['error' => 'The pin image could not be decoded.'], Response::HTTP_BAD_REQUEST);
         }
 

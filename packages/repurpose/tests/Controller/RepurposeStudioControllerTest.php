@@ -29,6 +29,7 @@ use Pushword\Repurpose\Service\CarouselFactory;
 use Pushword\Repurpose\Service\FontResolver;
 use Pushword\Repurpose\Service\VideoBuilder;
 use Pushword\Repurpose\Tests\GoogleFontsMock;
+use Pushword\Repurpose\Tests\Service\PictureFixture;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Filesystem\Filesystem;
@@ -956,6 +957,32 @@ final class RepurposeStudioControllerTest extends WebTestCase
         @unlink($tmp);
     }
 
+    public function testExportedAndPinnedPngsLoseTheBlocksTheBrowserAdded(): void
+    {
+        $dirty = 'data:image/png;base64,'.base64_encode(PictureFixture::png(['eXIf' => PictureFixture::exif(), 'tEXt' => "Software\0".PictureFixture::SECRET]));
+
+        $this->postJson('/admin/repurpose/studio/'.$this->persistPost()->id.'/export', ['slides' => [$dirty, 'data:image/png;base64,AAAA']]);
+        self::assertResponseIsSuccessful();
+        $path = (string) tempnam(sys_get_temp_dir(), 'pw-studio-png-');
+        file_put_contents($path, (string) $this->client->getResponse()->getContent());
+        $zip = new ZipArchive();
+        self::assertTrue($zip->open($path));
+        $slide = (string) $zip->getFromName('slide-1.png');
+        self::assertFalse($zip->getFromName('slide-2.png'), 'What is not a picture is dropped.');
+        $zip->close();
+        @unlink($path);
+
+        $post = $this->persistPinterestPost();
+        $this->postJson('/admin/repurpose/studio/'.$post->id.'/pin-image', ['png' => $dirty]);
+        self::assertResponseIsSuccessful();
+        $pin = self::getContainer()->getParameter('pw.public_dir').'/repurpose-pin/'.$post->id.'.png';
+        self::assertStringEqualsFile($pin, $slide);
+        @unlink($pin);
+
+        self::assertSame([32, 16], \array_slice((array) getimagesizefromstring($slide), 0, 2));
+        self::assertStringNotContainsString(PictureFixture::SECRET, $slide);
+    }
+
     public function testExportVideoReturnsAnMp4OrWarnsWhenFfmpegIsMissing(): void
     {
         $post = $this->persistPost();
@@ -1072,9 +1099,7 @@ final class RepurposeStudioControllerTest extends WebTestCase
     {
         $post = $this->persistPinterestPost();
 
-        // A 1×1 transparent PNG as the browser would post it.
-        $png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
-        $body = $this->postJson('/admin/repurpose/studio/'.$post->id.'/pin-image', ['png' => $png]);
+        $body = $this->postJson('/admin/repurpose/studio/'.$post->id.'/pin-image', ['png' => $this->pngDataUrl()]);
 
         self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
         self::assertIsString($body['url'] ?? null);

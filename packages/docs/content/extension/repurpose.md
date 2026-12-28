@@ -238,7 +238,19 @@ assembles a `.zip` (PNGs + `caption.txt`) plus, for LinkedIn, a multipage
 export as an `.mp4` slideshow.
 
 Binaries are auto-detected from `PATH`; override with `repurpose.chromium_binary`
-(preview contact sheet) and `repurpose.ffmpeg_binary` (video).
+(preview contact sheet) and `repurpose.ffmpeg_binary` (video, motion project audio).
+
+### No metadata leaves with an export
+
+Every export — PNG, PDF, SVG, MP4, Pinterest image and motion project — carries the
+pictures and nothing else: no EXIF, GPS position, author, copyright, XMP, IPTC, C2PA
+or colour profile, and no tag, chapter or cover from the audio files. The files of the
+media library are left untouched, as are the images your site serves.
+
+A photo that needs its metadata to look right is redrawn first: turned upright, and
+converted to sRGB when it uses a wider gamut (`gd` cannot convert, so use `vips` or
+`imagick` for such photos). A picture that cannot be cleaned shows the grey placeholder
+instead of being exported as it is.
 
 ## Voice and music
 
@@ -265,7 +277,8 @@ The optional carousel `audio` field stores these settings for the API and flat f
 
 Omit a track to remove it. The files must exist in the site's media library.
 **Slideshow .mp4** includes the current editor's audio settings, even before saving.
-A motion project export copies both source files into `public/audio/`, preserves
+A motion project export copies both source files, without their metadata, into
+`public/audio/` (this requires FFmpeg on the CMS host), preserves
 separate tracks in `timeline.json` (`src` replaces `media`), and applies the mix in
 HyperFrames preview and rendering. Music gain follows composition time across loops.
 Both the CMS and the motion project use FFmpeg's sidechain compressor; the
@@ -300,7 +313,8 @@ npm run render
 Requires Node.js 22.19+, npm and FFmpeg (including ffprobe) on the rendering machine.
 HyperFrames finds or downloads a headless browser; Chromium's system libraries
 must be installed. No Node dependency is added to the CMS. The resulting H.264
-video is `out/video.mp4`.
+video is `out/video.mp4`, without metadata (an MP4, MOV or WebM is cleaned after the
+render; GIF, HLS and PNG sequences are left as HyperFrames writes them).
 
 HyperFrames uses Apache-2.0, with no company-size threshold or per-render licence
 fee for local rendering. The generated project uses native JavaScript animation

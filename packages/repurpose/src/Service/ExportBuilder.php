@@ -19,8 +19,12 @@ use ZipArchive;
  * is set from those pixels. This runs on shared hosting and the FrankenPHP static
  * binary alike, where Imagick is absent.
  */
-final class ExportBuilder
+final readonly class ExportBuilder
 {
+    public function __construct(private MetadataStripper $stripper = new MetadataStripper())
+    {
+    }
+
     /**
      * @param list<string> $slidePngs raw PNG bytes, in slide order
      * @param list<string> $hashtags
@@ -176,7 +180,9 @@ final class ExportBuilder
 
         ob_start();
         imagejpeg($image, null, 92);
-        $jpeg = ob_get_clean();
+        // GD signs its JPEGs with a comment.
+        $jpeg = $this->stripper->strip(ob_get_clean())
+            ?? throw new RuntimeException('A slide image could not be encoded.');
 
         return [$jpeg, $width, $height];
     }

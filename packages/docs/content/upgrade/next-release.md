@@ -1,5 +1,5 @@
 ---
-title: 'newsletter campaigns can set their own Reply-To and require a schema update'
+title: 'newsletter campaigns can set their own Reply-To and require a schema update; exporting a motion project with audio needs FFmpeg on the CMS host; OAuth logins require an email the provider has verified'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 run: 'doctrine:schema:update --force'
@@ -36,9 +36,21 @@ belongs in the feature doc, which you link to instead.
 Several changes land here between two tags: append to the file, do not replace it.
 -->
 
-**Concerns:** `pushword/newsletter`
+**Concerns:** `pushword/core`, `pushword/newsletter`, `pushword/repurpose`
 
 ## Reply-To on a campaign
 
 A campaign can replace the Reply-To of its sender profile or audience; existing campaigns keep the inherited address.
 Run `php bin/console doctrine:schema:update --force` to add the column. See [Reply-To of one campaign](/extension/newsletter#reply-to-of-one-campaign).
+
+## Repurpose exports carry no metadata
+
+Every export now drops the metadata of its pictures and sounds. **Sites that run `pw:repurpose:motion` on a carousel with audio:**
+install FFmpeg on the CMS host, or set `repurpose.ffmpeg_binary`; without it the command refuses to export the recording.
+See [No metadata leaves with an export](/extension/repurpose#no-metadata-leaves-with-an-export).
+
+## OAuth logins need a verified email
+
+A login is refused unless the provider confirms the email; `/login/oauth/{provider}`, which always answered with an error, works again.
+**Only sites with an OAuth client, or with their own copy of the start route or authenticator.**
+On Microsoft, set `tenant` to your directory ID and `default_end_point_version: '2.0'`; with `common`, add the `xms_edov` claim to the ID token. Port the check to a custom authenticator. See [Verified Emails](/authentication#oauth-verified-email).

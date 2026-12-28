@@ -30,6 +30,15 @@ final class VideoBuilder
     /** How long each slide is held on screen, in seconds. */
     private const float SECONDS_PER_SLIDE = 3.0;
 
+    /**
+     * ffmpeg output options: by default it copies the tags and chapters of its inputs —
+     * a voice memo carries its title, date and place — and signs the file.
+     */
+    public const array WITHOUT_METADATA = [
+        '-map_metadata', '-1', '-map_metadata:s', '-1', '-map_chapters', '-1',
+        '-fflags', '+bitexact', '-flags', '+bitexact',
+    ];
+
     private string|false|null $binary = null;
 
     public function __construct(
@@ -226,22 +235,27 @@ final class VideoBuilder
             '-c:v', 'libx264',
             '-pix_fmt', 'yuv420p',
             '-movflags', '+faststart',
+            ...self::WITHOUT_METADATA,
+            // x264 writes its version and settings into the stream itself, as an SEI unit.
+            '-bsf:v', 'filter_units=remove_types=6', '-metadata:s:v', 'encoder=',
             $outFile,
         ];
     }
 
+    /**
+     * A configured absolute path is used as-is when it is executable; otherwise it (or
+     * the 'ffmpeg' default) is resolved through PATH. Null means "no ffmpeg".
+     */
+    public static function locate(?string $configured): ?string
+    {
+        $candidate = $configured ?? 'ffmpeg';
+
+        return is_file($candidate) && is_executable($candidate) ? $candidate : new ExecutableFinder()->find($candidate);
+    }
+
     private function binary(): ?string
     {
-        if (null === $this->binary) {
-            // A configured absolute path is used as-is when it is executable;
-            // otherwise it (or the 'ffmpeg' default) is resolved through PATH.
-            // Anything that resolves to nothing means "no ffmpeg" — the studio
-            // then shows its install hint rather than a broken export.
-            $candidate = $this->ffmpegBinary ?? 'ffmpeg';
-            $this->binary = is_file($candidate) && is_executable($candidate)
-                ? $candidate
-                : (new ExecutableFinder()->find($candidate) ?? false);
-        }
+        $this->binary ??= self::locate($this->ffmpegBinary) ?? false;
 
         return false === $this->binary ? null : $this->binary;
     }
