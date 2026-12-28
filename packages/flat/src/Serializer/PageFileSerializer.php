@@ -466,7 +466,7 @@ final class PageFileSerializer
         }
 
         $getter = 'get'.ucfirst($property);
-        $value = method_exists($page, $getter) ? $page->$getter() : $page->{$property}; // @phpstan-ignore-line
+        $value = method_exists($page, $getter) ? $page->{$getter}() : $page->{$property}; // @phpstan-ignore-line
 
         if ('publishedAt' === $property) {
             assert(null === $value || $value instanceof DateTimeInterface);

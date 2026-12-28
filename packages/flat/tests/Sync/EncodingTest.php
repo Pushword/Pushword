@@ -263,8 +263,9 @@ final class EncodingTest extends KernelTestCase
         $this->pageSync->import('localhost.dev');
 
         // Slug should be normalized from the filename
-        $page = $this->em->getRepository(Page::class)->findOneBy(['slug' => 'cafe-creme', 'host' => 'localhost.dev']);
-        $page ??= $this->em->getRepository(Page::class)->findOneBy(['slug' => 'café-crème', 'host' => 'localhost.dev']);
+        $repository = $this->em->getRepository(Page::class);
+        $page = $repository->findOneBy(['slug' => 'cafe-creme', 'host' => 'localhost.dev'])
+            ?? $repository->findOneBy(['slug' => 'café-crème', 'host' => 'localhost.dev']);
 
         self::assertInstanceOf(Page::class, $page, 'Page from non-ASCII filename should be imported');
         self::assertSame('Café Crème', $page->h1);

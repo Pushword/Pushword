@@ -38,18 +38,18 @@ final class CampaignDuplicationTest extends TestCase
         $copy = $original->duplicate();
 
         foreach (['audience', 'subject', 'workingTitle', 'internalNotes', 'preheader', 'bodyMarkdown', 'translations', 'segment', 'emailLayout', 'transactional', 'rateSeconds'] as $field) {
-            self::assertSame($original->$field, $copy->$field, $field);
+            self::assertSame($original->{$field}, $copy->{$field}, $field);
         }
 
         self::assertTrue($copy->isDraft());
         self::assertSame(EditorialStage::Draft, $copy->editorialStage);
         self::assertSame(1, $copy->version);
         foreach (['id', 'scheduledAt', 'sentAt', 'automation', 'triggerSubjectId', 'automationStepId'] as $field) {
-            self::assertNull($copy->$field, $field);
+            self::assertNull($copy->{$field}, $field);
         }
 
         foreach (['recipientCount', 'sentCount', 'failedCount', 'unsubCount', 'bounceCount', 'clickCount'] as $field) {
-            self::assertSame(0, $copy->$field, $field);
+            self::assertSame(0, $copy->{$field}, $field);
         }
 
         self::assertSame('autumn-news', $copy->slug);

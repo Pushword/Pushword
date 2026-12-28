@@ -585,7 +585,7 @@ class MediaImporter extends AbstractImporter
         $getter = 'get'.ucfirst($key);
 
         if (method_exists($media, $setter) && method_exists($media, $getter)) {
-            return $media->$getter(); // @phpstan-ignore-line
+            return $media->{$getter}(); // @phpstan-ignore-line
         }
 
         if (Entity::isPubliclyWritableProperty($media, $key)) {
@@ -629,7 +629,7 @@ class MediaImporter extends AbstractImporter
 
             $setter = 'set'.ucfirst($key);
             if (method_exists($media, $setter)) {
-                $media->$setter($value); // @phpstan-ignore-line
+                $media->{$setter}($value); // @phpstan-ignore-line
 
                 continue;
             }

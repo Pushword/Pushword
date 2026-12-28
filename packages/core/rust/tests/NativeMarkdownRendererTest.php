@@ -9,6 +9,7 @@ use Psr\Log\NullLogger;
 use Pushword\Core\Component\EntityFilter\Filter\Markdown;
 use Pushword\Core\Content\ContentPipelineFactory;
 use Pushword\Core\Entity\Page;
+use Pushword\Core\Event\PushwordEvents;
 use Pushword\Core\Service\LinkProvider;
 use Pushword\Core\Service\Markdown\MarkdownParser;
 use Pushword\Core\Site\SiteConfig;
@@ -240,7 +241,7 @@ final class NativeMarkdownRendererTest extends KernelTestCase
         self::getContainer()->get(SiteRegistry::class)->switchSite('localhost.dev');
 
         $sources = [
-            'namespaced class in list code' => '- **Events:** See `Pushword\\Core\\Event\\PushwordEvents`.',
+            'namespaced class in list code' => '- **Events:** See `'.PushwordEvents::class.'`.',
             'wrapped link label in list' => "- The [ELTS\n  price](/pricing) increased.",
             'separate code spans with braces' => 'A `collection` of `{name, type}` values.',
             'table with code braces' => "| Key | Value |\n|---|---|\n| `source` | `{host}/{slug}` |",

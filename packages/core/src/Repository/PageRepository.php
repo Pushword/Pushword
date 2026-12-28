@@ -1199,7 +1199,7 @@ class PageRepository extends ServiceEntityRepository implements ObjectRepository
                 throw new LogicException();
             }
 
-            $queryBuilder->$orderByFunc($this->getRootAlias($queryBuilder).'.'.$key, $direction); // @phpstan-ignore-line
+            $queryBuilder->{$orderByFunc}($this->getRootAlias($queryBuilder).'.'.$key, $direction); // @phpstan-ignore-line
         }
 
         return $queryBuilder;

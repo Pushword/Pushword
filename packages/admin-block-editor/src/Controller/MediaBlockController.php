@@ -140,7 +140,7 @@ final class MediaBlockController extends AbstractController
             }
 
             $getter = 'get'.ucfirst($property);
-            $data[$property] = $media->$getter(); // @phpstan-ignore-line
+            $data[$property] = $media->{$getter}(); // @phpstan-ignore-line
         }
 
         $data['url'] = $url;

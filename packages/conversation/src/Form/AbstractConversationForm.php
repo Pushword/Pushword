@@ -122,7 +122,7 @@ abstract class AbstractConversationForm implements ConversationFormInterface
             throw new NotFoundHttpException('Conversation step not found.');
         }
 
-        $currentStep = $this->$currentStepMethod(); // @phpstan-ignore-line
+        $currentStep = $this->{$currentStepMethod}(); // @phpstan-ignore-line
 
         if (! $currentStep instanceof FormBuilderInterface) {
             throw new Exception();
@@ -144,7 +144,7 @@ abstract class AbstractConversationForm implements ConversationFormInterface
         $currentStepMethod = 'valid'.self::$step[$this->getStep()];
         if (method_exists($this, $currentStepMethod)) {
             // @phpstan-ignore-next-line
-            return $this->$currentStepMethod($form);
+            return $this->{$currentStepMethod}($form);
         }
 
         return $this->defaultStepValidator($form);

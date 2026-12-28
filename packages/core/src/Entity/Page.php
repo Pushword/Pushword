@@ -102,7 +102,7 @@ class Page implements IdInterface, Taggable, Stringable, Weightable, CustomPrope
     // --- Extended page (inlined from PageExtendedTrait) ---
 
     #[ORM\ManyToOne(targetEntity: self::class)]
-    public ?Page $extendedPage = null;
+    public ?self $extendedPage = null;
 
     // --- Main image (inlined from PageMainImageTrait) ---
 

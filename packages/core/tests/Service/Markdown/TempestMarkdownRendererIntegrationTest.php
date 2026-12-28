@@ -18,6 +18,7 @@ use Pushword\Core\Component\EntityFilter\FilterRegistry;
 use Pushword\Core\Content\ContentPipelineFactory;
 use Pushword\Core\DependencyInjection\Configuration;
 use Pushword\Core\Entity\Page;
+use Pushword\Core\Event\PushwordEvents;
 use Pushword\Core\Service\LinkProvider;
 use Pushword\Core\Service\Markdown\Extension\NoticeExtension;
 use Pushword\Core\Service\Markdown\Extension\PushwordExtension;
@@ -44,7 +45,7 @@ final class TempestMarkdownRendererIntegrationTest extends KernelTestCase
         yield 'obfuscated angle link after a blank line' => ["Départ.\n\n#[Voir la carte](<https://example.com/carte?c=1,2&z=3>)"];
         yield 'link title with quoted text' => ['[**Loire Valley**](https://example.com/france "Loire by Bike - \\"Loire à vélo\\"")'];
         yield 'code with an angle tag in a list' => ["- Départ avec `<ele>` dans le GPX\n  Retour le soir"];
-        yield 'namespaced PHP class in list code' => ['- **Events:** See `Pushword\\Core\\Event\\PushwordEvents`.'];
+        yield 'namespaced PHP class in list code' => ['- **Events:** See `'.PushwordEvents::class.'`.'];
         yield 'wrapped link label in list' => ["- The [ELTS\n  price](/pricing) increased."];
         yield 'separate code spans with braces' => ['A `collection` of `{name, type}` values.'];
         yield 'table with code braces' => ["| Key | Value |\n|---|---|\n| `source` | `{host}/{slug}` |"];

@@ -42,6 +42,6 @@ final readonly class ManagerPool
             throw new Exception('Property `'.$property."` doesn't exist");
         }
 
-        return $manager->$property(); // @phpstan-ignore-line
+        return $manager->{$property}(); // @phpstan-ignore-line
     }
 }

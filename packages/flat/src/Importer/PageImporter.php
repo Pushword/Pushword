@@ -347,7 +347,7 @@ final class PageImporter extends AbstractImporter
 
             $setter = 'set'.ucfirst($camelKey);
             if (method_exists($page, $setter)) {
-                $page->$setter($value); // @phpstan-ignore-line
+                $page->{$setter}($value); // @phpstan-ignore-line
 
                 continue;
             }
@@ -584,7 +584,7 @@ final class PageImporter extends AbstractImporter
                     continue;
                 }
 
-                $this->$object($page, $property, $value); // @phpstan-ignore-line
+                $this->{$object}($page, $property, $value); // @phpstan-ignore-line
             }
         }
     }
@@ -601,10 +601,10 @@ final class PageImporter extends AbstractImporter
         }
 
         $setter = 'set'.ucfirst($property);
-        $page->$setter([]); // @phpstan-ignore-line
+        $page->{$setter}([]); // @phpstan-ignore-line
         foreach ($pageSlugs as $p) {
             $adder = 'add'.ucfirst($property);
-            $page->$adder($this->getPage($p)); // @phpstan-ignore-line
+            $page->{$adder}($this->getPage($p)); // @phpstan-ignore-line
         }
     }
 

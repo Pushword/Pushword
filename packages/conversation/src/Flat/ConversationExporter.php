@@ -244,7 +244,7 @@ final class ConversationExporter
     {
         $getter = 'get'.ucfirst($property);
         if (method_exists($message, $getter)) {
-            $value = $message->$getter(); // @phpstan-ignore-line
+            $value = $message->{$getter}(); // @phpstan-ignore-line
         } elseif (Entity::isPubliclyReadableProperty($message, $property)) {
             $value = $message->{$property}; // @phpstan-ignore property.dynamicName
         } else {

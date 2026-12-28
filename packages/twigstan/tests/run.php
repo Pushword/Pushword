@@ -57,7 +57,7 @@ try {
             }
 
             if (null !== $expectedOutput) {
-                $rendered = preg_replace('/\s+/', '', $renderer->$method($twig, ...$arguments));
+                $rendered = preg_replace('/\s+/', '', $renderer->{$method}($twig, ...$arguments));
                 $success = $success && $expectedOutput === $rendered;
             }
 
