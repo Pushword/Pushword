@@ -42,7 +42,7 @@ final class MarkdownUtils
     {
         $text = trim($text);
 
-        return str_starts_with($text, '```') && str_ends_with($text, '```');
+        return str_starts_with($text, '```') && 1 === preg_match('/```(?:'.MarkdownProtectCodeBlock::ATTRIBUTE_LINE.')?$/D', $text);
     }
 
     public static function isItRawBlock(string $text): bool

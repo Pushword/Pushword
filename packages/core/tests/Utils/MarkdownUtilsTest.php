@@ -209,4 +209,13 @@ final class MarkdownUtilsTest extends TestCase
         // Content should not be modified because the anchor already exists in HTML
         self::assertSame($originalContent, $page->mainContent);
     }
+
+    public function testCodeBlockKeepsItsTypeWithAnAttributeLine(): void
+    {
+        self::assertTrue(MarkdownUtils::isItCodeBlock("```\ncode\n```"));
+        self::assertTrue(MarkdownUtils::isItCodeBlock("```\ncode\n```\n{.b #i}\n"));
+        self::assertFalse(MarkdownUtils::isItCodeBlock("```\ncode\n```\nText"));
+        self::assertFalse(MarkdownUtils::isItCodeBlock("```\ncode\n```\n{{ x }}"));
+        self::assertFalse(MarkdownUtils::isItCodeBlock("Text\n```"));
+    }
 }

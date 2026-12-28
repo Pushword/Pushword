@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Pushword\Core\Tests\Component\EntityFilter\Filter;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Pushword\Core\Component\EntityFilter\Filter\MarkdownProtectCodeBlock;
 
@@ -192,5 +193,29 @@ final class MarkdownProtectCodeBlockTest extends TestCase
         self::assertStringContainsString('___CODE_BLOCK_PLACEHOLDER_', $protected);
         self::assertStringContainsString('still outer', $protected);
         self::assertStringContainsString('</pre>', $protected);
+    }
+
+    #[DataProvider('linesUnderACodeBlock')]
+    public function testAttributeLineStaysWithItsCodeBlock(string $under, bool $protected): void
+    {
+        $filter = new MarkdownProtectCodeBlock();
+        $code = "```php\n\$a = 1;\n\n\$b = 2;\n```";
+        $blocks = $filter->restore(explode("\n\n", $filter->protect($code."\n".$under)));
+
+        self::assertSame($protected ? $code."\n".trim(explode("\n", $under)[0]) : $code, $blocks[0]);
+    }
+
+    /** @return iterable<string, array{string, bool}> */
+    public static function linesUnderACodeBlock(): iterable
+    {
+        yield 'class before a blank line' => ["{.b}\n\nText", true];
+        yield 'several attributes at the end' => ['{#i .b title="A tip"}', true];
+        yield 'class before the final newline' => ["{class=\"b\"}\n", true];
+        yield 'trailing spaces' => ["{.b}  \n\nText", true];
+        yield 'attributes of the text below' => ["{.b}\nText", false];
+        yield 'Twig output' => ["{{ x }}\n\nText", false];
+        yield 'Twig tag' => ["{% set x = 1 %}\n\nText", false];
+        yield 'Twig comment' => ["{#note#}\n\nText", false];
+        yield 'plain braces' => ["{note}\n\nText", false];
     }
 }

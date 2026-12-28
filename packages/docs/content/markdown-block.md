@@ -17,7 +17,7 @@ Markdown left unrendered even when it opens with inline markup such as `<strong>
 may therefore contain blank lines, and a block of text between two of them is rendered
 as Markdown (see [Groups](#groups)).
 
-**Attributes** can be defined using the syntax `{#attribute-name}`, placed on a separate line just **before** the Markdown block it applies to. For a paragraph, `{.ico-tip} Text with **emphasis**` also works on one line, with an id or several attributes too (`{#tip .note} Text`), and inside a blockquote (`> {.ico-tip} Text`). Escape the brace to keep it as text: `\{.ico-tip} Text`. _The separate-line form is conflicting with Prettier Markdown._
+**Attributes** can be defined using the syntax `{#attribute-name}`, placed on a separate line just **before** the Markdown block it applies to. For a paragraph, `{.ico-tip} Text with **emphasis**` also works on one line, with an id or several attributes too (`{#tip .note} Text`), and inside a blockquote (`> {.ico-tip} Text`). The line directly under a fenced code block works as well: its attributes go to the `<code>` element. Named attributes are accepted everywhere (`{class="note" title="A tip"}`). Escape the brace to keep it as text: `\{.ico-tip} Text`. _The separate-line form is conflicting with Prettier Markdown._
 
 Advanced content types such as **galleries**, **attachments**, or **page lists** are supported through **Twig functions**. They work in any page body: Twig is not a separate step of the default chain but runs inside the `Markdown` filter, on each block before it is rendered, so a failing call degrades its own block only.
 

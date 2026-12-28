@@ -71,27 +71,14 @@ final readonly class TempestStandaloneRenderer
 
         // Code padded on both sides goes on to the general path, which strips the padding as CommonMark does.
         if (1 === preg_match('/\A`(?! [^`\n]* `)([^`\n]+)`(?:\{([^{}\n]+)\})?\z/D', $source, $attributedCode)) {
-            $attributes = [];
-            if (isset($attributedCode[2])) {
-                preg_match_all('/\.[A-Za-z0-9_-]+|#[A-Za-z0-9_-]+|class="[^"]*"/', $attributedCode[2], $tokens);
-                if (implode(' ', $tokens[0]) !== $attributedCode[2]) {
-                    return null;
-                }
-
-                foreach ($tokens[0] as $token) {
-                    if ('.' === $token[0]) {
-                        $attributes['class'] = substr($token, 1);
-                    } elseif ('#' === $token[0]) {
-                        $attributes['id'] = substr($token, 1);
-                    } elseif ('class=""' === $token) {
-                        unset($attributes['class']);
-                    }
-                }
+            $attributes = isset($attributedCode[2]) ? TempestParsedMarkdownRenderer::inlineAttributes('{'.$attributedCode[2].'}') : [];
+            if (null === $attributes) {
+                return null;
             }
 
             $opening = '<code';
             foreach ($attributes as $name => $value) {
-                $opening .= ' '.$name.'="'.$value.'"';
+                $opening .= ' '.$name.'="'.htmlspecialchars($value, \ENT_QUOTES).'"';
             }
 
             return '<p>'.$opening.'>'.htmlspecialchars($attributedCode[1], \ENT_NOQUOTES | \ENT_SUBSTITUTE)."</code></p>\n";
@@ -205,6 +192,11 @@ final readonly class TempestStandaloneRenderer
 
         if (1 === preg_match('/\A(`{3,}|~{3,})([^\r\n]*)\r?\n([\s\S]*?)\r?\n {0,3}(`{3,}|~{3,})[ \t]*(?:\r?\n(?:\r?\n)?([\s\S]*))?\z/D', $source, $fence)) {
             if ($fence[1][0] !== $fence[4][0] || \strlen($fence[4]) < \strlen($fence[1])) {
+                return null;
+            }
+
+            // CommonMark gives an attribute line under the closing fence to the code or to the text below.
+            if (str_starts_with($fence[5] ?? '', '{')) {
                 return null;
             }
 

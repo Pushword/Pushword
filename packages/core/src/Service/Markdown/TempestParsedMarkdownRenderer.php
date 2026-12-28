@@ -256,7 +256,7 @@ final readonly class TempestParsedMarkdownRenderer
         if ($this->linkProvider instanceof LinkProvider && str_contains($source, '](<')) {
             $source = preg_replace_callback('/#\[([^\]\n]+)\]\(<([^<>\n]+)>\)(\{[^{}\n]*\})?/', function (array $match) use (&$angleLinks): string {
                 $label = ($this->renderMarkdown)($match[1]);
-                $attributes = isset($match[3]) ? self::linkAttributes($match[3]) : [];
+                $attributes = isset($match[3]) ? self::inlineAttributes($match[3]) : [];
                 if (null === $label || null === $attributes || ! str_starts_with($label, '<p>') || ! str_ends_with($label, "</p>\n")) {
                     return $match[0];
                 }
@@ -334,7 +334,7 @@ final readonly class TempestParsedMarkdownRenderer
 
             $invalidAttributes = false;
             $source = preg_replace_callback('/(#?)(\[[^][]*\]\((<[^>\r\n]+>|(?:[^()\r\n]|\\\\[()])*)\))(\{[^{}\n]*\})?/', static function (array $match) use (&$links, &$invalidAttributes): string {
-                $attributes = isset($match[4]) ? self::linkAttributes($match[4]) : [];
+                $attributes = isset($match[4]) ? self::inlineAttributes($match[4]) : [];
                 $invalidAttributes = $invalidAttributes || null === $attributes;
                 $links[] = ['obfuscated' => '#' === $match[1], 'url' => trim($match[3], '<>'), 'attributes' => $attributes ?? []];
 
@@ -377,6 +377,12 @@ final readonly class TempestParsedMarkdownRenderer
             if (null === $source) {
                 return null;
             }
+        }
+
+        // Links, list items and single lines have had theirs taken above. CommonMark would apply or
+        // drop any `{…}` attributes left, where Tempest prints them.
+        if (self::containsAttributes($source) || array_any($rawSpans, self::containsAttributes(...))) {
+            return null;
         }
 
         // Tempest keeps the backslash of an escaped punctuation mark and still reads the mark
@@ -804,12 +810,12 @@ final readonly class TempestParsedMarkdownRenderer
     }
 
     /**
-     * Reads a `{…}` block after a link the way CommonMark's attributes extension does.
+     * Reads a `{…}` block after a link or a code span the way CommonMark's attributes extension does.
      * Null when CommonMark would leave it as text.
      *
      * @return array<string, string>|null
      */
-    private static function linkAttributes(string $block): ?array
+    public static function inlineAttributes(string $block): ?array
     {
         $cursor = new Cursor($block);
         $attributes = AttributesHelper::parseAttributes($cursor);
@@ -827,6 +833,18 @@ final readonly class TempestParsedMarkdownRenderer
 
         /** @var array<string, string> $attributes */
         return $attributes;
+    }
+
+    /** Whether CommonMark reads a `{…}` in this text as attributes. */
+    public static function containsAttributes(string $source): bool
+    {
+        for ($brace = strpos($source, '{'); false !== $brace; $brace = strpos($source, '{', $brace + 1)) {
+            if ([] !== AttributesHelper::parseAttributes(new Cursor(substr($source, $brace)))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function normalizeTable(string $html): ?string
@@ -917,7 +935,7 @@ final readonly class TempestParsedMarkdownRenderer
         }
 
         $withoutCode = preg_replace('/`+[^`\r\n]*`+/', '', $source) ?? $source;
-        if (1 === preg_match('/^[-=]{3,}\s*$/', $withoutCode)) {
+        if (1 === preg_match('/^[-=*_]{3,}\s*$/', $withoutCode)) {
             return false;
         }
 

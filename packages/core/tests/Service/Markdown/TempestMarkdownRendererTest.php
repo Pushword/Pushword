@@ -103,6 +103,9 @@ final class TempestMarkdownRendererTest extends TestCase
         yield 'same-line class before inline code' => ['{.ico-tip} `code` après', "<p class=\"ico-tip\"><code>code</code> après</p>\n"];
         yield 'same-line class stays on the paragraph before a heading' => ["{.ico-tip} Les photos.\n## Suite", "<p class=\"ico-tip\">Les photos.</p>\n<h2>Suite</h2>\n"];
         yield 'same-line class in a blockquote' => ['> {.a} Une citation.', "<blockquote>\n<p class=\"a\">Une citation.</p>\n</blockquote>\n"];
+        yield 'two classes after code are both kept' => ['`x`{.a .b}', "<p><code class=\"a b\">x</code></p>\n"];
+        yield 'named attributes after code' => ['`x`{class="b c" title="a & b"}', "<p><code class=\"b c\" title=\"a &amp; b\">x</code></p>\n"];
+        yield 'braces after code that are not attributes use CommonMark' => ['`x`{y}', null];
         yield 'attribute inside inline code stays literal' => ['`{.ico-tip}` Les photos.', "<p><code>{.ico-tip}</code> Les photos.</p>\n"];
         yield 'escaped same-line attribute uses CommonMark' => ['\\{.ico-tip} Les photos.', null];
         yield 'same-line attribute before a list marker uses CommonMark' => ['{.ico-tip} - Etape', null];
@@ -153,6 +156,51 @@ final class TempestMarkdownRendererTest extends TestCase
 
         self::assertNotNull($actual);
         self::assertSame(HtmlEquivalence::structure($expected), HtmlEquivalence::structure($actual));
+    }
+
+    /**
+     * Attributes CommonMark applies, or drops, where Tempest would print them.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function attributesLeftToCommonMark(): iterable
+    {
+        yield 'named class before a paragraph' => ["{class=\"b\"}\nLes photos."];
+        yield 'class before a wrapped paragraph' => ["{.b}\nLes photos\nde l'été."];
+        yield 'class before a list' => ["{.b}\n- Une marche\n- Un voyage"];
+        yield 'named class before a table' => ["{class=\"b\"}\n| A | B |\n|---|---|\n| 1 | 2 |"];
+        yield 'class before a fence' => ["{.b}\n```php\ncode\n```"];
+        yield 'class before a star rule' => ["{.b}\n***"];
+        yield 'class before an underscore rule' => ["{.b}\n___"];
+        yield 'named class ending a paragraph' => ['Les photos {class="b"}'];
+        yield 'id ending a paragraph' => ['Les photos {#b}'];
+        yield 'class glued to a word' => ['Les photos{.b}'];
+        yield 'class inside a line' => ['Les {.b} photos.'];
+        yield 'accented class ending a heading' => ['## Les photos {.ico-été}'];
+        yield 'class ending a setext heading' => ["Les photos {.b}\n---"];
+        yield 'class under a paragraph' => ["Les photos\n{.b}"];
+        yield 'class under a list' => ["- Une marche\n{.b}"];
+        yield 'named class opening a list item' => ['- {class="b"} Une marche'];
+        yield 'class ending a list item' => ["- Une marche {.b}\n- Un voyage"];
+        yield 'class on its own' => ['{.b}'];
+        yield 'class after emphasis' => ['**Les photos**{.b}'];
+        yield 'class inside a raw span' => ['<span>Les {.b}</span> photos'];
+        yield 'class under a fence' => ["```php\ncode\n```\n{.b}"];
+        yield 'class under a fence, before a blank line' => ["```php\ncode\n```\n{.b}\n\nLes photos."];
+    }
+
+    #[DataProvider('attributesLeftToCommonMark')]
+    public function testAttributesTempestCannotApplyAreLeftToCommonMark(string $source): void
+    {
+        self::assertNull(new TempestMarkdownRenderer()->render($source));
+    }
+
+    public function testBracesThatAreNotAttributesStayText(): void
+    {
+        $renderer = new TempestMarkdownRenderer();
+
+        self::assertSame("<p>Une {accolade} et {}</p>\n", $renderer->render('Une {accolade} et {}'));
+        self::assertSame("<h2>Une {accolade}</h2>\n", $renderer->render("Une {accolade}\n---"));
     }
 
     /**

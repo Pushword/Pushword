@@ -61,6 +61,18 @@ final class MarkdownParserTextTest extends KernelTestCase
         self::assertSame([], $pool->getValues());
     }
 
+    public function testAttributesUnderACodeBlockSurviveThePageSplit(): void
+    {
+        [$filter, $page, $manager] = $this->buildFilter(new ArrayAdapter());
+        $source = "```php\n\$a = '{{ 1 + 1 }}';\n\n\$b = 2;\n```\n{#code .b}\n\nText {{ 1 + 1 }}.\n\n{#anchor}\n\n## Title";
+        $html = $filter->apply($source, $page, $manager);
+
+        self::assertIsString($html);
+        self::assertStringContainsString("<pre><code class=\"b language-php\" id=\"code\">\$a = '{{ 1 + 1 }}';\n\n\$b = 2;\n</code></pre>", $html);
+        self::assertStringContainsString('<p>Text 2.</p>', $html);
+        self::assertStringNotContainsString('anchor', $html);
+    }
+
     public function testConsecutiveBlocksShareOneCacheEntryAndKeepTheirBoundaries(): void
     {
         $pool = new ArrayAdapter();

@@ -1,5 +1,5 @@
 ---
-title: 'hreflang links only name indexable translations; `{class="0"}` keeps its class, and the Rust Markdown worker needs a rebuild to match'
+title: 'hreflang links only name indexable translations; `{class="0"}` keeps its class, `{…}` attributes are applied instead of printed, and the Rust Markdown worker needs a rebuild to match'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -48,4 +48,10 @@ loop over `page.translations|indexable_pages` for `hreflang`, and add
 ## CommonMark 2.12: `{class="0"}` keeps its class
 
 `league/commonmark` 2.12 is now required. It renders the class name `0` instead of dropping it. Cached Markdown is rendered again on its own.
-**Sites using `pushword.native_markdown_renderer`:** rebuild and deploy `pushword-content-analyzer` with this release; an older worker still drops that class.
+**Sites using `pushword.native_markdown_renderer`:** rebuild and deploy `pushword-content-analyzer` with this release; an older worker still drops that class and the attributes below.
+
+## `{…}` attributes are applied instead of printed
+
+Attributes that showed up as text, such as `{class="b"}` above a block, `{.b}` above a list or `{#id}` ending a paragraph, are now applied.
+Those directly under a fenced code block go to its `<code>` element. Nothing to do.
+An attribute line followed by a blank line applies to nothing and is no longer printed: remove the blank line to attach `{#id}` to the block below.

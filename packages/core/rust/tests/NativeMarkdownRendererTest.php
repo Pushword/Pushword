@@ -317,6 +317,55 @@ final class NativeMarkdownRendererTest extends KernelTestCase
         $native->reset();
     }
 
+    public function testBlockAttributesMatchPhpOrDecline(): void
+    {
+        self::bootKernel();
+        $sites = self::getContainer()->get(SiteRegistry::class);
+        $sites->switchSite('localhost.dev');
+
+        $rendered = [
+            'under a fence' => "```php\ncode\n```\n{.b}",
+            'under a fence without a language' => "```\ncode\n```\n{class=\"b c\"}",
+            'under a tilde fence' => "~~~language-js\ncode\n~~~\n{.b}",
+            'under a fence, before a paragraph' => "```\ncode\n```\n{.b}\n\nText",
+            'between a fence and its paragraph' => "```\ncode\n```\n{.b}\nText",
+            'above a paragraph' => "{class=\"b\"}\nText",
+            'above a list' => "{class=\"b\"}\n- One\n- Two",
+            'opening a list item' => "- {class=\"b\"} One\n- Two",
+            'braces that are not attributes' => 'A {brace}, {} and {# note #}.',
+        ];
+        $declined = [
+            'above a fence' => "{.b}\n```php\ncode\n```",
+            'above and under a fence' => "{.b}\n```php\ncode\n```\n{.c}",
+            'above a table' => "{.b}\n| A | B |\n|---|---|\n| 1 | 2 |",
+            'above a quote' => "{.b}\n> Quote",
+            'above a heading with its own id' => "{#a}\n## Title {#b}",
+            'glued to a word' => 'Text{.b}',
+            'inside a line' => 'Text {.b} here.',
+            'under a paragraph' => "Text\n{.b}",
+            'under a list, after a blank line' => "- One\n\n{.b}",
+            'ending a list item' => '- One {.b}',
+            'opening a loose list item' => "- {.b} One\n\n- Two",
+            'alone in a list item' => '- {.b}',
+            'opening a task' => '- [ ] {.b} One',
+            'under a fence in a list item' => "1. One\n   ```\n   code\n   ```\n   {.b}",
+            'under indented code' => "    code\n{.b}",
+            'two lines under a fence' => "```\ncode\n```\n{.b}\n{.c}",
+            'boolean' => "{hidden=true}\nText",
+            'with a colon' => "{:.b}\nText",
+            'closed on the next line' => "Text {.b\n#c}",
+        ];
+        $native = $this->parser(self::BINARY);
+        $php = $this->parser();
+
+        self::assertSame(array_map($php->transform(...), array_values($rendered)), $native->renderNativeMany(array_values($rendered)));
+        self::assertSame(
+            array_fill_keys(array_keys($declined), null),
+            array_combine(array_keys($declined), $native->renderNativeMany(array_values($declined))),
+        );
+        $native->reset();
+    }
+
     public function testPipeTablesAndDashRuleMatchPhpBytes(): void
     {
         self::bootKernel();
@@ -468,7 +517,7 @@ final class NativeMarkdownRendererTest extends KernelTestCase
         $page->host = 'localhost.dev';
 
         $manager = $container->get(ContentPipelineFactory::class)->getLegacyManager($page);
-        $source = "{#more .note} Details.\n\n{#café} Café.\n\n{.x}\n{.a} Stacked.\n\n{.a} Ordered {.b}\n\n> {.a} Quoted\n\n\\{.a} Escaped\n\n{.1abc} Literal";
+        $source = "{#more .note} Details.\n\n{#café} Café.\n\n{.x}\n{.a} Stacked.\n\n{.a} Ordered {.b}\n\n> {.a} Quoted\n\n\\{.a} Escaped\n\n{.1abc} Literal\n\n```php\ncode\n```\n{.hl}";
         $pool = new ArrayAdapter();
         $native = new Markdown($this->parser(self::BINARY, $pool), $container->get(LinkProvider::class))->apply($source, $page, $manager);
 
@@ -476,6 +525,7 @@ final class NativeMarkdownRendererTest extends KernelTestCase
         self::assertIsString($native);
         self::assertStringContainsString('<p class="note" id="more">Details.</p>', $native);
         self::assertStringContainsString('<p class="x a">Stacked.</p>', $native);
+        self::assertStringContainsString('<code class="hl language-php">', $native);
         self::assertTrue($pool->getItem('pw_mdn5.'.hash('xxh3', MarkdownCacheVersion::get().'|{#more .note} Details.'))->isHit());
     }
 

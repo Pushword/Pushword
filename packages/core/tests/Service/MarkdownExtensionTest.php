@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Pushword\Core\Tests\Service;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Psr\Log\LogLevel;
 use Pushword\Core\Service\LinkProvider;
@@ -478,6 +479,27 @@ final class MarkdownExtensionTest extends KernelTestCase
 
         self::assertStringContainsString('class="table-sticky-header"', $result);
         self::assertStringContainsString('<table', $result);
+    }
+
+    #[DataProvider('blockAttributes')]
+    public function testBlockAttributesAreAppliedNotPrinted(string $markdown, string $html): void
+    {
+        self::assertSame($html, trim($this->getMarkdownParser()->transform($markdown)));
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function blockAttributes(): iterable
+    {
+        yield 'before a paragraph' => ["{class=\"b\"}\nText", '<p class="b">Text</p>'];
+        yield 'before a list' => ["{class=\"b\"}\n- Item", "<ul class=\"b\">\n<li>Item</li>\n</ul>"];
+        yield 'ending a paragraph' => ['Text {class="b"}', '<p class="b">Text</p>'];
+        yield 'ending a heading' => ['## Title {class="b"}', '<h2 class="b">Title</h2>'];
+        yield 'opening a list item' => ['- {class="b"} Item', "<ul>\n<li class=\"b\">Item</li>\n</ul>"];
+        yield 'after inline code' => ['`x`{class="b"}', '<p><code class="b">x</code></p>'];
+        yield 'on its own' => ['{#anchor}', ''];
+        yield 'under a code block' => ["```php\ncode\n```\n{.b #i}", "<pre><code class=\"b language-php\" id=\"i\">code\n</code></pre>"];
+        yield 'under a code block without a language' => ["```\ncode\n```\n{.b}", "<pre><code class=\"b\">code\n</code></pre>"];
+        yield 'between a code block and a paragraph' => ["```\ncode\n```\n{.b}\nText", "<pre><code>code\n</code></pre>\n<p class=\"b\">Text</p>"];
     }
 
     public function testColumnAlignmentFromGfmSeparator(): void

@@ -6,6 +6,9 @@ namespace Pushword\Core\Component\EntityFilter\Filter;
 
 final class MarkdownProtectCodeBlock
 {
+    /** An attribute line directly under a closing fence, as opposed to a Twig tag or comment. */
+    public const string ATTRIBUTE_LINE = '\n\{(?:[.#]|[a-z][\w:.-]*=)[^{}\n]*(?<!#)\}[ \t]*';
+
     /**
      * @var array<string, string>
      */
@@ -23,7 +26,8 @@ final class MarkdownProtectCodeBlock
         };
 
         $patterns = [
-            '/^```(.*?)```(\n\n|$)/ms',
+            // An attribute line closed by a blank line belongs to the code, any other to the text below.
+            '/^```(.*?)```(?:'.self::ATTRIBUTE_LINE.'(?=\n\n|\s*\z))?(\n\n|$)/ms',
             '/^<pre(?:\s[^>]*)?>.*?<\/pre>(\n\n|$)/ms',
         ];
 

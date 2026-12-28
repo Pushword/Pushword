@@ -153,6 +153,10 @@ final readonly class TempestBlockRenderer
         }
 
         if (1 === preg_match('/\A[^\r\n]+\r?\n {0,3}(?:=+|-+)[ \t]*\z/D', $source)) {
+            if (TempestParsedMarkdownRenderer::containsAttributes($source)) {
+                return null;
+            }
+
             $html = $this->markdown->parse($source)->html;
             $html = preg_replace('/^(<h[12]) id="[^"]*"/', '$1', $html, 1, $replacements);
 
