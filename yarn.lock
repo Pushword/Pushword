@@ -1004,25 +1004,25 @@
   resolved "https://registry.yarnpkg.com/@sindresorhus/merge-streams/-/merge-streams-4.0.0.tgz#abb11d99aeb6d27f1b563c38147a72d50058e339"
   integrity sha512-tlqY9xq5ukxTUZBmoOp+m61cqwQD5pHJtFY3Mn8CA8ps6yghLH/Hw8UPdqg4OLmFW3IFlcXnQNmo/dh8HzXYIQ==
 
-"@stryker-mutator/api@10.2.0":
-  version "10.2.0"
-  resolved "https://registry.yarnpkg.com/@stryker-mutator/api/-/api-10.2.0.tgz#36096ad3a1bc96aa81f24f5b827d918ba26e528b"
-  integrity sha512-Yx2Ypy24tOrs2zbsAf0YZ2IzXliZLa9ujZvUSi/66u2SqwZaLz9mwD9vKMm2RaOWESqvz06af/uDPYHpTN694w==
+"@stryker-mutator/api@10.3.0":
+  version "10.3.0"
+  resolved "https://registry.yarnpkg.com/@stryker-mutator/api/-/api-10.3.0.tgz#3ba3535a01f6c0452a15b3681ea7aa2a47ac2b15"
+  integrity sha512-dg/DaObhuzb8HFpmyio5tQ1eNHGoBm7HLbgkAXV8NfMfEQNTaP88IB1LscYSR95goqBhk044YDtWhAF6rnfuaQ==
   dependencies:
     mutation-testing-metrics "3.8.4"
     mutation-testing-report-schema "3.8.4"
     tslib "~2.8.0"
     typed-inject "~5.0.0"
 
-"@stryker-mutator/core@10.2.0":
-  version "10.2.0"
-  resolved "https://registry.yarnpkg.com/@stryker-mutator/core/-/core-10.2.0.tgz#0306e70ef58015587aa0b35af1a5c4511a5e03e7"
-  integrity sha512-FvvSY6v7E8fDAJVpKy1AToK/gDP7NHV1hihkNoBhpbg9+mXfx/dgMz7jXo9CUQCk2Kc5cm4CKR4MpXCGJPvMXA==
+"@stryker-mutator/core@10.3.0":
+  version "10.3.0"
+  resolved "https://registry.yarnpkg.com/@stryker-mutator/core/-/core-10.3.0.tgz#05127d94967310ebaf059d6c5267c7790f968785"
+  integrity sha512-VTr3ivrttKbzHzvoHTeUM1uwIUqtEicct/znb6SL/ufAT5IWBUDIC0xHYSNBeak0j7fmR3FZo8qX5sHrDHu0oQ==
   dependencies:
     "@inquirer/prompts" "^8.0.0"
-    "@stryker-mutator/api" "10.2.0"
-    "@stryker-mutator/instrumenter" "10.2.0"
-    "@stryker-mutator/util" "10.2.0"
+    "@stryker-mutator/api" "10.3.0"
+    "@stryker-mutator/instrumenter" "10.3.0"
+    "@stryker-mutator/util" "10.3.0"
     ajv "~8.20.0"
     chalk "~5.6.0"
     commander "~14.0.0"
@@ -1047,10 +1047,10 @@
     typed-inject "~5.0.0"
     typed-rest-client "~2.3.0"
 
-"@stryker-mutator/instrumenter@10.2.0":
-  version "10.2.0"
-  resolved "https://registry.yarnpkg.com/@stryker-mutator/instrumenter/-/instrumenter-10.2.0.tgz#0d436dccc5e794527c050e3aa1c2514c88bb5248"
-  integrity sha512-GA2efjjrPL+Yh42ZJhP9Zo6vCLI9YHtY8tZEPs+4oBrL+wNu1ZA41gsl63o6FImDaBjUELMbIj7SM9haXPANXw==
+"@stryker-mutator/instrumenter@10.3.0":
+  version "10.3.0"
+  resolved "https://registry.yarnpkg.com/@stryker-mutator/instrumenter/-/instrumenter-10.3.0.tgz#79095d97d049f76b1a7c19ee5af4f357814494b1"
+  integrity sha512-PVCZCXF+jqbXQ7MWd3Xnw64kwMDOHTR7MI+9lhkmIDpe7l4xTBmguu+SVvIN87mXELt91PSjklV0OzF8ogI6Rg==
   dependencies:
     "@babel/core" "~8.0.0"
     "@babel/generator" "~8.0.0"
@@ -1060,25 +1060,25 @@
     "@babel/preset-react" "~8.0.0"
     "@babel/preset-typescript" "~8.0.0"
     "@babel/traverse" "~8.0.4"
-    "@stryker-mutator/api" "10.2.0"
-    "@stryker-mutator/util" "10.2.0"
+    "@stryker-mutator/api" "10.3.0"
+    "@stryker-mutator/util" "10.3.0"
     angular-html-parser "~10.11.0"
     semver "~7.8.0"
     tslib "2.8.1"
     weapon-regex "~2.0.0"
 
-"@stryker-mutator/util@10.2.0":
-  version "10.2.0"
-  resolved "https://registry.yarnpkg.com/@stryker-mutator/util/-/util-10.2.0.tgz#7a91372b774af05c47595610a05f2c8a8a8ec234"
-  integrity sha512-qO4brQ7IlXiQSBSh6hF9NRdNJ9jwBI4dX5+QS4Qq5DhXoMcW/2GWcEBMWHlEUzw4lcIR/lr7H4+8XQikymaOsg==
+"@stryker-mutator/util@10.3.0":
+  version "10.3.0"
+  resolved "https://registry.yarnpkg.com/@stryker-mutator/util/-/util-10.3.0.tgz#711610ba359581cbd494318fb828fc0858849c1a"
+  integrity sha512-zZyMORBLfPj254d5RUN4ACTboNA4MYK7RxPQJlA9DsuqtFYlizsg6t7fTKrApgohptxM9TAXTPpx8SsQErjiCg==
 
-"@stryker-mutator/vitest-runner@10.2.0":
-  version "10.2.0"
-  resolved "https://registry.yarnpkg.com/@stryker-mutator/vitest-runner/-/vitest-runner-10.2.0.tgz#eced5476057b7d299d1415b8ec51d8536205a2aa"
-  integrity sha512-SXQjy/nezu9W2bn6DszXuU6JMQYBLHs2w2l5T+JEkWjXyjYnkTPwqmGTuo6iyBNdfMxIEU3L4mLhiRzZpBmGLQ==
+"@stryker-mutator/vitest-runner@10.3.0":
+  version "10.3.0"
+  resolved "https://registry.yarnpkg.com/@stryker-mutator/vitest-runner/-/vitest-runner-10.3.0.tgz#be1908059ae60885bcff845731dde98522eb1a9a"
+  integrity sha512-ehyTHTfWRqvBTIZexfzt7pM8IyyWGiGRWOiBu3tJ7IF0YkoXX7SxOWQYX54ySbIHrONeYf+U2t4OBD7HJt89sA==
   dependencies:
-    "@stryker-mutator/api" "10.2.0"
-    "@stryker-mutator/util" "10.2.0"
+    "@stryker-mutator/api" "10.3.0"
+    "@stryker-mutator/util" "10.3.0"
     semver "^7.7.4"
     tslib "~2.8.0"
 
