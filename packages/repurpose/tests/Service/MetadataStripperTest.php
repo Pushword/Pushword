@@ -225,6 +225,17 @@ final class MetadataStripperTest extends TestCase
         self::assertNull(new MetadataStripper()->strip($picture));
     }
 
+    /** Walking up to the announced size would hang the preview for half a minute. */
+    public function testAWebpAnnouncingMoreThanItHoldsIsReadToItsEndOnly(): void
+    {
+        $webp = PictureFixture::raw('webp');
+        $announcing = substr_replace($webp, pack('V', 0xFFFFFFFF), 4, 4);
+        $start = hrtime(true);
+
+        self::assertSame(new MetadataStripper()->strip($webp), new MetadataStripper()->strip($announcing));
+        self::assertLessThan(1, (hrtime(true) - $start) / 1e9);
+    }
+
     /** @return list<int> */
     private function pixels(string $bytes): array
     {

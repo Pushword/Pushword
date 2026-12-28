@@ -135,7 +135,7 @@ final readonly class MetadataStripper
     {
         $out = '';
         $position = 12;
-        $end = 8 + $this->uint('V', $bytes, 4);
+        $end = min(\strlen($bytes), 8 + $this->uint('V', $bytes, 4));
 
         while ($position < $end) {
             $type = substr($bytes, $position, 4);
