@@ -1,5 +1,5 @@
 {% import '@Pushword/component/context_help.html.twig' as contextHelp %}
-{% import _self as textFields %}
+{% import _self as studio %}
 {# The panel and the inline editor size a text with the same control: its own size
    for a free text (`t`), the shared scale for a field of the stack (`slide`). #}
 {% macro size() %}
@@ -13,6 +13,12 @@
     <label :for="$id('field')">{{ 'repurposeFieldTextScale'|trans }} <span class="val" x-text="Number(slide.textScale || 1).toFixed(2)"></span></label>
     <input type="range" min="0.5" max="2" step="0.05" x-model.number="slide.textScale" :id="$id('field')">
   </div>
+{% endmacro %}
+{# Where an issue is, leading to its settings when a slide of the visual editor has them. #}
+{% macro place(contrast) %}
+  <template x-if="opensSettings(issue.path)"><button type="button" class="issue-place" @click="openPlace(issue.path, {{ contrast ? 'true' : 'false' }})" x-text="placeOf(issue.path)"></button></template>
+  <template x-if="!opensSettings(issue.path)"><strong x-text="placeOf(issue.path)"></strong></template>
+  <code x-show="view === 'source'" x-text="issue.path"></code> —
 {% endmacro %}
 <!doctype html>
 <html lang="{{ app.request.locale|replace({_: '-'}) }}">
@@ -245,7 +251,7 @@
     .image-layout-option:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
     .image-layout-option input { flex: 0 0 auto; width: 1rem; height: 1rem; margin: 0; accent-color: var(--accent); scroll-margin-block: 10rem; }
     .image-layout-option input:focus { box-shadow: none; }
-    .image-cell { gap: .875rem; padding: .75rem; border-radius: 8px; background: var(--field); }
+    .image-cell { gap: .875rem; padding: .75rem; border: 1px solid transparent; border-radius: 8px; background: var(--field); }
     .image-cell .media-picker { align-items: flex-start; }
     .image-cell .media-picker__thumb { border: 0; box-shadow: inset 0 0 0 1px #21252926; }
     .image-cell .media-picker__meta { flex: 1; gap: .5rem; }
@@ -278,6 +284,8 @@
     ul.violations { list-style: none; margin: 0; padding: 0; font-size: .74rem; color: #842029; display: flex; flex-direction: column; gap: .3rem; }
     ul.violations li { padding: .4rem .55rem; border-radius: 8px; background: #f8d7da; border: 1px solid #f1aeb5; }
     ul.violations code { color: var(--bad); }
+    .issue-place { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-align: left; text-decoration: underline; text-underline-offset: .15em; cursor: pointer; }
+    .issue-place:hover { text-decoration-thickness: 2px; }
     ul.violations.warnings { color: #78350f; }
     ul.violations.warnings li { background: #fef3c7; border-color: #fde68a; }
     ul.violations.warnings code { color: var(--warn); }
@@ -309,8 +317,8 @@
     /* The settings of one text: the stack, or a free text box. aria-current marks the
        text selected on its slide. */
     .text-settings { display: flex; flex-direction: column; gap: .65rem; margin: 0 -.6rem; padding: .5rem .6rem; border: 1px solid transparent; border-radius: 8px; }
-    .text-settings[aria-current] { border-color: var(--accent); background: #e7f1ff; }
-    .text-settings[aria-current] :is(h3, .free-text__name) { color: #084298; }
+    :is(.text-settings, .image-cell)[aria-current] { border-color: var(--accent); background: #e7f1ff; }
+    [aria-current] > :is(h3, .image-slot-name), [aria-current] .free-text__name { color: #084298; }
     .text-settings :is(textarea, input) { scroll-margin-block: 4rem; }
     .free-text__toggle { display: flex; align-items: center; gap: .5rem; flex: 1; min-width: 0; padding: .25rem 0; border: 0; background: none; color: inherit; font: inherit; font-size: .875rem; text-align: left; cursor: pointer; }
     .free-text__name { flex: 0 0 auto; font-weight: 600; }
@@ -623,8 +631,8 @@
                        @click="deckTextClick(i, $event)" @pointerdown="deckTextDown(i, $event)"
                        @dblclick="canvasDoubleClick(i, $event)" @focusin="canvasTextFocus(i, $event)"
                        @contextmenu="openCanvasMenu(i, $event)" @keydown="canvasKey(i, $event)"></div>
-                  <div class="slide-selection" x-show="canvasEditing && textSelection?.outline && previewMatches(i, textSelection.slide)" x-cloak aria-hidden="true">
-                    <div class="slide-selection-box" :style="textSelection?.outline || {}"></div>
+                  <div class="slide-selection" x-show="selectionFrame(i)" x-cloak aria-hidden="true">
+                    <div class="slide-selection-box" :style="selectionFrame(i) || {}"></div>
                   </div>
                   <div class="placement-mark" x-show="textDraft && previewMatches(i, textDraft.slide)" x-cloak aria-hidden="true" :style="textDraft ? draftMarker() : {}"></div>
                   <div class="crop-frame" x-show="crop && previewMatches(i, crop.slide)" x-cloak aria-hidden="true" :style="crop ? cropFrame(crop.slide) : {}"></div>
@@ -651,6 +659,10 @@
         <div class="selection-actions" x-show="canvasEditing && textSelection?.outline && !textPop.open" x-cloak>
           <button class="btn-xs" type="button" @click="editSelectedText()">{{ 'repurposeCanvasEditText'|trans }}</button>
           <span class="preview-hint">{{ 'repurposeCanvasMoveHint'|trans }}</span>
+        </div>
+        <div class="selection-actions" x-show="canvasEditing && !crop && selectedCell >= 0" x-cloak>
+          <button class="btn-xs" type="button" @click="cropSelectedImage()">{{ 'repurposeCanvasCropImage'|trans }}</button>
+          <button class="btn-xs" type="button" @click="openSelectedImage()">{{ 'repurposeStudioAllSettings'|trans }}</button>
         </div>
       </div>
     </div>
@@ -693,14 +705,14 @@
       </div>
 
       <ul class="violations" x-show="violations.length" x-cloak>
-        <template x-for="(v, i) in violations" :key="i">
-          <li><template x-if="v.path"><span><strong x-text="placeOf(v.path)"></strong> <code x-show="view === 'source'" x-text="v.path"></code> — </span></template><span x-text="v.message"></span></li>
+        <template x-for="(issue, i) in violations" :key="i">
+          <li><template x-if="issue.path"><span>{{ studio.place(false) }}</span></template><span x-text="issue.message"></span></li>
         </template>
       </ul>
 
       <ul class="violations warnings" x-show="warnings.length" x-cloak aria-label="{{ 'repurposeStudioWarnings'|trans }}">
-        <template x-for="(w, i) in warnings" :key="i">
-          <li><strong x-text="placeOf(w.path)"></strong> <code x-show="view === 'source'" x-text="w.path"></code> — <span x-text="w.message"></span></li>
+        <template x-for="(issue, i) in warnings" :key="i">
+          <li>{{ studio.place(true) }} <span x-text="issue.message"></span></li>
         </template>
       </ul>
 
@@ -877,7 +889,7 @@
                   <option value="">— {{ 'repurposeStudioDefault'|trans }} —</option><template x-for="s in vocab.counterStyles" :key="s"><option :value="s" x-text="word(s)"></option></template>
                 </select>
               </div>
-              <div class="field" x-id="['field']">
+              <div class="field" x-show="'none' !== spec.counter.style" x-id="['field']">
                 <label :for="$id('field')">{{ 'repurposeFieldCounter'|trans }} · {{ 'repurposeFieldAlign'|trans }}</label>
                 <select x-model="spec.counter.align" x-init="$nextTick(() => $el.value = spec.counter.align)" :id="$id('field')">
                   <option value="">— {{ 'repurposeStudioDefault'|trans }} —</option><template x-for="a in vocab.counterAligns" :key="a"><option :value="a" x-text="word(a)"></option></template>
@@ -889,7 +901,7 @@
                   <option value="">— {{ 'repurposeStudioDefault'|trans }} —</option><template x-for="o in vocab.creatorOnSlides" :key="o"><option :value="o" x-text="word(o)"></option></template>
                 </select>
               </div>
-              <div class="field" x-id="['field']">
+              <div class="field" x-show="'none' !== spec.creatorOnSlides" x-id="['field']">
                 <label :for="$id('field')">{{ 'repurposeFieldCreatorOrientation'|trans }}</label>
                 <select x-model="spec.creatorOrientation" x-init="$nextTick(() => $el.value = spec.creatorOrientation)" :id="$id('field')">
                   <option value="">— {{ 'repurposeStudioDefault'|trans }} —</option><template x-for="o in vocab.creatorOrientations" :key="o"><option :value="o" x-text="word(o)"></option></template>
@@ -952,7 +964,7 @@
                       </div>
                       {# Without a text in the stack, these act on nothing. #}
                       <div class="grid2" x-show="hasStackText(slide)">
-                        {{ textFields.scale() }}
+                        {{ studio.scale() }}
                         <div class="field" x-show="slide.title" x-id="['field']">
                           <label :for="$id('field')">{{ 'repurposeStudioTitleHighlight'|trans }}</label>
                           <button type="button" class="color-field" @click.stop="openColor(slide, 'highlight', $event)" :id="$id('field')">
@@ -990,7 +1002,7 @@
                         </div>
                         <div class="free-text__body" :id="$id('text')" :hidden="openText !== t">
                           <textarea class="autogrow one" x-model="t.content" :aria-label="placeOf('texts[' + k + ']')"></textarea>
-                          {{ textFields.size() }}
+                          {{ studio.size() }}
                           <div class="grid2">
                             <div class="field" x-id="['field']"><label :for="$id('field')">{{ 'repurposeFieldFont'|trans }}</label>
                               <select x-model="t.font" x-init="$nextTick(() => $el.value = t.font)" :id="$id('field')">
@@ -1065,7 +1077,7 @@
                       </div>
 
                       <template x-for="k in imageSlots(slide)" x-bind:key="k">
-                        <div class="image-cell">
+                        <div class="image-cell" :aria-current="imageSelection?.image === cellImage(slide, k) ? 'true' : null" @focusin="selectImageFromPanel(i, k)">
                           <span class="image-slot-name" x-show="cellCount(slide) > 1" x-cloak>
                             {{ 'repurposeCanvasImage'|trans }} <span x-text="slide.imageLayout === 'free' ? k + 1 : (k === 0 ? 'A' : 'B')"></span>
                           </span>
@@ -1078,7 +1090,7 @@
                               <div class="media-picker__actions">
                                 <button type="button" class="btn-xs" x-on:click="beginCrop(i, k)"
                                         x-show="cellImage(slide, k).media" x-cloak>{{ 'repurposeCanvasCropImage'|trans }}</button>
-                                <button type="button" class="btn-xs" x-on:click="pickMedia(i, k, 'choose')"
+                                <button type="button" class="btn-xs image-pick" x-on:click="pickMedia(i, k, 'choose')"
                                         x-bind:class="cellImage(slide, k).media && 'image-secondary'"
                                         x-text="cellImage(slide, k).media ? {{ 'repurposeCanvasImageReplace'|trans|json_encode|e('html_attr') }} : {{ 'repurposeCanvasImageChoose'|trans|json_encode|e('html_attr') }}"></button>
                                 <button type="button" class="btn-xs image-secondary" x-on:click="pickMedia(i, k, 'upload')">{{ 'repurposeCanvasImageUpload'|trans }}</button>
@@ -1122,7 +1134,7 @@
                       <button class="btn-xs" type="button" x-show="slide.imageLayout === 'free' && slide.images.every(image => image.media)" x-cloak
                               x-on:click="addImage(slide)">{{ 'repurposeCanvasAddImage'|trans }}</button>
                     </div>
-                    <div class="field" x-id="['field']">
+                    <div class="field" x-show="slideHasMedia(slide)" x-id="['field']">
                       <label :for="$id('field')">{{ 'repurposeFieldOverlay'|trans }} <span class="val" x-text="Number(slide.overlay || 0).toFixed(2)"></span></label>
                       <input type="range" min="0" max="1" step="0.05" x-model.number="slide.overlay" :id="$id('field')">
                     </div>
@@ -1141,7 +1153,7 @@
                       </div>
                       <div class="field" x-id="['field']">
                         <label :for="$id('field')">{{ 'repurposeFieldText'|trans }}</label>
-                        <button type="button" class="color-field" @click.stop="openColor(slide.palette, 'text', $event)" :id="$id('field')">
+                        <button type="button" class="color-field" data-rp-palette="text" @click.stop="openColor(slide.palette, 'text', $event)" :id="$id('field')">
                           <span class="sw" :style="slide.palette.text ? ('background:' + slide.palette.text) : ''"></span>
                           <span class="hex" :class="!slide.palette.text && 'empty'" x-text="slide.palette.text || messages.inherit"></span>
                           <span class="caret">▾</span>
@@ -1149,7 +1161,7 @@
                       </div>
                       <div class="field" x-id="['field']">
                         <label :for="$id('field')">{{ 'repurposeFieldAccent'|trans }}</label>
-                        <button type="button" class="color-field" @click.stop="openColor(slide.palette, 'accent', $event)" :id="$id('field')">
+                        <button type="button" class="color-field" data-rp-palette="accent" @click.stop="openColor(slide.palette, 'accent', $event)" :id="$id('field')">
                           <span class="sw" :style="slide.palette.accent ? ('background:' + slide.palette.accent) : ''"></span>
                           <span class="hex" :class="!slide.palette.accent && 'empty'" x-text="slide.palette.accent || messages.inherit"></span>
                           <span class="caret">▾</span>
@@ -1205,11 +1217,11 @@
     </div>
     <textarea id="rp-inline-text" class="autogrow" x-ref="textPopField" x-model="editValue"></textarea>
     <template x-for="t in editedText ? [editedText] : []">
-      {{ textFields.size() }}
+      {{ studio.size() }}
     </template>
     <template x-for="slide in editedStack ? [editedStack] : []">
       <div class="field">
-        {{ textFields.scale() }}
+        {{ studio.scale() }}
         <p class="text-pop__note">{{ 'repurposeStudioTextScaleHint'|trans }}</p>
         <button type="button" class="btn-xs" x-show="editValue.trim()" title="{{ 'repurposeStudioToFreeTextHint'|trans }}" @click="freeEditedField()">{{ 'repurposeStudioToFreeText'|trans }}</button>
       </div>

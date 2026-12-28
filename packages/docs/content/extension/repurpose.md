@@ -145,6 +145,9 @@ Open **Images** under a slide preview and choose **Free positioning**. Drag each
 image to move its frame, or use the **Frame** controls to set its position and size. Choose
 **Crop image** to move the photo inside that frame and adjust its zoom.
 
+On a slide with several images, click one to outline it and highlight its settings in
+the panel. Focusing the settings of an image outlines it on its slide.
+
 In the spec, use `imageLayout: "free"` and give each entry in `images` an `x`, `y`,
 `width` and `height` as fractions of the slide. Keep `x + width` and `y + height`
 at or below 1. With any layout, `focusX` and `focusY` (0–1) and `zoom` (1–5) set
@@ -200,8 +203,8 @@ AA large text, 3:1) naming the text field and the fix. Every drawn block is meas
 the tagline in the accent colour, the title and paragraph, and each free text in its
 own colour; a highlighted block is measured against its marker. The studio lists them
 above its form, in the language of the editor, and places each one in the words of that form
-(**Slide 2 · Free text 1 · Width**; the Source view adds the JSON path);
-`pw:repurpose:validate --strict` turns them into failures.
+(**Slide 2 · Free text 1 · Width**; the Source view adds the JSON path). Choose a place on
+a slide to open its settings. `pw:repurpose:validate --strict` turns warnings into failures.
 
 ## Creator byline
 

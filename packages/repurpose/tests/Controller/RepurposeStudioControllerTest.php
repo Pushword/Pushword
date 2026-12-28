@@ -366,6 +366,24 @@ final class RepurposeStudioControllerTest extends WebTestCase
         self::assertStringContainsString('@focusin="selectFromPanel(i, t)"', $html);
         self::assertStringContainsString("@focusin=\"selectFromPanel(i, null, 'title')\"", $html);
         self::assertStringContainsString("freeTextFromField(i, 'title')", $html);
+        // So does focusing an image's settings, among the images of a slide.
+        self::assertStringContainsString('@focusin="selectImageFromPanel(i, k)"', $html);
+        self::assertStringContainsString('imageSelection?.image === cellImage(slide, k)', $html);
+        self::assertStringContainsString('class="btn-xs image-pick"', $html);
+        // The selected image is outlined like a text, with its own actions under the preview.
+        self::assertStringContainsString(':style="selectionFrame(i) || {}"', $html);
+        self::assertStringContainsString('@click="cropSelectedImage()"', $html);
+        self::assertStringContainsString('@click="openSelectedImage()"', $html);
+        // Settings of a counter or a byline that is not drawn are hidden.
+        self::assertStringContainsString('x-show="\'none\' !== spec.counter.style"', $html);
+        self::assertStringContainsString('x-show="\'none\' !== spec.creatorOnSlides"', $html);
+        // The server refuses a darkening without an image, so its slider goes with it.
+        self::assertMatchesRegularExpression('/x-show="slideHasMedia\(slide\)"[^>]*>\s*<label[^>]*>Image darkening/', $html);
+        // Violations and warnings lead to the settings they are about.
+        self::assertStringContainsString('@click="openPlace(issue.path, false)"', $html);
+        self::assertStringContainsString('@click="openPlace(issue.path, true)"', $html);
+        self::assertSame(1, substr_count($html, 'data-rp-palette="text"'));
+        self::assertSame(1, substr_count($html, 'data-rp-palette="accent"'));
         // The popovers must position through an object :style: a string binding
         // rewrites the whole style attribute, wiping the display x-show manages,
         // and x-show skips re-applying an unchanged value — the popover would

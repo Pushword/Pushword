@@ -882,12 +882,261 @@ test('switching from a split gives both images room to move and preserves existi
   assert.equal(slide.images[0].x, 0.4);
   assert.equal(slide.images[0].y, 0.25);
   state.clearMedia(0, 0);
-  assert.equal(slide.overlay, 0);
+  assert.equal('overlay' in state.payload().slides[0], false, 'nothing is left to darken');
   assert.deepEqual(Array.from(state.imageSlots(slide)), [0]);
 
   const vertical = {imageLayout: 'split-v', images: [{media: 'a.jpg'}, {media: 'b.jpg'}]};
   state.setImageLayout(vertical, 'free');
   assert.deepEqual(vertical.images.map(({x, y, width, height}) => [x, y, width, height]), [[0.25, 0.05, 0.5, 0.4], [0.25, 0.55, 0.5, 0.4]]);
+});
+
+test('clicking an image among several selects it, while a full-frame image is the background', () => {
+  const click = clientX => ({
+    target: {closest: () => null}, currentTarget: {querySelector: () => canvasSvg()}, clientX, clientY: 180,
+  });
+  const images = [{media: 'a.jpg'}, {media: 'b.jpg'}];
+  const {state, panel} = studioWithPanel([{title: 'Cover'}, {imageLayout: 'split-h', images}, {images: [{media: 'c.jpg'}]}, {imageLayout: 'split-h', images: [{media: 'd.jpg'}]}]);
+  state.textSelection = {slide: state.spec.slides[0]};
+
+  state.deckTextClick(1, click(508));
+  assert.equal(state.textSelection, null);
+  assert.equal(state.imageSelection.image, images[1]);
+  assert.deepEqual(Array.from(state.slidesOpen), [false, true, false, false]);
+  assert.equal(panel.scrollTop, 1414, 'its settings come into view');
+  state.deckTextClick(1, click(200));
+  assert.equal(state.imageSelection.image, images[0]);
+
+  for (const [index, x, reason] of [[2, 508, 'a full-frame image'], [3, 508, 'an empty slot']]) {
+    state.deckTextClick(index, click(x));
+    assert.equal(state.imageSelection, null, reason);
+    assert.equal(state.slidesOpen.indexOf(true), index, 'a slide still opens from its background');
+  }
+});
+
+test('the selected image is outlined on its own slide, in every layout', () => {
+  const images = [{media: 'a.jpg'}, {media: 'b.jpg', x: 0.1, y: 0.2, width: 0.3, height: 0.4}];
+  const {state} = studioWithPanel([{title: 'Cover'}, {imageLayout: 'free', images}]);
+  const slide = state.spec.slides[1];
+  const frame = (index = 1) => JSON.parse(JSON.stringify(state.selectionFrame(index)));
+  assert.equal(frame(), null);
+  state.selectImage(slide, images[1]);
+  assert.deepEqual(frame(), {left: '10%', top: '20%', width: '30%', height: '40%'});
+  assert.equal(frame(0), null);
+  slide.imageLayout = 'split-h';
+  assert.deepEqual(frame(), {left: '50%', top: '0', width: '50%', height: '100%'});
+  slide.imageLayout = 'split-v';
+  assert.deepEqual(frame(), {left: '0', top: '50%', width: '100%', height: '50%'});
+  slide.imageLayout = 'full';
+  assert.deepEqual(frame(), {left: '0', top: '0', width: '100%', height: '100%'});
+
+  state.crop = {slide, cell: 1};
+  assert.equal(frame(), null, 'the crop draws its own frame');
+  state.crop = null;
+  images[1].media = '';
+  assert.equal(frame(), null, 'an emptied slot shows nothing');
+
+  state.textSelection = {slide, outline: {left: '1%'}};
+  assert.deepEqual(frame(), {left: '1%'});
+  state.view = 'source';
+  assert.equal(frame(), null);
+});
+
+test('an image or a slide removed by a collaborator leaves no outline or actions behind', () => {
+  const {state} = studioWithPanel([{title: 'Cover'}, {imageLayout: 'free', images: [{media: 'a.jpg'}, {media: 'b.jpg'}]}]);
+  const slide = state.spec.slides[1];
+  state.selectImage(slide, slide.images[1]);
+  assert.equal(state.selectedCell, 1);
+  slide.images.length = 1;
+  assert.equal(state.selectionFrame(1), null);
+  assert.equal(state.selectedCell, -1);
+
+  state.selectImage(slide, slide.images[0]);
+  assert.equal(state.selectedCell, 0);
+  assert.notEqual(state.selectionFrame(1), null, 'the first image has an outline too');
+  state.spec.slides.length = 1;
+  assert.equal(state.selectedCell, -1);
+  state.clearSelection();
+  assert.equal(state.selectedCell, -1);
+});
+
+test('focusing the settings of an image outlines it and keeps the panel on them', () => {
+  const images = [{media: 'a.jpg'}, {media: 'b.jpg'}];
+  const {state, deck, canvases, draw, elapse} = studioWithPanel([{title: 'Cover'}, {imageLayout: 'split-h', images, title: 'Split'}]);
+  canvases[1].rect = box(844, 220, 390, 488);
+  state.revealSlide(1, false);
+  state.placingText = true;
+  state.selectImageFromPanel(1, 1);
+  assert.equal(state.imageSelection, null, 'placing a text ignores the panel');
+  state.placingText = false;
+  state.view = 'source';
+  state.selectImageFromPanel(1, 1);
+  assert.equal(state.imageSelection, null);
+  state.view = 'visual';
+
+  state.selectFromPanel(1, null, 'title');
+  deck.scrollLeft = 0;
+  state.selectImageFromPanel(1, 1);
+  assert.equal(state.textSelection, null);
+  assert.equal(state.imageSelection.image, images[1]);
+  assert.equal(deck.scrollLeft, 820, 'its slide comes into view');
+  const selection = state.imageSelection;
+  state.selectImageFromPanel(1, 1);
+  assert.equal(state.imageSelection, selection, 'moving between its own settings changes nothing');
+
+  state.hoverSlide(0);
+  elapse();
+  assert.deepEqual(Array.from(state.slidesOpen), [false, true], 'crossing another slide leaves the panel alone');
+
+  state.selectFromPanel(1, null, 'title');
+  assert.equal(state.imageSelection, null);
+  state.selectImageFromPanel(1, 0);
+  state.selectText(1, draw(1, 'title'));
+  assert.equal(state.imageSelection, null);
+
+  state._previewTargets = null;
+  state.selectImageFromPanel(1, 0);
+  assert.equal(state.imageSelection.image, images[0], 'a preview still to come does not prevent the selection');
+});
+
+test('the actions under the preview reach the settings and the crop of the selected image', () => {
+  const images = [{media: 'a.jpg'}, {media: 'b.jpg'}];
+  const {state} = studioWithPanel([{title: 'Cover'}, {imageLayout: 'split-h', images}]);
+  const slide = state.spec.slides[1];
+  let revealed;
+  state.revealControl = (...args) => { revealed = args; };
+  state.selectImage(slide, images[1]);
+  state.openSelectedImage();
+  assert.deepEqual(revealed, [1, '.image-cell', 1, '.image-pick']);
+  state.scrollPreviewTo = () => {};
+  state.cropSelectedImage();
+  assert.equal(state.crop.slide, slide);
+  assert.equal(state.crop.cell, 1);
+  state.imageSelection = null;
+  state.beginCrop(1, 0);
+  assert.equal(state.imageSelection.image, images[0], 'cropping marks the settings of the image');
+});
+
+test('an image that is removed, laid out again or left behind is no longer selected', () => {
+  const images = [{media: 'a.jpg'}, {media: 'b.jpg'}];
+  const {state} = studioWithPanel([{title: 'Cover'}, {imageLayout: 'free', images}]);
+  const slide = state.spec.slides[1];
+  const [first, second] = images;
+  state.selectImage(slide, second);
+  state.clearMedia(1, 0);
+  assert.equal(state.imageSelection.image, second, 'removing another image keeps the selection');
+  state.clearMedia(1, 0);
+  assert.equal(state.imageSelection, null);
+  assert.equal(slide.images.includes(first), false);
+
+  for (const leave of [
+    () => state.setImageLayout(slide, 'full'),
+    () => state.editorKey({key: 'Escape'}),
+    () => state.togglePlaceText(),
+    () => state.setPreviewMode('video'),
+  ]) {
+    state.selectImage(slide, slide.images[0]);
+    leave();
+    assert.equal(state.imageSelection, null, leave.toString());
+  }
+  state.selectImage(slide, slide.images[0]);
+  state.removeSlide(0);
+  assert.equal(state.imageSelection.slide, slide, 'removing another slide keeps the selection');
+  state.removeSlide(0);
+  assert.equal(state.imageSelection, null);
+});
+
+test('the image darkening is stored only with an image, and comes back with the next one', () => {
+  const slide = {title: 'Cover', imageLayout: 'full', overlay: 0.6, images: [{media: 'a.jpg'}]};
+  const state = studio({spec: {slides: [slide]}});
+  state.normalize();
+  const stored = () => state.payload().slides[0].overlay;
+  assert.equal(stored(), 0.6);
+  state.clearMedia(0, 0);
+  assert.equal(stored(), undefined, 'the server refuses a darkening without an image');
+  slide.images[0].media = 'b.jpg';
+  assert.equal(stored(), 0.6);
+  slide.overlay = 0;
+  assert.equal(stored(), 0, 'an explicit 0 over an image is a choice');
+  slide.overlay = 0.35;
+  assert.equal(stored(), undefined, 'the factory applies its default');
+});
+
+test('an issue leads to the settings it is about', () => {
+  const state = studio({spec: {slides: [{}, {
+    title: 'Cover', tagline: 'Kicker', paragraph: 'Body', imageLayout: 'free',
+    images: [{}, {media: 'a.jpg'}, {media: 'b.jpg'}], texts: [{content: ' '}, {content: 'First'}, {content: 'Second'}],
+  }]}});
+  state.normalize();
+  const slide = state.spec.slides[1];
+  let revealed;
+  state.revealControl = (...args) => { revealed = args; };
+  const stack = '.stack-text > .field :is(input, textarea)';
+  for (const [path, contrast, expected] of [
+    ['slides[1].texts[0].width', false, [1, '.free-text', 1, '.free-text__toggle']],
+    ['slides[1].texts[1]', true, [1, '.free-text', 2, '.color-field']],
+    ['slides[1].images[1].width', false, [1, '.image-cell', 2, '.image-pick']],
+    ['slides[1].images', false, [1, '.image-cell', 0, '.image-pick']],
+    ['slides[1].title', false, [1, stack, 0]],
+    ['slides[1].tagline', false, [1, stack, 1]],
+    ['slides[1].paragraph', false, [1, stack, 2]],
+    ['slides[1].title', true, [1, '[data-rp-palette="text"]', 0]],
+    ['slides[1].paragraph', true, [1, '[data-rp-palette="text"]', 0]],
+    ['slides[1].tagline', true, [1, '[data-rp-palette="accent"]', 0]],
+    ['slides[1].palette.bg', false, [1, '.slide-item__toggle', 0]],
+    ['slides[1]', false, [1, '.slide-item__toggle', 0]],
+  ]) {
+    revealed = null;
+    assert.equal(state.opensSettings(path), true, path);
+    state.openPlace(path, contrast);
+    assert.deepEqual(revealed, expected, path);
+  }
+  assert.equal(state.openText, slide.texts[2]);
+  state.spec.slides.push(...Array.from({length: 9}, () => ({})), {texts: Array.from({length: 11}, (_, k) => ({content: `Text ${k}`}))});
+  state.openPlace('slides[11].texts[10]', false);
+  assert.deepEqual(revealed, [11, '.free-text', 10, '.free-text__toggle']);
+
+  revealed = null;
+  state.openPlace('slides[40].title', false);
+  assert.equal(revealed, null, 'the slide may be gone since the last preview');
+  for (const path of ['caption', 'creator', 'slides', 'audio.music.media', 'old.slides[0]']) {
+    assert.equal(state.opensSettings(path), false, path);
+  }
+  state.view = 'source';
+  assert.equal(state.opensSettings('slides[1].title'), false, 'the source has no settings to open');
+});
+
+test('an issue about a text or an image removed since the preview focuses nothing', () => {
+  let focused = 0;
+  const control = {scrollIntoView() {}, focus() { focused++; }};
+  const rows = [{querySelector: () => control}];
+  const state = studio({spec: {slides: [{texts: [{content: 'One'}], images: [{media: 'a.jpg'}]}]}}, undefined, undefined, {
+    document: {addEventListener: (_, callback) => callback(), getElementById: () => ({querySelectorAll: () => rows})},
+  });
+  state.$nextTick = callback => callback();
+
+  for (const path of ['slides[0].texts[3]', 'slides[0].images[3]', 'slides[0].images']) {
+    state.openPlace(path);
+    assert.equal(focused, 0, path);
+  }
+  state.openPlace('slides[0].texts[0]');
+  assert.equal(focused, 1);
+});
+
+test('opening the source or adopting a saved revision drops the selected image', async () => {
+  const image = {media: 'a.jpg'};
+  const state = studio({revision: '"1-1"', urls: {revision: '/revision', preview: '/preview'}}, async url =>
+    jsonResponse(url === '/revision' ? {revision: '"1-2"'} : structuredClone(savedPreview)));
+  const select = () => state.selectImage(state.spec.slides[0], image);
+
+  select();
+  await state.checkRevision();
+  assert.equal(state.revision, savedPreview.revision);
+  assert.equal(state.imageSelection, null);
+
+  select();
+  state.$nextTick = () => {};
+  state.setView('source');
+  assert.equal(state.imageSelection, null);
 });
 
 test('removing an image from a split only closes the crop for the removed image', () => {
@@ -909,8 +1158,12 @@ test('dragging a free image moves the topmost rendered frame within the slide', 
   const first = {media: 'a.jpg', x: 0.2, y: 0.2, width: 0.4, height: 0.4};
   const second = {media: 'b.jpg', x: 0.3, y: 0.3, width: 0.5, height: 0.5};
   const slide = {imageLayout: 'free', images: [first, {}, second]};
-  const state = studio({spec: {slides: [slide]}}, undefined, undefined, {performance: {now: () => 1000}});
+  let now = 1000;
+  const state = studio({spec: {slides: [slide]}}, undefined, undefined, {performance: {now: () => now}});
   state._previewTargets = state.previewTargets();
+  state.$nextTick = () => {};
+  let revealed = 0;
+  state.revealSelection = () => { revealed++; };
   let openedMenu;
   state.openActionMenu = (_, menu) => { openedMenu = menu; };
   const svgValue = value => ({baseVal: {value}});
@@ -979,17 +1232,29 @@ test('dragging a free image moves the topmost rendered frame within the slide', 
   state.deckTextMove({...event, clientY: 600});
   assert.equal(Math.round(Number(blocks[1].transformAttribute.match(/-?[\d.]+/g)[1])), 100);
   state.deckTextMove({...event, clientX: 600, clientY: 10});
+  assert.equal(state.imageSelection, null, 'the outline waits for the drop');
   state.deckTextUp(event);
   assert.deepEqual([second.x, second.y], [0.5, 0]);
+  assert.equal(state.imageSelection.image, second);
+  assert.equal(revealed, 1, 'a dropped image shows its settings');
   assert.deepEqual([first.x, first.y], [0.2, 0.2]);
   assert.deepEqual(JSON.parse(JSON.stringify(state.payload().slides[0].images[1])), {media: 'b.jpg', x: 0.5, y: 0, width: 0.5, height: 0.5});
 
   const moved = {...event, clientX: 540, clientY: 95};
+  now = 2000;
+  state.deckTextClick(0, {...event, clientX: 115});
+  assert.equal(state.imageSelection, null, 'the room around the images selects nothing');
+  assert.equal(revealed, 1);
+  state.deckTextClick(0, moved);
+  assert.equal(state.imageSelection.image, second);
+  assert.equal(revealed, 2);
   const movedTransform = blocks[1].transformAttribute;
   state.deckTextDown(0, moved);
   state.deckTextMove({...moved, clientX: 525, clientY: 120});
   state.deckTextCancel(moved);
   assert.equal(blocks[1].transformAttribute, movedTransform, 'cancelling a second drag keeps the previously moved frame');
+  assert.equal(state.imageSelection, null, 'a cancelled drag selects nothing');
+  assert.equal(revealed, 2);
 
   state.ensureCells(slide);
   state.crop = {slide, cell: 2};
@@ -1473,7 +1738,7 @@ function studioWithPanel(slides, globals = {}) {
   const document = {
     addEventListener: (_, callback) => callback(),
     getElementById: id => id.startsWith('rp-slide-canvas-') ? canvases[id.slice(16)] : (id.startsWith('rp-slide-item-') ? settings : null),
-    querySelector: selector => ({'.deck': deck, '.text-settings[aria-current]': settings})[selector],
+    querySelector: selector => ({'.deck': deck, 'aside [aria-current]': settings})[selector],
     querySelectorAll: () => [],
   };
   const state = studio({spec: {slides}}, undefined, undefined, {
@@ -1515,13 +1780,13 @@ test('a text selected on its slide opens its settings and scrolls the panel only
   assert.equal(panel.scrollTop, 1414, 'the settings come to the top of the panel');
 
   settings.rect = box(820, 170, 400, 555);
-  state.revealSelectedText();
+  state.revealSelection();
   assert.equal(panel.scrollTop, 1414, 'settings filling the visible panel stay in place');
   settings.rect = box(820, 169, 400, 300);
-  state.revealSelectedText();
+  state.revealSelection();
   assert.equal(panel.scrollTop, 1397, 'settings cut at the top come back');
   settings.rect = box(820, 300, 400, 426);
-  state.revealSelectedText();
+  state.revealSelection();
   assert.equal(panel.scrollTop, 1511, 'settings below the viewport come up, even inside the panel');
 
   state.canvasTextFocus(0, {target: draw(0, 'title')});
@@ -1533,7 +1798,7 @@ test('a text selected on its slide opens its settings and scrolls the panel only
 test('settings below a short panel come up although the viewport is taller', () => {
   const {state, panel, settings} = studioWithPanel([{texts: [{content: 'One'}]}], {innerHeight: 2000});
   settings.rect = box(820, 600, 400, 171);
-  state.revealSelectedText();
+  state.revealSelection();
   assert.equal(panel.scrollTop, 514);
 });
 
