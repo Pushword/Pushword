@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Pushword\StaticGenerator\Tests\Cache;
 
+use ArrayObject;
 use DateTime;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Event\PreUpdateEventArgs;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Pushword\Core\Cache\PageCacheSuppressor;
@@ -310,6 +312,72 @@ final class PageCacheInvalidatorTest extends TestCase
         $invalidator->postFlush();
     }
 
+    /**
+     * @param array<string, array{mixed, mixed}> $changeSet
+     */
+    #[TestWith([['metaRobots' => ['', 'noindex']]])]
+    #[TestWith([['variantOf' => [null, null]]])]
+    #[TestWith([['slug' => ['old-slug', 'new-slug']]])]
+    #[TestWith([['host' => ['old.host', 'localhost.dev']]])]
+    #[TestWith([['locale' => ['en', 'fr']]])]
+    #[TestWith([['publishedAt' => [null, null]]])]
+    #[TestWith([['mainContent' => ['Prose.', 'Location: https://example.tld/']]])]
+    #[TestWith([['mainContent' => ['Location: https://example.tld/', 'Prose.']]])]
+    public function testAnHreflangChangeBumpsTheHostsOfTheTranslations(array $changeSet): void
+    {
+        $page = $this->makeTranslatedPage();
+        $invalidator = $this->makeInvalidator(host: 'localhost.dev', cacheMode: 'none');
+        $bumped = $this->recordBumps();
+
+        $invalidator->preUpdate($page, $this->makePreUpdateArgs($page, $changeSet));
+        $invalidator->postUpdate($page);
+
+        self::assertSame(['localhost.dev', 'fr.host'], $bumped->getArrayCopy());
+    }
+
+    /**
+     * @param array<string, array{mixed, mixed}> $changeSet
+     */
+    #[TestWith([['title' => ['Old', 'New']]])]
+    #[TestWith([['mainContent' => ['Prose.', 'With a [link](/about).']]])]
+    #[TestWith([['mainContent' => ['Location: https://example.tld/', 'Location: https://example.tld/ 302'], 'title' => ['Old', 'New']]])]
+    public function testAnyOtherListingChangeStaysOnTheHostOfThePage(array $changeSet): void
+    {
+        $page = $this->makeTranslatedPage();
+        $invalidator = $this->makeInvalidator(host: 'localhost.dev', cacheMode: 'none');
+        $bumped = $this->recordBumps();
+
+        $invalidator->preUpdate($page, $this->makePreUpdateArgs($page, $changeSet));
+        $invalidator->postUpdate($page);
+
+        self::assertSame(['localhost.dev'], $bumped->getArrayCopy());
+    }
+
+    public function testAFieldNoOtherPageRendersDoesNotBump(): void
+    {
+        $page = $this->makeTranslatedPage();
+        $invalidator = $this->makeInvalidator(host: 'localhost.dev', cacheMode: 'none');
+        $bumped = $this->recordBumps();
+
+        $invalidator->preUpdate($page, $this->makePreUpdateArgs($page, ['customCanonical' => [null, 'https://example.tld/']]));
+        $invalidator->postUpdate($page);
+
+        self::assertSame([], $bumped->getArrayCopy());
+    }
+
+    public function testAddingOrRemovingAPublishedTranslationBumpsTheHostsOfTheOthers(): void
+    {
+        $page = $this->makeTranslatedPage();
+        $invalidator = $this->makeInvalidator(host: 'localhost.dev', cacheMode: 'none');
+        $bumped = $this->recordBumps();
+
+        $invalidator->postPersist($page);
+        self::assertSame(['localhost.dev', 'fr.host'], $bumped->getArrayCopy());
+
+        $invalidator->preRemove($page);
+        self::assertSame(['localhost.dev', 'fr.host', 'localhost.dev', 'fr.host'], $bumped->getArrayCopy());
+    }
+
     public function testSuppressedPersistBumpsWithoutDispatching(): void
     {
         // A bulk flat import mutes the per-page messages, but the epoch must
@@ -481,6 +549,29 @@ final class PageCacheInvalidatorTest extends TestCase
             $templateResolver,
             $params,
         );
+    }
+
+    /** Two translations on another host, one on the page's own: each host moves once. */
+    private function makeTranslatedPage(): Page
+    {
+        $page = $this->makePersistedPage('localhost.dev', published: true);
+        foreach (['fr.host', 'fr.host', 'localhost.dev'] as $host) {
+            $page->addTranslation($this->makePersistedPage($host, published: true));
+        }
+
+        return $page;
+    }
+
+    /** @return ArrayObject<int, string|null> */
+    private function recordBumps(): ArrayObject
+    {
+        /** @var ArrayObject<int, string|null> $bumped */
+        $bumped = new ArrayObject();
+        $this->renderEpoch->method('bump')->willReturnCallback(static function (?string $host) use ($bumped): void {
+            $bumped->append($host);
+        });
+
+        return $bumped;
     }
 
     private function makePersistedPage(string $host, bool $published = false): Page

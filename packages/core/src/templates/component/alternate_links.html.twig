@@ -1,5 +1,6 @@
-{% set translations = page.translations|exported_pages %}
-{% if translations.count > 0 %}
+{# Written for visitors: a noindex translation is still worth a link, an offline one is a 404. #}
+{% set translations = page.translations|exported_pages|filter(translation => translation.isPublished) %}
+{% if translations|length > 0 %}
 <ul>
     {% for translation in translations %}
         <li>

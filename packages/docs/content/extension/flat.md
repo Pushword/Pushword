@@ -611,6 +611,10 @@ h1: About Us
 To remove a translation, set `translations: []` in **both** files, or drop it from one
 file while the other has no `translations` key.
 
+A linked translation is listed as `hreflang`, in the page head and in the sitemap, only
+while robots can index it: published, not `noindex`, not a redirection, not a
+[variant](/variant-pages).
+
 ### Common Tasks
 
 What happens on `pw:flat:sync --mode=import`:

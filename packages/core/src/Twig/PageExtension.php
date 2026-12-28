@@ -616,6 +616,17 @@ final class PageExtension
         return $this->pageRepo->exportedPages($pages);
     }
 
+    /**
+     * @param Collection<int, Page> $pages
+     *
+     * @return Collection<int, Page>
+     */
+    #[AsTwigFilter('indexable_pages')]
+    public function indexablePages(Collection $pages): Collection
+    {
+        return $this->pageRepo->indexablePages($pages);
+    }
+
     #[AsTwigFunction('isInstanceOfPage')]
     public function isInstanceOfPage(mixed $value): bool
     {

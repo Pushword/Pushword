@@ -690,6 +690,20 @@ class PageRepository extends ServiceEntityRepository implements ObjectRepository
         });
     }
 
+    /**
+     * {@see self::getIndexablePagesQuery()} for a relation Doctrine already loaded:
+     * the pages an hreflang cluster may name.
+     *
+     * @param Collection<int, Page> $pages
+     *
+     * @return Collection<int, Page>
+     */
+    public function indexablePages(Collection $pages): Collection
+    {
+        return $this->exportedPages($pages)
+            ->filter(static fn (Page $page): bool => $page->isIndexable() && ! $page->isVariant());
+    }
+
     private function buildPublishedPageQuery(string $alias = 'p'): QueryBuilder
     {
         $query = $this->buildPageQuery($alias);

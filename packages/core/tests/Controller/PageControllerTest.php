@@ -504,6 +504,85 @@ final class PageControllerTest extends KernelTestCase
     }
 
     /**
+     * An hreflang pointing to a page robots cannot index is ignored, and breaks the
+     * reciprocity of its cluster. The visible switcher is for visitors: only a
+     * translation that is not online leaves it.
+     */
+    public function testOnlyIndexableTranslationsAreListedAsHreflang(): void
+    {
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $em->beginTransaction();
+
+        try {
+            self::getContainer()->get(PageCacheSuppressor::class)->suppress(function () use ($em): void {
+                $source = $this->createFeedPage('hreflang-source', 'Source');
+                $translations = [];
+                foreach (['fr', 'de', 'es', 'pt', 'it', 'nl'] as $locale) {
+                    $translations[$locale] = $this->createFeedPage('hreflang-'.$locale, 'Translation '.$locale);
+                    $translations[$locale]->locale = $locale;
+                }
+
+                $translations['de']->metaRobots = 'noindex, follow';
+                $translations['es']->publishedAt = null;
+                $translations['pt']->publishedAt = new DateTime('+1 day');
+                $translations['it']->mainContent = 'Location: https://example.tld/it';
+                $translations['nl']->variantOf = $translations['fr'];
+
+                foreach ($translations as $translation) {
+                    $source->addTranslation($translation);
+                    $em->persist($translation);
+                }
+
+                $em->persist($source);
+                $em->flush();
+            });
+
+            $html = (string) $this->getPageController()->show(Request::create('/hreflang-source'), 'hreflang-source')->getContent();
+            $sitemap = (string) $this->getSitemapController()->show(Request::create('/sitemap.xml'), 'xml')->getContent();
+        } finally {
+            $em->rollback();
+        }
+
+        $crawler = new Crawler($html);
+        self::assertSame(['en', 'fr'], $crawler->filter('link[hreflang]')->extract(['hreflang']));
+        self::assertSame(['fr', 'de', 'it', 'nl'], $crawler->filter('footer a[hreflang]')->extract(['hreflang']));
+
+        self::assertSame(1, preg_match('#<loc>https://localhost\.dev/hreflang-source</loc>(.*?)</url>#s', $sitemap, $url), $sitemap);
+        self::assertSame(2, substr_count($url[1], 'hreflang='), $url[1]);
+        self::assertStringContainsString('hreflang="en" href="https://localhost.dev/hreflang-source"', $url[1]);
+        self::assertStringContainsString('hreflang="fr" href="https://localhost.dev/hreflang-fr"', $url[1]);
+    }
+
+    /** Not even the self-reference is left in the sitemap: it would be a cluster of one. */
+    public function testSitemapHasNoHreflangWhenNoTranslationIsIndexable(): void
+    {
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $em->beginTransaction();
+
+        try {
+            self::getContainer()->get(PageCacheSuppressor::class)->suppress(function () use ($em): void {
+                $source = $this->createFeedPage('hreflang-alone', 'Source');
+
+                $translation = $this->createFeedPage('hreflang-alone-de', 'Translation');
+                $translation->locale = 'de';
+                $translation->metaRobots = 'noindex';
+                $source->addTranslation($translation);
+
+                $em->persist($source);
+                $em->persist($translation);
+                $em->flush();
+            });
+
+            $sitemap = (string) $this->getSitemapController()->show(Request::create('/sitemap.xml'), 'xml')->getContent();
+        } finally {
+            $em->rollback();
+        }
+
+        self::assertSame(1, preg_match('#<loc>https://localhost\.dev/hreflang-alone</loc>(.*?)</url>#s', $sitemap, $url), $sitemap);
+        self::assertStringNotContainsString('hreflang=', $url[1]);
+    }
+
+    /**
      * sitemap.txt goes through the same query and translations preload: newest first,
      * one line per page however many translations it has. Pages are inserted out of
      * date order so an id-ordered result cannot pass.

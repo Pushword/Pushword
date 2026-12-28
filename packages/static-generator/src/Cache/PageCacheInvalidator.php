@@ -14,6 +14,7 @@ use Pushword\Core\Cache\PageCacheSuppressor;
 use Pushword\Core\Cache\RenderEpoch;
 use Pushword\Core\Component\EntityFilter\Filter\LinkCollector;
 use Pushword\Core\Entity\Page;
+use Pushword\Core\Entity\ValueObject\PageRedirection;
 use Pushword\Core\Site\SiteConfig;
 use Pushword\Core\Site\SiteRegistry;
 use Pushword\StaticGenerator\Cache\Message\PageCacheRefreshMessage;
@@ -48,14 +49,22 @@ final class PageCacheInvalidator implements ResetInterface
      */
     private const array LISTING_RELEVANT_FIELDS = [
         'title', 'h1', 'name', 'slug', 'parentPage', 'publishedAt', 'weight', 'locale', 'mainImage', 'host',
+        'metaRobots', 'variantOf',
     ];
+
+    /**
+     * What the hreflang links of its translations depend on. Those often live on
+     * another host, whose epoch has to move too.
+     */
+    private const array HREFLANG_RELEVANT_FIELDS = ['slug', 'host', 'locale', 'publishedAt', 'metaRobots', 'variantOf'];
 
     /**
      * Listing relevance is decided in preUpdate and bumps the epoch in postUpdate.
      * File invalidation waits for postFlush. Worker mode: reset() drains entries
-     * a failed flush would leave behind.
+     * a failed flush would leave behind. The value tells whether the hosts of the
+     * page's translations are concerned too.
      *
-     * @var array<int, true>
+     * @var array<int, bool>
      */
     private array $pendingListingRelevant = [];
 
@@ -83,7 +92,7 @@ final class PageCacheInvalidator implements ResetInterface
 
         // A new published page appears in listings, navs and feeds.
         if ($page->isPublished()) {
-            $this->renderEpoch->bump($page->host);
+            $this->bumpEpochs($page, withTranslations: true);
         }
     }
 
@@ -103,8 +112,9 @@ final class PageCacheInvalidator implements ResetInterface
             $this->previousPaths[spl_object_id($page)] = $previous;
         }
 
-        if ($this->isListingRelevant($page, $preUpdateEventArgs->getEntityChangeSet())) {
-            $this->pendingListingRelevant[spl_object_id($page)] = true;
+        $changeSet = $preUpdateEventArgs->getEntityChangeSet();
+        if ($this->isListingRelevant($page, $changeSet)) {
+            $this->pendingListingRelevant[spl_object_id($page)] = $this->isHreflangRelevant($changeSet);
         }
     }
 
@@ -113,11 +123,11 @@ final class PageCacheInvalidator implements ResetInterface
         $objectId = spl_object_id($page);
         $this->queueRefresh($page, $this->previousPaths[$objectId] ?? null);
         unset($this->previousPaths[$objectId]);
-        $relevant = isset($this->pendingListingRelevant[$objectId]);
+        $withTranslations = $this->pendingListingRelevant[$objectId] ?? null;
         unset($this->pendingListingRelevant[$objectId]);
 
-        if ($relevant) {
-            $this->renderEpoch->bump($page->host);
+        if (null !== $withTranslations) {
+            $this->bumpEpochs($page, $withTranslations);
         }
     }
 
@@ -131,7 +141,7 @@ final class PageCacheInvalidator implements ResetInterface
 
         // Every listing that displayed the page must drop it.
         if ($page->isPublished()) {
-            $this->renderEpoch->bump($page->host);
+            $this->bumpEpochs($page, withTranslations: true);
         }
     }
 
@@ -181,6 +191,10 @@ final class PageCacheInvalidator implements ResetInterface
             return true;
         }
 
+        if ($this->togglesRedirection($changeSet)) {
+            return true;
+        }
+
         // A prose edit stays private to the page — unless it adds or removes an
         // internal link, which other pages render via linked_slugs & friends.
         if (isset($changeSet['mainContent']) && \is_array($changeSet['mainContent'])) {
@@ -191,6 +205,47 @@ final class PageCacheInvalidator implements ResetInterface
         }
 
         return false;
+    }
+
+    /**
+     * @param array<string, array{mixed, mixed}|PersistentCollection<array-key, object>> $changeSet
+     */
+    private function isHreflangRelevant(array $changeSet): bool
+    {
+        return [] !== array_intersect(self::HREFLANG_RELEVANT_FIELDS, array_keys($changeSet))
+            || $this->togglesRedirection($changeSet);
+    }
+
+    /**
+     * A page that becomes a redirection, or stops being one, leaves or joins the
+     * listings and the hreflang links without any metadata change.
+     *
+     * @param array<string, array{mixed, mixed}|PersistentCollection<array-key, object>> $changeSet
+     */
+    private function togglesRedirection(array $changeSet): bool
+    {
+        if (! isset($changeSet['mainContent']) || ! \is_array($changeSet['mainContent'])) {
+            return false;
+        }
+
+        [$old, $new] = $changeSet['mainContent'];
+
+        return (\is_string($old) && PageRedirection::fromContent($old) instanceof PageRedirection)
+            !== (\is_string($new) && PageRedirection::fromContent($new) instanceof PageRedirection);
+    }
+
+    private function bumpEpochs(Page $page, bool $withTranslations): void
+    {
+        $hosts = [$page->host];
+        if ($withTranslations) {
+            foreach ($page->translations as $translation) {
+                $hosts[] = $translation->host;
+            }
+        }
+
+        foreach (array_unique($hosts) as $host) {
+            $this->renderEpoch->bump($host);
+        }
     }
 
     private function queueRefresh(Page $page, ?Page $previous = null): void

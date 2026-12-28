@@ -39,6 +39,8 @@ final class EpochSweepIntegrationTest extends KernelTestCase
 
     private ?Page $page = null;
 
+    private ?Page $translation = null;
+
     private ?Snippet $snippet = null;
 
     public static function setUpBeforeClass(): void
@@ -66,7 +68,7 @@ final class EpochSweepIntegrationTest extends KernelTestCase
     protected function tearDown(): void
     {
         $em = $this->getEm();
-        foreach ([$this->page, $this->snippet] as $entity) {
+        foreach ([$this->page, $this->translation, $this->snippet] as $entity) {
             if (null !== $entity) {
                 $managed = $em->find($entity::class, $entity->id);
                 if (null !== $managed) {
@@ -201,6 +203,39 @@ final class EpochSweepIntegrationTest extends KernelTestCase
         $page->mainContent = 'Rewritten prose with a [link](/epoch-int-page).';
         $em->flush();
         self::assertNotSame($afterTitle, $renderEpoch->get(self::HOST));
+    }
+
+    /** The hreflang links of a page name its translations, usually served by another host. */
+    public function testATranslationSetToNoindexMovesTheEpochOfItsSiblingHost(): void
+    {
+        $em = $this->getEm();
+        $renderEpoch = self::getContainer()->get(RenderEpoch::class);
+
+        $this->page = new Page();
+        $this->page->host = self::HOST;
+        $this->page->slug = 'epoch-hreflang-page';
+        $this->page->locale = 'en';
+
+        $this->translation = new Page();
+        $this->translation->host = 'admin-block-editor.test';
+        $this->translation->slug = 'epoch-hreflang-translation';
+        $this->translation->locale = 'fr';
+        $this->page->addTranslation($this->translation);
+
+        $em->persist($this->page);
+        $em->persist($this->translation);
+        $em->flush();
+
+        // Reloaded alone, so the flush has to load the translations by itself.
+        $em->clear();
+        $translation = $em->find(Page::class, $this->translation->id);
+        self::assertInstanceOf(Page::class, $translation);
+
+        $before = $renderEpoch->get(self::HOST);
+        $translation->metaRobots = 'noindex';
+        $em->flush();
+
+        self::assertNotSame($before, $renderEpoch->get(self::HOST));
     }
 
     private function requirePageUpdatedAt(): DateTimeInterface

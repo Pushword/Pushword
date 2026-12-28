@@ -1,5 +1,5 @@
 ---
-title: ''
+title: 'hreflang links only name indexable translations'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -34,3 +34,13 @@ belongs in the feature doc, which you link to instead.
 
 Several changes land here between two tags: append to the file, do not replace it.
 -->
+
+**Concerns:** `pushword/core`, `pushword/static-generator`
+
+## `hreflang` links only name indexable translations
+
+The page head and the sitemap leave out a translation that is a draft, scheduled, `noindex`,
+a redirection or a variant; the footer language links leave out one that is not online.
+**Sites that override `page_default.html.twig`, `sitemap.xml.twig` or `alternate_links.html.twig`:**
+loop over `page.translations|indexable_pages` for `hreflang`, and add
+`|filter(translation => translation.isPublished)` to visible language links.

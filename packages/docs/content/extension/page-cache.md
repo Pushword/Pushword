@@ -55,10 +55,15 @@ What bumps the epoch:
 | Page create/delete, or an edit that can affect *other* pages | its host |
 
 For that last row: metadata renders elsewhere (title, h1, name, slug, parent,
-publication date, weight, locale, main image, host) always counts, and a content
-edit counts only when it adds or removes an internal link (the link graph feeds
-`linked_slugs`, `exclude_linked`, `contains_link_to`). A plain prose edit only
-invalidates and refreshes that page and never triggers a sweep.
+publication date, weight, locale, main image, host, robots, variant) always counts,
+and a content edit counts only when it adds or removes an internal link (the link
+graph feeds `linked_slugs`, `exclude_linked`, `contains_link_to`) or turns the page
+into a redirection, or back. A plain prose edit only invalidates and refreshes that
+page and never triggers a sweep.
+
+A create, a delete or an edit that can change `hreflang` links (slug, host, locale,
+publication date, robots, variant, redirection) also bumps the hosts of the page's
+translations.
 
 A bump queues one `HostCacheRefreshMessage` per affected cache-mode host,
 dispatched at `kernel.terminate` (after the response) with a 60s `DelayStamp` so
