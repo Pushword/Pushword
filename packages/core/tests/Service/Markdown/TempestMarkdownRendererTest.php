@@ -175,6 +175,7 @@ final class TempestMarkdownRendererTest extends TestCase
         yield 'named class ending a paragraph' => ['Les photos {class="b"}'];
         yield 'id ending a paragraph' => ['Les photos {#b}'];
         yield 'class glued to a word' => ['Les photos{.b}'];
+        yield 'class after a stray brace' => ['Les photos {{.b}'];
         yield 'class inside a line' => ['Les {.b} photos.'];
         yield 'accented class ending a heading' => ['## Les photos {.ico-été}'];
         yield 'class ending a setext heading' => ["Les photos {.b}\n---"];
