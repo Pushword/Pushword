@@ -10,6 +10,7 @@ use KnpU\OAuth2ClientBundle\Client\Provider\GithubClient;
 use KnpU\OAuth2ClientBundle\Security\Authenticator\OAuth2Authenticator;
 use League\OAuth2\Client\Exception\HostedDomainException;
 use League\OAuth2\Client\Provider\AbstractProvider;
+use League\OAuth2\Client\Provider\Exception\IdentityProviderException;
 use League\OAuth2\Client\Token\AccessToken;
 use Pushword\Core\Entity\User;
 use Pushword\Core\Repository\UserRepository;
@@ -51,9 +52,14 @@ final class OAuthAuthenticator extends OAuth2Authenticator
 
         return new SelfValidatingPassport(
             new UserBadge($accessToken->getToken(), function () use ($accessToken, $client): object {
-                $email = $client instanceof GithubClient
-                    ? $this->fetchVerifiedGithubEmail($client, $accessToken)
-                    : $this->fetchVerifiedEmail($client, $accessToken);
+                try {
+                    $email = $client instanceof GithubClient
+                        ? $this->fetchVerifiedGithubEmail($client, $accessToken)
+                        : $this->fetchVerifiedEmail($client, $accessToken);
+                } catch (IdentityProviderException $e) {
+                    // A GitHub App, for instance, reads the addresses only with their permission.
+                    throw new CustomUserMessageAuthenticationException('oauthNoEmail', previous: $e);
+                }
 
                 $user = $this->userRepository->findOneBy(['email' => $email]);
 

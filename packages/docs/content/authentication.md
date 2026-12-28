@@ -292,7 +292,7 @@ php bin/console pw:flat:user-sync
 
 ### "Could not retrieve email from OAuth provider"
 
-The OAuth provider didn't return an email. Ensure your OAuth app has the `email` scope permission configured in the provider's console.
+The OAuth provider didn't return an email. Ensure your OAuth app has the `email` scope permission configured in the provider's console. A GitHub App needs the **Email addresses** account permission.
 
 ### "The OAuth provider did not confirm that this email address is yours"
 

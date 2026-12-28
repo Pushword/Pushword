@@ -141,6 +141,8 @@ final class OAuthAuthenticatorTest extends WebTestCase
         yield 'microsoft, flag it never issues' => ['microsoft', ['email' => self::EMAIL, 'email_verified' => true], 'oauthEmailNotVerified'];
         yield 'microsoft, user name only' => ['microsoft', ['preferred_username' => self::EMAIL, 'xms_edov' => true], 'oauthNoEmail'];
         yield 'github, no address' => ['github', [], 'oauthEmailNotVerified'];
+        yield 'github, addresses the app may not read' => ['github', ['error' => 'Resource not accessible by integration'], 'oauthNoEmail'];
+        yield 'profile the provider refuses' => ['other', ['error' => 'insufficient_scope'], 'oauthNoEmail'];
         yield 'github, unverified primary' => ['github', [['email' => self::EMAIL, 'primary' => true, 'verified' => false]], 'oauthEmailNotVerified'];
         yield 'github, unverified first address' => ['github', [
             ['email' => self::EMAIL, 'primary' => false, 'verified' => false],
