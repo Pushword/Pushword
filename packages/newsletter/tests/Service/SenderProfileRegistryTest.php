@@ -9,11 +9,13 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Pushword\Newsletter\Block\BlockContent;
 use Pushword\Newsletter\Block\BlockMarkup;
+use Pushword\Newsletter\Entity\Campaign;
 use Pushword\Newsletter\Service\MailRenderer;
 use Pushword\Newsletter\Service\NewsletterMailer;
 use Pushword\Newsletter\Service\SenderProfileRegistry;
 use Pushword\Newsletter\Tests\AbstractNewsletterTestCase;
 use Symfony\Bundle\FrameworkBundle\Test\MailerAssertionsTrait;
+use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
 
 #[Group('integration')]
@@ -89,6 +91,49 @@ final class SenderProfileRegistryTest extends AbstractNewsletterTestCase
         self::assertSame('audience@example.test', $context->replyTo);
         $contact = $this->createContact($audience, 'reader@example.test');
         self::assertStringContainsString('Audience signature', self::getContainer()->get(MailRenderer::class)->text($audience, $contact, 'Body', null, $context, 'personal'));
+    }
+
+    /** @return iterable<string, array{?string, bool, ?string, ?string, list<string>, string}> */
+    public static function replyAddresses(): iterable
+    {
+        yield 'campaign over profile and audience' => ['campaign@example.test', true, 'profile@example.test', 'audience@example.test', ['campaign@example.test'], 'profile@example.test'];
+        yield 'campaign over audience' => ['campaign@example.test', false, null, 'audience@example.test', ['campaign@example.test'], 'audience@example.test'];
+        yield 'profile over audience' => [null, true, 'profile@example.test', 'audience@example.test', ['profile@example.test'], 'profile@example.test'];
+        yield 'audience behind a profile without an address' => [null, true, null, 'audience@example.test', ['audience@example.test'], 'audience@example.test'];
+        yield 'audience' => [null, false, null, 'audience@example.test', ['audience@example.test'], 'audience@example.test'];
+        yield 'profile sender without any Reply-To' => [null, true, null, null, [], 'editor@example.test'];
+        yield 'audience sender without any Reply-To' => [null, false, null, null, [], 'newsletter@localhost.dev'];
+    }
+
+    /** @param list<string> $expected */
+    #[DataProvider('replyAddresses')]
+    public function testDeliveryAndTestsAnswerTheCampaignThenTheProfileThenTheAudience(?string $campaignAddress, bool $withProfile, ?string $profileAddress, ?string $audienceAddress, array $expected, string $inherited): void
+    {
+        $profiles = new SenderProfileRegistry(['editor' => ['label' => 'Editor', 'from_email' => 'editor@example.test', 'from_name' => 'Editor', 'reply_to' => $profileAddress, 'signature_markdown' => null]]);
+        self::getContainer()->set(SenderProfileRegistry::class, $profiles);
+        $audience = $this->createAudience();
+        $audience->replyTo = $audienceAddress;
+
+        $campaign = $this->createCampaign($audience);
+        $campaign->senderProfile = $withProfile ? 'editor' : null;
+        $campaign->replyTo = $campaignAddress;
+
+        self::assertSame($inherited, $profiles->inheritedReplyTo($campaign));
+
+        $mailer = self::getContainer()->get(NewsletterMailer::class);
+        $mailer->sendCampaign($campaign, $this->createContact($audience, 'reader@example.test'));
+        $mailer->sendTest($audience, 'Subject', 'Body', null, 'test@example.test', null, sendContext: $profiles->resolve($campaign), replyTo: $campaign->replyTo);
+        self::assertEmailCount(2);
+        foreach ([0, 1] as $index) {
+            $email = self::getMailerMessage($index);
+            self::assertInstanceOf(Email::class, $email);
+            self::assertSame($expected, array_map(static fn (Address $address): string => $address->getAddress(), $email->getReplyTo()));
+        }
+    }
+
+    public function testACampaignWithoutAnAudienceInheritsNoReplyAddress(): void
+    {
+        self::assertNull(new SenderProfileRegistry()->inheritedReplyTo(new Campaign()));
     }
 
     public function testUnknownIdentityCannotBecomeAnArbitraryFromAddress(): void

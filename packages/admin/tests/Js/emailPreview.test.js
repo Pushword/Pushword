@@ -266,6 +266,7 @@ describe('campaign form previews', () => {
         <textarea name="Campaign[bodyMarkdown]"></textarea>
         <input name="Campaign[segmentAsJson]">
         <input name="Campaign[internalName]">
+        <input name="Campaign[replyTo]" placeholder="saved@example.test">
       </form>
       <button type="button" data-design-panel="settings">Settings</button><button type="button" data-design-panel="preview">Preview</button>
       <button type="button" data-preview-width="mobile">Mobile</button><button type="button" data-preview-width="desktop">Desktop</button>
@@ -317,6 +318,34 @@ describe('campaign form previews', () => {
     expect(recipients.textContent).toBe('0 eligible for email')
     edit('Campaign[audience]', '', 'change')
     expect(recipients.hidden).toBe(true)
+  })
+
+  it('shows the inherited reply address of the selected audience and never a stale one', async () => {
+    const inherits = (inheritedReplyTo) => ({ ok: true, json: async () => ({ html: 'Preview', inheritedReplyTo }) })
+    render('1')
+    const replyTo = document.querySelector('[name="Campaign[replyTo]"]')
+    expect(replyTo.placeholder).toBe('saved@example.test')
+    fetch.mockResolvedValueOnce(inherits('audience@example.test'))
+    await vi.advanceTimersByTimeAsync(250)
+    expect(replyTo.placeholder).toBe('audience@example.test')
+
+    edit('Campaign[replyTo]', 'campaign@example.test')
+    await vi.advanceTimersByTimeAsync(250)
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(replyTo.value).toBe('campaign@example.test')
+
+    fetch.mockResolvedValueOnce({ ok: false, status: 422 })
+    edit('Campaign[emailLayout]', 'twig:brand', 'change')
+    await vi.advanceTimersByTimeAsync(250)
+    expect(replyTo.placeholder).toBe('')
+
+    fetch.mockResolvedValueOnce(inherits('profile@example.test'))
+    edit('Campaign[emailLayout]', '', 'change')
+    await vi.advanceTimersByTimeAsync(250)
+    expect(replyTo.placeholder).toBe('profile@example.test')
+    edit('Campaign[audience]', '', 'change')
+    expect(replyTo.placeholder).toBe('')
+    expect(replyTo.value).toBe('campaign@example.test')
   })
 
   it('updates an existing campaign on load and cancels a preview if its audience is cleared', async () => {

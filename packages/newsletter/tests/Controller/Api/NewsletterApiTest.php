@@ -97,6 +97,45 @@ final class NewsletterApiTest extends AbstractNewsletterTestCase
         self::assertSame('editorial', $updated['senderProfile']);
     }
 
+    public function testACampaignOverridesTheAudienceReplyAddress(): void
+    {
+        $audience = $this->createAudience();
+        $audience->replyTo = 'audience@example.test';
+        $this->entityManager->flush();
+
+        $created = $this->request('POST', '/api/newsletter/campaign', ['audience' => $audience->slug, 'subject' => 'Hello', 'bodyMarkdown' => 'Body', 'replyTo' => ' Campaign@Example.test ']);
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame('campaign@example.test', $created['replyTo']);
+
+        $url = '/api/newsletter/campaign/'.$this->id($created);
+        $revision = $this->responseRevision();
+        $this->request('POST', $url.'/test', ['emails' => ['reader@example.test']]);
+        $email = self::getMailerMessage();
+        self::assertInstanceOf(Email::class, $email);
+        self::assertSame('campaign@example.test', $email->getReplyTo()[0]->getAddress());
+
+        $this->request('PATCH', $url, ['replyTo' => ['campaign@example.test']], $revision);
+        self::assertResponseStatusCodeSame(400);
+        $invalid = $this->request('PATCH', $url, ['replyTo' => 'not an address'], $revision);
+        self::assertSame('validation', $invalid['error']);
+        self::assertIsArray($invalid['violations']);
+        self::assertIsArray($invalid['violations'][0]);
+        self::assertSame('replyTo', $invalid['violations'][0]['path']);
+        $this->request('PATCH', $url, ['replyTo' => 'a@'.str_repeat(str_repeat('b', 50).'.', 4).'test'], $revision);
+        self::assertResponseStatusCodeSame(422, 'a valid address longer than the column is refused');
+        self::assertSame('campaign@example.test', $this->request('GET', $url)['replyTo']);
+
+        $kept = $this->request('PATCH', $url, ['subject' => 'Another subject'], $revision);
+        self::assertSame('campaign@example.test', $kept['replyTo']);
+        $cleared = $this->request('PATCH', $url, ['replyTo' => null], $this->responseRevision());
+        self::assertResponseIsSuccessful();
+        self::assertNull($cleared['replyTo']);
+
+        $blank = $this->request('PATCH', $url, ['replyTo' => '   '], $this->responseRevision());
+        self::assertResponseIsSuccessful();
+        self::assertNull($blank['replyTo']);
+    }
+
     public function testSmsContentCannotBeActivatedWithoutAConnector(): void
     {
         $campaign = $this->createCampaign($this->createAudience());
@@ -1282,6 +1321,9 @@ final class NewsletterApiTest extends AbstractNewsletterTestCase
         $locked = $this->request('PATCH', $url, ['subject' => 'Would change', 'segment' => []], $pausedRevision);
         self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
         self::assertSame('Fields locked while delivery is paused: segment', $locked['error']);
+        $locked = $this->request('PATCH', $url, ['replyTo' => 'late@example.test'], $pausedRevision);
+        self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
+        self::assertSame('Fields locked while delivery is paused: replyTo', $locked['error']);
         $this->request('PATCH', $url, ['emailLayout' => 'twig:missing'], $pausedRevision);
         self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
         $this->request('PATCH', $url, ['emailLayout' => false], $pausedRevision);

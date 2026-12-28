@@ -1,7 +1,8 @@
 ---
-title: ''
+title: 'newsletter campaigns can set their own Reply-To and require a schema update'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
+run: 'doctrine:schema:update --force'
 ---
 
 <!--
@@ -34,3 +35,10 @@ belongs in the feature doc, which you link to instead.
 
 Several changes land here between two tags: append to the file, do not replace it.
 -->
+
+**Concerns:** `pushword/newsletter`
+
+## Reply-To on a campaign
+
+A campaign can replace the Reply-To of its sender profile or audience; existing campaigns keep the inherited address.
+Run `php bin/console doctrine:schema:update --force` to add the column. See [Reply-To of one campaign](/extension/newsletter#reply-to-of-one-campaign).

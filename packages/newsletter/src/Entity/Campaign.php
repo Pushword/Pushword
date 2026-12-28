@@ -63,6 +63,17 @@ class Campaign implements IdInterface, Stringable
         set(?string $value) => '' === $value ? null : $value;
     }
 
+    /** Null follows the sender profile, then the audience. */
+    #[Assert\Email(mode: Assert\Email::VALIDATION_MODE_STRICT)]
+    #[Assert\Length(max: 180)]
+    #[ORM\Column(type: Types::STRING, length: 180, nullable: true)]
+    public ?string $replyTo = null {
+        set(?string $value) {
+            $replyTo = mb_strtolower(trim((string) $value));
+            $this->replyTo = '' !== $replyTo ? $replyTo : null;
+        }
+    }
+
     #[Assert\When(expression: '!this.isDraft()', constraints: [new Assert\NotBlank()])]
     #[ORM\Column(type: Types::STRING, length: 255)]
     public string $subject = '' {
@@ -258,6 +269,7 @@ class Campaign implements IdInterface, Stringable
         $copy->segment = $this->segment;
         $copy->emailLayout = $this->emailLayout;
         $copy->senderProfile = $this->senderProfile;
+        $copy->replyTo = $this->replyTo;
         $copy->transactional = $this->transactional;
         $copy->rateSeconds = $this->rateSeconds;
 

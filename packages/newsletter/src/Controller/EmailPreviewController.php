@@ -109,7 +109,7 @@ final class EmailPreviewController extends AbstractController
 
         $preview = $this->previewData($design, $data->getString('subject'), $data->getString('bodyMarkdown'), $data->getString('preheader'), $context);
 
-        return $this->jsonPrivate($preview + ['estimatedRecipients' => $recipients]);
+        return $this->jsonPrivate($preview + ['estimatedRecipients' => $recipients, 'inheritedReplyTo' => $this->senderProfiles->inheritedReplyTo($campaign)]);
     }
 
     #[Route('/admin/newsletter/automation-preview', name: 'admin_newsletter_automation_preview', methods: ['POST'])]

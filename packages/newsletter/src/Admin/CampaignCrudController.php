@@ -25,6 +25,7 @@ use EasyCorp\Bundle\EasyAdminBundle\Field\AssociationField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\BooleanField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\ChoiceField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\DateTimeField;
+use EasyCorp\Bundle\EasyAdminBundle\Field\EmailField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\Field;
 use EasyCorp\Bundle\EasyAdminBundle\Field\FormField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\IntegerField;
@@ -264,6 +265,7 @@ class CampaignCrudController extends RevisionedNewsletterCrudController
 
         if (Crud::PAGE_DETAIL === $pageName) {
             $responseParameters->set('preflight_issues', $this->preflight->check($campaign));
+            $responseParameters->set('reply_to', $campaign->replyTo ?? $this->inheritedReplyTo($campaign));
         }
 
         if (! $campaign->audience instanceof Audience || '' === trim($campaign->bodyMarkdown)) {
@@ -453,6 +455,10 @@ class CampaignCrudController extends RevisionedNewsletterCrudController
             ->renderAsNativeWidget()->setRequired(false)->hideOnIndex()->setColumns('col-12')
             ->setFormTypeOption('placeholder', false)
             ->setFormTypeOption('disabled', ! $preparing);
+        yield EmailField::new('replyTo', 'newsletter.audience.field.replyTo')->onlyOnForms()->setRequired(false)->setColumns('col-12')
+            ->setHelp('newsletter.campaign.field.replyTo.help')
+            ->setFormTypeOption('attr.placeholder', $campaign instanceof Campaign ? $this->inheritedReplyTo($campaign) : null)
+            ->setFormTypeOption('disabled', ! $preparing);
 
         yield FormField::addFieldset('newsletter.editorial.preparation')->setIcon('fa fa-calendar')->hideOnIndex();
         yield TextField::new('workingTitle', 'newsletter.editorial.workingTitle')->setRequired(false)->hideOnIndex()->setColumns('col-12 col-sm-7');
@@ -530,6 +536,16 @@ class CampaignCrudController extends RevisionedNewsletterCrudController
         yield DateTimeField::new('sentAt', 'newsletter.campaign.field.sentAt')->onlyOnDetail()->formatValue(
             static fn (mixed $value): string => $value instanceof DateTimeInterface ? $value->format('d M Y H:i') : '—',
         );
+    }
+
+    private function inheritedReplyTo(Campaign $campaign): ?string
+    {
+        try {
+            return $this->senderProfiles->inheritedReplyTo($campaign);
+        } catch (InvalidArgumentException) {
+            // The preflight reports a sender profile removed from the configuration.
+            return null;
+        }
     }
 
     /** @return array<int, array{name: string, layout: string, url: string}> */
@@ -839,7 +855,7 @@ class CampaignCrudController extends RevisionedNewsletterCrudController
             }
 
             try {
-                $this->mailer->sendTest($audience, $content['subject'], $content['bodyMarkdown'], $content['preheader'], $address, UtmTag::forCampaign($campaign), $locale, $campaign->isTransactional(), $campaign->emailLayout, $this->senderProfiles->resolve($campaign));
+                $this->mailer->sendTest($audience, $content['subject'], $content['bodyMarkdown'], $content['preheader'], $address, UtmTag::forCampaign($campaign), $locale, $campaign->isTransactional(), $campaign->emailLayout, $this->senderProfiles->resolve($campaign), $campaign->replyTo);
                 $sent[] = $address;
             } catch (Throwable $throwable) {
                 $failed[] = $address.' ('.$throwable->getMessage().')';

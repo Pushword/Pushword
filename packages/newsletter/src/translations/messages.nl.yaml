@@ -171,6 +171,7 @@ newsletter:
       rateSeconds: "Tempo (s/mail)"
       rateSeconds.help: "Seconden tussen twee e-mails. Laat leeg om het tempo van de doelgroep te gebruiken."
       recipients: "Ontvangers"
+      replyTo.help: "Laat leeg om het adres in het veld te gebruiken, dat van het afzenderprofiel of de doelgroep."
       scheduledAt: "Gepland voor"
       scheduledAt.help: "Optioneel. Deze datum geeft geen toestemming voor verzending. Gebruik Verzenden na het opslaan: een toekomstige datum plant de verzending; een verstreken of lege datum start deze meteen."
       segment: "Segment"

@@ -305,10 +305,15 @@ final class EmailTemplateAdminTest extends AbstractAdminTestClass
         self::assertStringContainsString('12 Baker Street', $html);
         self::assertStringNotContainsString('Audience header', $html);
 
+        self::assertSame('news@example.tld', $this->previewData($client)['inheritedReplyTo']);
+
         $data['emailLayout'] = 'twig:pushword_bulletin';
         $data['transactional'] = '1';
+        $data['senderProfile'] = 'editorial';
+        $data['replyTo'] = 'unsaved@example.tld';
         $client->request(Request::METHOD_POST, '/admin/newsletter/campaign-preview', ['_preview_token' => $token, 'Campaign' => $data]);
         self::assertResponseIsSuccessful();
+        self::assertSame('editor@localhost.dev', $this->previewData($client)['inheritedReplyTo']);
         $html = $this->previewHtml($client);
         self::assertStringContainsString('background-color:#243328', $html);
         self::assertStringNotContainsString('Audience header', $html);
@@ -362,9 +367,9 @@ final class EmailTemplateAdminTest extends AbstractAdminTestClass
         $html = $this->previewHtml($client);
         self::assertStringContainsString('<title>Corrected subject</title>', $html);
         self::assertStringNotContainsString('#unsubscribe', $html);
-        $preview = json_decode((string) $client->getResponse()->getContent(), true, flags: \JSON_THROW_ON_ERROR);
-        self::assertIsArray($preview);
+        $preview = $this->previewData($client);
         self::assertSame('Pushword editorial team <newsletter@localhost.dev>', $preview['sender']);
+        self::assertSame('editor@localhost.dev', $preview['inheritedReplyTo']);
         self::assertNull($preview['estimatedRecipients']);
 
         $stored = $this->entityManager()->find(Campaign::class, $id);
@@ -537,10 +542,18 @@ final class EmailTemplateAdminTest extends AbstractAdminTestClass
         return $audience;
     }
 
-    private function previewHtml(KernelBrowser $client): string
+    /** @return array<mixed> */
+    private function previewData(KernelBrowser $client): array
     {
         $data = json_decode((string) $client->getResponse()->getContent(), true, flags: \JSON_THROW_ON_ERROR);
         self::assertIsArray($data);
+
+        return $data;
+    }
+
+    private function previewHtml(KernelBrowser $client): string
+    {
+        $data = $this->previewData($client);
         self::assertIsString($data['html']);
 
         return $data['html'];

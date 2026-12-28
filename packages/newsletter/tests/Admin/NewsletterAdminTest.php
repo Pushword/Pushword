@@ -1412,6 +1412,73 @@ final class NewsletterAdminTest extends AbstractAdminTestClass
         self::assertNull($stored->emailLayout);
     }
 
+    public function testTheCampaignShowsTheInheritedReplyAddressAndCanReplaceIt(): void
+    {
+        $client = $this->loginUser();
+        $audience = $this->seed();
+        $audience->replyTo = 'audience@example.tld';
+
+        $campaign = $this->campaign($audience, 'Reply address');
+        $this->entityManager()->flush();
+        $id = $campaign->id;
+        $url = '/admin/newsletter/campaign/'.$id;
+
+        $crawler = $client->request(Request::METHOD_GET, $url.'/edit');
+        $field = $crawler->filter('input[type="email"][name="Campaign[replyTo]"]:not([required])');
+        self::assertSame('audience@example.tld', $field->attr('placeholder'));
+        self::assertSame('', $field->attr('value') ?? '');
+        $form = $crawler->filter('form[name="Campaign"]')->form();
+
+        $form['Campaign[replyTo]'] = 'not an address';
+        $client->submit($form);
+        self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
+
+        $form['Campaign[replyTo]'] = 'Campaign@Example.tld';
+        $client->submit($form);
+        self::assertResponseRedirects();
+        $crawler = $client->request(Request::METHOD_GET, $url.'/edit');
+        $field = $crawler->filter('input[name="Campaign[replyTo]"]');
+        self::assertSame('campaign@example.tld', $field->attr('value'));
+        self::assertSame('audience@example.tld', $field->attr('placeholder'));
+        $client->request(Request::METHOD_GET, $url);
+        self::assertSelectorTextSame('[data-campaign-reply-to] dd', 'campaign@example.tld');
+
+        $form = $crawler->filter('form[name="Campaign"]')->form();
+        $form['Campaign[replyTo]'] = '';
+        $client->submit($form);
+        self::assertResponseRedirects();
+        $this->entityManager()->clear();
+        $stored = $this->entityManager()->find(Campaign::class, $id);
+        self::assertInstanceOf(Campaign::class, $stored);
+        self::assertNull($stored->replyTo);
+        $client->request(Request::METHOD_GET, $url);
+        self::assertSelectorTextSame('[data-campaign-reply-to] dd', 'audience@example.tld');
+
+        $stored = $this->entityManager()->find(Campaign::class, $id);
+        self::assertInstanceOf(Campaign::class, $stored);
+        $stored->senderProfile = 'editorial';
+        $stored->schedule(new DateTimeImmutable('+1 day'));
+        $this->entityManager()->flush();
+        $client->request(Request::METHOD_GET, $url.'/edit');
+        self::assertSelectorExists('input[name="Campaign[replyTo]"][disabled][placeholder="editor@localhost.dev"]');
+    }
+
+    public function testARemovedSenderProfileLeavesTheReplyAddressEditable(): void
+    {
+        $client = $this->loginUser();
+        $campaign = $this->campaign($this->seed(), 'Removed profile');
+        $campaign->senderProfile = 'removed';
+        $this->entityManager()->flush();
+        $url = '/admin/newsletter/campaign/'.$campaign->id;
+
+        $crawler = $client->request(Request::METHOD_GET, $url.'/edit');
+        self::assertResponseIsSuccessful();
+        self::assertSame('', $crawler->filter('input[name="Campaign[replyTo]"]:not([disabled])')->attr('placeholder') ?? '');
+        $client->request(Request::METHOD_GET, $url);
+        self::assertResponseIsSuccessful();
+        self::assertSelectorNotExists('[data-campaign-reply-to]');
+    }
+
     public function testTheCampaignTestActionUsesTheSavedCampaignDesign(): void
     {
         $client = $this->loginUser();
@@ -1420,6 +1487,7 @@ final class NewsletterAdminTest extends AbstractAdminTestClass
 
         $campaign = $this->campaign($audience, 'Preset test email');
         $campaign->emailLayout = 'twig:pushword';
+        $campaign->replyTo = 'campaign@example.tld';
         $this->entityManager()->flush();
         $crawler = $client->request(Request::METHOD_GET, '/admin/newsletter/campaign/'.$campaign->id.'/send-test');
         $form = $crawler->filter('form[method="post"]')->form();
@@ -1429,6 +1497,7 @@ final class NewsletterAdminTest extends AbstractAdminTestClass
         self::assertEmailCount(1);
         $message = self::getMailerMessage();
         self::assertInstanceOf(Email::class, $message);
+        self::assertSame('campaign@example.tld', $message->getReplyTo()[0]->getAddress());
         $html = $message->getHtmlBody();
         self::assertIsString($html);
         self::assertStringContainsString('Pushword', $html);

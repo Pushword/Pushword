@@ -6,6 +6,7 @@ namespace Pushword\Newsletter\Service;
 
 use InvalidArgumentException;
 use Pushword\Newsletter\Delivery\SendContext;
+use Pushword\Newsletter\Entity\Audience;
 use Pushword\Newsletter\Entity\Campaign;
 
 /** A site authorizes identities in configuration; editors only select them. */
@@ -54,5 +55,20 @@ final readonly class SenderProfileRegistry
             $context->systemLinkBaseUrl,
             $profile['signature_markdown'],
         );
+    }
+
+    /**
+     * Where answers go when the campaign sets no address of its own. Without any
+     * Reply-To, mail clients answer the From address.
+     */
+    public function inheritedReplyTo(Campaign $campaign): ?string
+    {
+        if (! $campaign->audience instanceof Audience) {
+            return null;
+        }
+
+        $context = $this->resolve($campaign) ?? SendContext::fromAudience($campaign->audience);
+
+        return $context->replyTo ?? $context->fromEmail;
     }
 }

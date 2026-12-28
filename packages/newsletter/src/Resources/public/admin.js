@@ -302,6 +302,7 @@ export function initEmailPreview(root = document) {
     const testStatus = panel.querySelector('[data-test-status]')
     const design = panel.querySelector('[data-preview-design]')
     const sender = panel.querySelector('[data-preview-sender]')
+    const replyTo = form.elements.namedItem('Campaign[replyTo]')
     let testing = false
     let timer
     let request
@@ -364,6 +365,7 @@ export function initEmailPreview(root = document) {
         if (design) design.textContent = result.design
         if (testButton) testButton.disabled = testing
         if (sender) sender.textContent = result.sender || ''
+        if (replyTo) replyTo.placeholder = result.inheritedReplyTo
         if (recipients && Number.isInteger(result.estimatedRecipients)) {
           recipients.textContent = recipients.dataset.template.replace('__count__', result.estimatedRecipients)
           recipients.hidden = false
@@ -372,6 +374,7 @@ export function initEmailPreview(root = document) {
         status.dataset.state = 'ready'
       } catch (error) {
         if (version !== revision || error.name === 'AbortError') return
+        if (replyTo) replyTo.placeholder = ''
         status.textContent = status.dataset.failed
         status.dataset.state = 'error'
         retry.hidden = false
@@ -398,6 +401,7 @@ export function initEmailPreview(root = document) {
       if (empty) {
         if (design) design.textContent = ''
         if (sender) sender.textContent = ''
+        if (replyTo) replyTo.placeholder = ''
         status.textContent = status.dataset.empty
         status.dataset.state = 'empty'
         retry.hidden = true

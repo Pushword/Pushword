@@ -171,6 +171,7 @@ newsletter:
       rateSeconds: "Cadenza (s/email)"
       rateSeconds.help: "Secondi tra due email. Lascia vuoto per usare la cadenza del pubblico."
       recipients: "Destinatari"
+      replyTo.help: "Lascia vuoto per usare l’indirizzo mostrato nel campo, quello del profilo mittente o del pubblico."
       scheduledAt: "Programmata per"
       scheduledAt.help: "Facoltativa. Questa data non autorizza l’invio. Dopo il salvataggio, usa Invia: una data futura programma l’invio; una data passata o vuota lo avvia subito."
       segment: "Segmento"

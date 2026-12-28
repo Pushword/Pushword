@@ -97,6 +97,9 @@
             {% if field.value is not null %}
               <div><dt>{{ field.label|trans }}</dt><dd>{{ include(field.templatePath, {field: field, entity: entity}, with_context: false) }}</dd></div>
             {% endif %}
+            {% if property == 'senderProfile' and reply_to %}
+              <div data-campaign-reply-to><dt>{{ 'newsletter.audience.field.replyTo'|trans }}</dt><dd>{{ reply_to }}</dd></div>
+            {% endif %}
           {% endfor %}
         </dl>
         {% if campaign.isDraft or campaign.isScheduled %}

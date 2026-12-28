@@ -183,6 +183,7 @@ newsletter:
       rateSeconds: Cadence (s/mail)
       rateSeconds.help: Seconds between two mails. Leave empty to use the audience cadence.
       recipients: Recipients
+      replyTo.help: Leave empty to use the address shown in the field, from the sender profile or the audience.
       scheduledAt: Scheduled for
       scheduledAt.help: "Optional. This date does not authorize sending. After saving, use Send: a future date schedules delivery; a past or empty date starts it now."
       segment: Segment

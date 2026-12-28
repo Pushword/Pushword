@@ -1830,6 +1830,15 @@ default. An explicit empty signature removes it. The API accepts the configured
 id in `senderProfile`, never arbitrary From fields. Removing a selected profile
 blocks a draft or scheduled campaign until another identity is selected.
 
+### Reply-To of one campaign
+
+**Reply-to**, below the sender profile, sets where answers to this campaign go.
+Left empty, the field shows the address in effect: the sender profile's, else the
+audience's, else the From address. Test sends and delivery use the same address,
+and duplicating a campaign keeps it. The API reads and writes it as `replyTo`;
+`null` returns to the inherited address. It is locked once delivery is authorized,
+including while a campaign is paused.
+
 ## Reusable email blocks
 
 **Newsletter → Reusable blocks** stores named groups of text, images, links,

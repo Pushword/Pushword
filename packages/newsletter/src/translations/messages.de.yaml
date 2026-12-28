@@ -171,6 +171,7 @@ newsletter:
       rateSeconds: "Takt (s/E-Mail)"
       rateSeconds.help: "Sekunden zwischen zwei E-Mails. Leer lassen, um den Takt der Zielgruppe zu verwenden."
       recipients: "Empfänger"
+      replyTo.help: "Leer lassen, um die im Feld angezeigte Adresse des Absenderprofils oder der Zielgruppe zu verwenden."
       scheduledAt: "Geplant für"
       scheduledAt.help: "Optional. Das Datum gibt keinen Versand frei. Nach dem Speichern auf Senden klicken: Ein zukünftiges Datum plant den Versand, ein vergangenes oder leeres Datum startet ihn sofort."
       segment: "Segment"

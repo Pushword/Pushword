@@ -316,7 +316,7 @@ final class CampaignApiController extends AbstractApiController
             }
 
             try {
-                $this->mailer->sendTest($audience, $content['subject'], $content['bodyMarkdown'], $content['preheader'], $address, UtmTag::forCampaign($campaign), $locale, $campaign->isTransactional(), $campaign->emailLayout, $this->senderProfiles->resolve($campaign));
+                $this->mailer->sendTest($audience, $content['subject'], $content['bodyMarkdown'], $content['preheader'], $address, UtmTag::forCampaign($campaign), $locale, $campaign->isTransactional(), $campaign->emailLayout, $this->senderProfiles->resolve($campaign), $campaign->replyTo);
                 $sent[] = $address;
             } catch (Throwable $throwable) {
                 $failed[] = $address.' ('.$throwable->getMessage().')';
@@ -411,6 +411,14 @@ final class CampaignApiController extends AbstractApiController
             }
 
             $campaign->senderProfile = \is_string($profile) ? $profile : null;
+        }
+
+        if (\array_key_exists('replyTo', $data)) {
+            if (null !== $data['replyTo'] && ! \is_string($data['replyTo'])) {
+                return $this->badRequest('Invalid replyTo');
+            }
+
+            $campaign->replyTo = $data['replyTo'];
         }
 
         if (\array_key_exists('emailLayout', $data)) {
@@ -538,6 +546,7 @@ final class CampaignApiController extends AbstractApiController
             'subject' => $campaign->subject,
             'emailLayout' => $campaign->emailLayout,
             'senderProfile' => $campaign->senderProfile,
+            'replyTo' => $campaign->replyTo,
             'workingTitle' => $campaign->workingTitle,
             'internalNotes' => $campaign->internalNotes,
             'editorialStage' => $campaign->editorialStage->value,
@@ -682,6 +691,7 @@ final class CampaignApiController extends AbstractApiController
                             'revision' => ['type' => 'string', 'readOnly' => true, 'description' => 'Opaque ETag value'],
                             'audience' => ['type' => 'string', 'nullable' => true],
                             'senderProfile' => ['type' => 'string', 'nullable' => true, 'description' => 'Configured sender profile id, or null to inherit the audience'],
+                            'replyTo' => ['type' => 'string', 'format' => 'email', 'nullable' => true, 'description' => 'Reply-To address of this campaign, or null to inherit the sender profile, then the audience'],
                             'scheduledAt' => ['type' => 'string', 'format' => 'date-time', 'nullable' => true, 'description' => 'Planned date until Send explicitly authorizes delivery'],
                             'subject' => ['type' => 'string'],
                             'emailLayout' => ['type' => 'string', 'nullable' => true, 'description' => 'Simple, framed, personal or a configured twig: layout. Null inherits the audience design.'],

@@ -141,7 +141,7 @@ final readonly class NewsletterMailer
      * the way its readers will receive it — the chassis around the body is
      * translated in it too. Empty means the audience host's own language.
      */
-    public function sendTest(Audience $audience, string $subject, string $bodyMarkdown, ?string $preheader, string $address, ?UtmTag $utmTag, string $locale = '', bool $transactional = false, ?string $emailLayout = null, ?SendContext $sendContext = null): void
+    public function sendTest(Audience $audience, string $subject, string $bodyMarkdown, ?string $preheader, string $address, ?UtmTag $utmTag, string $locale = '', bool $transactional = false, ?string $emailLayout = null, ?SendContext $sendContext = null, ?string $replyTo = null): void
     {
         $contact = new Contact($audience, $address);
         $contact->name = 'Test';
@@ -155,7 +155,7 @@ final readonly class NewsletterMailer
             ? null
             : $this->linkGenerator->base($audience).'/';
 
-        $email = $this->baseEmail($audience, $contact, $sendContext)
+        $email = $this->baseEmail($audience, $contact, $sendContext, $replyTo)
             ->subject('[TEST] '.$this->renderer->subject($subject, $contact))
             ->text($this->renderer->text($audience, $contact, $bodyMarkdown, $unsubscribeUrl, sendContext: $sendContext, emailLayout: $emailLayout))
             ->html($this->renderer->html($audience, $contact, $subject, $bodyMarkdown, $preheader, $unsubscribeUrl, $utmTag, sendContext: $sendContext, emailLayout: $emailLayout));
@@ -217,7 +217,7 @@ final readonly class NewsletterMailer
             ? null
             : $this->linkGenerator->unsubscribeUrl($contact, $sendContext?->mainHost, $sendContext?->systemLinkBaseUrl, $message->reference);
 
-        $email = $this->baseEmail($audience, $contact, $sendContext)
+        $email = $this->baseEmail($audience, $contact, $sendContext, $trackedMail instanceof Campaign ? $trackedMail->replyTo : null)
             ->subject($this->renderer->subject($subject, $contact))
             ->text($this->renderer->text($audience, $contact, $bodyMarkdown, $unsubscribeUrl, $sendContext, $emailLayout, $locale))
             ->html($this->renderer->html($audience, $contact, $subject, $bodyMarkdown, $preheader, $unsubscribeUrl, $utmTag, $trackedMail, $sendContext, $locale, $untrackedUrls, $emailLayout, $message->reference));
@@ -259,7 +259,7 @@ final readonly class NewsletterMailer
             : true === $mail->automation?->isTransactional();
     }
 
-    private function baseEmail(Audience $audience, Contact $contact, ?SendContext $sendContext = null): Email
+    private function baseEmail(Audience $audience, Contact $contact, ?SendContext $sendContext = null, ?string $replyTo = null): Email
     {
         // Whoever got here already asked `isMailable()`; saying which contact
         // slipped through beats a TypeError on a null address.
@@ -278,7 +278,7 @@ final readonly class NewsletterMailer
             $this->bounceSignature->messageId($to, $sendContext->fromEmail ?? $audience->fromEmail),
         );
 
-        $replyTo = $sendContext instanceof SendContext ? $sendContext->replyTo : $audience->replyTo;
+        $replyTo ??= $sendContext instanceof SendContext ? $sendContext->replyTo : $audience->replyTo;
         if (null !== $replyTo) {
             $email->replyTo($replyTo);
         }

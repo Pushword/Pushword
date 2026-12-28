@@ -183,6 +183,7 @@ newsletter:
       rateSeconds: Cadence (s/mail)
       rateSeconds.help: Secondes entre deux envois. Laisser vide pour utiliser la cadence de l'audience.
       recipients: Destinataires
+      replyTo.help: Laissez vide pour utiliser l’adresse indiquée dans le champ, celle du profil d’expéditeur ou de l’audience.
       scheduledAt: Programmée pour
       scheduledAt.help: "Facultatif. Cette date n’autorise aucun envoi. Après enregistrement, utilisez Envoyer : une date future programme l’envoi ; une date passée ou vide le démarre immédiatement."
       segment: Segment
