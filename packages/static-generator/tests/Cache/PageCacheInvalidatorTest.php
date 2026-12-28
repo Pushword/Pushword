@@ -6,8 +6,14 @@ namespace Pushword\StaticGenerator\Tests\Cache;
 
 use ArrayObject;
 use DateTime;
+use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Event\OnFlushEventArgs;
 use Doctrine\ORM\Event\PreUpdateEventArgs;
+use Doctrine\ORM\Mapping\ClassMetadata;
+use Doctrine\ORM\Mapping\ManyToManyOwningSideMapping;
+use Doctrine\ORM\PersistentCollection;
+use Doctrine\ORM\UnitOfWork;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -378,6 +384,92 @@ final class PageCacheInvalidatorTest extends TestCase
         self::assertSame(['localhost.dev', 'fr.host', 'localhost.dev', 'fr.host'], $bumped->getArrayCopy());
     }
 
+    // --- translations linked or unlinked: only the relation changes ---
+
+    /**
+     * @param list<bool> $before Whether each translation the page had is published
+     * @param list<bool> $after  The same, for those it has now
+     */
+    #[TestWith([[], [true]], 'linked')]
+    #[TestWith([[true], []], 'unlinked')]
+    #[TestWith([[false], []], 'unlinked while unpublished')]
+    #[TestWith([[], [false, true]], 'one of those linked is published')]
+    public function testChangingTheTranslationsRefreshesThePageAndBumpsItsHost(array $before, array $after): void
+    {
+        $page = $this->makePersistedPage('localhost.dev', published: true);
+        $invalidator = $this->makeInvalidator(host: 'localhost.dev', cacheMode: 'static');
+        $bumped = $this->recordBumps();
+        $this->fileManager->expects($this->once())->method('invalidate')->with($page, null);
+        $this->bus->expects($this->once())->method('dispatch')
+            ->willReturnCallback(static function (object $message) use ($bumped): Envelope {
+                self::assertCount(1, $bumped, 'A synchronous handler must stamp the page with the new epoch.');
+
+                return new Envelope($message);
+            });
+
+        $invalidator->onFlush($this->makeOnFlushArgs($page, $before, $after));
+        self::assertCount(0, $bumped, 'A failed flush must leave the epoch untouched.');
+
+        $invalidator->postFlush();
+        $invalidator->postFlush();
+
+        self::assertSame(['localhost.dev'], $bumped->getArrayCopy());
+    }
+
+    /**
+     * @param list<bool> $before
+     * @param list<bool> $after
+     */
+    #[TestWith([true, [], [false]], 'a draft is linked')]
+    #[TestWith([true, [], []], 'nothing changed in the end')]
+    #[TestWith([false, [], [true]], 'the page is a draft')]
+    #[TestWith([true, [], [true], 'childrenPages'], 'another relation')]
+    #[TestWith([true, [], [true], 'translations', false], 'the page is new')]
+    public function testALinkNoPageRendersIsIgnored(bool $published, array $before, array $after, string $field = 'translations', bool $stored = true): void
+    {
+        $page = $this->makePersistedPage('localhost.dev', $published);
+        if (! $stored) {
+            new ReflectionProperty(Page::class, 'id')->setValue($page, null);
+        }
+
+        $invalidator = $this->makeInvalidator(host: 'localhost.dev', cacheMode: 'static');
+        $this->bus->expects($this->never())->method('dispatch');
+        $this->renderEpoch->expects($this->never())->method('bump');
+
+        $invalidator->onFlush($this->makeOnFlushArgs($page, $before, $after, $field));
+        $invalidator->postFlush();
+    }
+
+    /** A flush schedules one collection per page concerned. */
+    public function testEveryPageOfTheFlushIsRefreshedAndTheirSharedHostBumpedOnce(): void
+    {
+        $invalidator = $this->makeInvalidator(host: 'localhost.dev', cacheMode: 'static');
+        $bumped = $this->recordBumps();
+        $this->fileManager->expects($this->exactly(2))->method('invalidate');
+        $this->bus->method('dispatch')->willReturnCallback(static fn (object $message): Envelope => new Envelope($message));
+
+        $invalidator->onFlush($this->makeOnFlushArgsFor(
+            // Skipped, without stopping at it.
+            [$this->makePersistedPage('localhost.dev', published: false), [], [true]],
+            [$this->makePersistedPage('localhost.dev', published: true), [], [true]],
+            [$this->makePersistedPage('localhost.dev', published: true), [], [true]],
+        ));
+        $invalidator->postFlush();
+
+        self::assertSame(['localhost.dev'], $bumped->getArrayCopy());
+    }
+
+    public function testResetForgetsTheTranslationsOfAFailedFlush(): void
+    {
+        $page = $this->makePersistedPage('localhost.dev', published: true);
+        $invalidator = $this->makeInvalidator(host: 'localhost.dev', cacheMode: 'none');
+        $this->renderEpoch->expects($this->never())->method('bump');
+
+        $invalidator->onFlush($this->makeOnFlushArgs($page, [], [true]));
+        $invalidator->reset();
+        $invalidator->postFlush();
+    }
+
     public function testSuppressedPersistBumpsWithoutDispatching(): void
     {
         // A bulk flat import mutes the per-page messages, but the epoch must
@@ -521,6 +613,46 @@ final class PageCacheInvalidatorTest extends TestCase
     private function makePreUpdateArgs(Page $page, array $changeSet): PreUpdateEventArgs
     {
         return new PreUpdateEventArgs($page, self::createStub(EntityManagerInterface::class), $changeSet);
+    }
+
+    /**
+     * A flush in which only the translations of the page change.
+     *
+     * @param list<bool> $before
+     * @param list<bool> $after
+     */
+    private function makeOnFlushArgs(Page $page, array $before, array $after, string $field = 'translations'): OnFlushEventArgs
+    {
+        return $this->makeOnFlushArgsFor([$page, $before, $after, $field]);
+    }
+
+    /** @param array{0: Page, 1: list<bool>, 2: list<bool>, 3?: string} ...$changes */
+    private function makeOnFlushArgsFor(array ...$changes): OnFlushEventArgs
+    {
+        $translation = fn (bool $published): Page => $this->makePersistedPage('fr.host', $published);
+        $em = self::createStub(EntityManagerInterface::class);
+        $collections = [];
+
+        foreach ($changes as $change) {
+            [$page, $before, $after] = $change;
+
+            /** @var PersistentCollection<int, Page> $translations */
+            $translations = new PersistentCollection($em, new ClassMetadata(Page::class), new ArrayCollection(array_map($translation, $before)));
+            $translations->setOwner($page, new ManyToManyOwningSideMapping($change[3] ?? 'translations', Page::class, Page::class));
+            $translations->takeSnapshot();
+            $translations->unwrap()->clear();
+            foreach ($after as $published) {
+                $translations->unwrap()->add($translation($published));
+            }
+
+            $collections[] = $translations;
+        }
+
+        $unitOfWork = self::createStub(UnitOfWork::class);
+        $unitOfWork->method('getScheduledCollectionUpdates')->willReturn($collections);
+        $em->method('getUnitOfWork')->willReturn($unitOfWork);
+
+        return new OnFlushEventArgs($em);
     }
 
     private function makeInvalidator(string $host, string $cacheMode): PageCacheInvalidator

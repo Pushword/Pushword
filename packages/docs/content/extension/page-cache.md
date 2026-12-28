@@ -63,7 +63,8 @@ page and never triggers a sweep.
 
 A create, a delete or an edit that can change `hreflang` links (slug, host, locale,
 publication date, robots, variant, redirection) also bumps the hosts of the page's
-translations.
+translations. Linking or unlinking translations refreshes each published page concerned
+and bumps its host.
 
 A bump queues one `HostCacheRefreshMessage` per affected cache-mode host,
 dispatched at `kernel.terminate` (after the response) with a 60s `DelayStamp` so

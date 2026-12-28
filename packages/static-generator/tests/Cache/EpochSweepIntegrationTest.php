@@ -35,6 +35,8 @@ final class EpochSweepIntegrationTest extends KernelTestCase
 {
     private const string HOST = 'localhost.dev';
 
+    private const string OTHER_HOST = 'admin-block-editor.test';
+
     private string $cacheDir = '';
 
     private ?Page $page = null;
@@ -211,24 +213,13 @@ final class EpochSweepIntegrationTest extends KernelTestCase
         $em = $this->getEm();
         $renderEpoch = self::getContainer()->get(RenderEpoch::class);
 
-        $this->page = new Page();
-        $this->page->host = self::HOST;
-        $this->page->slug = 'epoch-hreflang-page';
-        $this->page->locale = 'en';
-
-        $this->translation = new Page();
-        $this->translation->host = 'admin-block-editor.test';
-        $this->translation->slug = 'epoch-hreflang-translation';
-        $this->translation->locale = 'fr';
-        $this->page->addTranslation($this->translation);
-
-        $em->persist($this->page);
-        $em->persist($this->translation);
+        [$page, $translation] = $this->makePagesOnTwoHosts();
+        $page->addTranslation($translation);
         $em->flush();
 
         // Reloaded alone, so the flush has to load the translations by itself.
         $em->clear();
-        $translation = $em->find(Page::class, $this->translation->id);
+        $translation = $em->find(Page::class, $translation->id);
         self::assertInstanceOf(Page::class, $translation);
 
         $before = $renderEpoch->get(self::HOST);
@@ -236,6 +227,52 @@ final class EpochSweepIntegrationTest extends KernelTestCase
         $em->flush();
 
         self::assertNotSame($before, $renderEpoch->get(self::HOST));
+    }
+
+    /** Only the relation changes: Doctrine fires no update event for either page. */
+    public function testLinkingThenUnlinkingExistingPagesMovesTheEpochOfBothHosts(): void
+    {
+        $em = $this->getEm();
+        $renderEpoch = self::getContainer()->get(RenderEpoch::class);
+        $epochs = static fn (): array => [$renderEpoch->get(self::HOST), $renderEpoch->get(self::OTHER_HOST)];
+
+        [$page, $translation] = $this->makePagesOnTwoHosts();
+        $em->flush();
+        $before = $epochs();
+
+        $page->addTranslation($translation);
+        $em->flush();
+        $linked = $epochs();
+        self::assertNotSame($before[0], $linked[0]);
+        self::assertNotSame($before[1], $linked[1]);
+
+        $em->flush();
+        self::assertSame($linked, $epochs(), 'a flush that leaves the links alone must not bump');
+
+        $page->removeTranslation($translation);
+        $em->flush();
+        $unlinked = $epochs();
+        self::assertNotSame($linked[0], $unlinked[0]);
+        self::assertNotSame($linked[1], $unlinked[1]);
+    }
+
+    /** @return array{Page, Page} */
+    private function makePagesOnTwoHosts(): array
+    {
+        $this->page = new Page();
+        $this->page->host = self::HOST;
+        $this->page->slug = 'epoch-hreflang-page';
+        $this->page->locale = 'en';
+
+        $this->translation = new Page();
+        $this->translation->host = self::OTHER_HOST;
+        $this->translation->slug = 'epoch-hreflang-translation';
+        $this->translation->locale = 'fr';
+
+        $this->getEm()->persist($this->page);
+        $this->getEm()->persist($this->translation);
+
+        return [$this->page, $this->translation];
     }
 
     private function requirePageUpdatedAt(): DateTimeInterface

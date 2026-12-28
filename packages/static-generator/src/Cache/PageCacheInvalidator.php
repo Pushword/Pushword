@@ -7,6 +7,7 @@ namespace Pushword\StaticGenerator\Cache;
 use DateTimeInterface;
 use Doctrine\Bundle\DoctrineBundle\Attribute\AsDoctrineListener;
 use Doctrine\Bundle\DoctrineBundle\Attribute\AsEntityListener;
+use Doctrine\ORM\Event\OnFlushEventArgs;
 use Doctrine\ORM\Event\PreUpdateEventArgs;
 use Doctrine\ORM\Events;
 use Doctrine\ORM\PersistentCollection;
@@ -40,6 +41,7 @@ use Symfony\Contracts\Service\ResetInterface;
 #[AsEntityListener(event: Events::preUpdate, entity: Page::class)]
 #[AsEntityListener(event: Events::postUpdate, entity: Page::class)]
 #[AsEntityListener(event: Events::preRemove, entity: Page::class)]
+#[AsDoctrineListener(event: Events::onFlush)]
 #[AsDoctrineListener(event: Events::postFlush)]
 final class PageCacheInvalidator implements ResetInterface
 {
@@ -76,6 +78,9 @@ final class PageCacheInvalidator implements ResetInterface
 
     /** @var array<int, Page> */
     private array $previousPaths = [];
+
+    /** @var list<string> Hosts of the pages whose translations were linked or unlinked */
+    private array $pendingHosts = [];
 
     public function __construct(
         private readonly MessageBusInterface $bus,
@@ -145,12 +150,34 @@ final class PageCacheInvalidator implements ResetInterface
         }
     }
 
+    /**
+     * Linking or unlinking two existing pages changes their relation alone, for which
+     * Doctrine fires no entity event. Page keeps the relation symmetric: each page
+     * concerned has its own collection scheduled here.
+     */
+    public function onFlush(OnFlushEventArgs $onFlushEventArgs): void
+    {
+        foreach ($onFlushEventArgs->getObjectManager()->getUnitOfWork()->getScheduledCollectionUpdates() as $collection) {
+            $page = $collection->getOwner();
+            // postPersist() covers a new page and its translations.
+            if (! $page instanceof Page || null === $page->id || ! $page->isPublished()) {
+                continue;
+            }
+
+            if ('translations' === $collection->getMapping()->fieldName && $this->changesLanguageLinks($collection)) {
+                $this->queueRefresh($page);
+                $this->pendingHosts[] = $page->host;
+            }
+        }
+    }
+
     public function reset(): void
     {
         $this->pendingListingRelevant = [];
         $this->pendingRefreshes = [];
         $this->pendingRemovals = [];
         $this->previousPaths = [];
+        $this->pendingHosts = [];
     }
 
     public function postFlush(): void
@@ -159,8 +186,15 @@ final class PageCacheInvalidator implements ResetInterface
         // dispatch so both sync handlers and an idle async queue behave correctly.
         $pending = $this->pendingRefreshes;
         $removed = $this->pendingRemovals;
+        $hosts = $this->pendingHosts;
         $this->pendingRefreshes = [];
         $this->pendingRemovals = [];
+        $this->pendingHosts = [];
+
+        // Before the dispatch: a sync handler stamps the page with the current epoch.
+        foreach (array_unique($hosts) as $host) {
+            $this->renderEpoch->bump($host);
+        }
 
         foreach ($removed as $page) {
             $this->fileManager->delete($page);
@@ -232,6 +266,17 @@ final class PageCacheInvalidator implements ResetInterface
 
         return (\is_string($old) && PageRedirection::fromContent($old) instanceof PageRedirection)
             !== (\is_string($new) && PageRedirection::fromContent($new) instanceof PageRedirection);
+    }
+
+    /**
+     * Linking a draft shows nowhere: its publication will bump.
+     *
+     * @param PersistentCollection<array-key, object> $translations
+     */
+    private function changesLanguageLinks(PersistentCollection $translations): bool
+    {
+        return [] !== $translations->getDeleteDiff()
+            || array_any($translations->getInsertDiff(), static fn (mixed $page): bool => $page instanceof Page && $page->isPublished());
     }
 
     private function bumpEpochs(Page $page, bool $withTranslations): void
