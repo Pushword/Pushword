@@ -7,12 +7,16 @@ namespace Pushword\Flat\Tests\Command;
 use Override;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\TestWith;
+use Pushword\Core\Service\BackgroundProcessManager;
 use Pushword\Flat\Service\DeferredExportProcessor;
 use Pushword\Flat\Service\FlatLockManager;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\Process\Process;
 
 #[Group('integration')]
 final class ConsumePendingTest extends KernelTestCase
@@ -188,5 +192,75 @@ final class ConsumePendingTest extends KernelTestCase
         self::assertSame(0, $tester->getStatusCode());
         self::assertStringContainsString('localhost.dev left out, lock active. Locked by: manual | Reason: Migration', $tester->getDisplay());
         self::assertStringNotContainsString('admin-block-editor.test left out', $tester->getDisplay());
+    }
+
+    /** Cleared before the export another sync refuses, the flag took the saves with it. */
+    #[TestWith(['text', 'Export postponed: localhost.dev, admin-block-editor.test.'])]
+    #[TestWith(['agent', '"postponed_hosts":["localhost.dev","admin-block-editor.test"]'])]
+    public function testARunningSyncLeavesThePendingExportForLater(string $format, string $expected): void
+    {
+        $processor = self::getContainer()->get(DeferredExportProcessor::class);
+        new Filesystem()->dumpFile($processor->getPendingFlagPath(), (string) json_encode([
+            'entityTypes' => ['page'],
+            'hosts' => ['localhost.dev', 'admin-block-editor.test'],
+        ]));
+        $processManager = self::getContainer()->get(BackgroundProcessManager::class);
+        $pidFile = $processManager->getPidFilePath('flat-sync');
+        $otherSync = new Process(['sleep', '30']);
+        $otherSync->start();
+        $processManager->registerProcess($pidFile, 'sleep', $otherSync->getPid());
+
+        $tester = new CommandTester($this->application->find('pw:flat:sync'));
+
+        try {
+            $tester->execute(['--consume-pending' => true, '--format' => $format]);
+
+            self::assertSame(1, $tester->getStatusCode());
+            $pending = $processor->readPendingFlag();
+            self::assertSame(['localhost.dev', 'admin-block-editor.test'], $pending['hosts'] ?? null);
+            self::assertSame(['page'], $pending['entityTypes']);
+            self::assertStringContainsString($expected, $tester->getDisplay());
+        } finally {
+            $otherSync->stop(0);
+            $processManager->unregisterProcess($pidFile);
+            $processor->clearPendingFlag();
+        }
+    }
+
+    /** The site exported before the refusal is done: only the others wait. */
+    public function testAWebhookLockTakenDuringTheExportPostponesTheSitesLeft(): void
+    {
+        $processor = self::getContainer()->get(DeferredExportProcessor::class);
+        new Filesystem()->dumpFile($processor->getPendingFlagPath(), (string) json_encode([
+            'entityTypes' => ['page'],
+            'hosts' => ['localhost.dev', 'admin-block-editor.test'],
+        ]));
+        $lockManager = self::getContainer()->get(FlatLockManager::class);
+        $output = new class($lockManager) extends BufferedOutput {
+            public function __construct(private readonly FlatLockManager $lockManager)
+            {
+                parent::__construct();
+            }
+
+            #[Override]
+            protected function doWrite(string $message, bool $newline): void
+            {
+                parent::doWrite($message, $newline);
+                if (str_contains($message, 'Sync completed')) {
+                    $this->lockManager->acquireWebhookLock('admin-block-editor.test', 'Deploy');
+                }
+            }
+        };
+
+        try {
+            $status = $this->application->find('pw:flat:sync')
+                ->run(new ArrayInput(['--consume-pending' => true, '--format' => 'text']), $output);
+
+            self::assertSame(1, $status);
+            self::assertSame(['admin-block-editor.test'], $processor->readPendingFlag()['hosts'] ?? null);
+        } finally {
+            $lockManager->releaseLock('admin-block-editor.test');
+            $processor->clearPendingFlag();
+        }
     }
 }

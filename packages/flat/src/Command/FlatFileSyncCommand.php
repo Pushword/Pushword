@@ -305,11 +305,17 @@ final class FlatFileSyncCommand
         $this->silent = true;
 
         try {
-            foreach ($hostsToExport as $host) {
+            foreach ($hostsToExport as $exportedCount => $host) {
                 $result = $this->__invoke($input, $output, $host, force: true, entity: $entity, mode: 'export', format: $innerFormat);
                 if (Command::SUCCESS !== $result) {
+                    // Refused, by another sync running or a webhook lock taken meanwhile.
+                    $postponedHosts = \array_slice($hostsToExport, $exportedCount);
+                    $this->deferredExportProcessor->postpone($entityTypes, $postponedHosts);
+
                     if ($this->agentMode) {
-                        $this->writeAgentJson($output, ['tool' => 'pw:flat:sync', 'result' => 'failed', 'mode' => 'consume-pending', 'host' => $host]);
+                        $this->writeAgentJson($output, ['tool' => 'pw:flat:sync', 'result' => 'failed', 'mode' => 'consume-pending', 'host' => $host, 'postponed_hosts' => $postponedHosts]);
+                    } else {
+                        $output->writeln(\sprintf('<comment>Export postponed: %s.</comment>', implode(', ', $postponedHosts)));
                     }
 
                     return $result;

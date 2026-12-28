@@ -8,8 +8,10 @@ use PHPUnit\Framework\Attributes\Group;
 use Psr\Log\NullLogger;
 use Pushword\Admin\Menu\AdminMenuItemsEvent;
 use Pushword\Admin\Tests\AbstractAdminTestClass;
+use Pushword\Core\Site\SiteRegistry;
 use Pushword\Flat\EventSubscriber\GitStatusAdminMenuItemSubscriber;
 use Pushword\Flat\FlatFileContentDirFinder;
+use Pushword\Flat\Service\FlatLockManager;
 use Pushword\Flat\Service\GitAutoCommitter;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\Request;
@@ -45,7 +47,14 @@ final class GitStatusControllerTest extends AbstractAdminTestClass
     public function testTheMenuItemAsksForTheRoleOfItsScreen(): void
     {
         self::createClient();
-        $committer = new GitAutoCommitter(true, self::getContainer()->get(FlatFileContentDirFinder::class), new NullLogger(), sys_get_temp_dir());
+        $committer = new GitAutoCommitter(
+            true,
+            self::getContainer()->get(FlatFileContentDirFinder::class),
+            self::getContainer()->get(FlatLockManager::class),
+            self::getContainer()->get(SiteRegistry::class),
+            new NullLogger(),
+            sys_get_temp_dir(),
+        );
         $event = new AdminMenuItemsEvent();
         new GitStatusAdminMenuItemSubscriber($committer, self::getContainer()->get(RouterInterface::class))->onMenuItems($event);
 

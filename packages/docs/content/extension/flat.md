@@ -187,10 +187,16 @@ php bin/console pw:flat:sync --consume-pending
 ```
 
 The export of a site under a manual or webhook lock waits. The worker tries again until the lock
-ends; without a worker, the export goes with the next save or `--consume-pending`.
+ends; without a worker, the export goes with the next save or `--consume-pending`. The same goes
+for a `--consume-pending` refused because another sync is running: it fails, and the export waits.
 
 With `auto_git_commit: true`, each batched export is committed, pulled and pushed. The
 content directory (or its parent) must be a git repository.
+
+The commit takes every change of the repository except the files of the sites under a manual or
+webhook lock (and the global snippets, when it is the default site): they are committed once the
+lock has ended. Git cannot pull over a tracked file left modified this way. If the remote has moved
+meanwhile, the push fails and the commit goes with the next one.
 
 ### Editorial Lock System
 
