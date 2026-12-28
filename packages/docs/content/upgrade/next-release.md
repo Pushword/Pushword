@@ -1,5 +1,5 @@
 ---
-title: 'newsletter campaigns can set their own Reply-To and require a schema update; exporting a motion project with audio needs FFmpeg on the CMS host; OAuth logins require an email the provider has verified'
+title: 'newsletter campaigns can set their own Reply-To and require a schema update; exporting a motion project with audio needs FFmpeg on the CMS host; OAuth logins require an email the provider has verified; footer language links lead to the host of each translation'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 run: 'doctrine:schema:update --force'
@@ -54,3 +54,8 @@ See [No metadata leaves with an export](/extension/repurpose#no-metadata-leaves-
 A login is refused unless the provider confirms the email; `/login/oauth/{provider}`, which always answered with an error, works again.
 **Only sites with an OAuth client, or with their own copy of the start route or authenticator.**
 On Microsoft, set `tenant` to your directory ID and `default_end_point_version: '2.0'`; with `common`, add the `xms_edov` claim to the ID token. Port the check to a custom authenticator. See [Verified Emails](/authentication#oauth-verified-email).
+
+## Footer language links lead to the right host
+
+A translation served by another host was linked on the current one, a 404.
+**Sites that override `alternate_links.html.twig`:** link with `page(translation)` instead of `page(translation.realSlug)`.

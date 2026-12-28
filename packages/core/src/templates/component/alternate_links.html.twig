@@ -4,7 +4,7 @@
 <ul>
     {% for translation in translations %}
         <li>
-            <a href="{{ page(translation.realSlug) }}" title="{{ translation.title }} — {{ translation.locale|trans }}" lang="{{ translation.locale }}" hreflang="{{ translation.locale }}">
+            <a href="{{ page(translation) }}" title="{{ translation.title }} — {{ translation.locale|trans }}" lang="{{ translation.locale }}" hreflang="{{ translation.locale }}">
                 {{ translation.locale|trans }}
             </a>
         </li>

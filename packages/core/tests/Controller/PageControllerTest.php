@@ -553,6 +553,41 @@ final class PageControllerTest extends KernelTestCase
         self::assertStringContainsString('hreflang="fr" href="https://localhost.dev/hreflang-fr"', $url[1]);
     }
 
+    /** The switcher is read on the host of the page: a translation served elsewhere needs its own. */
+    public function testTheLanguageLinksLeadToTheHostOfEachTranslation(): void
+    {
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $em->beginTransaction();
+
+        try {
+            self::getContainer()->get(PageCacheSuppressor::class)->suppress(function () use ($em): void {
+                $source = $this->createFeedPage('switcher-source', 'Source');
+                $sameHost = $this->createFeedPage('switcher-fr', 'Same host');
+                $sameHost->locale = 'fr';
+                $otherHost = $this->createFeedPage('switcher-de', 'Other host');
+                $otherHost->locale = 'de';
+                $otherHost->host = 'admin-block-editor.test';
+
+                foreach ([$sameHost, $otherHost] as $translation) {
+                    $source->addTranslation($translation);
+                    $em->persist($translation);
+                }
+
+                $em->persist($source);
+                $em->flush();
+            });
+
+            $html = (string) $this->getPageController()->show(Request::create('/switcher-source'), 'switcher-source')->getContent();
+        } finally {
+            $em->rollback();
+        }
+
+        self::assertSame(
+            ['/switcher-fr', 'https://admin-block-editor.test/switcher-de'],
+            new Crawler($html)->filter('footer a[hreflang]')->extract(['href']),
+        );
+    }
+
     /** Not even the self-reference is left in the sitemap: it would be a cluster of one. */
     public function testSitemapHasNoHreflangWhenNoTranslationIsIndexable(): void
     {
