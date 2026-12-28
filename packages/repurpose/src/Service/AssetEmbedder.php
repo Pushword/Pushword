@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pushword\Repurpose\Service;
 
 use Intervention\Image\Colors\Profile;
+use Intervention\Image\Exceptions\ModifierException;
 use Intervention\Image\Format;
 use Pushword\Core\Image\ImageCacheGenerator;
 use Pushword\Core\Image\ImageReader;
@@ -108,7 +109,13 @@ final readonly class AssetEmbedder
         $image = $this->imageReader->read($imagePath);
         // gd neither reads nor writes profiles.
         if (! $isGd) {
-            $image->setProfile(Profile::fromPath(self::SRGB_PROFILE));
+            try {
+                $image->setProfile(Profile::fromPath(self::SRGB_PROFILE));
+            } catch (ModifierException) {
+                // Imagick refuses to convert from a damaged profile, or from one made for
+                // other pixels. Viewers ignore such a profile, so the colours stay as they are.
+                $image->removeProfile();
+            }
         }
 
         return $image->encodeUsingFormat(Format::WEBP, quality: self::REDRAW_QUALITY)->toString();

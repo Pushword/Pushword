@@ -56,23 +56,28 @@ final class AssetEmbedderTest extends TestCase
         self::assertSame('', $this->embed(''));
     }
 
-    /** @return iterable<string, array{string, string}> */
+    /** @return iterable<string, array{string, string, string}> */
     public static function pictures(): iterable
     {
         $exif = PictureFixture::exif();
-        yield 'jpeg' => [PictureFixture::jpeg([0xE1 => "Exif\0\0".$exif]), 'image/jpeg'];
-        yield 'png' => [PictureFixture::png(['eXIf' => $exif]), 'image/png'];
-        yield 'webp' => [PictureFixture::webp(['EXIF' => $exif]), 'image/webp'];
-        yield 'damaged profile, redrawn' => [PictureFixture::jpeg([0xE2 => "ICC_PROFILE\0\x01\x01".PictureFixture::SECRET]), 'image/webp'];
-        yield 'gif, redrawn' => [PictureFixture::raw('gif'), 'image/webp'];
-        yield 'photo to rotate, redrawn' => [PictureFixture::jpeg([0xE1 => "Exif\0\0".PictureFixture::exif(6)]), 'image/webp'];
+        $profile = "ICC_PROFILE\0\x01\x01";
+        // The site picks its driver, and each one has its own opinion of a bad file.
+        foreach (self::drivers() as $name => [$driver]) {
+            yield $name.', jpeg' => [PictureFixture::jpeg([0xE1 => "Exif\0\0".$exif]), 'image/jpeg', $driver];
+            yield $name.', png' => [PictureFixture::png(['eXIf' => $exif]), 'image/png', $driver];
+            yield $name.', webp' => [PictureFixture::webp(['EXIF' => $exif]), 'image/webp', $driver];
+            yield $name.', damaged profile, redrawn' => [PictureFixture::jpeg([0xE2 => $profile.PictureFixture::SECRET]), 'image/webp', $driver];
+            yield $name.', CMYK profile on RGB pixels, redrawn' => [PictureFixture::jpeg([0xE2 => $profile.str_replace('RGB XYZ', 'CMYKXYZ', PictureFixture::wideGamutProfile())]), 'image/webp', $driver];
+            yield $name.', gif, redrawn' => [PictureFixture::raw('gif'), 'image/webp', $driver];
+            yield $name.', photo to rotate, redrawn' => [PictureFixture::jpeg([0xE1 => "Exif\0\0".PictureFixture::exif(6)]), 'image/webp', $driver];
+        }
     }
 
     #[DataProvider('pictures')]
-    public function testAPictureIsEmbeddedWithoutItsMetadata(string $picture, string $mime): void
+    public function testAPictureIsEmbeddedWithoutItsMetadata(string $picture, string $mime, string $driver): void
     {
         // The file has no extension: the bytes alone decide the mime.
-        $embedded = $this->embed($picture, $uri);
+        $embedded = $this->embed($picture, $uri, $this->embedder(driver: $driver));
 
         self::assertStringStartsWith('data:'.$mime.';base64,', (string) $uri);
         self::assertStringNotContainsString(PictureFixture::SECRET, $embedded);
@@ -130,6 +135,7 @@ final class AssetEmbedderTest extends TestCase
     /** @return iterable<string, array{string}> */
     public static function drivers(): iterable
     {
+        yield 'auto' => ['auto'];
         yield 'gd' => ['gd'];
         if (\extension_loaded('imagick')) {
             yield 'imagick' => ['imagick'];
