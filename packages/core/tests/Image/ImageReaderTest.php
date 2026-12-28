@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Pushword\Core\Tests\Image;
 
+use Exception;
 use Intervention\Image\Drivers\Vips\Driver;
+use Intervention\Image\Exceptions\DecoderException;
 use PHPUnit\Framework\Attributes\Group;
 use Pushword\Core\Image\ImageReader;
 use Pushword\Core\Service\MediaStorageAdapter;
@@ -85,6 +87,23 @@ final class ImageReaderTest extends KernelTestCase
         $image = $reader->read(__DIR__.'/../Service/blank.jpg');
         self::assertSame(1, $image->width());
         self::assertSame(1, $image->height());
+    }
+
+    public function testReadUnreadableImageKeepsTheDecoderExceptionAsPrevious(): void
+    {
+        $reader = new ImageReader($this->createMediaStorageAdapter(), 'gd');
+        $path = (string) tempnam(sys_get_temp_dir(), 'pw-not-an-image');
+        file_put_contents($path, 'not an image');
+
+        try {
+            $reader->read($path);
+            self::fail('Reading a non-image file must throw');
+        } catch (Exception $e) {
+            self::assertSame('gd cannot read image `'.$path.'`', $e->getMessage());
+            self::assertInstanceOf(DecoderException::class, $e->getPrevious());
+        } finally {
+            unlink($path);
+        }
     }
 
     /**

@@ -109,8 +109,8 @@ final class ImageReader
 
         try {
             $image = $this->interventionManager()->decode($path);
-        } catch (Exception) {
-            throw new Exception($this->driver()[0].' cannot read image `'.$path.'`');
+        } catch (Exception $e) {
+            throw new Exception($this->driver()[0].' cannot read image `'.$path.'`', previous: $e);
         }
 
         // Vips loads images in sequential mode by default which causes
