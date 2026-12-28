@@ -22,7 +22,7 @@ The feature ships through **two channels**, and `composer update` only moves one
 | Channel | Carries | Updated by |
 | ------- | ------- | ---------- |
 | `pushword/core` (Composer) | the `@view-transition` opt-in in `base.html.twig` | `composer update` |
-| `@pushword/js-helper` (npm / `github:`) | `view-transition-name` + the keyframes in `utility.css` | `yarn upgrade @pushword/js-helper` |
+| `@pushword/js-helper` (`github:`) | `view-transition-name` + the keyframes in `utility.css` | `yarn upgrade @pushword/js-helper` |
 
 With only the Composer half you get the plain cross-fade — no pinned navbar, no content
 slide. `yarn install` does **not** fix it: a `github:` dependency is pinned to a commit in

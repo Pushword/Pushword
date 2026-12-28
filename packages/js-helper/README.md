@@ -1,13 +1,12 @@
 # Pushword JS Helper
 
-Front-end **JavaScript helpers** for Pushword themes — live forms, lightbox, client-side search, scroll enhancers and more. Published as `@pushword/js-helper` on npm.
+Front-end **JavaScript helpers** for Pushword themes — live forms, lightbox, client-side search, scroll enhancers and more. Installed from GitHub as `@pushword/js-helper`.
 
 [![Latest Version](https://img.shields.io/github/tag/pushword/pushword.svg?style=flat&label=release)](https://github.com/Pushword/Pushword/tags)
 [![Software License](https://img.shields.io/badge/license-MIT-brightgreen.svg?style=flat)](LICENSE)
 [![GitHub Tests Action Status](https://img.shields.io/github/actions/workflow/status/Pushword/Pushword/run-tests.yml?branch=main)](https://github.com/Pushword/Pushword/actions)
 
 [![Code Coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FPushword%2FPushword%2Fbadges%2Fcoverage.json)](https://github.com/Pushword/Pushword/actions/workflows/run-tests.yml)
-[![Total Downloads](https://img.shields.io/npm/dt/@pushword/js-helper.svg?style=flat)](https://www.npmjs.com/package/@pushword/js-helper)
 
 ## Features
 
@@ -17,13 +16,15 @@ Front-end **JavaScript helpers** for Pushword themes — live forms, lightbox, c
   pure CSS: `.clickable` in `src/clickable.css` (imported by `app.css`, importable
   on its own) stretches the inner link over the box — the one marked
   `.clickable-link` when the box holds several.
-- Ships as the npm package **`@pushword/js-helper`**.
 
 ## Installation
 
 ```shell
-yarn add @pushword/js-helper
+yarn add @pushword/js-helper@github:Pushword/js-helper
 ```
+
+The package is no longer published on npm, where the last version is outdated. The lockfile pins a
+commit: run `yarn upgrade @pushword/js-helper` to get a newer one.
 
 ## Documentation
 
