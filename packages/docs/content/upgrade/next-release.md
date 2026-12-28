@@ -1,5 +1,5 @@
 ---
-title: 'newsletter campaigns can set their own Reply-To and require a schema update; exporting a motion project with audio needs FFmpeg on the CMS host; OAuth logins require an email the provider has verified; footer language links lead to the host of each translation'
+title: 'newsletter campaigns can set their own Reply-To and require a schema update; exporting a motion project with audio needs FFmpeg on the CMS host; OAuth logins require an email the provider has verified; footer language links lead to the host of each translation; the Rust Markdown worker needs a rebuild'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 run: 'doctrine:schema:update --force'
@@ -59,3 +59,8 @@ On Microsoft, set `tenant` to your directory ID and `default_end_point_version: 
 
 A translation served by another host was linked on the current one, a 404.
 **Sites that override `alternate_links.html.twig`:** link with `page(translation)` instead of `page(translation.realSlug)`.
+
+## Rust Markdown worker
+
+Code spans that follow an unclosed run of backticks render as PHP renders them.
+**Sites using `pushword.native_markdown_renderer`:** rebuild and deploy `pushword-content-analyzer` with this release; an older worker still prints them as text.

@@ -224,6 +224,13 @@
         "php": "<pre><code class=\"language-php\">echo 1;\n</code></pre>\n"
     },
     {
+        "name": "code_spans_after_unclosed_backticks",
+        "markdown": "Type ``` to start a block, then `x` or `a*b*c`.",
+        "pre_class": "",
+        "compatible": true,
+        "php": "<p>Type ``` to start a block, then <code>x</code> or <code>a*b*c</code>.</p>\n"
+    },
+    {
         "name": "link_in_link_text",
         "markdown": "[[a](b)[x]](c)",
         "pre_class": "",

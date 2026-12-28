@@ -41,7 +41,7 @@ class MarkdownParser implements ResetInterface
      */
     private const int CACHE_VERSION = 53;
 
-    private const int NATIVE_CACHE_VERSION = 5;
+    private const int NATIVE_CACHE_VERSION = 6;
 
     private readonly Date $dateFilter;
 
