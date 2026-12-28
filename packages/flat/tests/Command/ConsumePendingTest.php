@@ -10,6 +10,7 @@ use PHPUnit\Framework\Attributes\TestWith;
 use Pushword\Core\Service\BackgroundProcessManager;
 use Pushword\Flat\Service\DeferredExportProcessor;
 use Pushword\Flat\Service\FlatLockManager;
+use Pushword\Flat\Tests\OwnVarDirTrait;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Input\ArrayInput;
@@ -21,13 +22,22 @@ use Symfony\Component\Process\Process;
 #[Group('integration')]
 final class ConsumePendingTest extends KernelTestCase
 {
+    use OwnVarDirTrait;
+
     private Application $application;
 
     #[Override]
     protected function setUp(): void
     {
+        $this->useOwnVarDir();
         $kernel = self::bootKernel();
         $this->application = new Application($kernel);
+    }
+
+    protected function tearDown(): void
+    {
+        parent::tearDown();
+        $this->restoreSharedVarDir();
     }
 
     public function testConsumePendingWithNoFlagDoesNothing(): void

@@ -77,6 +77,10 @@ One line each; the post-mortems and already-walked dead ends are in
 - `Flat\Tests\Command\ConsumePendingTest` — was a worker-shared
   `var/flat-sync/export-pending.json`; check first whether a new service reintroduced a
   hardcoded `%kernel.project_dir%/var`.
+- `Flat\Tests\Messenger\ConsumePendingExportHandlerTest` finding an extra `media` in the
+  pending flag — was a detached `pw:image:cache` of an earlier test, writing it as it
+  ended. It and `ConsumePendingTest` have a var dir of their own now (`OwnVarDirTrait`);
+  another test reading that flag back needs it too.
 - `StaticGeneratorTest::testParallelGeneration*` ending `SQLSTATE[HY000]: General error:
   26 file is not a database` — the failing connection is Loupe's per-worker search
   index, not the dev-app DB; the cascade amplifier is fixed.

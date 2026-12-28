@@ -12,12 +12,15 @@ use Pushword\Flat\Messenger\ConsumePendingExportHandler;
 use Pushword\Flat\Messenger\ConsumePendingExportMessage;
 use Pushword\Flat\Service\DeferredExportProcessor;
 use Pushword\Flat\Service\FlatLockManager;
+use Pushword\Flat\Tests\OwnVarDirTrait;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Filesystem\Filesystem;
 
 #[Group('integration')]
 final class ConsumePendingExportHandlerTest extends KernelTestCase
 {
+    use OwnVarDirTrait;
+
     private const string LOCKED_HOST = 'localhost.dev';
 
     private const string FREE_HOST = 'admin-block-editor.test';
@@ -27,20 +30,17 @@ final class ConsumePendingExportHandlerTest extends KernelTestCase
     #[Override]
     protected function setUp(): void
     {
+        $this->useOwnVarDir();
         self::bootKernel();
         $this->filesystem = new Filesystem();
-        // What an earlier test left behind is not the matter here.
-        $this->processor()->clearPendingFlag();
-        $this->releaseLocks();
     }
 
     protected function tearDown(): void
     {
-        $this->releaseLocks();
-        $this->processor()->clearPendingFlag();
         $this->filesystem->remove([$this->draftOf(self::LOCKED_HOST), $this->draftOf(self::FREE_HOST)]);
 
         parent::tearDown();
+        $this->restoreSharedVarDir();
     }
 
     /** The export is forced and deletes the files no page stands for: those being written, first of all. */
@@ -118,12 +118,5 @@ final class ConsumePendingExportHandlerTest extends KernelTestCase
     private function lockManager(): FlatLockManager
     {
         return self::getContainer()->get(FlatLockManager::class);
-    }
-
-    private function releaseLocks(): void
-    {
-        foreach ([null, self::LOCKED_HOST, self::FREE_HOST] as $host) {
-            $this->lockManager()->releaseLock($host);
-        }
     }
 }
