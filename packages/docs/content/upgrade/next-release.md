@@ -1,5 +1,5 @@
 ---
-title: 'hreflang links only name indexable translations'
+title: 'hreflang links only name indexable translations; `{class="0"}` keeps its class, and the Rust Markdown worker needs a rebuild to match'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -44,3 +44,8 @@ a redirection or a variant; the footer language links leave out one that is not 
 **Sites that override `page_default.html.twig`, `sitemap.xml.twig` or `alternate_links.html.twig`:**
 loop over `page.translations|indexable_pages` for `hreflang`, and add
 `|filter(translation => translation.isPublished)` to visible language links.
+
+## CommonMark 2.12: `{class="0"}` keeps its class
+
+`league/commonmark` 2.12 is now required. It renders the class name `0` instead of dropping it. Cached Markdown is rendered again on its own.
+**Sites using `pushword.native_markdown_renderer`:** rebuild and deploy `pushword-content-analyzer` with this release; an older worker still drops that class.

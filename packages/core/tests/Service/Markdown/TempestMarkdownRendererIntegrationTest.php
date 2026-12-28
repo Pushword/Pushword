@@ -204,7 +204,7 @@ final class TempestMarkdownRendererIntegrationTest extends KernelTestCase
         yield 'obfuscated angle links with attributes in a list' => ["- #[Séjour du 1er mai](<https://example.com/form?debut=2025—05—01&hebergement=Dortoir(s)>){target=\"\\_blank\" class=\"0\"}\n- #[Séjour du 29 mai](<https://example.com/form?debut=2025—05—29>){target=\"\\_blank\"}"];
         yield 'bold line ending with a multi-attribute link' => ["David Padaré, diététicien\n**- Accéder à son site : [nuteoconsult.com](http://www.nuteoconsult.com/){rel=\"encrypt\" target=\"\\_blank\" class=\"0\"}**"];
         yield 'link attributes inside parentheses in a list' => ["- Téléphone : <span data-rot=\"gry:0767036696\">07&nbsp;67</span>\n- Adresse : Forest-Saint-Julien ([voir la carte](https://maps.app.goo.gl/x){rel=\"encrypt\" class=\"0\"})"];
-        yield 'class zero is dropped' => ['Un [week-end à cheval](/week-end){class="0"} comme de Lyon.'];
+        yield 'class zero is kept' => ['Un [week-end à cheval](/week-end){class="0"} comme de Lyon.'];
         yield 'empty link followed by attributes' => ['[](/trail-blanc){class="0"}Le tapis est salutaire.'];
         yield 'table row without its closing pipe' => ["| Outil | Pour qui ? |\n| --- | --- |\n| [HaloScan](https://www.haloscan.com/) |  Plus de fonctions\n|  [Oseox](https://tool.oseox.fr) | Surveiller le site |"];
         yield 'ordered list with star children' => ["1. Accueil\n2. Randonnée :\n   * Relais des élèves\n   * Pauses pédagogiques\n3. Bilan"];

@@ -804,8 +804,8 @@ final readonly class TempestParsedMarkdownRenderer
     }
 
     /**
-     * Reads a `{…}` block after a link the way CommonMark's attributes extension does,
-     * so `class="0"` vanishes there too. Null when CommonMark would leave it as text.
+     * Reads a `{…}` block after a link the way CommonMark's attributes extension does.
+     * Null when CommonMark would leave it as text.
      *
      * @return array<string, string>|null
      */

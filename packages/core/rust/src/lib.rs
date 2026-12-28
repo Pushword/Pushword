@@ -522,15 +522,8 @@ fn set_attribute(attrs: &mut Vec<(String, String)>, name: &str, value: &str) {
     }
 }
 
-fn add_classes(attrs: &mut Vec<(String, String)>, value: &str, preserve_invalid_classes: bool) {
-    let valid = value.split_whitespace().filter(|class| {
-        preserve_invalid_classes
-            || class
-                .strip_prefix('-')
-                .unwrap_or(class)
-                .starts_with(|first: char| first == '_' || first.is_ascii_alphabetic())
-    });
-    for class in valid {
+fn add_classes(attrs: &mut Vec<(String, String)>, value: &str) {
+    for class in value.split_whitespace() {
         if let Some((_, classes)) = attrs.iter_mut().find(|(key, _)| key == "class") {
             classes.push(' ');
             classes.push_str(class);
@@ -540,10 +533,7 @@ fn add_classes(attrs: &mut Vec<(String, String)>, value: &str, preserve_invalid_
     }
 }
 
-fn parse_link_attributes(
-    input: &str,
-    preserve_invalid_classes: bool,
-) -> Option<(Vec<(String, String)>, usize)> {
+fn parse_link_attributes(input: &str) -> Option<(Vec<(String, String)>, usize)> {
     if !input.starts_with('{') {
         return None;
     }
@@ -583,7 +573,7 @@ fn parse_link_attributes(
                 if !class.starts_with(|first: char| first == '_' || first.is_ascii_alphabetic()) {
                     return None;
                 }
-                add_classes(&mut attributes, name, preserve_invalid_classes);
+                add_classes(&mut attributes, name);
             } else {
                 set_attribute(&mut attributes, "id", name);
             }
@@ -616,7 +606,7 @@ fn parse_link_attributes(
         };
         parsed_attribute = true;
         if name.eq_ignore_ascii_case("class") {
-            add_classes(&mut attributes, value, preserve_invalid_classes);
+            add_classes(&mut attributes, value);
         } else if !name.to_ascii_lowercase().starts_with("on") {
             set_attribute(&mut attributes, name, value);
         }
@@ -629,11 +619,7 @@ fn without_link_destination(mut attributes: Vec<(String, String)>) -> Vec<(Strin
     attributes
 }
 
-fn link_attributes(
-    node: Node<'_>,
-    settings: &RenderSettings<'_>,
-    preserve_invalid_classes: bool,
-) -> Vec<(String, String)> {
+fn link_attributes(node: Node<'_>, settings: &RenderSettings<'_>) -> Vec<(String, String)> {
     let ast = node.data();
     let fallback = attributes(ast.attrs.as_deref());
     let source = settings.source_span(ast.sourcepos);
@@ -641,8 +627,7 @@ fn link_attributes(
     if let Some(source) = source
         && source.ends_with('}')
         && let Some(start) = source.rfind('{')
-        && let Some((attrs, consumed)) =
-            parse_link_attributes(&source[start..], preserve_invalid_classes)
+        && let Some((attrs, consumed)) = parse_link_attributes(&source[start..])
         && consumed == source.len() - start
     {
         return without_link_destination(attrs);
@@ -650,7 +635,7 @@ fn link_attributes(
     if let Some(next) = node.next_sibling() {
         let mut ast = next.data_mut();
         if let NodeValue::Text(text) = &mut ast.value
-            && let Some((attrs, consumed)) = parse_link_attributes(text, preserve_invalid_classes)
+            && let Some((attrs, consumed)) = parse_link_attributes(text)
         {
             *text = Cow::Owned(text[consumed..].to_owned());
             return without_link_destination(attrs);
@@ -720,7 +705,7 @@ fn same_line_block_attributes(
     let NodeValue::Text(text) = &ast.value else {
         return None;
     };
-    let (attributes, consumed) = parse_link_attributes(text, false)?;
+    let (attributes, consumed) = parse_link_attributes(text)?;
     let following = &text[consumed..];
     if !following.starts_with([' ', '\t']) || !opens_with_literal_brace(first, settings) {
         return None;
@@ -773,7 +758,7 @@ fn apply_leading_block_attributes(paragraph: Node<'_>, settings: &RenderSettings
         let attributes = {
             let ast = first.data();
             match &ast.value {
-                NodeValue::Text(text) => parse_link_attributes(text, false)
+                NodeValue::Text(text) => parse_link_attributes(text)
                     .filter(|(_, consumed)| {
                         *consumed == text.len() && opens_with_literal_brace(first, settings)
                     })
@@ -828,7 +813,7 @@ fn apply_trailing_block_attributes(paragraph: Node<'_>, settings: &RenderSetting
         if let NodeValue::Text(text) = &ast.value {
             text.rfind(" {").and_then(|start| {
                 let marker = &text[start + 1..];
-                parse_link_attributes(marker, false)
+                parse_link_attributes(marker)
                     .filter(|(_, consumed)| {
                         *consumed == marker.len() && ends_with_literal(last, marker, settings)
                     })
@@ -864,7 +849,7 @@ fn apply_list_item_attributes(root: Node<'_>, settings: &RenderSettings<'_>) {
             let ast = first.data();
             match &ast.value {
                 NodeValue::Text(text) if opens_with_literal_brace(first, settings) => {
-                    parse_link_attributes(text, false)
+                    parse_link_attributes(text)
                 }
                 _ => None,
             }
@@ -914,10 +899,7 @@ fn obfuscated_link_attributes(
     node: Node<'_>,
     settings: &RenderSettings<'_>,
 ) -> Vec<(String, String)> {
-    let preserve_invalid_classes = settings
-        .source_span(node.data().sourcepos)
-        .is_none_or(|source| !source.contains("](<"));
-    let mut attrs = link_attributes(node, settings, preserve_invalid_classes);
+    let mut attrs = link_attributes(node, settings);
     for name in ["class", "id"] {
         if let Some(index) = attrs.iter().position(|(key, _)| key == name) {
             let attribute = attrs.remove(index);
@@ -1272,7 +1254,7 @@ fn render(
                 return Ok(ChildRendering::HTML);
             }
             if entering {
-                let mut attrs = link_attributes(node, context.user, false);
+                let mut attrs = link_attributes(node, context.user);
                 if !link.title.is_empty() {
                     attrs.retain(|(key, _)| key != "title");
                 }
