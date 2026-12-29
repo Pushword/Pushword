@@ -1,7 +1,6 @@
 ---
-title: 'each automation email can have its own design'
+title: ''
 publishedAt: '2099-01-01 00:00'
-run: doctrine:schema:update --force
 parentPage: upgrade
 ---
 
@@ -35,18 +34,3 @@ belongs in the feature doc, which you link to instead.
 
 Several changes land here between two tags: append to the file, do not replace it.
 -->
-
-**Concerns:** `pushword/admin`, `pushword/core`, `pushword/newsletter`
-
-## Each automation email can have its own design
-
-`newsletter_automation_step` gains an `emailLayout` column, so run
-`php bin/console doctrine:schema:update --force`. Existing emails keep the audience's
-design. An API client that resends `steps` must include `emailLayout` to keep a design
-picked in the admin.
-
-## Trigger sources have a name in the admin
-
-**Concerns sites with their own trigger sources.** Translate
-`newsletter.automation.source.<name>` to replace the technical name in the form, the
-list and the history. Without a translation, the technical name is still shown.
