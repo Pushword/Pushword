@@ -53,6 +53,7 @@ final readonly class BroadcastScheduler
             $campaign->audience = $audience;
             $campaign->subject = $this->renderer->renderSubject($step->subject, $occurrence->placeholders);
             $campaign->bodyMarkdown = $this->renderer->render($step->bodyMarkdown, $occurrence->placeholders);
+            $campaign->emailLayout = $step->emailLayout;
             $campaign->segment = $segment;
             $campaign->transactional = $automation->transactional;
             $campaign->automationStepId = $step->getUtmId();

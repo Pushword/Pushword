@@ -4,8 +4,13 @@
   gap: 0.25rem;
   margin-bottom: 0.5rem;
 }
-.pw-help-label > label {
+/* The form theme spaces a label from its field; here the group does. */
+.pw-help-label > label:not(.pw-help-button) {
   margin-bottom: 0;
+  padding-bottom: 0;
+}
+.ea-switch-check:has(> .pw-help-button) {
+  align-items: center;
 }
 .pw-help-heading {
   display: inline-flex;
@@ -27,6 +32,7 @@
   width: 1.75rem;
   height: 1.75rem;
   flex: 0 0 auto;
+  margin-block: -0.25rem;
   padding: 0.25rem;
   border: 0;
   border-radius: 50%;

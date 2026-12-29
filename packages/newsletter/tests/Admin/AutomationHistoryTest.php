@@ -156,6 +156,45 @@ final class AutomationHistoryTest extends AbstractNewsletterTestCase
         self::assertSelectorNotExists('#main form[method="post"]');
     }
 
+    public function testTheLayoutOfAnEmailIsComparedInWordsAndRestored(): void
+    {
+        $this->loginEditor();
+        $automation = $this->createAutomation($this->createAudience(), [['delay' => 10, 'subject' => 'First']]);
+        $step = $automation->getStep(0);
+        self::assertNotNull($step);
+        foreach (['framed', 'twig:removed'] as $layout) {
+            $step->emailLayout = $layout;
+            $this->entityManager->flush();
+        }
+
+        self::assertSame(3, $automation->version);
+        $history = '/admin/newsletter/automation/'.$automation->id.'/history';
+        $row = '#main th[scope="row"]:contains("Email 1 · Design")';
+        $this->client->request(Request::METHOD_GET, $history.'?version=1&compare=2');
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextSame($row.' + td', 'Version 1 Use the audience design');
+        self::assertSelectorTextSame($row.' + td + td', 'Version 2 With a frame');
+        // A preset the site has since removed must not take the history down with it.
+        $this->client->request(Request::METHOD_GET, $history.'?version=2');
+        self::assertSelectorTextSame($row.' + td + td', 'Current version twig:removed');
+        $this->client->submitForm('Restore version 2');
+        self::assertResponseRedirects();
+        self::assertSame('framed', $this->reload($automation)->getStep(0)?->emailLayout);
+
+        // Saved before emails had a layout of their own.
+        $revisions = $this->entityManager->getRepository(AutomationRevision::class);
+        $current = $this->reload($automation);
+        $steps = $revisions->findFor($current, 1)->steps ?? [];
+        unset($steps[0]['emailLayout']);
+        $this->entityManager->getConnection()->update('newsletter_automation_revision', ['steps' => json_encode($steps, \JSON_THROW_ON_ERROR)], ['automation_id' => $current->id, 'version' => 1]);
+        $this->entityManager->clear();
+        $this->client->request(Request::METHOD_GET, $history.'?version=1');
+        self::assertSelectorTextSame($row.' + td', 'Version 1 Use the audience design');
+        $this->client->submitForm('Restore version 1');
+        self::assertResponseRedirects();
+        self::assertNull($this->reload($current)->getStep(0)?->emailLayout);
+    }
+
     public function testARestorationSaysWhereItComesFromUntilTheNextEditAndCanBeUndone(): void
     {
         $this->loginEditor();

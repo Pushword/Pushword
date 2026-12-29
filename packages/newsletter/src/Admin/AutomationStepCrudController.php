@@ -6,6 +6,7 @@ namespace Pushword\Newsletter\Admin;
 
 use EasyCorp\Bundle\EasyAdminBundle\Attribute\AdminRoute;
 use EasyCorp\Bundle\EasyAdminBundle\Controller\AbstractCrudController;
+use EasyCorp\Bundle\EasyAdminBundle\Field\ChoiceField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\Field;
 use EasyCorp\Bundle\EasyAdminBundle\Field\IntegerField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\TextareaField;
@@ -13,6 +14,7 @@ use EasyCorp\Bundle\EasyAdminBundle\Field\TextField;
 use Override;
 use Pushword\AdminBlockEditor\Form\EditorjsType;
 use Pushword\Newsletter\Entity\AutomationStep;
+use Pushword\Newsletter\Service\EmailTemplateRegistry;
 
 /**
  * Not reachable on its own: it exists so the automation form can embed steps
@@ -23,6 +25,10 @@ use Pushword\Newsletter\Entity\AutomationStep;
 #[AdminRoute(path: '/newsletter/automation-step', name: 'newsletter_automation_step')]
 class AutomationStepCrudController extends AbstractCrudController
 {
+    public function __construct(private readonly EmailTemplateRegistry $emailTemplates)
+    {
+    }
+
     public static function getEntityFqcn(): string
     {
         return AutomationStep::class;
@@ -44,6 +50,12 @@ class AutomationStepCrudController extends AbstractCrudController
             ->setHelp('newsletter.step.field.delay.help')
             ->setFormTypeOption('context_help', true);
         yield TextField::new('subject', 'newsletter.step.field.subject')->setColumns('col-12');
+        // The form theme shows it above the preview it changes, not among these fields.
+        yield ChoiceField::new('emailLayout', 'newsletter.step.field.design')
+            ->setChoices(['newsletter.step.design.audience' => '', ...$this->emailTemplates->layouts()])
+            ->renderAsNativeWidget()
+            ->setRequired(false)
+            ->setFormTypeOption('placeholder', false);
         if (! class_exists(EditorjsType::class)) {
             yield TextareaField::new('bodyMarkdown', 'newsletter.step.field.body')
                 ->setColumns('col-12')

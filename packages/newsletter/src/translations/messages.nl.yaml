@@ -789,6 +789,9 @@ newsletter:
   step:
     add: "E-mail toevoegen"
     days: "d"
+    design:
+      inherit: "%theme% (doelgroep)"
+      audience: Zoals de doelgroep
     editor: "E-mail schrijven"
     email: "E-mail"
     empty: "Voeg de eerste e-mail aan de reeks toe."
@@ -796,6 +799,7 @@ newsletter:
       body: "Inhoud"
       delay: "Wachttijd (minuten)"
       delay.help: "De wachttijd begint bij de trigger voor de eerste e-mail en daarna bij de vorige e-mail. Gebruik 0 voor directe verzending. Bij dubbele opt-in begint de reeks na bevestiging."
+      design: "Opmaak"
       order: "Volgorde"
       position: "E-mailnummer"
       position.help: "Volgorde binnen de reeks, vanaf 1. Bij gelijke nummers blijft de volgorde van toevoegen behouden."
@@ -860,7 +864,6 @@ newsletterHelpCadence: "Laat leeg om het verzendinterval van de doelgroep te geb
 newsletterHelpClickTracking: "Alleen contacten met toestemming."
 newsletterHelpConsent: "Alleen invullen met bewijs van toestemming. Leegmaken verwijdert de vastgelegde klikken."
 newsletterHelpDoubleOptIn: "Bevestiging per e-mail vereist."
-newsletterHelpHosts: "Laat leeg om alle websites te volgen bij bronnen die aan een website gekoppeld zijn."
 newsletterHelpIdentifier: "E-mail of telefoon vereist. Zonder e-mailadres wordt geen e-mail verzonden."
 newsletterHelpMoveSubscription: "Een wijziging verplaatst het abonnement."
 newsletterHelpPhone: "Zonder e-mailadres ontvangt dit contact geen e-mail."

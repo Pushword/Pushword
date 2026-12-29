@@ -273,6 +273,22 @@ describe('live criteria audience counts', () => {
     expect(JSON.parse(previews.at(-1)[1].body).hosts).toEqual(['localhost.dev'])
   })
 
+  it('reads every site picked in a searchable list, and shows samples apart from the count', async () => {
+    document.body.innerHTML = '<form><select multiple name="Automation[hosts][]"><option selected>one.example</option><option>two.example</option><option selected>three.example</option></select><textarea name="Automation[triggerWhen]" data-pw-criteria="trigger" data-pw-criteria-vocabulary="/vocabulary" data-pw-criteria-preview="/preview"></textarea></form>'
+    const vocabulary = { fields: {}, labels: { previewTrigger: 'waiting' }, propertyPrefix: 'prop.' }
+    vi.stubGlobal('fetch', vi.fn(async (url) => ({ ok: true, json: async () => String(url).includes('/vocabulary') ? vocabulary : { count: 2, samples: ['first', 'second'] } })))
+    initCriteriaBuilder()
+    await vi.advanceTimersByTimeAsync(500)
+    expect(fetch.mock.calls[0][0].searchParams.getAll('hosts[]')).toEqual(['one.example', 'three.example'])
+    expect(JSON.parse(fetch.mock.lastCall[1].body).hosts).toEqual(['one.example', 'three.example'])
+    expect(document.querySelector('.pw-criteria-count').textContent).toBe('2 waiting first, second')
+    expect(document.querySelector('.pw-criteria-samples').textContent).toBe('first, second')
+    document.querySelector('select').options[0].selected = false
+    document.querySelector('select').dispatchEvent(new Event('change'))
+    await vi.advanceTimersByTimeAsync(500)
+    expect(JSON.parse(fetch.mock.lastCall[1].body).hosts).toEqual(['three.example'])
+  })
+
   it('does not let a slow response replace the latest audience count', async () => {
     await mount()
     let resolveOld

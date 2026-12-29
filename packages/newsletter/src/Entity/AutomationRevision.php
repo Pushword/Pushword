@@ -14,7 +14,7 @@ use Pushword\Newsletter\Segment\SegmentCriteria;
 
 /**
  * @phpstan-type Settings array{audience: ?int, name: string, enabled: bool, transactional: bool, omitPostalAddress: bool, source: string, triggerWhen: array<mixed>, hosts: string[], recipientWhen: array<mixed>, stopWhen: array<mixed>, activeFrom: string}
- * @phpstan-type Step array{id: int, utmId: ?string, position: int, delayMinutes: int, subject: string, bodyMarkdown: string}
+ * @phpstan-type Step array{id: int, utmId: ?string, position: int, delayMinutes: int, subject: string, bodyMarkdown: string, emailLayout?: ?string}
  */
 #[ORM\Entity(repositoryClass: AutomationRevisionRepository::class)]
 #[ORM\Table(name: 'newsletter_automation_revision')]
@@ -64,7 +64,8 @@ class AutomationRevision
             if ($step->position !== $saved['position']
                 || $step->delayMinutes !== $saved['delayMinutes']
                 || $step->subject !== $saved['subject']
-                || $step->bodyMarkdown !== $saved['bodyMarkdown']) {
+                || $step->bodyMarkdown !== $saved['bodyMarkdown']
+                || $step->emailLayout !== ($saved['emailLayout'] ?? null)) {
                 return false;
             }
         }

@@ -368,10 +368,6 @@ body[data-newsletter] .field-collection-add-button {
   text-decoration: none;
 }
 
-body[data-newsletter] .pw-help-label {
-  margin-block-end: 0;
-}
-
 body[data-newsletter] .ea-switch-check > label {
   padding-block-end: 0;
 }
@@ -453,10 +449,32 @@ body[data-newsletter] :is(.pw-criteria-foot .btn, .pw-criteria-actions .btn + .b
   color: var(--bs-secondary-color);
 }
 
+/* Text buttons line up with the rows above them, not with their own padding. */
+body[data-newsletter] .pw-criteria-foot .btn:first-child {
+  margin-inline-start: -0.6875rem;
+}
+
 body[data-newsletter] .pw-criteria .btn:is(:hover, [aria-pressed='true']) {
   background: var(--bs-tertiary-bg);
   color: var(--bs-body-color);
+}
+
+body[data-newsletter] .pw-criteria .btn:hover {
   text-decoration: underline;
+}
+
+body[data-newsletter] .pw-criteria .btn[aria-pressed='true'] {
+  box-shadow: inset 0 -2px var(--color-primary);
+}
+
+/* An open email shows these in its own fields; the summary is for the closed ones. */
+.pw-step[open] > summary :is(.pw-step-subject, .pw-step-wait) {
+  display: none;
+}
+
+/* A sequence of one has no order to set. */
+.pw-step:only-child [class*='col-']:has(> .form-group [data-pw-sequence-number]) {
+  display: none;
 }
 
 .pw-newsletter-sequence-empty {
@@ -511,6 +529,10 @@ body[data-newsletter] .pw-criteria .btn:is(:hover, [aria-pressed='true']) {
 .pw-step > summary > i {
   color: color-mix(in srgb, var(--bs-secondary-color) 85%, var(--bs-body-color));
   font-variant-numeric: tabular-nums;
+}
+
+.pw-step > summary > i {
+  grid-column: -2 / -1;
 }
 
 .pw-step-wait i {
@@ -832,6 +854,7 @@ body[data-newsletter] .pw-step :is(.form-fieldset, .pw-newsletter-variables) {
 }
 
 .pw-newsletter-design-feedback {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -886,7 +909,16 @@ body[data-newsletter] .pw-step :is(.form-fieldset, .pw-newsletter-variables) {
   color: var(--bs-danger-text-emphasis);
 }
 
+/* Over the canvas, so the controls above never move while the preview refreshes. */
 .pw-newsletter-design-status[data-state='updating'] {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 1.25rem;
+  inset-inline-end: 0.5rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--pw-radius-sm);
+  background: var(--bs-body-bg);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.16);
   color: var(--bs-body-color);
 }
 
@@ -1370,10 +1402,24 @@ body[data-newsletter] :is(.form-fieldset-body, .form-group)[hidden] {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: 0.5rem;
-  margin-block: 0.5rem;
-  overflow-wrap: anywhere;
+  margin-block: 0.75rem 0.5rem;
+}
+
+.pw-newsletter-step-test > label {
+  margin: 0;
+  padding: 0;
+}
+
+.pw-newsletter-step-test > select {
+  flex: 1 1 10rem;
+  min-inline-size: 0;
+}
+
+.pw-newsletter-design-edit {
+  display: inline-block;
+  margin-block-start: 0.25rem;
+  font-size: var(--pw-text-sm);
 }
 
 .pw-newsletter-step-test + [data-test-status] {

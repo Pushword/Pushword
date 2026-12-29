@@ -1524,7 +1524,34 @@ final class NewsletterApiTest extends AbstractNewsletterTestCase
         $steps = $body['steps'];
         self::assertIsArray($steps);
         self::assertCount(1, $steps);
-        self::assertSame(['position' => 0, 'delayMinutes' => 2880, 'subject' => 'Only one now', 'bodyMarkdown' => 'Hi'], $steps[0]);
+        self::assertSame(['position' => 0, 'delayMinutes' => 2880, 'subject' => 'Only one now', 'bodyMarkdown' => 'Hi', 'emailLayout' => null], $steps[0]);
+    }
+
+    public function testAStepCarriesItsOwnLayout(): void
+    {
+        $automation = $this->createAutomation($this->createAudience(), [['delay' => 0, 'subject' => 'One']]);
+        $url = '/api/newsletter/automation/'.$automation->id;
+        $body = $this->request(Request::METHOD_PATCH, $url, ['steps' => [
+            ['subject' => 'Framed', 'emailLayout' => 'framed'],
+            ['subject' => 'Preset', 'emailLayout' => 'twig:pushword'],
+            ['subject' => 'Inherited', 'emailLayout' => ''],
+        ]]);
+        self::assertResponseIsSuccessful();
+        self::assertIsArray($body['steps']);
+        self::assertSame(['framed', 'twig:pushword', null], array_column($body['steps'], 'emailLayout'));
+
+        foreach (['twig:missing' => 'Step #1: Unknown newsletter email template "missing".', 'fancy' => 'Step #1: Unknown newsletter email layout "fancy".'] as $layout => $error) {
+            $refused = $this->request(Request::METHOD_PATCH, $url, ['steps' => [['subject' => 'Kept'], ['subject' => 'Refused', 'emailLayout' => $layout]]]);
+            self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
+            self::assertSame($error, $refused['error']);
+        }
+
+        $this->request(Request::METHOD_PATCH, $url, ['steps' => [['subject' => 'Refused', 'emailLayout' => false]]]);
+        self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
+
+        $stored = $this->request(Request::METHOD_GET, $url);
+        self::assertIsArray($stored['steps']);
+        self::assertSame(['Framed', 'Preset', 'Inherited'], array_column($stored['steps'], 'subject'));
     }
 
     public function testAnInvalidTriggerWhenIsRejected(): void

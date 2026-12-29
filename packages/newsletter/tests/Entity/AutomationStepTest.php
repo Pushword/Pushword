@@ -21,4 +21,20 @@ final class AutomationStepTest extends TestCase
         $step->subject = 'Welcome';
         self::assertSame('Welcome', (string) $step);
     }
+
+    public function testAnEmptyLayoutFollowsTheAudience(): void
+    {
+        $step = new AutomationStep();
+        $step->emailLayout = 'framed';
+        self::assertSame('framed', $step->emailLayout);
+        $step->emailLayout = '';
+        self::assertNull($step->emailLayout);
+    }
+
+    public function testARevisionSavedBeforeLayoutsExistedFollowsTheAudience(): void
+    {
+        $saved = ['id' => 1, 'utmId' => null, 'position' => 0, 'delayMinutes' => 0, 'subject' => 'Welcome', 'bodyMarkdown' => ''];
+        self::assertNull(AutomationStep::fromRevision($saved)->emailLayout);
+        self::assertSame('personal', AutomationStep::fromRevision($saved + ['emailLayout' => 'personal'])->emailLayout);
+    }
 }

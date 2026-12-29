@@ -277,7 +277,7 @@ final class NewsletterAdminTest extends AbstractAdminTestClass
     public static function referenceHelpScreens(): iterable
     {
         yield 'audience' => ['/admin/newsletter/audience/new', 9, 4];
-        yield 'automation' => ['/admin/newsletter/automation/new', 8, 2];
+        yield 'automation' => ['/admin/newsletter/automation/new', 8, 1];
         yield 'campaign' => ['/admin/newsletter/campaign/new', 8, 3];
     }
 
@@ -285,7 +285,6 @@ final class NewsletterAdminTest extends AbstractAdminTestClass
     public static function emptyValueConsequences(): iterable
     {
         yield 'audience analytics' => ['/admin/newsletter/audience/new', 'Audience[utmSource]', 'newsletterHelpUtmSource'];
-        yield 'automation sites' => ['/admin/newsletter/automation/new', 'Automation[hosts][]', 'newsletterHelpHosts'];
         yield 'campaign cadence' => ['/admin/newsletter/campaign/new', 'Campaign[rateSeconds]', 'newsletterHelpCadence'];
     }
 
@@ -812,6 +811,33 @@ final class NewsletterAdminTest extends AbstractAdminTestClass
         self::assertSelectorExists('.pw-newsletter-empty');
     }
 
+    public function testAutomationsAreFilteredByASourceGoingByItsTranslatedName(): void
+    {
+        $client = $this->loginUser();
+        $audience = $this->seed();
+        $automations = [];
+        foreach (['contact', 'page'] as $source) {
+            $automations[$source] = new Automation();
+            $automations[$source]->name = 'Filtered '.$source;
+            $automations[$source]->audience = $audience;
+            $automations[$source]->source = $source;
+            $this->entityManager()->persist($automations[$source]);
+        }
+
+        $this->entityManager()->flush();
+
+        $filters = $client->request(Request::METHOD_GET, '/admin/newsletter/automation/render-filters');
+        self::assertResponseIsSuccessful();
+        $choices = $filters->filter('select[name="filters[source][value]"] option:not([value=""])');
+        self::assertContains('Contact event', $choices->extract(['_text']));
+        self::assertContains('Page publication', $choices->extract(['_text']));
+
+        $crawler = $client->request(Request::METHOD_GET, '/admin/newsletter/automation?filters[source][comparison]=%3D&filters[source][value]=page');
+        self::assertResponseIsSuccessful();
+        self::assertCount(1, $crawler->filter('tr[data-id="'.$automations['page']->id.'"]'));
+        self::assertCount(0, $crawler->filter('tr[data-id="'.$automations['contact']->id.'"]'));
+    }
+
     public function testTheCampaignListLeadsToReviewBeforeSending(): void
     {
         $client = $this->loginUser();
@@ -1036,8 +1062,9 @@ final class NewsletterAdminTest extends AbstractAdminTestClass
         $values['Automation']['audience'] = (string) $audience->id;
         $values['Automation']['steps'] = [
             ['sequenceNumber' => 1, 'delayMinutes' => 0, 'subject' => 'Welcome', 'bodyMarkdown' => 'Hello!'],
-            ['sequenceNumber' => 2, 'delayMinutes' => 1440, 'subject' => 'One day later', 'bodyMarkdown' => 'Some news.'],
+            ['sequenceNumber' => 2, 'delayMinutes' => 1440, 'subject' => 'One day later', 'bodyMarkdown' => 'Some news.', 'emailLayout' => 'personal'],
         ];
+        $values['Automation']['hosts'] = ['localhost.dev'];
         $client->request(Request::METHOD_POST, '/admin/newsletter/automation/new', $values);
         self::assertResponseRedirects();
 
@@ -1045,6 +1072,8 @@ final class NewsletterAdminTest extends AbstractAdminTestClass
         self::assertInstanceOf(Automation::class, $automation);
         self::assertSame(2, $automation->countSteps());
         self::assertSame(1440, $automation->getStep(1)?->delayMinutes);
+        self::assertSame([null, 'personal'], [$automation->getStep(0)?->emailLayout, $automation->getStep(1)->emailLayout]);
+        self::assertSame(['localhost.dev'], $automation->hosts);
 
         $crawler = $client->request(Request::METHOD_GET, '/admin/newsletter/automation/'.$automation->id.'/edit');
         self::assertSame(['Welcome', 'One day later'], $crawler->filter('details:not([open]) > summary [data-step-subject]')->each(static fn (Crawler $node): string => $node->text()));
@@ -1068,6 +1097,7 @@ final class NewsletterAdminTest extends AbstractAdminTestClass
             self::assertCount(1, $panel->filter('[data-design-panel="preview"][aria-controls="Automation_steps_'.$index.'_bodyMarkdown-preview"]'));
             self::assertCount(1, $panel->filter('.pw-newsletter-design-editor .editorjs-holder'));
             self::assertCount(1, $panel->filter('[data-test-url="/admin/newsletter/automation-test"]'));
+            self::assertSame(['', 'personal'][$index], $panel->filter('select[data-preview-layout] option[selected]')->attr('value'));
         }
 
         self::assertCount(2, $crawler->filter('.pw-newsletter-sequence .editorjs-holder'));

@@ -18,6 +18,8 @@ use Pushword\Newsletter\Entity\Automation;
 use Pushword\Newsletter\Entity\AutomationRevision;
 use Pushword\Newsletter\Repository\AutomationRevisionRepository;
 use Pushword\Newsletter\Service\EmailMarkdownRenderer;
+use Pushword\Newsletter\Service\EmailTemplateRegistry;
+use Pushword\Newsletter\Trigger\TriggerSourceLabel;
 use Pushword\Version\Compare\HtmlDiff;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\RedirectResponse;
@@ -25,6 +27,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[IsGranted('ROLE_EDITOR')]
 final class AutomationHistoryController extends AbstractController
@@ -34,6 +37,8 @@ final class AutomationHistoryController extends AbstractController
         private readonly EntityManagerInterface $manager,
         private readonly RuleReader $rules,
         private readonly EmailMarkdownRenderer $markdown,
+        private readonly EmailTemplateRegistry $templates,
+        private readonly TranslatorInterface $translator,
     ) {
     }
 
@@ -132,9 +137,9 @@ final class AutomationHistoryController extends AbstractController
 
         $host = $right->automation->audience->mainHost ?? '';
         foreach (array_keys($left->steps + $right->steps) as $index) {
-            foreach (['position' => 'position', 'delayMinutes' => 'wait', 'subject' => 'subject', 'bodyMarkdown' => 'body'] as $key => $label) {
-                $before = $left->steps[$index][$key] ?? null;
-                $after = $right->steps[$index][$key] ?? null;
+            foreach (['position' => 'position', 'delayMinutes' => 'wait', 'subject' => 'subject', 'emailLayout' => 'design', 'bodyMarkdown' => 'body'] as $key => $label) {
+                $before = $this->stepValue($left, $index, $key);
+                $after = $this->stepValue($right, $index, $key);
                 if ($before !== $after) {
                     $changes[] = [
                         'label' => 'newsletter.step.field.'.$label,
@@ -150,6 +155,27 @@ final class AutomationHistoryController extends AbstractController
         return $changes;
     }
 
+    /** Null when the version has no such email. */
+    private function stepValue(AutomationRevision $revision, int $index, string $key): int|string|null
+    {
+        $step = $revision->steps[$index] ?? null;
+        if (null === $step || 'emailLayout' !== $key) {
+            return $step[$key] ?? null;
+        }
+
+        $layout = $step['emailLayout'] ?? null;
+        if (null === $layout) {
+            return $this->translator->trans('newsletter.campaign.design.inherit');
+        }
+
+        try {
+            return $this->translator->trans($this->templates->label($layout));
+        } catch (InvalidArgumentException) {
+            // A preset the site has since removed is only known by its name.
+            return $layout;
+        }
+    }
+
     /** A setting as the form tells it. */
     private function setting(AutomationRevision $revision, string $key): mixed
     {
@@ -159,6 +185,7 @@ final class AutomationHistoryController extends AbstractController
             'audience' => $this->audience($revision)?->name,
             'activeFrom' => new DateTimeImmutable($settings['activeFrom']),
             'hosts' => implode(', ', $settings['hosts']),
+            'source' => new TriggerSourceLabel($settings['source'])->trans($this->translator),
             'triggerWhen' => $this->rules->read(CriteriaController::SIDE_TRIGGER, $settings['triggerWhen'], $settings['source']) ?? $settings['triggerWhen'],
             'recipientWhen', 'stopWhen' => $this->rules->read(CriteriaController::SIDE_CONTACT, $settings[$key]) ?? $settings[$key],
             default => $settings[$key] ?? null,

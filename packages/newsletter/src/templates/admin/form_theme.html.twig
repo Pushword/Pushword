@@ -78,7 +78,11 @@
 
 {% block _Automation_steps_entry_widget %}
   {% set editor_form %}
-    <div class="row">{{ block('ea_crud_widget') }}</div>
+    <div class="row">
+      {% for field in form|filter(field => field.vars.name != 'emailLayout') %}
+        {{ form_row(field) }}
+      {% endfor %}
+    </div>
   {% endset %}
   {{ include('@PushwordNewsletter/admin/_form_workspace.html.twig', {editor_form: editor_form, automation_step: form}, with_context: false) }}
 {% endblock %}

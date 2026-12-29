@@ -9,6 +9,7 @@ use DateTimeInterface;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\OptimisticLockException;
 use Exception;
+use InvalidArgumentException;
 use Pushword\Api\Controller\AbstractApiController;
 use Pushword\Newsletter\Entity\Audience;
 use Pushword\Newsletter\Entity\Automation;
@@ -20,6 +21,7 @@ use Pushword\Newsletter\Repository\TriggerLogRepository;
 use Pushword\Newsletter\Segment\SegmentCriteria;
 use Pushword\Newsletter\Segment\SegmentException;
 use Pushword\Newsletter\Segment\SegmentResolver;
+use Pushword\Newsletter\Service\EmailTemplateRegistry;
 use Pushword\Newsletter\Trigger\TriggerSource;
 use Pushword\Newsletter\Trigger\TriggerSourceRegistry;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -51,6 +53,7 @@ final class AutomationApiController extends AbstractApiController
         private readonly TriggerLogRepository $logRepository,
         private readonly TriggerSourceRegistry $sources,
         private readonly SegmentResolver $segmentResolver,
+        private readonly EmailTemplateRegistry $emailTemplates,
         private readonly EntityManagerInterface $entityManager,
         private readonly ValidatorInterface $validator,
     ) {
@@ -299,11 +302,25 @@ final class AutomationApiController extends AbstractApiController
                 return $this->badRequest(\sprintf('Step #%d needs a subject', $position));
             }
 
+            $layout = $step['emailLayout'] ?? null;
+            if (null !== $layout && ! \is_string($layout)) {
+                return $this->badRequest(\sprintf('Step #%d: invalid emailLayout', $position));
+            }
+
+            if (null !== $layout && '' !== $layout) {
+                try {
+                    $this->emailTemplates->assertLayout($layout);
+                } catch (InvalidArgumentException $exception) {
+                    return $this->badRequest(\sprintf('Step #%d: %s', $position, $exception->getMessage()));
+                }
+            }
+
             $automationStep = new AutomationStep();
             $automationStep->position = $position;
             $automationStep->delayMinutes = \is_int($step['delayMinutes'] ?? null) ? $step['delayMinutes'] : 0;
             $automationStep->subject = $step['subject'];
             $automationStep->bodyMarkdown = \is_string($step['bodyMarkdown'] ?? null) ? $step['bodyMarkdown'] : '';
+            $automationStep->emailLayout = $layout;
 
             $automation->addStep($automationStep);
         }
@@ -346,6 +363,7 @@ final class AutomationApiController extends AbstractApiController
                 'delayMinutes' => $step->delayMinutes,
                 'subject' => $step->subject,
                 'bodyMarkdown' => $step->bodyMarkdown,
+                'emailLayout' => $step->emailLayout,
             ], $automation->getOrderedSteps()),
         ];
 
@@ -422,6 +440,7 @@ final class AutomationApiController extends AbstractApiController
                                         'delayMinutes' => ['type' => 'integer', 'description' => 'After the occurrence for the first step, after the previous one otherwise'],
                                         'subject' => ['type' => 'string', 'description' => 'May quote what the source lends: {{ page.h1 }}, {{ page.excerpt }}, {{ page.url }}, {{ page.mainImage }}, {{ contact.name }}'],
                                         'bodyMarkdown' => ['type' => 'string', 'description' => 'Markdown, same placeholders'],
+                                        'emailLayout' => ['type' => 'string', 'nullable' => true, 'description' => 'Simple, framed, personal or a configured twig: layout. Null or omitted inherits the audience design.'],
                                     ],
                                 ],
                             ],

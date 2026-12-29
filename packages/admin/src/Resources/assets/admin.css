@@ -476,6 +476,11 @@ textarea:focus-visible,
   outline-offset: var(--focus-ring-offset);
 }
 
+/* The open field already carries the ring; its search box fills the list edge to edge. */
+.plugin-dropdown_input .dropdown-input:focus-visible {
+  outline: 0;
+}
+
 /* Remove default outline to prevent double outlines */
 a:focus:not(:focus-visible),
 button:focus:not(:focus-visible),

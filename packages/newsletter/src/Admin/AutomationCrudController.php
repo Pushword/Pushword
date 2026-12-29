@@ -18,6 +18,7 @@ use EasyCorp\Bundle\EasyAdminBundle\Field\DateTimeField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\FormField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\IntegerField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\TextField;
+use EasyCorp\Bundle\EasyAdminBundle\Filter\ChoiceFilter;
 use EasyCorp\Bundle\EasyAdminBundle\Router\AdminUrlGenerator;
 use Override;
 use Pushword\AdminBlockEditor\Form\EditorjsType;
@@ -28,6 +29,7 @@ use Pushword\Newsletter\Entity\Automation;
 use Pushword\Newsletter\Segment\SegmentException;
 use Pushword\Newsletter\Segment\SegmentResolver;
 use Pushword\Newsletter\Trigger\TriggerSource;
+use Pushword\Newsletter\Trigger\TriggerSourceLabel;
 use Pushword\Newsletter\Trigger\TriggerSourceRegistry;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
@@ -85,7 +87,8 @@ class AutomationCrudController extends RevisionedNewsletterCrudController
     #[Override]
     public function configureFilters(Filters $filters): Filters
     {
-        return $filters->add('audience')->add('enabled')->add('source');
+        return $filters->add('audience')->add('enabled')
+            ->add(ChoiceFilter::new('source')->setTranslatableChoices($this->sourceLabels()));
     }
 
     #[Override]
@@ -114,15 +117,6 @@ class AutomationCrudController extends RevisionedNewsletterCrudController
     public function configureFields(string $pageName): iterable
     {
         $hosts = $this->siteRegistry->getHosts();
-        $sources = [];
-        foreach ($this->sources->names() as $source) {
-            $label = match ($source) {
-                'contact', 'page' => 'newsletter.automation.source.'.$source,
-                default => $source,
-            };
-            $sources[$label] = $source;
-        }
-
         $automation = $this->getContext()?->getEntity()->getInstance();
         $automationId = $automation instanceof Automation ? $automation->id : null;
 
@@ -142,11 +136,19 @@ class AutomationCrudController extends RevisionedNewsletterCrudController
         yield FormField::addFieldset('newsletter.automation.fieldset.trigger')->setIcon('fa fa-bolt')->addCssClass('pw-automation-trigger');
         yield ChoiceField::new('source', 'newsletter.automation.field.source')
             ->setColumns('col-12 col-sm-6')
-            ->setChoices($sources)
+            ->setTranslatableChoices($this->sourceLabels())
             ->renderAsNativeWidget()
             ->setHelp('newsletter.automation.field.source.help')
             ->setFormTypeOption('context_help', true);
         yield DateTimeField::new('activeFrom', 'newsletter.automation.field.activeFrom')->hideOnIndex()->setColumns('col-12 col-sm-6');
+        yield ChoiceField::new('hosts', 'newsletter.automation.field.hosts')->hideOnIndex()
+            ->setColumns('col-12')
+            ->setChoices(array_combine($hosts, $hosts))
+            ->allowMultipleChoices()
+            ->setRequired(false)
+            ->setFormTypeOption('attr.placeholder', $this->translator->trans('newsletter.automation.history.everySite'))
+            ->setHelp('newsletter.automation.field.hosts.help')
+            ->setFormTypeOption('context_help', true);
         yield CriteriaField::new('triggerWhenAsJson', 'newsletter.automation.field.triggerWhen', CriteriaController::SIDE_TRIGGER, $this->urlGenerator, $automationId)
             ->setColumns('col-12')
             ->setNumOfRows(6)
@@ -185,14 +187,6 @@ class AutomationCrudController extends RevisionedNewsletterCrudController
         yield FormField::addFieldset('newsletter.automation.fieldset.advanced')->setIcon('fa fa-gear')
             ->collapsible()
             ->renderCollapsed();
-        yield ChoiceField::new('hosts', 'newsletter.automation.field.hosts')->hideOnIndex()
-            ->setChoices(array_combine($hosts, $hosts))
-            ->allowMultipleChoices()
-            ->renderExpanded()
-            ->setFormTypeOption('attr', ['class' => 'pw-choice-list'])
-            ->setRequired(false)
-            ->setHelp('newsletter.automation.field.hosts.help')
-            ->setFormTypeOption('context_help', 'newsletterHelpHosts');
         yield CriteriaField::new('stopWhenAsJson', 'newsletter.automation.field.stopWhen', CriteriaController::SIDE_CONTACT, $this->urlGenerator)
             ->setNumOfRows(4)
             ->setHelp('newsletter.automation.field.stopWhen.help')
@@ -204,6 +198,14 @@ class AutomationCrudController extends RevisionedNewsletterCrudController
             ->setFormTypeOption('context_help', 'newsletterHelpTransactional');
 
         yield BooleanField::new('omitPostalAddress', 'newsletter.automation.field.omitPostalAddress')->hideOnIndex();
+    }
+
+    /** @return array<string, TriggerSourceLabel> */
+    private function sourceLabels(): array
+    {
+        $names = $this->sources->names();
+
+        return array_combine($names, array_map(static fn (string $name): TriggerSourceLabel => new TriggerSourceLabel($name), $names));
     }
 
     /** What this would catch if a tick ran right now, on both sides of the rule. */

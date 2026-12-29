@@ -361,6 +361,7 @@ body.ea-new .content-header {
 
 .pw-choice-list > .form-check > .form-check-label {
   min-inline-size: 0;
+  padding-block-end: 0;
   overflow-wrap: anywhere;
 }
 

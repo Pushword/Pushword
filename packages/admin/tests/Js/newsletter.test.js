@@ -42,6 +42,51 @@ it('refreshes an open automation preview when the postal address setting changes
   }
 })
 
+it('previews the layout picked for one automation email and names the inherited one', async () => {
+  vi.useFakeTimers()
+  const fetchPreview = vi.fn(async () => ({ ok: true, json: async () => ({ html: 'Preview', inheritedDesign: 'Framed (audience)', designUrl: '/audience/1/design' }) }))
+  vi.stubGlobal('fetch', fetchPreview)
+  document.body.innerHTML = `<form>
+    <input name="Automation[audience]" value="1">
+    <details class="pw-step" open><div data-pw-email-preview data-preview-kind="automation" data-preview-step="0" data-preview-url="/automation-preview">
+      <select name="Automation[steps][0][emailLayout]" data-preview-layout><option value="">Inherit</option><option value="personal">Personal</option><option value="twig:brand">Brand</option></select>
+      <a data-preview-design-edit hidden></a>
+      <iframe></iframe><span data-preview-status></span><button data-preview-retry></button>
+    </div></details>
+  </form>`
+  const layout = document.querySelector('select')
+  const edit = document.querySelector('a')
+  const choose = async (field, value) => {
+    field.value = value
+    field.dispatchEvent(new Event('change', { bubbles: true }))
+    await vi.advanceTimersByTimeAsync(250)
+  }
+
+  try {
+    initEmailPreview()
+    await vi.advanceTimersByTimeAsync(250)
+    expect(fetchPreview.mock.lastCall[1].body.get('Automation[steps][0][emailLayout]')).toBe('')
+    expect(layout.selectedOptions[0].textContent).toBe('Framed (audience)')
+    expect(edit.getAttribute('href')).toBe('/audience/1/design')
+    expect(edit.hidden).toBe(false)
+
+    await choose(layout, 'personal')
+    expect(fetchPreview.mock.lastCall[1].body.get('Automation[steps][0][emailLayout]')).toBe('personal')
+    expect(edit.hidden).toBe(false)
+    await choose(layout, 'twig:brand')
+    expect(edit.hidden).toBe(true)
+
+    await choose(layout, '')
+    await choose(document.querySelector('input'), '')
+    expect(layout.selectedOptions[0].textContent).toBe('Inherit')
+    expect(edit.hidden).toBe(true)
+  } finally {
+    document.body.innerHTML = ''
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  }
+})
+
 function dispatchAdminEvent(name, detail) {
   // DOM listener exceptions go to window instead of the dispatchEvent caller.
   const onError = vi.fn(event => event.preventDefault())
@@ -365,7 +410,8 @@ describe('campaign email design selection', () => {
 })
 
 it('shows recipients according to the trigger and retains publication conditions', () => {
-  document.body.innerHTML = `<form><select name="Automation[source]"><option value="contact">Contact</option><option value="page">Page</option></select><div data-pw-automation-recipients="The triggering contact"><div class="form-fieldset-body"><select name="Automation[audience]"></select><div class="form-group"><textarea name="Automation[recipientWhenAsJson]">Saved rule</textarea></div></div></div><div class="form-group"><textarea name="Automation[stopWhenAsJson]">Stop rule</textarea></div></form>`
+  document.body.innerHTML = `<form><select name="Automation[source]"><option value="contact">Contact</option><option value="page">Page</option></select><div data-pw-automation-recipients="The triggering contact"><div class="form-fieldset-body"><select name="Automation[audience]"></select><div class="form-group"><textarea name="Automation[recipientWhenAsJson]">Saved rule</textarea></div></div></div><div class="form-group"><textarea name="Automation[stopWhenAsJson]">Stop rule</textarea></div><div class="form-group"><select multiple name="Automation[hosts][]"><option selected>one.example</option></select></div></form>`
+  const sites = document.querySelector('[name="Automation[hosts][]"]')
   initAutomationRecipients()
   initAutomationRecipients()
   const fields = document.querySelector('.form-group')
@@ -373,10 +419,13 @@ it('shows recipients according to the trigger and retains publication conditions
   expect(fields.hidden).toBe(true)
   expect(document.querySelector('[name="Automation[stopWhenAsJson]"]').closest('.form-group').hidden).toBe(false)
   expect(document.querySelectorAll('.pw-newsletter-recipient-note')).toHaveLength(1)
+  expect(sites.closest('.form-group').hidden).toBe(true)
   const source = document.querySelector('select')
   source.value = 'page'
   source.dispatchEvent(new Event('change'))
   expect(fields.hidden).toBe(false)
+  expect(sites.closest('.form-group').hidden).toBe(false)
+  expect(sites.value).toBe('one.example')
   expect(document.querySelector('.pw-newsletter-recipient-note').hidden).toBe(true)
   expect(document.querySelector('[name="Automation[stopWhenAsJson]"]').closest('.form-group').hidden).toBe(true)
   expect(document.querySelector('[name="Automation[stopWhenAsJson]"]').value).toBe('Stop rule')

@@ -29,11 +29,7 @@ final class EmailDesignType extends AbstractType
         $builder
             ->add('emailLayout', ChoiceType::class, [
                 'label' => 'newsletter.design.layout',
-                'choices' => [
-                    'newsletter.design.simple' => 'simple',
-                    'newsletter.design.wrapped' => 'framed',
-                    'newsletter.design.personal' => 'personal',
-                ] + $this->templates->choices(),
+                'choices' => $this->templates->layouts(),
                 'expanded' => true,
             ])
             ->add('headerMarkdown', TextareaType::class, [

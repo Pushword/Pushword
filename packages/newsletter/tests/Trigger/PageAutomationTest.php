@@ -97,6 +97,24 @@ final class PageAutomationTest extends AbstractNewsletterTestCase
         self::assertTrue($this->onlyCampaignOf($automation)->transactional);
     }
 
+    /** The campaign is the email as it leaves: the layout picked for the step has to be on it. */
+    public function testEachScheduledCampaignKeepsTheLayoutOfItsEmail(): void
+    {
+        $automation = $this->automation($this->createAudience(), steps: [
+            ['delay' => 0, 'subject' => 'Personal'],
+            ['delay' => 60, 'subject' => 'Inherited'],
+        ]);
+        $step = $automation->getStep(0);
+        self::assertNotNull($step);
+        $step->emailLayout = 'personal';
+
+        $this->entityManager->flush();
+        $this->createPage('blog/hello', publishedAt: '-10 minutes');
+
+        self::assertSame(2, $this->runTriggers());
+        self::assertSame(['personal', null], array_map(static fn (Campaign $campaign): ?string => $campaign->emailLayout, $this->campaignsOf($automation)));
+    }
+
     /** What the merge buys the page side: a sequence, not a single announcement. */
     public function testEveryStepIsScheduledFromTheOneBeforeIt(): void
     {

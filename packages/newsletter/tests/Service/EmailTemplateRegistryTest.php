@@ -37,6 +37,14 @@ final class EmailTemplateRegistryTest extends TestCase
         }
     }
 
+    public function testEveryLayoutIsOfferedWithTheSitePresetsLast(): void
+    {
+        $builtIn = ['newsletter.design.simple' => 'simple', 'newsletter.design.wrapped' => 'framed', 'newsletter.design.personal' => 'personal'];
+        self::assertSame($builtIn, new EmailTemplateRegistry([])->layouts());
+        $registry = new EmailTemplateRegistry(['brand' => ['label' => 'Brand newsletter', 'template' => 'newsletter/brand.html.twig']]);
+        self::assertSame($builtIn + ['newsletter.template.siteGroup' => ['Brand newsletter' => 'twig:brand']], $registry->layouts());
+    }
+
     public function testAnUnknownPresetHasNoDisplayLabel(): void
     {
         $this->expectException(InvalidArgumentException::class);

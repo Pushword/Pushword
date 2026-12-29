@@ -433,13 +433,7 @@ class CampaignCrudController extends RevisionedNewsletterCrudController
         if ($isForm) {
             yield FormField::addFieldset('newsletter.campaign.fieldset.design')->setIcon('fa fa-palette');
             yield ChoiceField::new('emailLayout', 'newsletter.campaign.design.label')->setFormTypeOption('disabled', ! $editingEmail)
-                ->setChoices([
-                    'newsletter.campaign.design.inherit' => '',
-                    'newsletter.design.simple' => 'simple',
-                    'newsletter.design.wrapped' => 'framed',
-                    'newsletter.design.personal' => 'personal',
-                    ...$this->emailTemplates->choices(),
-                ])
+                ->setChoices(['newsletter.campaign.design.inherit' => '', ...$this->emailTemplates->layouts()])
                 ->renderAsNativeWidget()
                 ->setRequired(false)
                 ->setColumns('col-12')

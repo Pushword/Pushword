@@ -44,7 +44,7 @@ final class AutomationRevisionRepository extends ServiceEntityRepository
 
         /** @var list<Step> $steps */
         $steps = $manager->createQueryBuilder()
-            ->select('s.id, s.utmId, s.position, s.delayMinutes, s.subject, s.bodyMarkdown')
+            ->select('s.id, s.utmId, s.position, s.delayMinutes, s.subject, s.bodyMarkdown, s.emailLayout')
             ->from(AutomationStep::class, 's')
             ->where('s.automation = :automation')
             ->setParameter('automation', $automation)

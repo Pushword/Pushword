@@ -58,6 +58,12 @@ class AutomationStep implements IdInterface, Stringable
         set(?string $value) => (string) $value;
     }
 
+    /** Null follows the audience design; an override belongs to this email only. */
+    #[ORM\Column(type: Types::STRING, length: 105, nullable: true)]
+    public ?string $emailLayout = null {
+        set(?string $value) => '' === $value ? null : $value;
+    }
+
     /** @param Step $saved */
     public static function fromRevision(array $saved): self
     {
@@ -66,6 +72,7 @@ class AutomationStep implements IdInterface, Stringable
         $step->delayMinutes = $saved['delayMinutes'];
         $step->subject = $saved['subject'];
         $step->bodyMarkdown = $saved['bodyMarkdown'];
+        $step->emailLayout = $saved['emailLayout'] ?? null;
         $step->utmId = $saved['utmId'] ?? self::utmIdFor($saved['id']);
 
         return $step;

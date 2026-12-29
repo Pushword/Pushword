@@ -13,6 +13,17 @@ final readonly class EmailTemplateRegistry
     {
     }
 
+    /** @return array<string, string|array<string, string>> every layout an audience or an email can use */
+    public function layouts(): array
+    {
+        return [
+            'newsletter.design.simple' => 'simple',
+            'newsletter.design.wrapped' => 'framed',
+            'newsletter.design.personal' => 'personal',
+            ...$this->choices(),
+        ];
+    }
+
     /** @return array<string, array<string, string>> */
     public function choices(): array
     {

@@ -789,6 +789,9 @@ newsletter:
   step:
     add: "E-Mail hinzufügen"
     days: "T"
+    design:
+      inherit: "%theme% (Zielgruppe)"
+      audience: Wie die Zielgruppe
     editor: "E-Mail schreiben"
     email: "E-Mail"
     empty: "Fügen Sie der Sequenz die erste E-Mail hinzu."
@@ -796,6 +799,7 @@ newsletter:
       body: "Inhalt"
       delay: "Verzögerung (Minuten)"
       delay.help: "Die Wartezeit beginnt beim Auslösen der Sequenz, danach mit der vorherigen E-Mail. 0 bedeutet sofortigen Versand. Bei Double-Opt-in startet die Sequenz nach der Bestätigung."
+      design: "Design"
       order: "Reihenfolge"
       position: "E-Mail-Nummer"
       position.help: "Reihenfolge in der Sequenz, ab 1 gezählt. Bei gleicher Nummer bleibt die Reihenfolge des Hinzufügens erhalten."
@@ -860,7 +864,6 @@ newsletterHelpCadence: "Leer lassen, um das Sendeintervall der Zielgruppe zu ver
 newsletterHelpClickTracking: "Nur Kontakte mit Einwilligung."
 newsletterHelpConsent: "Nur mit Einwilligungsnachweis ausfüllen. Leeren löscht die erfassten Klicks."
 newsletterHelpDoubleOptIn: "E-Mail-Bestätigung erforderlich."
-newsletterHelpHosts: "Bei Quellen mit Website-Bezug leer lassen, um alle Websites zu überwachen."
 newsletterHelpIdentifier: "E-Mail oder Telefon erforderlich. Ohne E-Mail-Adresse wird keine E-Mail gesendet."
 newsletterHelpMoveSubscription: "Eine Änderung verschiebt das Abonnement."
 newsletterHelpPhone: "Ohne E-Mail-Adresse erhält dieser Kontakt keine E-Mails."

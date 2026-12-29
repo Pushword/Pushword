@@ -101,7 +101,9 @@ final class EmailTemplateAdminTest extends AbstractAdminTestClass
         $this->entityManager()->flush();
         $crawler = $client->request(Request::METHOD_GET, '/admin/newsletter/automation/new');
         self::assertResponseIsSuccessful();
-        self::assertGreaterThan(0, $crawler->filter('input[name="Automation[hosts][]"]')->count());
+        $sites = $crawler->filter('select[multiple][name="Automation[hosts][]"][data-ea-widget="ea-autocomplete"]');
+        self::assertSame('Every site', $sites->attr('placeholder'));
+        self::assertGreaterThan(0, $sites->filter('option')->count());
         $prototype = $crawler->filter('[data-prototype]')->attr('data-prototype');
         self::assertIsString($prototype);
         self::assertStringContainsString('data-preview-kind="automation"', $prototype);
@@ -115,7 +117,9 @@ final class EmailTemplateAdminTest extends AbstractAdminTestClass
         $client->request(Request::METHOD_POST, '/admin/newsletter/automation-preview', $data);
         self::assertResponseIsSuccessful();
         $html = $this->previewHtml($client);
-        self::assertStringContainsString('Design in use: Pushword Classic', (string) $client->getResponse()->getContent());
+        $inherited = $this->previewData($client);
+        self::assertSame('Pushword Classic (audience)', $inherited['inheritedDesign']);
+        self::assertSame('/admin/newsletter/audience/'.$audience->id.'/email-design', $inherited['designUrl']);
         self::assertStringContainsString('<title>Unsaved step</title>', $html);
         self::assertStringContainsString('<strong>Unsaved sequence</strong> for Alex.', $html);
         self::assertStringContainsString('src="https://localhost.dev/media/default/1.jpg" alt="Trip"', $html);
@@ -124,6 +128,14 @@ final class EmailTemplateAdminTest extends AbstractAdminTestClass
         $data['Automation']['transactional'] = '1';
         $client->request(Request::METHOD_POST, '/admin/newsletter/automation-preview', $data);
         self::assertStringNotContainsString('#unsubscribe', $this->previewHtml($client));
+        $data['Automation']['steps'][2]['emailLayout'] = 'framed';
+        $client->request(Request::METHOD_POST, '/admin/newsletter/automation-preview', $data);
+        self::assertStringContainsString('background-color:#f3f4f6', $this->previewHtml($client));
+        self::assertSame('Pushword Classic (audience)', $this->previewData($client)['inheritedDesign']);
+        $data['Automation']['steps'][2]['emailLayout'] = 'twig:missing';
+        $client->request(Request::METHOD_POST, '/admin/newsletter/automation-preview', $data);
+        self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
+        $data['Automation']['steps'][2]['emailLayout'] = '';
         $data['_preview_step'] = '0';
         $client->request(Request::METHOD_POST, '/admin/newsletter/automation-preview', $data);
         self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
@@ -172,6 +184,11 @@ final class EmailTemplateAdminTest extends AbstractAdminTestClass
         $panel = $this->automationPanel($client);
         self::assertCount(1, $panel->filter('[data-design-panel="preview"]'));
         self::assertCount(1, $panel->filter('.pw-newsletter-design-editor textarea'));
+        self::assertCount(0, $panel->filter('.pw-newsletter-design-editor [name$="[emailLayout]"]'));
+        self::assertCount(1, $panel->filter('.pw-newsletter-design-preview select[name$="[emailLayout]"]'));
+        $layouts = $panel->filter('select[data-preview-layout] > option')->each(static fn (Crawler $option): string => (string) $option->attr('value'));
+        self::assertSame(['', 'simple', 'framed', 'personal'], $layouts);
+        self::assertGreaterThan(0, $panel->filter('select[data-preview-layout] > optgroup > option[value^="twig:"]')->count());
         $button = $panel->filter('button[type="button"][data-test-url]');
         $url = $button->attr('data-test-url');
         self::assertSame('/admin/newsletter/automation-test', $url);
@@ -203,7 +220,7 @@ final class EmailTemplateAdminTest extends AbstractAdminTestClass
         $client->request(Request::METHOD_POST, '/admin/newsletter/automation-preview', $data);
         self::assertResponseIsSuccessful();
         self::assertStringContainsString('Visit <strong>tomorrow</strong> in <em>Alps</em>', $this->previewHtml($client));
-        self::assertStringContainsString('Design in use: Without a frame', (string) $client->getResponse()->getContent());
+        self::assertSame('Without a frame (audience)', $this->previewData($client)['inheritedDesign']);
         self::assertEmailCount(0);
 
         $data['_test_token'] = $data['_preview_token'];
@@ -231,6 +248,14 @@ final class EmailTemplateAdminTest extends AbstractAdminTestClass
         self::assertEmailHtmlBodyNotContains($message, '12 Baker Street');
         self::assertEmailTextBodyNotContains($message, '12 Baker Street');
         self::assertEmailHtmlBodyNotContains($message, 'Wrong message');
+        self::assertEmailHtmlBodyNotContains($message, 'background-color:#f3f4f6');
+        $data['Automation']['steps'][3]['emailLayout'] = 'framed';
+        $client->request(Request::METHOD_POST, $url, ['_test_token' => $test['_test_token']] + $data);
+        self::assertResponseIsSuccessful();
+        $framed = self::getMailerMessage();
+        self::assertInstanceOf(Email::class, $framed);
+        self::assertEmailHtmlBodyContains($framed, 'background-color:#f3f4f6');
+        self::assertSame('simple', $audience->emailLayout);
         self::assertSame('12 Baker Street', $audience->postalAddress);
         foreach (['newsletter_automation', 'newsletter_contact', 'newsletter_campaign'] as $table) {
             self::assertSame(0, $this->entityManager()->getConnection()->fetchOne('SELECT COUNT(*) FROM '.$table.' WHERE audience_id = ?', [$audience->id]));

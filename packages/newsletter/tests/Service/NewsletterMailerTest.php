@@ -230,6 +230,41 @@ final class NewsletterMailerTest extends AbstractNewsletterTestCase
         }
     }
 
+    public function testAnAutomationEmailCanLeaveTheAudienceDesign(): void
+    {
+        $audience = $this->createAudience();
+        $audience->headerMarkdown = 'Brand heading';
+
+        $contact = $this->createContact($audience, 'reader@example.tld');
+        $steps = $this->createAutomation($audience, [['delay' => 0, 'subject' => 'Framed'], ['delay' => 0, 'subject' => 'Inherited']])->getOrderedSteps();
+        $steps[0]->emailLayout = 'framed';
+
+        $mailer = self::getContainer()->get(NewsletterMailer::class);
+        foreach ([null, SendContext::fromAudience($audience)] as $context) {
+            foreach ($steps as $step) {
+                $mailer->sendStep($step, $contact, $step->subject, 'Hello', $context);
+            }
+        }
+
+        self::assertEmailCount(4);
+        foreach ([0, 2] as $index) {
+            $framed = self::getMailerMessage($index);
+            self::assertInstanceOf(Email::class, $framed);
+            self::assertEmailHtmlBodyContains($framed, 'background-color:#f3f4f6');
+            $inherited = self::getMailerMessage($index + 1);
+            self::assertInstanceOf(Email::class, $inherited);
+            self::assertEmailHtmlBodyNotContains($inherited, 'background-color:#f3f4f6');
+        }
+
+        $steps[0]->emailLayout = 'personal';
+        $mailer->sendStep($steps[0], $contact, 'Personal', 'Hello');
+        $personal = self::getMailerMessage(4);
+        self::assertInstanceOf(Email::class, $personal);
+        self::assertEmailHtmlBodyNotContains($personal, 'Brand heading');
+        self::assertEmailTextBodyNotContains($personal, 'Brand heading');
+        self::assertSame('simple', $audience->emailLayout);
+    }
+
     public function testCampaignsTestsAndAutomationStepsUseConfiguredTwigTemplates(): void
     {
         $audience = $this->createAudience();

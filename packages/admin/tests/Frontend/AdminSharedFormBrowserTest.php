@@ -12,7 +12,34 @@ use PHPUnit\Framework\Attributes\Group;
 #[Group('panther')]
 final class AdminSharedFormBrowserTest extends AbstractPantherAdminTest
 {
-    public function testExpandedHostChoicesRemainReadableAndKeyboardSelectable(): void
+    public function testExpandedChoicesRemainReadableAndKeyboardSelectable(): void
+    {
+        $client = $this->createPantherClientWithLogin();
+        $window = $client->getWebDriver()->manage()->window();
+        $originalSize = $window->getSize();
+
+        try {
+            $window->setSize(new WebDriverDimension(390, 844));
+            $client->request('GET', '/admin/user/new');
+            $this->waitForElement($client, '#User_roles', 'User roles should load');
+            self::assertTrue($this->pollUntilTrue($client, <<<'JS'
+                const rows = [...document.querySelectorAll('#User_roles .form-check')];
+                return rows.length > 0 && rows.every(row => {
+                    const rect = row.getBoundingClientRect();
+                    return rect.width >= 200 && rect.height >= 44;
+                });
+                JS), 'Every choice should use the available width and a touch-sized row');
+
+            $input = $client->getWebDriver()->findElement(WebDriverBy::cssSelector('#User_roles input[type=checkbox]:not(:checked)'));
+            $value = $input->getAttribute('value');
+            $input->sendKeys(WebDriverKeys::SPACE);
+            self::assertTrue($client->executeScript('return [...document.querySelectorAll("#User_roles input:checked")].some(input => input.value === arguments[0])', [$value]));
+        } finally {
+            $window->setSize($originalSize);
+        }
+    }
+
+    public function testSitesAreSearchedAndPickedFromTheKeyboard(): void
     {
         $client = $this->createPantherClientWithLogin();
         $window = $client->getWebDriver()->manage()->window();
@@ -21,27 +48,34 @@ final class AdminSharedFormBrowserTest extends AbstractPantherAdminTest
         try {
             $window->setSize(new WebDriverDimension(390, 844));
             $client->request('GET', '/admin/newsletter/automation/new');
-            $this->waitForElement($client, '#Automation_hosts', 'Automation hosts should load');
-            $client->getWebDriver()->findElement(WebDriverBy::cssSelector('.form-fieldset:has(#Automation_hosts) .form-fieldset-title-content'))->click();
+            $this->waitForElement($client, '#Automation_hosts + .ts-wrapper', 'The site search should load');
+            $client->executeScript(<<<'JS'
+                const source = document.querySelector('#Automation_source');
+                source.value = 'page';
+                source.dispatchEvent(new Event('change', {bubbles: true}));
+                JS);
             self::assertTrue($this->pollUntilTrue($client, <<<'JS'
-                const rows = [...document.querySelectorAll('#Automation_hosts .form-check')];
-                return rows.length > 0 && rows.every(row => {
-                    const rect = row.getBoundingClientRect();
-                    return rect.width >= 200 && rect.height >= 44;
-                });
-                JS), 'Every host choice should use the available width and a touch-sized row');
+                const wrapper = document.querySelector('#Automation_hosts + .ts-wrapper');
+                return wrapper.offsetWidth >= 200 && [...wrapper.querySelectorAll('input')].some(input => input.placeholder === 'Every site');
+                JS), 'An empty selection should say that every site is watched');
 
-            $input = $client->getWebDriver()->findElement(WebDriverBy::cssSelector('#Automation_hosts input[type=checkbox]'));
-            $input->sendKeys(WebDriverKeys::SPACE);
-            self::assertTrue($input->isSelected());
-            self::assertTrue($client->executeScript(<<<'JS'
-                const input = document.querySelector('#Automation_hosts input');
-                const descriptions = (input.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
-                return descriptions.length > 0 && descriptions.every(id => {
-                    const summary = document.getElementById(id);
-                    return summary && summary.textContent.trim() && !summary.closest('[popover]');
-                });
-                JS), 'The empty-selection consequence should be visible and described to assistive technology');
+            $client->findElement(WebDriverBy::cssSelector('#Automation_hosts + .ts-wrapper .ts-control'))->click();
+            // ChromeDriver can leave the focus on the control it clicked; a real click moves it to the search.
+            self::assertTrue($this->pollUntilTrue($client, <<<'JS'
+                const search = document.querySelector('#Automation_hosts + .ts-wrapper .dropdown-input');
+                search.focus();
+                return document.activeElement === search;
+                JS), 'Opening the list should offer a search');
+            $client->getKeyboard()->sendKeys('localhost.dev');
+            self::assertTrue($this->pollUntilTrue($client, <<<'JS'
+                const options = [...document.querySelectorAll('#Automation_hosts + .ts-wrapper [data-selectable]')];
+                return options.length > 0 && options.every(option => option.textContent.includes('localhost.dev'));
+                JS), 'Typing should narrow the sites down');
+            $client->getKeyboard()->sendKeys(WebDriverKeys::ENTER);
+            self::assertTrue($this->pollUntilTrue($client, <<<'JS'
+                return new FormData(document.querySelector('form[name="Automation"]')).getAll('Automation[hosts][]').join() === 'localhost.dev'
+                    && document.documentElement.scrollWidth <= window.innerWidth;
+                JS), 'Enter should pick the site found');
         } finally {
             $window->setSize($originalSize);
         }

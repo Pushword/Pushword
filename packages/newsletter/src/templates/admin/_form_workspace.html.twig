@@ -13,7 +13,7 @@
   <div id="{{ prefix }}-settings" class="pw-newsletter-design-editor">
     {{ editor_form|raw }}
   </div>
-  {{ include('@PushwordNewsletter/admin/_email_preview.html.twig', {kind: kind, preview_id: prefix ~ '-preview', preview_sandbox: automation ? '' : 'allow-same-origin'}) }}
+  {{ include('@PushwordNewsletter/admin/_email_preview.html.twig', {kind: kind, preview_id: prefix ~ '-preview', preview_sandbox: automation ? '' : 'allow-same-origin', layout_field: automation ? automation_step.emailLayout : null}) }}
 </div>
 {% if not automation %}
   <script type="module" src="{{ versionedAsset('/bundles/pushwordnewsletter/campaign-review.js') }}"></script>

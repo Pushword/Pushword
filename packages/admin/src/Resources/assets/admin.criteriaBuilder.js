@@ -537,7 +537,9 @@ class CriteriaBuilder {
     this.previewNode.append(count, text(` ${this.label(this.side === 'trigger' ? 'previewTrigger' : 'previewContacts')}`))
 
     if (result.samples?.length) {
-      this.previewNode.append(text(` — ${result.samples.join(', ')}`))
+      const samples = element('span', 'pw-criteria-samples')
+      samples.textContent = result.samples.join(', ')
+      this.previewNode.append(' ', samples)
     }
   }
 
@@ -594,7 +596,7 @@ class CriteriaBuilder {
   }
 
   hosts() {
-    return Array.from(this.form?.querySelectorAll(`[name="${this.prefix()}[hosts][]"]:checked`) || []).map((input) => input.value)
+    return this.form ? new FormData(this.form).getAll(`${this.prefix()}[hosts][]`) : []
   }
 }
 

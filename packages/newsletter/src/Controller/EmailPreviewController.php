@@ -70,19 +70,9 @@ final class EmailPreviewController extends AbstractController
             return $this->error('newsletter.campaign.design.empty');
         }
 
-        $layout = $data->getString('emailLayout');
-        $allowed = ['simple', 'framed', 'personal', ''];
-        foreach ($this->templates->choices() as $choices) {
-            array_push($allowed, ...array_values($choices));
-        }
-
-        if (! \in_array($layout, $allowed, true)) {
+        $design = $this->design($audience, $data->getString('emailLayout'));
+        if (! $design instanceof Audience) {
             return $this->error('newsletter.design.failed');
-        }
-
-        $design = clone $audience;
-        if ('' !== $layout) {
-            $design->emailLayout = $layout;
         }
 
         $design->transactional = $pausedCampaign?->isTransactional() ?? ($design->transactional || $data->getBoolean('transactional'));
@@ -121,11 +111,12 @@ final class EmailPreviewController extends AbstractController
             return $message;
         }
 
-        [$design, $subject, $body] = $message;
+        [$design, $subject, $body, $audience] = $message;
         $preview = $this->previewData($design, $subject, $body, null);
-        $preview['design'] = $this->translator->trans('newsletter.campaign.design.current', [
-            '%theme%' => $this->translator->trans($this->templates->label($design->emailLayout)),
+        $preview['inheritedDesign'] = $this->translator->trans('newsletter.step.design.inherit', [
+            '%theme%' => $this->translator->trans($this->templates->label($audience->emailLayout)),
         ]);
+        $preview['designUrl'] = $this->generateUrl('admin_newsletter_audience_email_design', ['entityId' => $audience->id]);
 
         return $this->jsonPrivate($preview);
     }
@@ -158,7 +149,7 @@ final class EmailPreviewController extends AbstractController
         return $this->jsonPrivate(['message' => $this->translator->trans('newsletter.step.testSent', ['%email%' => $address])]);
     }
 
-    /** @return array{Audience, string, string}|JsonResponse */
+    /** @return array{Audience, string, string, Audience}|JsonResponse the audience as this email uses it, the subject, the body and the audience itself */
     private function automationMessage(Request $request, AudienceRepository $audiences): array|JsonResponse
     {
         $data = new InputBag(array_filter($request->request->all('Automation'), \is_string(...), \ARRAY_FILTER_USE_KEY));
@@ -178,7 +169,11 @@ final class EmailPreviewController extends AbstractController
         }
 
         $step = new InputBag(array_filter($steps[$index], \is_string(...), \ARRAY_FILTER_USE_KEY));
-        $design = clone $audience;
+        $design = $this->design($audience, $step->getString('emailLayout'));
+        if (! $design instanceof Audience) {
+            return $this->error('newsletter.design.failed');
+        }
+
         $design->transactional = $design->transactional || $data->getBoolean('transactional');
         if ($data->getBoolean('omitPostalAddress')) {
             $design->postalAddress = null;
@@ -197,7 +192,27 @@ final class EmailPreviewController extends AbstractController
             $design,
             $this->placeholders->renderSubject($step->getString('subject'), $sample->placeholders),
             $this->placeholders->render($step->getString('bodyMarkdown'), $sample->placeholders),
+            $audience,
         ];
+    }
+
+    /** A copy of the audience in the layout picked for one email, or null when no layout goes by that name. */
+    private function design(Audience $audience, string $layout): ?Audience
+    {
+        $design = clone $audience;
+        if ('' === $layout) {
+            return $design;
+        }
+
+        try {
+            $this->templates->assertLayout($layout);
+        } catch (InvalidArgumentException) {
+            return null;
+        }
+
+        $design->emailLayout = $layout;
+
+        return $design;
     }
 
     #[Route('/admin/newsletter/template-choices', name: 'admin_newsletter_template_choices', methods: ['GET'])]

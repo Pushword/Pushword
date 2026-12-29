@@ -789,6 +789,9 @@ newsletter:
   step:
     add: Add an email
     days: d
+    design:
+      inherit: "%theme% (audience)"
+      audience: Same as the audience
     editor: "Write email"
     email: Email
     empty: "Add the first email to start your sequence."
@@ -796,6 +799,7 @@ newsletter:
       body: Body
       delay: Delay (minutes)
       delay.help: "Wait after the trigger for the first email, then after the previous email. Use 0 for immediate delivery. With double opt-in, the sequence starts after confirmation."
+      design: "Design"
       order: "Order"
       position: Email number
       position.help: Order within the sequence, counting from 1. Equal numbers keep the order they were added in.
@@ -861,7 +865,6 @@ newsletterHelpCadence: "Leave empty to use the audience cadence."
 newsletterHelpClickTracking: "Consenting contacts only."
 newsletterHelpConsent: "Enter only with consent evidence. Clearing it deletes recorded clicks."
 newsletterHelpDoubleOptIn: "Email confirmation is required."
-newsletterHelpHosts: "For sources tied to a site, leave empty to watch all sites."
 newsletterHelpIdentifier: "Email or phone required. Without an email address, no email is sent."
 newsletterHelpMoveSubscription: "Changing this moves the subscription."
 newsletterHelpPhone: "Without an email address, this contact receives no email."

@@ -10,26 +10,31 @@
       <button type="button" class="btn btn-secondary" data-preview-width="desktop" aria-pressed="{{ preview_viewport == 'desktop' ? 'true' : 'false' }}">{{ 'newsletter.design.desktop'|trans }} <span>600</span></button>
     </div>
   </div>
-  <div class="pw-newsletter-design-feedback">
-    <p class="pw-newsletter-design-status" role="status" aria-live="polite" data-preview-status data-state="{{ preview_html|default('') ? 'ready' : 'updating' }}" data-empty="{{ 'newsletter.campaign.design.empty'|trans }}" data-updating="{{ 'newsletter.design.updating'|trans }}" data-ready="{{ 'newsletter.design.ready'|trans }}" data-failed="{{ 'newsletter.design.failed'|trans }}">{{ (preview_html|default('') ? 'newsletter.design.ready' : 'newsletter.design.updating')|trans }}</p>
-    <button type="button" class="btn btn-link" data-preview-retry hidden>{{ 'newsletter.design.retry'|trans }}</button>
-  </div>
   {% if kind|default('') == 'campaign' %}
     <p class="pw-newsletter-preview-recipients" data-preview-recipients
        data-template="{{ 'newsletter.campaign.estimatedRecipients'|trans({'%count%': '__count__'}) }}" aria-live="polite" hidden></p>
   {% endif %}
   {% if kind|default('') == 'automation' %}
     <div class="pw-newsletter-step-test">
-      <span data-preview-design></span>
+      {{ form_label(layout_field) }}
+      {{ form_widget(layout_field, {attr: {'data-preview-layout': ''}}) }}
       <button type="button" class="btn btn-secondary" disabled data-test-url="{{ path('admin_newsletter_automation_test') }}"
         data-test-token="{{ csrf_token('newsletter_automation_test') }}" data-sending="{{ 'newsletter.step.testSending'|trans }}"
         data-failed="{{ 'newsletter.step.testFailed'|trans }}" title="{{ app.user.userIdentifier }}">
         <i class="fa fa-flask" aria-hidden="true"></i> {{ 'newsletter.step.sendTest'|trans }}
       </button>
     </div>
+    {{ form_errors(layout_field) }}
     <p class="mb-0" role="status" data-test-status></p>
   {% endif %}
   {% if kind|default('') in ['campaign', 'automation'] or preview_sender is defined %}<p class="pw-newsletter-preview-sender" data-preview-sender>{{ preview_sender|default('') }}</p>{% endif %}
+  {% if kind|default('') == 'automation' %}
+    <a class="pw-newsletter-design-edit" target="_blank" rel="noopener" data-preview-design-edit hidden>{{ 'newsletter.campaign.design.edit'|trans }}</a>
+  {% endif %}
+  <div class="pw-newsletter-design-feedback">
+    <p class="pw-newsletter-design-status" role="status" aria-live="polite" data-preview-status data-state="{{ preview_html|default('') ? 'ready' : 'updating' }}" data-empty="{{ 'newsletter.campaign.design.empty'|trans }}" data-updating="{{ 'newsletter.design.updating'|trans }}" data-ready="{{ 'newsletter.design.ready'|trans }}" data-failed="{{ 'newsletter.design.failed'|trans }}">{{ (preview_html|default('') ? 'newsletter.design.ready' : 'newsletter.design.updating')|trans }}</p>
+    <button type="button" class="btn btn-link" data-preview-retry hidden>{{ 'newsletter.design.retry'|trans }}</button>
+  </div>
   <div class="pw-newsletter-design-canvas" tabindex="0" role="region" aria-label="{{ 'newsletter.design.canvas'|trans }}">
     <iframe title="{{ preview_label }}" sandbox="{{ preview_sandbox|default('') }}" srcdoc="{{ preview_html|default('') }}"></iframe>
   </div>

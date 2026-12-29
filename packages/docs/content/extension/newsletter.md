@@ -649,8 +649,8 @@ another tab. Changes affect every campaign and automation that uses those settin
 HTML and plain text. The signature accepts Markdown, `%siteName%` and `%year%`.
 This layout omits newsletter branding and preview text. Marketing mail retains
 its unsubscribe links, headers and postal address. Only the explicit transactional
-flag removes unsubscribe features. Choose the layout for an audience (including
-automations) or one campaign. Switching back restores the audience's newsletter
+flag removes unsubscribe features. Choose the layout for an audience, one campaign
+or one automation email. Switching back restores the audience's newsletter
 header and footer.
 
 The audience design keeps the three built-in layouts visible; expand **Other
@@ -931,6 +931,9 @@ day after it goes out". An automation has:
   written in the source's own vocabulary;
 - **steps** — the mails, in order, each after its own delay.
 
+**Sites** limits a publication trigger to the sites you pick; leave it empty to watch
+every site. Contact events ignore it, so the field is hidden for them.
+
 Under **Recipients**, select the audience. Open an email in **Email sequence**
 to edit its order, delay and content. Every email needs a subject. Set the delay
 in minutes, hours or days, or enter zero for immediate delivery. The API uses
@@ -939,12 +942,16 @@ in minutes, hours or days, or enter zero for immediate delivery. The API uses
 With `pushword/admin-block-editor` installed, you can switch each email between
 blocks, Markdown and JSON. Pushword stores the message as Markdown.
 
-**Live preview** shows unsaved edits with the audience’s design and sender
-at mobile or desktop width. On narrow screens, use **Write email** to return
+**Live preview** shows unsaved edits with the audience’s sender
+at mobile or desktop width. The **Design** list above it changes the layout of that
+email only, with the same choices as [a campaign](#email-design-and-live-preview); by
+default it follows the audience. The choice applies to the preview, tests and delivery,
+and to the campaigns a publication trigger schedules. The API reads and writes it as
+`emailLayout` on each step, where `null` or an absent key follows the audience. On narrow screens, use **Write email** to return
 to the editor. Previewing sends no email.
 
 **Send me a test** sends just that step to the signed-in editor’s email address,
-with a `[TEST]` subject prefix. It uses the current subject, Markdown, audience
+with a `[TEST]` subject prefix. It uses the current subject, Markdown, design, audience
 and advanced email settings, even for a new or paused automation. Neither
 action saves the form, enrolls contacts or affects delivery statistics.
 
@@ -952,7 +959,7 @@ To illustrate trigger variables in both actions, listen for
 `Pushword\Newsletter\Event\PreviewAutomation`. Check `$event->source` and
 `$event->audience` and provide fictitious values, for example
 `$event->placeholders['booking.name'] = 'Alps'`. Unknown placeholders remain
-visible. Use `$event->hosts` for the sites checked in the editor and
+visible. Use `$event->hosts` for the sites picked in the editor and
 `$event->stepPosition` for the zero-based position of the email, including
 unsaved changes. Previewing and testing a step never run the trigger or prepare a real delivery.
 
@@ -976,7 +983,7 @@ resume, and nothing new is picked up.
 Open **Version history** from an automation to compare a saved version with the
 current one or another saved version. Each edit in the admin or through the API
 archives the previous settings and the entire ordered sequence, including delays,
-subjects and Markdown. Existing automations start their history on the first edit.
+subjects, designs and Markdown. Existing automations start their history on the first edit.
 
 Rules, delays and dates are told in words. With `pushword/version` installed, an email
 shows as its subscribers read it, with what was removed and added marked in the text;
@@ -1362,6 +1369,7 @@ dropdowns, and `DURATION_OPERATORS` to ask for an amount and a unit instead of
 The builder, the detail pages and the history show each field and operator by its name
 until you translate it, in the `messages` domain: `newsletter.criteria.fields.<field>` and
 `newsletter.criteria.operators.<operator>` (`is` and `isNot` for `=` and `!=`).
+Name the source itself the same way, with `newsletter.automation.source.<name>`.
 
 To suggest values your application already holds (statuses in use, products
 bought), implement `CriteriaSuggestions` for your criteria class and tag it

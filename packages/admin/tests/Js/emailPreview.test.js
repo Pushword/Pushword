@@ -386,7 +386,7 @@ describe('automation step and rendered email previews', () => {
       <div data-pw-email-preview data-preview-kind="automation" data-preview-step="2" data-preview-url="/automation-preview" data-preview-token="token">
         <p data-preview-status data-empty="Choose an audience" data-updating="Updating" data-ready="Ready" data-failed="Failed"></p>
         <button data-preview-retry hidden>Retry</button><div class="pw-newsletter-design-canvas"><iframe></iframe></div>
-        <span data-preview-design></span><span data-preview-sender></span>
+        <span data-preview-sender></span>
         <button type="button" disabled data-test-url="/automation-test" data-test-token="test-token" data-sending="Sending" data-failed="Failed">Send me a test</button>
         <p data-test-status></p>
       </div></form>`
@@ -403,11 +403,10 @@ describe('automation step and rendered email previews', () => {
     await vi.advanceTimersByTimeAsync(250)
     expect(button.disabled).toBe(true)
     expect(fetch).not.toHaveBeenCalled()
-    fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ html: 'Rendered step', design: 'Simple', sender: 'Team' }) })
+    fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ html: 'Rendered step', sender: 'Team' }) })
     audience.value = '1'
     audience.dispatchEvent(new Event('change', { bubbles: true }))
     await vi.advanceTimersByTimeAsync(250)
-    expect(document.querySelector('[data-preview-design]').textContent).toBe('Simple')
     expect(document.querySelector('[data-preview-sender]').textContent).toBe('Team')
     expect(button.disabled).toBe(false)
     expect(fetch).toHaveBeenCalledTimes(1)
@@ -422,7 +421,6 @@ describe('automation step and rendered email previews', () => {
     expect(document.querySelector('[data-preview-status]').textContent).toBe('Choose an audience')
     expect(document.querySelector('.pw-newsletter-design-canvas').hidden).toBe(true)
     expect(button.disabled).toBe(true)
-    expect(document.querySelector('[data-preview-design]').textContent).toBe('')
     expect(document.querySelector('[data-preview-sender]').textContent).toBe('')
     expect(document.querySelector('textarea').value).toBe('Unsaved content')
   })

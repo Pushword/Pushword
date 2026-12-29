@@ -203,7 +203,6 @@ final readonly class NewsletterMailer
     /** @param list<string> $untrackedUrls */
     private function sendMessage(Audience $audience, Contact $contact, string $subject, string $bodyMarkdown, ?string $preheader, ?UtmTag $utmTag, Campaign|AutomationStep $trackedMail, DeliveryMessage $message, ?SendContext $sendContext, ?string $locale, array $untrackedUrls): void
     {
-        $emailLayout = $trackedMail instanceof Campaign ? $trackedMail->emailLayout : null;
         if (true === $trackedMail->automation?->omitPostalAddress) {
             if ($sendContext instanceof SendContext) {
                 $sendContext = SendContext::fromArray(array_replace($sendContext->toArray(), ['postalAddress' => null]));
@@ -219,8 +218,8 @@ final readonly class NewsletterMailer
 
         $email = $this->baseEmail($audience, $contact, $sendContext, $trackedMail instanceof Campaign ? $trackedMail->replyTo : null)
             ->subject($this->renderer->subject($subject, $contact))
-            ->text($this->renderer->text($audience, $contact, $bodyMarkdown, $unsubscribeUrl, $sendContext, $emailLayout, $locale))
-            ->html($this->renderer->html($audience, $contact, $subject, $bodyMarkdown, $preheader, $unsubscribeUrl, $utmTag, $trackedMail, $sendContext, $locale, $untrackedUrls, $emailLayout, $message->reference));
+            ->text($this->renderer->text($audience, $contact, $bodyMarkdown, $unsubscribeUrl, $sendContext, $trackedMail->emailLayout, $locale))
+            ->html($this->renderer->html($audience, $contact, $subject, $bodyMarkdown, $preheader, $unsubscribeUrl, $utmTag, $trackedMail, $sendContext, $locale, $untrackedUrls, $trackedMail->emailLayout, $message->reference));
 
         $message->identify(trim($email->getHeaders()->get('Message-ID')?->getBodyAsString() ?? throw new LogicException('Missing message identity.'), '<> '));
         $email->getHeaders()->addTextHeader('X-Pushword-Newsletter-Message', $message->reference);

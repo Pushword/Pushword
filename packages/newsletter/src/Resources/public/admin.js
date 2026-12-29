@@ -192,6 +192,7 @@ export function initAutomationRecipients(root = document) {
     const form = panel.closest('form')
     const source = form.elements.namedItem('Automation[source]')
     const stop = form.elements.namedItem('Automation[stopWhenAsJson]')?.closest('.form-group')
+    const hosts = form.elements.namedItem('Automation[hosts][]')?.closest('.form-group')
     const fields = panel.querySelector('[name="Automation[recipientWhenAsJson]"]').closest('.form-group')
     const note = document.createElement('p')
     note.className = 'pw-newsletter-recipient-note'
@@ -200,6 +201,8 @@ export function initAutomationRecipients(root = document) {
     function update() {
       fields.hidden = source.value === 'contact'
       note.hidden = !fields.hidden
+      // A contact is not tied to a site, so this source never reads them.
+      if (hosts) hosts.hidden = source.value === 'contact'
       if (stop) stop.hidden = source.value === 'page'
     }
     source.addEventListener('change', update)
@@ -288,7 +291,7 @@ export function initEmailPreview(root = document) {
       previewFields = [
         'Automation[audience]', 'Automation[source]', 'Automation[hosts][]',
         'Automation[transactional]', 'Automation[omitPostalAddress]',
-        `${prefix}[sequenceNumber]`, `${prefix}[subject]`, `${prefix}[bodyMarkdown]`,
+        `${prefix}[sequenceNumber]`, `${prefix}[emailLayout]`, `${prefix}[subject]`, `${prefix}[bodyMarkdown]`,
       ]
     }
     const frame = panel.querySelector('iframe')
@@ -300,7 +303,9 @@ export function initEmailPreview(root = document) {
     const savedValues = kind === 'audience' && (panel.dataset.savedValues ? JSON.stringify(JSON.parse(panel.dataset.savedValues)) : designValues())
     const testButton = panel.querySelector('[data-test-url]')
     const testStatus = panel.querySelector('[data-test-status]')
-    const design = panel.querySelector('[data-preview-design]')
+    const layout = panel.querySelector('[data-preview-layout]')
+    const designEdit = panel.querySelector('[data-preview-design-edit]')
+    const inheritLabel = layout?.options[0].textContent
     const sender = panel.querySelector('[data-preview-sender]')
     const replyTo = form.elements.namedItem('Campaign[replyTo]')
     let testing = false
@@ -362,7 +367,12 @@ export function initEmailPreview(root = document) {
         const result = await response.json()
         if (version !== revision) return
         frame.srcdoc = result.html
-        if (design) design.textContent = result.design
+        if (layout) {
+          layout.options[0].textContent = result.inheritedDesign
+          designEdit.href = result.designUrl
+          // A site preset picked for this email takes nothing from the audience.
+          designEdit.hidden = layout.value.startsWith('twig:')
+        }
         if (testButton) testButton.disabled = testing
         if (sender) sender.textContent = result.sender || ''
         if (replyTo) replyTo.placeholder = result.inheritedReplyTo
@@ -399,7 +409,10 @@ export function initEmailPreview(root = document) {
       const empty = ['campaign', 'automation'].includes(kind) && !form.elements.namedItem(audienceField).value
       if (canvas) canvas.hidden = empty
       if (empty) {
-        if (design) design.textContent = ''
+        if (layout) {
+          layout.options[0].textContent = inheritLabel
+          designEdit.hidden = true
+        }
         if (sender) sender.textContent = ''
         if (replyTo) replyTo.placeholder = ''
         status.textContent = status.dataset.empty

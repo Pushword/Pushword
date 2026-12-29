@@ -32,6 +32,7 @@ return static function (ContainerConfigurator $containerConfigurator): void {
             __DIR__.'/../Click/LinkMetadata.php',
             __DIR__.'/../Content/PageCriteria.php',
             __DIR__.'/../Criteria/CriteriaLabel.php',
+            __DIR__.'/../Trigger/TriggerSourceLabel.php',
             __DIR__.'/../Enum',
             __DIR__.'/../Delivery/SendContext.php',
             __DIR__.'/../Block/BlockContext.php',

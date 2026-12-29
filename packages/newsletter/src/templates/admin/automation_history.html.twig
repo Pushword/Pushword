@@ -20,8 +20,6 @@
     {{ _self.delay(value) }}
   {% elseif field == 'newsletter.automation.field.activeFrom' %}
     {{ value|format_datetime('long', 'short', timezone: timezone, locale: app.request.locale) }}
-  {% elseif field == 'newsletter.automation.field.source' and value in ['contact', 'page'] %}
-    {{ ('newsletter.automation.source.' ~ value)|trans }}
   {% elseif value is iterable %}
     {% set flags = constant('JSON_PRETTY_PRINT') b-or constant('JSON_UNESCAPED_UNICODE') b-or constant('JSON_UNESCAPED_SLASHES') %}
     <pre>{{ value|json_encode(flags) }}</pre>
