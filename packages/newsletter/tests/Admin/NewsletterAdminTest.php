@@ -12,6 +12,7 @@ use PHPUnit\Framework\Attributes\Group;
 use Pushword\Admin\Tests\AbstractAdminTestClass;
 use Pushword\Core\Entity\Page;
 use Pushword\Core\Entity\User;
+use Pushword\Newsletter\Admin\AudienceCrudController;
 use Pushword\Newsletter\Entity\Audience;
 use Pushword\Newsletter\Entity\Automation;
 use Pushword\Newsletter\Entity\AutomationStep;
@@ -316,7 +317,38 @@ final class NewsletterAdminTest extends AbstractAdminTestClass
         self::assertGreaterThan(0, $rows->count());
         self::assertCount($rows->count(), $rows->filter('.actions-as-dropdown .dropdown-toggle'));
         self::assertCount($rows->count(), $rows->filter('.actions-as-dropdown [data-action-name="emailDesign"]'));
-        self::assertCount($rows->count(), $rows->filter('.actions-as-dropdown [data-action-name="delete"]'));
+    }
+
+    /** The database cascade would take the contacts and their consent ledger with the audience. */
+    public function testAnAudienceWithContactsCannotBeDeletedAloneNorInABatch(): void
+    {
+        $client = $this->loginUser();
+        $full = $this->seed();
+        $this->phoneContact($full);
+        $empty = $this->createAudience('Empty list');
+
+        $crawler = $client->request(Request::METHOD_GET, '/admin/newsletter/audience');
+        $delete = static fn (Audience $audience): string => 'tr[data-id="'.$audience->id.'"] .actions-as-dropdown [data-action-name="delete"]';
+        self::assertCount(0, $crawler->filter($delete($full)));
+        self::assertCount(1, $crawler->filter($delete($empty)));
+
+        $token = $this->csrfToken($client, 'ea-delete-'.AudienceCrudController::class);
+        $client->request(Request::METHOD_POST, '/admin/newsletter/audience/'.$full->id.'/delete', ['token' => $token]);
+        self::assertResponseRedirects();
+        $client->followRedirect();
+        self::assertSelectorTextContains('.alert-danger', 'consent records would be lost');
+        self::assertNotNull($this->entityManager()->find(Audience::class, $full->id));
+
+        $client->request(Request::METHOD_POST, '/admin/newsletter/audience/batch-delete', [
+            'batchActionName' => 'batchDelete',
+            'entityFqcn' => Audience::class,
+            'batchActionCsrfToken' => $this->csrfToken($client, 'ea-batch-action-batchDelete-'.Audience::class),
+            'batchActionEntityIds' => [(string) $full->id, (string) $empty->id],
+        ]);
+        self::assertResponseRedirects();
+        $this->entityManager()->clear();
+        self::assertNotNull($this->entityManager()->find(Audience::class, $full->id));
+        self::assertNull($this->entityManager()->find(Audience::class, $empty->id));
     }
 
     public function testAudienceIndexShowsContactTotalsIncludingEmptyLists(): void

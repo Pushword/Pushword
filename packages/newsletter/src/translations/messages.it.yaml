@@ -1,6 +1,7 @@
 newsletter:
   audience:
     addInterest: Aggiungi un interesse
+    deleteWithContacts: "Un pubblico che contiene ancora contatti non può essere eliminato: le prove del consenso andrebbero perse."
     field:
       clickTracking: "Tracciamento dei clic"
       clickTracking.help: "Registra i clic solo per i contatti che hanno dato un consenso esplicito al tracciamento. Gli altri link restano invariati."

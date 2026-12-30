@@ -1,6 +1,7 @@
 newsletter:
   audience:
     addInterest: Interesse toevoegen
+    deleteWithContacts: "Een doelgroep met contacten kan niet worden verwijderd: de toestemmingsbewijzen zouden verloren gaan."
     field:
       clickTracking: "Kliktracking"
       clickTracking.help: "Registreert klikken alleen voor contacten die uitdrukkelijk toestemming voor tracking hebben gegeven. Andere links blijven ongewijzigd."

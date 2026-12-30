@@ -77,7 +77,39 @@ class AudienceCrudController extends AbstractCrudController
             $actions->add($page, $design);
         }
 
+        foreach ([Crud::PAGE_INDEX, Crud::PAGE_DETAIL] as $page) {
+            $actions->update($page, Action::DELETE, $this->onlyWhenEmpty(...));
+        }
+
         return $actions->disable(Action::SAVE_AND_ADD_ANOTHER);
+    }
+
+    private function onlyWhenEmpty(Action $action): Action
+    {
+        $contacts = null;
+
+        return $action->displayIf(function (Audience $audience) use (&$contacts): bool {
+            $contacts ??= $this->contactRepository->countByAudience();
+
+            return 0 === ($contacts[$audience->id ?? 0] ?? 0);
+        });
+    }
+
+    /**
+     * Contacts and their consent ledger hang off the audience by a database
+     * cascade. The API refuses to drop them this way, and so does this screen:
+     * here as well as on the button, because a batch deletion shows no button.
+     */
+    #[Override]
+    public function deleteEntity(EntityManagerInterface $entityManager, object $entityInstance): void
+    {
+        if ($this->contactRepository->count(['audience' => $entityInstance]) > 0) {
+            $this->addFlash('danger', 'newsletter.audience.deleteWithContacts');
+
+            return;
+        }
+
+        parent::deleteEntity($entityManager, $entityInstance);
     }
 
     #[AdminRoute(path: '/{entityId}/email-design', name: 'email_design', options: ['methods' => ['GET', 'POST']])]

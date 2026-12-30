@@ -1,6 +1,7 @@
 newsletter:
   audience:
     addInterest: Ajouter un centre d’intérêt
+    deleteWithContacts: "Une audience qui contient encore des contacts ne peut pas être supprimée : leurs preuves de consentement seraient perdues."
     label:
       plural: Audiences
       singular: Audience

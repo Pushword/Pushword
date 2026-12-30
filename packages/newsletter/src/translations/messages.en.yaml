@@ -1,6 +1,7 @@
 newsletter:
   audience:
     addInterest: Add an interest
+    deleteWithContacts: "An audience that still has contacts cannot be deleted: their consent records would be lost."
     label:
       plural: Audiences
       singular: Audience

@@ -2168,8 +2168,8 @@ An audience's `mainHost` must be a configured Pushword host (an unknown one woul
 fall back to the default site and link to another brand); an alias is stored as
 its main host. The slug is set once: renaming belongs to the admin, where the
 templates quoting it can be fixed at the same time. Deleting an audience that
-still holds contacts is refused, since the cascade would drop their consent
-records.
+still holds contacts is refused, here and in the admin, since the cascade would
+drop their consent records.
 
 ## Posting the form yourself
 
