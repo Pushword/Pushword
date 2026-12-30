@@ -2152,9 +2152,19 @@ consented.
 The `segment` query parameter takes the same JSON criteria as a campaign, so an
 external system can count an audience before asking for a send.
 
+`POST /contact` checks every field before writing: a `400` or a `422` leaves
+nothing behind, neither a contact nor a confirmation email. A new `phone` clears
+`smsConsentAt`, unless the same request carries the consent given for it.
+
 An automation carries its whole sequence: `steps` is an array in sending order,
 and sending it again replaces the sequence. `activeFrom` defaults to the moment
 of creation here too.
+
+Each step has a `utmId`, which its clicks and deliveries are reported under. Send
+it back to keep those statistics when you add, remove or reorder steps. Without
+it, a list of the same length keeps the identities in place, so correcting a text
+needs nothing more; any other list starts new ones. Contacts already in the
+sequence continue at the same position in the new list.
 
 `source` decides which vocabulary `triggerWhen` is validated against, so a
 request changing both must send the source. An unknown source, or a rule in the

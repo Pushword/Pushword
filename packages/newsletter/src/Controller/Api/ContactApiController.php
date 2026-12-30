@@ -19,11 +19,14 @@ use Pushword\Newsletter\Segment\SegmentException;
 use Pushword\Newsletter\Segment\SegmentResolver;
 use Pushword\Newsletter\Service\ContactManager;
 use Pushword\Newsletter\Service\ContactMerger;
+use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
+use Symfony\Component\Validator\ConstraintViolationInterface;
+use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 /**
@@ -155,6 +158,13 @@ final class ContactApiController extends AbstractApiController
         $existing = '' !== $email
             ? $this->contactRepository->findOneByEmail($audience, $email)
             : $this->contactRepository->findOneByPhone($audience, $phone);
+
+        // Everything below writes, and may mail a confirmation: whatever can be
+        // refused is refused first, on a copy no manager holds.
+        $refused = $this->refusal($existing instanceof Contact ? clone $existing : new Contact($audience, $email, $phone), $data);
+        if ($refused instanceof JsonResponse) {
+            return $refused;
+        }
 
         // An import of an already-consenting base skips the confirmation mail;
         // anything else follows the audience's own rule.
@@ -396,6 +406,28 @@ final class ContactApiController extends AbstractApiController
         }
 
         return array_values($holders);
+    }
+
+    /**
+     * What an upsert would answer to these fields, without writing any of them.
+     * Uniqueness is left out: the copy collides with its own row, and an
+     * identifier held by somebody else is the manager's 409 to give.
+     *
+     * @param array<string, mixed> $data
+     */
+    private function refusal(Contact $copy, array $data): ?JsonResponse
+    {
+        $error = $this->apply($copy, $data);
+        if ($error instanceof JsonResponse) {
+            return $error;
+        }
+
+        $violations = new ConstraintViolationList(array_filter(
+            iterator_to_array($this->validator->validate($copy)),
+            static fn (ConstraintViolationInterface $violation): bool => ! $violation->getConstraint() instanceof UniqueEntity,
+        ));
+
+        return 0 === \count($violations) ? null : $this->validationErrors($violations);
     }
 
     /**

@@ -1516,6 +1516,7 @@ final class NewsletterApiTest extends AbstractNewsletterTestCase
             ['delay' => 0, 'subject' => 'One'],
             ['delay' => 60, 'subject' => 'Two'],
         ]);
+        $before = $this->utmIds($this->request(Request::METHOD_GET, '/api/newsletter/automation/'.$automation->id));
 
         $body = $this->request(Request::METHOD_PATCH, '/api/newsletter/automation/'.$automation->id, [
             'steps' => [['delayMinutes' => 2880, 'subject' => 'Only one now', 'bodyMarkdown' => 'Hi']],
@@ -1524,7 +1525,109 @@ final class NewsletterApiTest extends AbstractNewsletterTestCase
         $steps = $body['steps'];
         self::assertIsArray($steps);
         self::assertCount(1, $steps);
+        self::assertIsArray($steps[0]);
+        self::assertNotContains($steps[0]['utmId'], $before, 'a list of another length says nothing about which step is which');
+        unset($steps[0]['utmId']);
         self::assertSame(['position' => 0, 'delayMinutes' => 2880, 'subject' => 'Only one now', 'bodyMarkdown' => 'Hi', 'emailLayout' => null], $steps[0]);
+    }
+
+    /** Clicks and deliveries are reported under a step's identity: an edit that loses it restarts the statistics. */
+    public function testAStepKeepsItsIdentityWhenItsTextIsCorrectedAndWhenItMoves(): void
+    {
+        $automation = $this->createAutomation($this->createAudience(), [
+            ['delay' => 0, 'subject' => 'One'],
+            ['delay' => 60, 'subject' => 'Two'],
+        ]);
+        $url = '/api/newsletter/automation/'.$automation->id;
+        [$one, $two] = $this->utmIds($this->request(Request::METHOD_GET, $url));
+
+        $corrected = $this->request(Request::METHOD_PATCH, $url, ['steps' => [['subject' => 'One, corrected'], ['subject' => 'Two']]]);
+        self::assertSame([$one, $two], $this->utmIds($corrected));
+
+        $moved = $this->request(Request::METHOD_PATCH, $url, ['steps' => [
+            ['subject' => 'New opening'],
+            ['subject' => 'Two', 'utmId' => $two],
+            ['subject' => 'One', 'utmId' => $one],
+        ]]);
+        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+        [$new, $second, $third] = $this->utmIds($moved);
+        self::assertSame([$two, $one], [$second, $third]);
+        self::assertNotContains($new, [$one, $two]);
+        self::assertSame($moved['steps'], $this->request(Request::METHOD_GET, $url)['steps']);
+
+        foreach ([[['subject' => 'A', 'utmId' => 'automationstep-unknown']], [['subject' => 'A', 'utmId' => $one], ['subject' => 'B', 'utmId' => $one]], [['subject' => 'A', 'utmId' => 12]]] as $steps) {
+            $this->request(Request::METHOD_PATCH, $url, ['steps' => $steps]);
+            self::assertSame(Response::HTTP_BAD_REQUEST, $this->client->getResponse()->getStatusCode());
+        }
+
+        self::assertSame($moved['steps'], $this->request(Request::METHOD_GET, $url)['steps']);
+    }
+
+    /**
+     * @param array<array-key, mixed> $body
+     *
+     * @return list<string>
+     */
+    private function utmIds(array $body): array
+    {
+        self::assertIsArray($body['steps']);
+
+        /** @var list<string> */
+        return array_column($body['steps'], 'utmId');
+    }
+
+    /** @return iterable<string, array{array<string, mixed>, int}> */
+    public static function refusedUpserts(): iterable
+    {
+        yield 'unreadable SMS consent' => [['smsConsentAt' => 'yesterday-ish'], Response::HTTP_BAD_REQUEST];
+        yield 'SMS flag that is not a boolean' => [['isMobile' => 'yes'], Response::HTTP_BAD_REQUEST];
+        yield 'address the entity refuses' => [['email' => 'reader@[127.0.0.1]'], Response::HTTP_UNPROCESSABLE_ENTITY];
+    }
+
+    /**
+     * A refusal that already subscribed somebody is worse than none: the caller
+     * believes nothing happened, and a confirmation is on its way.
+     *
+     * @param array<string, mixed> $data
+     */
+    #[DataProvider('refusedUpserts')]
+    public function testARefusedContactIsNeitherWrittenNorMailed(array $data, int $status): void
+    {
+        $audience = $this->createAudience();
+        $known = $this->createContact($audience, 'known@example.tld');
+        $known->name = 'Before';
+        $this->entityManager->flush();
+
+        foreach (['new@example.tld', 'known@example.tld'] as $email) {
+            $this->request(Request::METHOD_POST, '/api/newsletter/contact', [...['audience' => $audience->slug, 'email' => $email, 'name' => 'After'], ...$data]);
+            self::assertSame($status, $this->client->getResponse()->getStatusCode());
+        }
+
+        self::assertEmailCount(0);
+        self::assertSame('Before', $this->reload($known)->name);
+        self::assertSame(1, $this->entityManager->getRepository(Contact::class)->count(['audience' => $audience->id]));
+    }
+
+    public function testConsentToTextsStaysWithTheNumberItWasGivenFor(): void
+    {
+        $audience = $this->createAudience();
+        $contact = $this->createContact($audience, 'mobile@example.tld');
+        $contact->phone = '+33611111111';
+        $contact->isMobile = true;
+        $contact->smsConsentAt = new DateTimeImmutable('2026-01-02');
+        $this->entityManager->flush();
+
+        $upsert = ['audience' => $audience->slug, 'email' => 'mobile@example.tld'];
+        $this->request(Request::METHOD_POST, '/api/newsletter/contact', $upsert + ['phone' => '+33 6 11 11 11 11']);
+        self::assertNotNull($this->reload($contact)->smsConsentAt, 'the same number written differently is the same number');
+
+        $this->request(Request::METHOD_POST, '/api/newsletter/contact', $upsert + ['phone' => '+33622222222']);
+        $changed = $this->reload($contact);
+        self::assertSame('+33622222222', $changed->phone);
+        self::assertNull($changed->smsConsentAt);
+
+        $this->request(Request::METHOD_POST, '/api/newsletter/contact', $upsert + ['phone' => '+33633333333', 'smsConsentAt' => '2026-05-06T10:00:00+00:00']);
+        self::assertSame('2026-05-06', $this->reload($contact)->smsConsentAt?->format('Y-m-d'), 'unless the caller brings a consent for the new one');
     }
 
     public function testAStepCarriesItsOwnLayout(): void

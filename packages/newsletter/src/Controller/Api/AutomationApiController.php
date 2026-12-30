@@ -286,16 +286,25 @@ final class AutomationApiController extends AbstractApiController
     }
 
     /**
-     * Steps are replaced wholesale: the array's order is the sequence's order,
-     * so a caller reorders, adds or drops one by sending the list it wants.
+     * The array is the sequence: a caller reorders, adds or drops a step by
+     * sending the list it wants.
+     *
+     * A step keeps its identity — the clicks and deliveries already reported
+     * under it — when it names its `utmId`, or by its place in a list of the
+     * same length, which is what correcting a text sends.
      *
      * @param array<mixed> $steps
      */
     private function applySteps(Automation $automation, array $steps): ?JsonResponse
     {
-        foreach ($automation->steps->toArray() as $existing) {
-            $automation->removeStep($existing);
+        $current = $automation->getOrderedSteps();
+        $known = [];
+        foreach ($current as $step) {
+            $known[$step->getUtmId()] = $step;
         }
+
+        $sameLength = \count($steps) === \count($current);
+        $sequence = [];
 
         foreach (array_values($steps) as $position => $step) {
             if (! \is_array($step) || ! \is_string($step['subject'] ?? null)) {
@@ -315,14 +324,35 @@ final class AutomationApiController extends AbstractApiController
                 }
             }
 
-            $automationStep = new AutomationStep();
-            $automationStep->position = $position;
-            $automationStep->delayMinutes = \is_int($step['delayMinutes'] ?? null) ? $step['delayMinutes'] : 0;
-            $automationStep->subject = $step['subject'];
-            $automationStep->bodyMarkdown = \is_string($step['bodyMarkdown'] ?? null) ? $step['bodyMarkdown'] : '';
-            $automationStep->emailLayout = $layout;
+            $utmId = $step['utmId'] ?? ($sameLength ? $current[$position]->getUtmId() : null);
+            if (null !== $utmId && (! \is_string($utmId) || ! isset($known[$utmId]) || isset($sequence[$utmId]))) {
+                return $this->badRequest(\sprintf('Step #%d: unknown or repeated utmId', $position));
+            }
 
-            $automation->addStep($automationStep);
+            $sequence[$utmId ?? 'new-'.$position] = [
+                'step' => null !== $utmId ? $known[$utmId] : new AutomationStep(),
+                'position' => $position,
+                'delayMinutes' => \is_int($step['delayMinutes'] ?? null) ? $step['delayMinutes'] : 0,
+                'subject' => $step['subject'],
+                'bodyMarkdown' => \is_string($step['bodyMarkdown'] ?? null) ? $step['bodyMarkdown'] : '',
+                'emailLayout' => $layout,
+            ];
+        }
+
+        foreach ($known as $utmId => $step) {
+            if (! isset($sequence[$utmId])) {
+                $automation->removeStep($step);
+            }
+        }
+
+        foreach ($sequence as $wanted) {
+            $step = $wanted['step'];
+            $step->position = $wanted['position'];
+            $step->delayMinutes = $wanted['delayMinutes'];
+            $step->subject = $wanted['subject'];
+            $step->bodyMarkdown = $wanted['bodyMarkdown'];
+            $step->emailLayout = $wanted['emailLayout'];
+            $automation->addStep($step);
         }
 
         return null;
@@ -359,6 +389,7 @@ final class AutomationApiController extends AbstractApiController
             'stopWhen' => $automation->stopWhen,
             'activeFrom' => $automation->activeFrom->format(DateTimeInterface::ATOM),
             'steps' => array_map(static fn (AutomationStep $step): array => [
+                'utmId' => $step->getUtmId(),
                 'position' => $step->position,
                 'delayMinutes' => $step->delayMinutes,
                 'subject' => $step->subject,
@@ -412,7 +443,7 @@ final class AutomationApiController extends AbstractApiController
                 '/api/newsletter/automation/{id}' => [
                     'parameters' => [['name' => 'id', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']]],
                     'get' => ['summary' => 'Get an automation, with its enrollment counts, the subjects waiting for it and how many contacts recipientWhen reaches', 'responses' => ['200' => ['description' => 'OK']]],
-                    'patch' => ['summary' => 'Update an automation; sending steps replaces the whole sequence', 'responses' => ['200' => ['description' => 'OK'], '409' => ['description' => 'Concurrent edit. Reload the automation before retrying.']]],
+                    'patch' => ['summary' => 'Update an automation; sending steps replaces the whole sequence. A step keeps its statistics when it carries its utmId, or its place in a list of the same length', 'responses' => ['200' => ['description' => 'OK'], '409' => ['description' => 'Concurrent edit. Reload the automation before retrying.']]],
                     'delete' => ['summary' => 'Delete an automation, its enrollments and its markers; the campaigns it created are kept', 'responses' => ['204' => ['description' => 'Deleted']]],
                 ],
             ],
@@ -441,6 +472,7 @@ final class AutomationApiController extends AbstractApiController
                                         'subject' => ['type' => 'string', 'description' => 'May quote what the source lends: {{ page.h1 }}, {{ page.excerpt }}, {{ page.url }}, {{ page.mainImage }}, {{ contact.name }}'],
                                         'bodyMarkdown' => ['type' => 'string', 'description' => 'Markdown, same placeholders'],
                                         'emailLayout' => ['type' => 'string', 'nullable' => true, 'description' => 'Simple, framed, personal or a configured twig: layout. Null or omitted inherits the audience design.'],
+                                        'utmId' => ['type' => 'string', 'description' => 'Identity its clicks and deliveries are reported under. Send back the one you read to keep it when adding, removing or reordering steps; an unknown or repeated one is refused'],
                                     ],
                                 ],
                             ],

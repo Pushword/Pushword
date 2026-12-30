@@ -144,6 +144,8 @@ final readonly class ContactManager
             $contact = new Contact($audience, $email, $phone);
             $this->entityManager->persist($contact);
         } elseif (null !== $phone && $phone !== $contact->phone) {
+            // The consent named the number it was given for.
+            $contact->smsConsentAt = null;
             $contact->phone = $phone;
         }
 
