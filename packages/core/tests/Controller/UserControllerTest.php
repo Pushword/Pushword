@@ -415,6 +415,26 @@ final class UserControllerTest extends WebTestCase
         self::assertResponseRedirects();
     }
 
+    /**
+     * Clear-Site-Data: "cache" makes Chrome scan its whole disk cache before it follows the
+     * redirect, over ten seconds on a large one. Private pages are sent with no-store, so
+     * nothing is left there for the Back button to show.
+     */
+    public function testLogoutEndsTheSessionWithoutClearingTheBrowserCache(): void
+    {
+        $this->client->loginUser($this->createTestUser('logout-user@example.tld', 'testPassword'));
+        $this->client->request(Request::METHOD_GET, '/admin/page');
+        self::assertResponseIsSuccessful();
+        self::assertTrue($this->client->getResponse()->headers->hasCacheControlDirective('no-store'));
+
+        $this->client->request(Request::METHOD_GET, '/logout');
+
+        self::assertResponseRedirects();
+        self::assertFalse($this->client->getResponse()->headers->has('Clear-Site-Data'));
+        $this->client->request(Request::METHOD_GET, '/admin/page');
+        self::assertResponseRedirects('http://localhost/login');
+    }
+
     public function testUncheckedRememberMeDoesNotCreatePersistentCookie(): void
     {
         $email = 'no-remember-me@example.tld';

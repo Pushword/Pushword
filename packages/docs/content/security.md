@@ -27,9 +27,11 @@ and MIME sniffing disabled.
   retained only for development installs.
 - Remember-me is opt-in, lasts up to one year (an accepted trade-off), and is
   invalidated by revoking the account or changing the application secret.
-- Session-authenticated responses use `Cache-Control: private, no-store`, and logout asks
-  the browser to clear its HTTP cache. Routes declared `stateless` are skipped — reading the
+- Session-authenticated responses use `Cache-Control: private, no-store`, so the Back button
+  cannot show them after logout. Routes declared `stateless` are skipped — reading the
   user there would touch the session — so they keep the headers their controller set.
+- Logout sends no `Clear-Site-Data: "cache"` header: Chrome scans its whole disk cache before
+  following the redirect, which takes over ten seconds on a large one.
 - Logout accepts GET. The resulting logout CSRF can only end the current session —
   an accepted trade-off.
 - [Impersonation](/authentication#impersonation) starts and ends through a dedicated

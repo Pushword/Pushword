@@ -39,7 +39,6 @@ return static function (ContainerConfigurator $containerConfigurator): void {
     ];
     $logout = [
         'path' => 'pushword_logout',
-        'clear_site_data' => ['cache'],
     ];
     $switchUser = [
         'path' => 'pushword_switch_user',
