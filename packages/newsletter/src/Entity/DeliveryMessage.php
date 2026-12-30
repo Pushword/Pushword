@@ -18,6 +18,9 @@ class DeliveryMessage implements IdInterface
 {
     use IdTrait;
 
+    /** The pass stopped before the transport's answer was written: it may have left, it may not. */
+    public const string INTERRUPTED = 'interrupted';
+
     #[ORM\Column(type: Types::STRING, length: 36, unique: true)]
     public private(set) string $reference;
 

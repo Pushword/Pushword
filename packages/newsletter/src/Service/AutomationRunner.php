@@ -15,6 +15,7 @@ use Pushword\Newsletter\Entity\AutomationStep;
 use Pushword\Newsletter\Entity\DeliveryMessage;
 use Pushword\Newsletter\Entity\Enrollment;
 use Pushword\Newsletter\Entity\TriggerLog;
+use Pushword\Newsletter\Enum\RecipientState;
 use Pushword\Newsletter\Event\AutomationDeliveryResult;
 use Pushword\Newsletter\Event\PrepareAutomationDelivery;
 use Pushword\Newsletter\Repository\AutomationRepository;
@@ -55,6 +56,7 @@ final readonly class AutomationRunner
         private NewsletterMailer $mailer,
         private LoggerInterface $logger,
         private EventDispatcherInterface $eventDispatcher,
+        private MailServer $mailServer,
     ) {
     }
 
@@ -204,15 +206,31 @@ final readonly class AutomationRunner
         }
 
         $now = new DateTimeImmutable();
-        $sent = 0;
+        $enrollments = $this->enrollmentRepository->findDue($now, $budget);
 
-        foreach ($this->enrollmentRepository->findDue($now, $budget) as $enrollment) {
-            if ($this->send($enrollment, $now)) {
-                ++$sent;
-            }
+        // Asked before the first one: a subscriber to PrepareAutomationDelivery
+        // may reserve its subject for good, and a server that is down must not
+        // cost anybody the only mail that reservation allows.
+        if ([] !== $enrollments && ! $this->mailServer->isReady()) {
+            return 0;
         }
 
-        $this->entityManager->flush();
+        $sent = 0;
+
+        foreach ($enrollments as $enrollment) {
+            $state = $this->send($enrollment, $now);
+
+            // Written one by one: what is delivered must not wait for the rest of the pass.
+            $this->entityManager->flush();
+
+            if (RecipientState::Sent === $state) {
+                ++$sent;
+            }
+
+            if (RecipientState::Failed === $state && ! $this->mailServer->isReady()) {
+                break;
+            }
+        }
 
         return $sent;
     }
@@ -221,50 +239,60 @@ final readonly class AutomationRunner
     public function advanceOne(Enrollment $enrollment, ?DateTimeImmutable $now = null): bool
     {
         $now ??= new DateTimeImmutable();
-        if (! $enrollment->isActive() || $enrollment->nextRunAt > $now) {
+        if (! $enrollment->isActive() || $enrollment->nextRunAt > $now || ! $this->mailServer->isReady()) {
             return false;
         }
 
-        $sent = $this->send($enrollment, $now);
+        $state = $this->send($enrollment, $now);
         $this->entityManager->flush();
 
-        return $sent;
+        return RecipientState::Sent === $state;
     }
 
-    /** @return bool whether a mail was actually handed to the transport */
-    private function send(Enrollment $enrollment, DateTimeImmutable $now): bool
+    /** @return RecipientState|null what the transport answered, null when nothing was handed to it */
+    private function send(Enrollment $enrollment, DateTimeImmutable $now): ?RecipientState
     {
         $automation = $enrollment->automation;
         $contact = $enrollment->contact;
 
         // A disabled automation is paused, not cancelled: its enrollments wait.
         if (! $automation->enabled) {
-            return false;
+            return null;
         }
 
         if (! $contact->isMailable()) {
             $enrollment->stop('contact_not_mailable');
 
-            return false;
+            return null;
         }
 
         $stopWhen = $automation->stopWhen;
         if ([] !== $stopWhen && $this->segmentResolver->matches($contact, $stopWhen)) {
             $enrollment->stop('stop_condition_matched');
 
-            return false;
+            return null;
         }
 
         $step = $automation->getStep($enrollment->position);
         if (! $step instanceof AutomationStep) {
             $enrollment->finish();
 
-            return false;
+            return null;
         }
 
         // Late values are body-only: the ledger records the frozen subject and
         // must never retain an authentication URL supplied during preparation.
         $subject = $this->renderer->renderSubject($step->subject, $enrollment->placeholders);
+
+        $interrupted = $this->interrupted($enrollment);
+        if ($interrupted instanceof DeliveryMessage) {
+            $failure = $interrupted->acceptedAt instanceof DateTimeImmutable
+                ? null
+                : $interrupted->transportError ?? DeliveryMessage::INTERRUPTED;
+
+            return $this->conclude($enrollment, $now, $subject, $interrupted, $failure);
+        }
+
         $error = null;
         $message = null;
 
@@ -273,13 +301,13 @@ final readonly class AutomationRunner
             if (! $source instanceof TriggerSource) {
                 $enrollment->stop('source_unavailable');
 
-                return false;
+                return null;
             }
 
             if (! $source->stillMatches($enrollment->subjectId)) {
                 $enrollment->stop('subject_no_longer_matches');
 
-                return false;
+                return null;
             }
 
             $preparation = new PrepareAutomationDelivery($enrollment, $step);
@@ -287,7 +315,7 @@ final readonly class AutomationRunner
             if (null !== $preparation->vetoReason) {
                 $enrollment->stop($preparation->vetoReason);
 
-                return false;
+                return null;
             }
 
             $message = new DeliveryMessage(
@@ -312,7 +340,7 @@ final readonly class AutomationRunner
         } catch (RateLimitExceededException $exception) {
             $enrollment->deferUntil($exception->getRetryAfter());
 
-            return false;
+            return null;
         } catch (Throwable $throwable) {
             // Exceptions may contain the rendered mail or a sensitive URL. Keep
             // only the type; the application owns any private diagnostic detail.
@@ -325,6 +353,30 @@ final readonly class AutomationRunner
             ]);
         }
 
+        return $this->conclude($enrollment, $now, $subject, $message, $error);
+    }
+
+    /**
+     * The attempt a dead pass left behind for this very step. An enrollment moves
+     * on once its result is written, so finding one means that never happened —
+     * and that the mail may already be in the inbox.
+     */
+    private function interrupted(Enrollment $enrollment): ?DeliveryMessage
+    {
+        $message = $this->entityManager->getRepository(DeliveryMessage::class)->findOneBy([
+            'contact' => $enrollment->contact,
+            'automation' => $enrollment->automation,
+            'occurrenceId' => $enrollment->subjectId,
+            'position' => $enrollment->position,
+        ], ['id' => 'DESC']);
+
+        // An older one belongs to an enrollment since deleted, and this one starts over.
+        return $message instanceof DeliveryMessage && $message->attemptedAt >= $enrollment->enrolledAt ? $message : null;
+    }
+
+    /** Write down how the step ended, then move to the next one: a refusal does not hold a sequence back. */
+    private function conclude(Enrollment $enrollment, DateTimeImmutable $now, string $subject, ?DeliveryMessage $message, ?string $error): RecipientState
+    {
         $delivery = null === $error
             ? AutomationDelivery::sent($enrollment, $subject)
             : AutomationDelivery::failed($enrollment, $subject, $error);
@@ -339,16 +391,16 @@ final readonly class AutomationRunner
         } catch (Throwable $throwable) {
             $enrollment->stop('result_notification_failed');
             $this->logger->error('Newsletter delivery result could not be recorded by an observer.', [
-                'automation' => $automation->id,
+                'automation' => $enrollment->automation->id,
                 'error' => $throwable::class,
             ]);
 
-            return null === $error;
+            return $delivery->state;
         }
 
-        $next = $automation->getStep($enrollment->position + 1);
+        $next = $enrollment->automation->getStep($enrollment->position + 1);
         $enrollment->advance($now->modify('+'.($next->delayMinutes ?? 0).' minutes'));
 
-        return null === $error;
+        return $delivery->state;
     }
 }

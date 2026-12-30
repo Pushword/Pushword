@@ -10,7 +10,10 @@ use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
 use Pushword\Newsletter\Entity\Campaign;
 use Pushword\Newsletter\Entity\CampaignRecipient;
+use Pushword\Newsletter\Entity\DeliveryMessage;
+use Pushword\Newsletter\Enum\CampaignCounter;
 use Pushword\Newsletter\Repository\CampaignRecipientRepository;
+use Pushword\Newsletter\Repository\CampaignRepository;
 use Pushword\Newsletter\Segment\SegmentResolver;
 use Pushword\Newsletter\Sms\SmsCampaignSender;
 use Pushword\Newsletter\Validation\CampaignPreflight;
@@ -34,11 +37,13 @@ final readonly class CampaignSender
     public function __construct(
         private SegmentResolver $segmentResolver,
         private CampaignRecipientRepository $recipientRepository,
+        private CampaignRepository $campaignRepository,
         private EntityManagerInterface $entityManager,
         private NewsletterMailer $mailer,
         private CampaignPreflight $preflight,
         private SmsCampaignSender $sms,
         private LockFactory $lockFactory,
+        private MailServer $mailServer,
     ) {
     }
 
@@ -168,9 +173,20 @@ final readonly class CampaignSender
             return 0;
         }
 
+        $recipients = $this->recipientRepository->findPending($campaign, $allowance);
+        if ([] !== $recipients && ! $this->mailServer->isReady()) {
+            return 0;
+        }
+
         $sent = 0;
-        foreach ($this->recipientRepository->findPending($campaign, $allowance) as $recipient) {
+        foreach ($recipients as $recipient) {
             $contact = $recipient->contact;
+
+            if ($recipient->message instanceof DeliveryMessage) {
+                $this->settleInterrupted($campaign, $recipient, $recipient->message);
+
+                continue;
+            }
 
             // Consent — or the address itself — can change between arming and
             // sending; the ledger records that we chose not to send, which is
@@ -181,17 +197,30 @@ final readonly class CampaignSender
                 continue;
             }
 
+            // Saved with the message, before the mail leaves: a pass that dies
+            // from here on leaves a trace instead of a recipient to mail again.
+            $recipient->message = $this->mailer->prepareCampaign($campaign, $contact);
+
             try {
-                $recipient->message = $this->mailer->sendCampaign($campaign, $contact);
-                $recipient->markSent();
-                $campaign->incrementSent();
-                ++$sent;
+                $this->mailer->sendCampaign($campaign, $contact, $recipient->message);
             } catch (RateLimitExceededException) {
+                $recipient->message = null;
+
                 break;
             } catch (Throwable $throwable) {
+                $recipient->message = null;
                 $recipient->markFailed($throwable->getMessage());
-                $campaign->incrementFailed();
+                $this->record($campaign, CampaignCounter::Failed);
+                if (! $this->mailServer->isReady()) {
+                    break;
+                }
+
+                continue;
             }
+
+            $recipient->markSent();
+            $this->record($campaign, CampaignCounter::Sent);
+            ++$sent;
         }
 
         $this->entityManager->flush();
@@ -202,6 +231,31 @@ final readonly class CampaignSender
         }
 
         return $sent;
+    }
+
+    /** Saved at once: what is already delivered must not wait for the next mail to be written down. */
+    private function record(Campaign $campaign, CampaignCounter $counter): void
+    {
+        $this->entityManager->wrapInTransaction(fn () => $this->campaignRepository->increment($campaign, $counter));
+    }
+
+    /**
+     * A pass died between handing this mail over and writing the result. It is
+     * never sent again: unless the transport is known to have taken it, nobody
+     * can tell whether it left, and a missing mail is better than a second one.
+     */
+    private function settleInterrupted(Campaign $campaign, CampaignRecipient $recipient, DeliveryMessage $message): void
+    {
+        if ($message->acceptedAt instanceof DateTimeImmutable) {
+            $recipient->markSent();
+            $this->record($campaign, CampaignCounter::Sent);
+
+            return;
+        }
+
+        $recipient->message = null;
+        $recipient->markFailed($message->transportError ?? DeliveryMessage::INTERRUPTED);
+        $this->record($campaign, CampaignCounter::Failed);
     }
 
     /**

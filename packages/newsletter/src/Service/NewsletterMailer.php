@@ -51,8 +51,24 @@ final readonly class NewsletterMailer
     ) {
     }
 
+    /** The attempt to be, for a caller that has to hold on to it before the mail leaves. */
+    public function prepareCampaign(Campaign $campaign, Contact $contact): DeliveryMessage
+    {
+        $audience = $campaign->audience ?? $contact->audience;
+
+        return new DeliveryMessage(
+            $contact,
+            $this->isTrackingAllowed($audience, $contact),
+            campaign: $campaign,
+            automation: $campaign->automation,
+            stepId: $campaign->automationStepId,
+            occurrenceId: $campaign->triggerSubjectId,
+            trackingScopes: $this->renderer->trackingScopes(),
+        );
+    }
+
     /** Recipients share the campaign content and selected sender identity. */
-    public function sendCampaign(Campaign $campaign, Contact $contact): DeliveryMessage
+    public function sendCampaign(Campaign $campaign, Contact $contact, ?DeliveryMessage $message = null): DeliveryMessage
     {
         $content = $campaign->contentFor($contact->locale);
 
@@ -64,6 +80,7 @@ final readonly class NewsletterMailer
             $content['preheader'],
             UtmTag::forCampaign($campaign),
             $campaign,
+            $message ?? $this->prepareCampaign($campaign, $contact),
             $this->senderProfiles->resolve($campaign),
         );
     }
@@ -78,20 +95,28 @@ final readonly class NewsletterMailer
     public function sendStep(AutomationStep $step, Contact $contact, string $subject, string $bodyMarkdown, ?SendContext $sendContext = null, ?string $locale = null, array $untrackedUrls = [], ?int $occurrenceId = null, ?DeliveryMessage $message = null): DeliveryMessage
     {
         $automation = $step->automation;
+        $audience = $automation->audience ?? $contact->audience;
 
         return $this->send(
-            $automation->audience ?? $contact->audience,
+            $audience,
             $contact,
             $subject,
             $bodyMarkdown,
             null,
             $automation instanceof Automation ? UtmTag::forStep($automation, $step) : null,
             $step,
+            $message ?? new DeliveryMessage(
+                $contact,
+                $this->isTrackingAllowed($audience, $contact),
+                automation: $automation,
+                stepId: $step->getUtmId(),
+                position: $step->position,
+                occurrenceId: $occurrenceId,
+                trackingScopes: $this->renderer->trackingScopes(),
+            ),
             $sendContext,
             $locale,
             $untrackedUrls,
-            $occurrenceId,
-            $message,
         );
     }
 
@@ -163,19 +188,14 @@ final readonly class NewsletterMailer
         $this->mailer->send($email);
     }
 
-    /** @param list<string> $untrackedUrls */
-    private function send(Audience $audience, Contact $contact, string $subject, string $bodyMarkdown, ?string $preheader, ?UtmTag $utmTag, Campaign|AutomationStep $trackedMail, ?SendContext $sendContext = null, ?string $locale = null, array $untrackedUrls = [], ?int $occurrenceId = null, ?DeliveryMessage $message = null): DeliveryMessage
+    private function isTrackingAllowed(Audience $audience, Contact $contact): bool
     {
-        $message ??= new DeliveryMessage(
-            $contact,
-            $audience->clickTracking && $contact->hasClickTrackingConsent() && [] !== $this->renderer->trackingScopes(),
-            $trackedMail instanceof Campaign ? $trackedMail : null,
-            $trackedMail->automation,
-            $trackedMail instanceof Campaign ? $trackedMail->automationStepId : $trackedMail->getUtmId(),
-            $trackedMail instanceof AutomationStep ? $trackedMail->position : null,
-            $trackedMail instanceof Campaign ? $trackedMail->triggerSubjectId : $occurrenceId,
-            $this->renderer->trackingScopes(),
-        );
+        return $audience->clickTracking && $contact->hasClickTrackingConsent() && [] !== $this->renderer->trackingScopes();
+    }
+
+    /** @param list<string> $untrackedUrls */
+    private function send(Audience $audience, Contact $contact, string $subject, string $bodyMarkdown, ?string $preheader, ?UtmTag $utmTag, Campaign|AutomationStep $trackedMail, DeliveryMessage $message, ?SendContext $sendContext = null, ?string $locale = null, array $untrackedUrls = []): DeliveryMessage
+    {
         $this->entityManager->persist($message);
         // Persist the correlation reference before anything reaches the transport.
         $this->entityManager->flush();

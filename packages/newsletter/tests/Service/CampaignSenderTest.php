@@ -23,6 +23,7 @@ use Symfony\Bundle\FrameworkBundle\Test\MailerAssertionsTrait;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Mailer\Event\MessageEvent;
+use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\Transport\NullTransport;
 use Symfony\Component\Mailer\Transport\TransportInterface;
 use Symfony\Component\Mailer\Transport\Transports;
@@ -455,6 +456,32 @@ final class CampaignSenderTest extends AbstractNewsletterTestCase
         self::assertSame(RecipientState::Failed, $recipient->state);
         self::assertNotNull($recipient->error);
         self::assertSame(1, $campaign->failedCount);
+    }
+
+    /** A refusal from a server that still answers concerns one address: the pass goes on. */
+    public function testARefusedRecipientDoesNotStopThePass(): void
+    {
+        $events = new EventDispatcher();
+        $events->addListener(MessageEvent::class, static function (MessageEvent $event): void {
+            $message = $event->getMessage();
+            if ($message instanceof Email && 'b@example.tld' === $message->getTo()[0]->getAddress()) {
+                throw new TransportException('550 no such user');
+            }
+        });
+        self::getContainer()->set(TransportInterface::class, new Transports(['default' => new NullTransport($events)]));
+
+        $audience = $this->createAudience(rateSeconds: 1);
+        foreach (['a@example.tld', 'b@example.tld', 'c@example.tld'] as $email) {
+            $this->createContact($audience, $email);
+        }
+        $campaign = $this->createCampaign($audience);
+        $this->sender()->arm($campaign);
+        self::assertSame(1, $this->sender()->drain($campaign, 10));
+        $this->rewindLastSend($campaign, 60);
+
+        self::assertSame(1, $this->sender()->drain($campaign, 10));
+        self::assertSame([RecipientState::Sent, RecipientState::Failed, RecipientState::Sent], array_column($this->recipients($campaign), 'state'));
+        self::assertSame([2, 1], [$campaign->sentCount, $campaign->failedCount]);
     }
 
     public function testASaturatedMailTransportLeavesTheRecipientAvailableForTheNextTick(): void

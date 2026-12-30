@@ -27,6 +27,7 @@ use Pushword\Newsletter\Repository\EnrollmentRepository;
 use Pushword\Newsletter\Repository\TriggerLogRepository;
 use Pushword\Newsletter\Segment\SegmentResolver;
 use Pushword\Newsletter\Service\AutomationRunner;
+use Pushword\Newsletter\Service\MailServer;
 use Pushword\Newsletter\Service\NewsletterMailer;
 use Pushword\Newsletter\Tests\AbstractNewsletterTestCase;
 use Pushword\Newsletter\Trigger\BroadcastScheduler;
@@ -362,6 +363,7 @@ final class AutomationDeliveryTest extends AbstractNewsletterTestCase
             $container->get(NewsletterMailer::class),
             $container->get('logger'),
             $container->get(EventDispatcherInterface::class),
+            $container->get(MailServer::class),
         );
     }
 

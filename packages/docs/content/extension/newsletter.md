@@ -1930,6 +1930,18 @@ php bin/console pw:newsletter:send 12    # authorize delivery at its planned dat
 The transport is the site's own `MAILER_DSN`: each site owns its provider and its
 reputation.
 
+Before a pass sends anything, it opens an SMTP session with that server. If the
+server is stopped, busy or refuses the credentials, the pass logs an error and
+sends nothing: recipients stay pending, drip steps stay due, and
+`PrepareAutomationDelivery` is not dispatched. The next tick asks again. Only an
+`smtp://` or `smtps://` transport can be asked; any other one counts as ready.
+
+A connection lost while a mail is being sent does not tell whether the server
+kept it. That mail is marked failed and never sent again, and the pass stops
+there. The same goes for a pass killed between handing a mail over and saving the
+answer: the next one marks the mail `interrupted`, or sent when the server had
+accepted it.
+
 ## Bounces
 
 ### Direct SMTP refusals
