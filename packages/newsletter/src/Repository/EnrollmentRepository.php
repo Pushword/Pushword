@@ -22,11 +22,18 @@ class EnrollmentRepository extends ServiceEntityRepository
         parent::__construct($registry, Enrollment::class);
     }
 
-    /** @return list<Enrollment> */
+    /**
+     * A paused automation is left out here rather than skipped by the caller: its
+     * enrollments stay due, so the oldest of them would fill the limit on every
+     * tick and no other automation would ever send.
+     *
+     * @return list<Enrollment>
+     */
     public function findDue(DateTimeImmutable $now, int $limit): array
     {
         /** @var list<Enrollment> $enrollments */
         $enrollments = $this->createQueryBuilder('e')
+            ->innerJoin('e.automation', 'a', 'WITH', 'a.enabled = true')
             ->andWhere('e.status = :active')
             ->andWhere('e.nextRunAt <= :now')
             ->setParameter('active', EnrollmentStatus::Active->value)

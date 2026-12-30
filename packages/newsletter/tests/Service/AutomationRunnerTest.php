@@ -18,6 +18,7 @@ use Symfony\Component\Mailer\Transport\NullTransport;
 use Symfony\Component\Mailer\Transport\TransportInterface;
 use Symfony\Component\Mailer\Transport\Transports;
 use Symfony\Component\Mime\Email;
+use Symfony\Component\Mime\RawMessage;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
 
@@ -105,6 +106,34 @@ final class AutomationRunnerTest extends AbstractNewsletterTestCase
 
         self::assertSame(1, $this->enroll($automation));
         self::assertSame('fresh@example.tld', $this->enrollments($automation)[0]->contact->email);
+    }
+
+    /** Paused enrollments stay due, and are the oldest of all: they must not use up every pass. */
+    public function testAPausedAutomationDoesNotHoldTheOthersBackAndResumesWhereItWas(): void
+    {
+        $audience = $this->createAudience();
+        foreach (['a', 'b', 'c'] as $name) {
+            $this->createContact($audience, $name.'@example.tld', registeredAt: new DateTimeImmutable('-1 hour'));
+        }
+
+        $paused = $this->createAutomation($audience, [['delay' => 0, 'subject' => 'Paused']]);
+        $running = $this->createAutomation($audience, [['delay' => 30, 'subject' => 'Running']]);
+        $paused->activeFrom = new DateTimeImmutable('-1 day');
+        $running->activeFrom = $paused->activeFrom;
+        self::assertSame([3, 3], [$this->enroll($paused), $this->enroll($running)]);
+        $paused->enabled = false;
+        $this->entityManager->flush();
+
+        self::assertSame(3, $this->runner()->advance(3));
+        self::assertSame(0, $this->runner()->advance(3));
+        self::assertSame(['Running'], array_unique(array_map(
+            static fn (RawMessage $message): string => $message instanceof Email ? (string) $message->getSubject() : '',
+            self::getMailerMessages(),
+        )));
+
+        $paused->enabled = true;
+        $this->entityManager->flush();
+        self::assertSame(3, $this->runner()->advance(3));
     }
 
     public function testADisabledAutomationEnrollsNobody(): void
