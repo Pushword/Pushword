@@ -9,6 +9,7 @@ use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 use Pushword\Newsletter\Entity\Automation;
 use Pushword\Newsletter\Entity\Campaign;
+use Pushword\Newsletter\Enum\CampaignCounter;
 use Pushword\Newsletter\Enum\CampaignStatus;
 use Pushword\Newsletter\Enum\EditorialStage;
 
@@ -38,6 +39,35 @@ class CampaignRepository extends ServiceEntityRepository
         $this->getEntityManager()->detach($campaign);
 
         return 1 === $deleted;
+    }
+
+    /**
+     * Add one to a tally in the database, past the entity's version. That version
+     * guards what editors write: were a click to move it while the campaign is
+     * going out, the sender's own copy would be stale and its next write refused
+     * — with the mail already delivered and nothing to show for it.
+     */
+    public function increment(Campaign $campaign, CampaignCounter $counter): void
+    {
+        $field = $counter->value;
+        $this->createQueryBuilder('c')
+            ->update()
+            ->set('c.'.$field, 'c.'.$field.' + 1')
+            ->where('c.id = :id')
+            ->setParameter('id', $campaign->id)
+            ->getQuery()
+            ->execute();
+
+        match ($counter) {
+            CampaignCounter::Sent => $campaign->incrementSent(),
+            CampaignCounter::Failed => $campaign->incrementFailed(),
+            CampaignCounter::Unsubscribed => $campaign->incrementUnsub(),
+            CampaignCounter::Bounced => $campaign->incrementBounce(),
+            CampaignCounter::Clicked => $campaign->incrementClick(),
+        };
+
+        // Already written: the next flush must neither save it again nor bump the version for it.
+        $this->getEntityManager()->getUnitOfWork()->setOriginalEntityProperty(spl_object_id($campaign), $field, $campaign->{$field});
     }
 
     /** @return list<array{id: int, subject: string, workingTitle: string, editorialStage: EditorialStage, version: int, automationId: int|null, status: CampaignStatus, scheduledAt: DateTimeImmutable|null, sentAt: DateTimeImmutable|null, audience: string|null, mainHost: string|null}> */

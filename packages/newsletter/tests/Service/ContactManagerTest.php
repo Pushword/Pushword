@@ -115,6 +115,35 @@ final class ContactManagerTest extends AbstractNewsletterTestCase
         self::assertSame(RecipientState::Bounced, $this->recipientState($campaign));
     }
 
+    /** Tallies are added in SQL: neither the event nor a later flush may write them from the entity. */
+    public function testAReadersEventsNeitherMoveTheCampaignVersionNorAreWrittenTwice(): void
+    {
+        $audience = $this->createAudience(requireDoubleOptIn: false);
+        $contact = $this->createContact($audience, 'reader@example.tld');
+        $campaign = $this->createCampaign($audience);
+
+        $sender = self::getContainer()->get(CampaignSender::class);
+        $sender->arm($campaign);
+        $sender->drain($campaign, 10);
+
+        $version = $campaign->version;
+        $message = $this->lastMessage($contact);
+
+        $this->manager()->unsubscribe($contact, message: $message);
+        $this->manager()->markBounced($contact, message: $message);
+
+        // Another process counts one more while this one still holds the campaign.
+        $this->entityManager->getConnection()->executeStatement(
+            'UPDATE newsletter_campaign SET unsub_count = unsub_count + 1, bounce_count = bounce_count + 1 WHERE id = ?',
+            [$campaign->id],
+        );
+        $contact->name = 'Unrelated change';
+        $this->entityManager->flush();
+        $this->entityManager->refresh($campaign);
+
+        self::assertSame([2, 2, $version], [$campaign->unsubCount, $campaign->bounceCount, $campaign->version]);
+    }
+
     public function testLeavingStopsEveryActiveSequence(): void
     {
         $audience = $this->createAudience(requireDoubleOptIn: false);

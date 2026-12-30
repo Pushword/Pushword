@@ -14,9 +14,11 @@ use Pushword\Newsletter\Entity\CampaignRecipient;
 use Pushword\Newsletter\Entity\Contact;
 use Pushword\Newsletter\Entity\ContactEvent;
 use Pushword\Newsletter\Entity\DeliveryMessage;
+use Pushword\Newsletter\Enum\CampaignCounter;
 use Pushword\Newsletter\Enum\RecipientState;
 use Pushword\Newsletter\Repository\AutomationDeliveryRepository;
 use Pushword\Newsletter\Repository\CampaignRecipientRepository;
+use Pushword\Newsletter\Repository\CampaignRepository;
 use Pushword\Newsletter\Repository\ContactRepository;
 use Pushword\Newsletter\Repository\EnrollmentRepository;
 
@@ -41,6 +43,7 @@ final readonly class ContactManager
         private CampaignRecipientRepository $recipientRepository,
         private AutomationDeliveryRepository $deliveryRepository,
         private EnrollmentRepository $enrollmentRepository,
+        private CampaignRepository $campaignRepository,
         private EntityManagerInterface $entityManager,
         private NewsletterMailer $mailer,
         private SiteRegistry $siteRegistry,
@@ -279,9 +282,8 @@ final readonly class ContactManager
         $event->message = $message;
 
         $this->entityManager->persist($event);
-        $this->attributeToMail('unsub', $message);
         $this->stopEnrollments($contact);
-        $this->entityManager->flush();
+        $this->entityManager->wrapInTransaction(fn () => $this->attributeToMail('unsub', $message));
     }
 
     /**
@@ -313,8 +315,7 @@ final readonly class ContactManager
         $this->assertMessageBelongsTo($contact, $message);
         if ($contact->bouncedAt instanceof DateTimeImmutable) {
             if ($message instanceof DeliveryMessage) {
-                $this->attributeToMail('bounce', $message);
-                $this->entityManager->flush();
+                $this->entityManager->wrapInTransaction(fn () => $this->attributeToMail('bounce', $message));
             }
 
             return;
@@ -325,9 +326,8 @@ final readonly class ContactManager
         $event->message = $message;
 
         $this->entityManager->persist($event);
-        $this->attributeToMail('bounce', $message);
         $this->stopEnrollments($contact);
-        $this->entityManager->flush();
+        $this->entityManager->wrapInTransaction(fn () => $this->attributeToMail('bounce', $message));
     }
 
     /** Attribute only when the event identifies an actual send. */
@@ -360,13 +360,7 @@ final readonly class ContactManager
             return;
         }
 
-        if ($isBounce) {
-            $delivery->campaign->incrementBounce();
-
-            return;
-        }
-
-        $delivery->campaign->incrementUnsub();
+        $this->campaignRepository->increment($delivery->campaign, $isBounce ? CampaignCounter::Bounced : CampaignCounter::Unsubscribed);
     }
 
     private function assertMessageBelongsTo(Contact $contact, ?DeliveryMessage $message): void

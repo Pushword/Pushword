@@ -13,6 +13,7 @@ use Pushword\Newsletter\Entity\Campaign;
 use Pushword\Newsletter\Entity\ClickEvent;
 use Pushword\Newsletter\Entity\Contact;
 use Pushword\Newsletter\Entity\DeliveryMessage;
+use Pushword\Newsletter\Enum\CampaignCounter;
 use Pushword\Newsletter\Repository\AutomationRepository;
 use Pushword\Newsletter\Repository\CampaignRepository;
 use Pushword\Newsletter\Repository\ContactRepository;
@@ -98,8 +99,7 @@ final class ClickController extends AbstractController
             $event = ClickEvent::onCampaign($contact, $campaign, $clickPayload->url);
             $this->qualify($event, $qualification, $message, $clickPayload);
             $this->entityManager->persist($event);
-            $campaign->incrementClick();
-            $this->entityManager->flush();
+            $this->entityManager->wrapInTransaction(fn () => $this->campaignRepository->increment($campaign, CampaignCounter::Clicked));
 
             return;
         }

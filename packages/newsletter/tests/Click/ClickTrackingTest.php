@@ -41,6 +41,7 @@ final class ClickTrackingTest extends AbstractNewsletterTestCase
 
         // The UTM pass ran before the rewrite: following the redirect still
         // lands on the tagged URL.
+        $version = $campaign->version;
         $this->client->request(Request::METHOD_GET, $this->trackedPath($html));
 
         $response = $this->client->getResponse();
@@ -55,6 +56,9 @@ final class ClickTrackingTest extends AbstractNewsletterTestCase
         self::assertSame('https://localhost.dev/article?utm_source=newsletter&utm_medium=email&utm_campaign='.date('ymd').'-janvier&utm_id='.$campaign->getUtmId(), $clicks[0]->url);
         self::assertInstanceOf(Campaign::class, $clicks[0]->campaign);
         self::assertSame(1, $clicks[0]->campaign->clickCount);
+        // Counted once in the database, and no editor's copy made stale by a reader.
+        $this->entityManager->refresh($campaign);
+        self::assertSame([1, $version], [$campaign->clickCount, $campaign->version]);
     }
 
     public function testAContactWithoutConsentKeepsPlainLinks(): void
