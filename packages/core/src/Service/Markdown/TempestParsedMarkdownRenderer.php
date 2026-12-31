@@ -224,7 +224,9 @@ final readonly class TempestParsedMarkdownRenderer
             try {
                 $emailPattern = '(?<![A-Za-z0-9._+-])(?<email>[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,})(?=$|[ \t\n.,!?)>\/])';
                 $phonePattern = '(?<phone>(?:(?:\+|00)33|0)(?:\s|&nbsp;|\xC2\xA0)*[1-9](?:(?:[\s.-]|&nbsp;|\xC2\xA0)*\d{2}){4})(?=$|[ \t\n.,!?);>\/<])';
-                $source = preg_replace_callback('/'.$emailPattern.'|'.$phonePattern.'/i', function (array $match) use (&$contacts): string {
+                // A contact inside a link destination or title belongs to the URL, not to the text.
+                $linkTarget = '\]\((?:[^()\r\n]|\([^()\r\n]*\))*?(?: "(?:[^"\\\\\r\n]|\\\\.)*")?\)(*SKIP)(*F)';
+                $source = preg_replace_callback('/'.$linkTarget.'|'.$emailPattern.'|'.$phonePattern.'/i', function (array $match) use (&$contacts): string {
                     $contacts[] = '' !== $match['email']
                         ? $this->linkProvider->renderEncodedMail($match['email'])
                         : $this->linkProvider->renderPhoneNumber(trim($match['phone']));

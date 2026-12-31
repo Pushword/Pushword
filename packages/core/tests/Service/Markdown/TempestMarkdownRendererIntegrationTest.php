@@ -165,6 +165,15 @@ final class TempestMarkdownRendererIntegrationTest extends KernelTestCase
         yield 'link destination with parentheses' => ['Voir [Naxos]((/cyclades)) et [la Crète](/crete).'];
         yield 'link destination with escaped parentheses' => ['Voir [la carte](/carte\\(2\\)).'];
         yield 'phone number as link label' => ['Contactez le [04 76 95 23 09](/contact).'];
+        yield 'telephone link' => ['[Appeler](tel:+33769447866)'];
+        yield 'telephone link labelled with its number, then a plain phone' => ['Voir [07 69 44 78 66](tel:0769447866){.btn} ou le 04 76 95 23 09.'];
+        yield 'telephone links in a list' => ["- [Appeler](tel:0769447866)\n- 07 69 44 78 66"];
+        yield 'phone number in a link path' => ['[Écrire](https://wa.me/0769447866) ou [lire](/f/0769447866.pdf).'];
+        yield 'phone number in a parenthesised link destination' => ['[Appeler](tel:+33(0769447866)) ou [lire]((/0769447866)).'];
+        yield 'phone number and email in link titles' => ['[a](/a "Appelez le 07 69 44 78 66 vite") et [b](/b "Écrire à bonjour@example.com vite").'];
+        yield 'phone number after a parenthesis in a link title' => ['[a](/a "1) appelez le 07 69 44 78 66 \\"vite\\"") ou le 04 76 95 23 09.'];
+        yield 'email in a link path' => ['[Profil](https://example.com/bonjour@example.com) ou bonjour@example.com.'];
+        yield 'phone number in an image source' => ['Voir ![Plan](/media/default/0769447866.jpg) ici.'];
         yield 'literal less-than followed by space' => ['Distance < 10 km.'];
         yield 'escaped blockquote marker in paragraph' => ['Départ \\> arrivée.'];
         yield 'hotel ratings following emphasis' => ['- **Accommodation** : 2* or 3* hotel'];
