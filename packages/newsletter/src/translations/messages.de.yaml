@@ -1,4 +1,37 @@
 newsletter:
+  approval:
+    already:
+      body: "„%subject%“ wurde bereits gesendet oder geplant. Es ist nichts mehr zu tun."
+      title: "Bereits freigegeben"
+    blocked:
+      body: "Es wurde nichts gesendet. Korrigieren Sie Folgendes und senden Sie Ihre E-Mail erneut, um eine neue Vorschau zu erhalten:"
+      title: "Dieser Newsletter kann noch nicht gesendet werden"
+    changed:
+      body: "„%subject%“ wurde nach dieser Vorschau bearbeitet, daher sendet dieser Link ihn nicht mehr. Senden Sie ihn im Adminbereich oder senden Sie Ihre E-Mail erneut, um eine neue Vorschau zu erhalten."
+      title: "Dieser Entwurf wurde geändert"
+    deleted:
+      body: "„%subject%“ wird nicht gesendet."
+      title: "Entwurf gelöscht"
+    expired:
+      body: "Er ist abgelaufen oder der Entwurf wurde gelöscht. Senden Sie Ihre E-Mail erneut, um eine neue Vorschau zu erhalten."
+      title: "Dieser Link funktioniert nicht mehr"
+    mail:
+      blocked: "Er kann noch nicht gesendet werden. Korrigieren Sie Folgendes und senden Sie Ihre E-Mail erneut:"
+      button: "Freigeben und senden"
+      imagesOffline: "Einige Bilder sind noch nicht online. Warten Sie mit der Freigabe, bis sie hier zu sehen sind."
+      intro: "Das ist „%audience%“, so wie die Abonnenten ihn erhalten. Dieses Feld sehen sie nicht."
+      leftOutAttachments: "Ausgelassene Anhänge, ein Newsletter enthält nur Bilder: %names%"
+      nothingYet: "Ohne Ihre Freigabe wird nichts gesendet. Für eine Änderung senden Sie eine neue E-Mail und ignorieren diese."
+      tag: "Zur Freigabe"
+      unreadableImages: "Nicht lesbare, ausgelassene Bilder: %names%"
+    recipients: "{0} Noch hat niemand abonniert.|{1} Er geht an einen Abonnenten.|[2,Inf] Er geht an %count% Abonnenten."
+    review:
+      delete: "Diesen Entwurf löschen"
+      send: "Jetzt senden"
+      title: "Diesen Newsletter senden?"
+    sent:
+      body: "{0} „%subject%“ ist freigegeben, aber noch hat niemand abonniert.|{1} „%subject%“ wird an einen Abonnenten gesendet.|[2,Inf] „%subject%“ wird an %count% Abonnenten gesendet."
+      title: "Ihr Newsletter ist unterwegs"
   audience:
     addInterest: Interesse hinzufügen
     deleteWithContacts: "Eine Zielgruppe mit Kontakten kann nicht gelöscht werden: Die Einwilligungsnachweise gingen verloren."

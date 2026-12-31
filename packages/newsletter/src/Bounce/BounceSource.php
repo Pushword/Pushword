@@ -23,6 +23,8 @@ interface BounceSource
      * in the report part, written before the returned message, which can run to
      * megabytes. A source truncates what it can — a maildir reads 64 KB off
      * disk and stops — so a mailbox full of large returns cannot exhaust memory.
+     * Both sources hand over whole messages when asked to, for the mail a
+     * newsletter is written from ({@see \Pushword\Newsletter\Inbox\InboxImporter}).
      *
      * @return iterable<int|string, string> a key this source can be asked to mark read, and the message
      */

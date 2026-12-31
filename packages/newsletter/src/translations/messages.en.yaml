@@ -1,4 +1,37 @@
 newsletter:
+  approval:
+    already:
+      body: "“%subject%” has already been sent or scheduled. There is nothing left to do."
+      title: "Already approved"
+    blocked:
+      body: "Nothing was sent. Correct this and send your email again to get a new preview:"
+      title: "This newsletter cannot be sent yet"
+    changed:
+      body: "“%subject%” was edited after this preview, so this link no longer sends it. Send it from the admin, or send your email again to get a new preview."
+      title: "This draft has changed"
+    deleted:
+      body: "“%subject%” will not be sent."
+      title: "Draft deleted"
+    expired:
+      body: "It has expired or the draft was deleted. Send your email again to get a new preview."
+      title: "This link no longer works"
+    mail:
+      blocked: "It cannot be sent yet. Correct this and send your email again:"
+      button: "Approve and send"
+      imagesOffline: "Some images are not online yet. Wait until you see them here before you approve."
+      intro: "This is “%audience%” as its readers will receive it. They will not see this box."
+      leftOutAttachments: "Attachments left out, a newsletter only carries images: %names%"
+      nothingYet: "Nothing is sent until you approve. To change something, send a new email and ignore this one."
+      tag: "To approve"
+      unreadableImages: "Images left out because they could not be read: %names%"
+    recipients: "{0} Nobody is subscribed yet.|{1} It will go to one subscriber.|[2,Inf] It will go to %count% subscribers."
+    review:
+      delete: "Delete this draft"
+      send: "Send now"
+      title: "Send this newsletter?"
+    sent:
+      body: "{0} “%subject%” was approved, but nobody is subscribed yet.|{1} “%subject%” is being sent to one subscriber.|[2,Inf] “%subject%” is being sent to %count% subscribers."
+      title: "Your newsletter is on its way"
   audience:
     addInterest: Add an interest
     deleteWithContacts: "An audience that still has contacts cannot be deleted: their consent records would be lost."

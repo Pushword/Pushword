@@ -1,4 +1,37 @@
 newsletter:
+  approval:
+    already:
+      body: "« %subject% » est déjà partie ou programmée. Vous n'avez plus rien à faire."
+      title: "Déjà validée"
+    blocked:
+      body: "Rien n'a été envoyé. Corrigez ce point et renvoyez votre mail pour recevoir un nouvel aperçu :"
+      title: "Cette lettre ne peut pas encore partir"
+    changed:
+      body: "« %subject% » a été modifiée après cet aperçu, ce lien ne l'envoie donc plus. Envoyez-la depuis l'admin, ou renvoyez votre mail pour recevoir un nouvel aperçu."
+      title: "Ce brouillon a changé"
+    deleted:
+      body: "« %subject% » ne partira pas."
+      title: "Brouillon supprimé"
+    expired:
+      body: "Il a expiré ou le brouillon a été supprimé. Renvoyez votre mail pour recevoir un nouvel aperçu."
+      title: "Ce lien ne fonctionne plus"
+    mail:
+      blocked: "Elle ne peut pas encore partir. Corrigez ce point et renvoyez votre mail :"
+      button: "Valider l'envoi"
+      imagesOffline: "Des images ne sont pas encore en ligne. Attendez de les voir ici avant de valider."
+      intro: "Voici « %audience% » telle que les abonnés la recevront. Ils ne verront pas cet encadré."
+      leftOutAttachments: "Pièces jointes non transmises, une lettre ne contient que des images : %names%"
+      nothingYet: "Rien ne part sans votre accord. Pour corriger, renvoyez un mail et ignorez celui-ci."
+      tag: "À valider"
+      unreadableImages: "Images illisibles, laissées de côté : %names%"
+    recipients: "{0} Personne n'est encore abonné.|{1} Elle partira à un abonné.|[2,Inf] Elle partira à %count% abonnés."
+    review:
+      delete: "Supprimer ce brouillon"
+      send: "Envoyer maintenant"
+      title: "Envoyer cette lettre ?"
+    sent:
+      body: "{0} « %subject% » est validée, mais personne n'est encore abonné.|{1} « %subject% » part à un abonné.|[2,Inf] « %subject% » part à %count% abonnés."
+      title: "Votre lettre est en route"
   audience:
     addInterest: Ajouter un centre d’intérêt
     deleteWithContacts: "Une audience qui contient encore des contacts ne peut pas être supprimée : leurs preuves de consentement seraient perdues."

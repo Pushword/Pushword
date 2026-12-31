@@ -43,6 +43,12 @@ final readonly class LinkGenerator
             .$this->urlGenerator->generate('pushword_newsletter_unsubscribe', array_filter(['token' => $contact->token, 'message' => $messageReference], static fn (?string $value): bool => null !== $value), UrlGeneratorInterface::ABSOLUTE_PATH);
     }
 
+    /** The link that lets the author of a newsletter written by mail send it. */
+    public function approvalUrl(Audience $audience, string $token): string
+    {
+        return $this->base($audience).$this->urlGenerator->generate('pushword_newsletter_approve', ['token' => $token]);
+    }
+
     public function base(Audience $audience, ?string $mainHost = null, ?string $systemLinkBaseUrl = null): string
     {
         if (null !== $systemLinkBaseUrl) {

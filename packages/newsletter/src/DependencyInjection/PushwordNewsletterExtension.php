@@ -6,6 +6,7 @@ namespace Pushword\Newsletter\DependencyInjection;
 
 use Override;
 use Pushword\Core\DependencyInjection\ExtensionTrait;
+use Pushword\Newsletter\Inbox\InboxRegistry;
 use Pushword\Newsletter\Service\EmailTemplateRegistry;
 use Pushword\Newsletter\Service\SenderProfileRegistry;
 use Pushword\Newsletter\Sms\SmsSettings;
@@ -30,7 +31,8 @@ final class PushwordNewsletterExtension extends ConfigurableExtension implements
         unset($mergedConfig['sms']);
         $templates = $mergedConfig['email_templates'];
         $profiles = $mergedConfig['sender_profiles'];
-        unset($mergedConfig['email_templates'], $mergedConfig['sender_profiles']);
+        $inboxes = $mergedConfig['inboxes'];
+        unset($mergedConfig['email_templates'], $mergedConfig['sender_profiles'], $mergedConfig['inboxes']);
         $this->loadBundleConfiguration($mergedConfig, $container);
         $container->getDefinition(SmsSettings::class)->setArguments([
             '$url' => $sms['url'], '$username' => $sms['username'], '$password' => $sms['password'],
@@ -40,6 +42,7 @@ final class PushwordNewsletterExtension extends ConfigurableExtension implements
         ]);
         $container->getDefinition(EmailTemplateRegistry::class)->setArgument('$templates', $templates);
         $container->getDefinition(SenderProfileRegistry::class)->setArgument('$profiles', $profiles);
+        $container->getDefinition(InboxRegistry::class)->setArgument('$inboxes', $inboxes);
     }
 
     /** Matches the Configuration tree root, so parameters land under `pw.newsletter.*`. */

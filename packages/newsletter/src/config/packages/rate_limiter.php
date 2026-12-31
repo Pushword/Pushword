@@ -12,5 +12,11 @@ return static function (ContainerConfigurator $container): void {
             'interval' => '1 hour',
             'lock_factory' => 'lock.factory',
         ],
+        'newsletter_inbox' => [
+            'policy' => 'sliding_window',
+            'limit' => 10,
+            'interval' => '1 hour',
+            'lock_factory' => 'lock.factory',
+        ],
     ]);
 };

@@ -48,6 +48,8 @@ return static function (ContainerConfigurator $containerConfigurator): void {
             __DIR__.'/../Statistics/ObservationCoverage.php',
             __DIR__.'/../Statistics/LinkReport.php',
             __DIR__.'/../Event',
+            __DIR__.'/../Inbox/IncomingImage.php',
+            __DIR__.'/../Inbox/IncomingMail.php',
             __DIR__.'/../Validation/CampaignValidationFailed.php',
             __DIR__.'/../Repository/DQL',
             __DIR__.'/../Segment/SegmentCriteria.php',

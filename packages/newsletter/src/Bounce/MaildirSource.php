@@ -25,6 +25,8 @@ final readonly class MaildirSource implements BounceSource
     public function __construct(
         private string $path,
         private bool $dryRun = false,
+        /** Mail to publish rather than a report to parse. */
+        private bool $wholeMessages = false,
     ) {
     }
 
@@ -51,7 +53,7 @@ final readonly class MaildirSource implements BounceSource
                 continue;
             }
 
-            yield $file => (string) file_get_contents($file, false, null, 0, self::READ_BYTES);
+            yield $file => (string) file_get_contents($file, false, null, 0, $this->wholeMessages ? null : self::READ_BYTES);
         }
     }
 

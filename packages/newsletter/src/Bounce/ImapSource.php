@@ -72,6 +72,8 @@ final class ImapSource implements BounceSource
     public function __construct(
         private readonly string $dsn,
         private readonly bool $dryRun = false,
+        /** Mail to publish rather than a report to parse: read entirely, so fetched one at a time. */
+        private readonly bool $wholeMessages = false,
     ) {
     }
 
@@ -83,7 +85,7 @@ final class ImapSource implements BounceSource
             $this->current = $message;
             $this->currentKey = $uid;
 
-            yield $uid => mb_strcut($this->raw($message), 0, self::READ_BYTES);
+            yield $uid => $this->wholeMessages ? $this->raw($message) : mb_strcut($this->raw($message), 0, self::READ_BYTES);
         }
 
         $this->current = null;
@@ -136,7 +138,7 @@ final class ImapSource implements BounceSource
             $chunk = $folder->query()
                 ->whereUnseen()
                 ->leaveUnread()
-                ->limit(self::CHUNK)
+                ->limit($this->wholeMessages ? 1 : self::CHUNK)
                 ->get();
 
             $fresh = false;
@@ -181,7 +183,7 @@ final class ImapSource implements BounceSource
 
         // The folder holds the client, so the connection outlives this call.
         return $client->getFolder($folderName)
-            ?? throw new RuntimeException(\sprintf('No folder "%s" in the bounce mailbox.', $folderName));
+            ?? throw new RuntimeException(\sprintf('No folder "%s" in the mailbox.', $folderName));
     }
 
     /**
@@ -208,7 +210,7 @@ final class ImapSource implements BounceSource
         $parts = parse_url(trim($dsn));
 
         if (false === $parts || ! isset($parts['host'])) {
-            throw new RuntimeException('The bounce IMAP DSN is not a URL: expected imaps://user:password@host:993/INBOX.');
+            throw new RuntimeException('The IMAP DSN is not a URL: expected imaps://user:password@host:993/INBOX.');
         }
 
         $scheme = mb_strtolower($parts['scheme'] ?? 'imaps');

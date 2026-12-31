@@ -1,0 +1,21 @@
+{# Plain-text counterpart of approval.email.html.twig. Every newline outside a tag reaches the reader. #}
+{{ 'newsletter.approval.mail.intro'|trans({'%audience%': audience.name}, 'messages', locale) }}
+
+{% if approvalUrl %}
+{{ 'newsletter.approval.recipients'|trans({'%count%': recipients}, 'messages', locale) }}
+
+{{ 'newsletter.approval.mail.button'|trans({}, 'messages', locale) }}:
+{{ approvalUrl }}
+{% else %}
+{{ 'newsletter.approval.mail.blocked'|trans({}, 'messages', locale) }}
+{% endif %}
+
+{% for notice in notices %}
+- {{ notice }}
+{% endfor %}
+{% if notices is not empty %}
+
+{% endif %}
+{{ 'newsletter.approval.mail.nothingYet'|trans({}, 'messages', locale) }}
+
+========================================

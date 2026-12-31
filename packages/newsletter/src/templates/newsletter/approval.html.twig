@@ -1,0 +1,26 @@
+{% extends '@PushwordNewsletter/newsletter/layout.html.twig' %}
+
+{% set key = 'newsletter.approval.' ~ state %}
+
+{% block title %}{{ (key ~ '.title')|trans }}{% endblock %}
+
+{% block content %}
+    <h1>{{ (key ~ '.title')|trans }}</h1>
+    {% if state == 'review' %}
+        <p><strong>{{ campaign.subject }}</strong></p>
+        <p>{{ 'newsletter.approval.recipients'|trans({'%count%': recipients}) }}</p>
+        <form method="post" class="actions">
+            <button type="submit">{{ 'newsletter.approval.review.send'|trans }}</button>
+            <button type="submit" name="delete" value="1" class="secondary">{{ 'newsletter.approval.review.delete'|trans }}</button>
+        </form>
+    {% else %}
+        <p>{{ (key ~ '.body')|trans({'%subject%': campaign ? campaign.subject : '', '%count%': recipients}) }}</p>
+        {% if state == 'blocked' %}
+            <ul>
+                {% for issue in campaign.sendIssues %}
+                    <li>{{ issue.message|trans }}</li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+    {% endif %}
+{% endblock %}

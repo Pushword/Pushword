@@ -260,6 +260,7 @@ abstract class AbstractNewsletterTestCase extends WebTestCase
             'DELETE FROM newsletter_campaign_recipient WHERE campaign_id IN (SELECT id FROM newsletter_campaign WHERE audience_id = :id)',
             'DELETE FROM newsletter_automation_step WHERE automation_id IN (SELECT id FROM newsletter_automation WHERE audience_id = :id)',
             'DELETE FROM newsletter_automation WHERE audience_id = :id',
+            'DELETE FROM newsletter_inbox_message WHERE campaign_id IN (SELECT id FROM newsletter_campaign WHERE audience_id = :id)',
             'DELETE FROM newsletter_campaign WHERE audience_id = :id',
             'DELETE FROM newsletter_contact WHERE audience_id = :id',
             'DELETE FROM newsletter_audience WHERE id = :id',

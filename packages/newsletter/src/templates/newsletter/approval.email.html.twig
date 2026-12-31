@@ -1,0 +1,21 @@
+{# What the author of a newsletter written by mail reads above its preview. It is
+   placed at the top of the newsletter's own HTML, whatever its design. #}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;background-color:#fff8e1;border-bottom:2px solid #1c1c1c;">
+    <tr>
+        <td style="padding:20px 16px;font-family:Helvetica,Arial,sans-serif;font-size:15px;line-height:1.5;color:#1c1c1c;">
+            <p style="margin:0 0 12px;">{{ 'newsletter.approval.mail.intro'|trans({'%audience%': audience.name}, 'messages', locale) }}</p>
+            {% if approvalUrl %}
+                <p style="margin:0 0 16px;">{{ 'newsletter.approval.recipients'|trans({'%count%': recipients}, 'messages', locale) }}</p>
+                <p style="margin:0 0 16px;">
+                    <a href="{{ approvalUrl }}" style="display:inline-block;box-sizing:border-box;max-width:100%;padding:12px 24px;border-radius:4px;background-color:#1c1c1c;color:#ffffff;text-decoration:none;font-weight:bold;text-align:center;">{{ 'newsletter.approval.mail.button'|trans({}, 'messages', locale) }}</a>
+                </p>
+            {% else %}
+                <p style="margin:0 0 12px;"><strong>{{ 'newsletter.approval.mail.blocked'|trans({}, 'messages', locale) }}</strong></p>
+            {% endif %}
+            {% for notice in notices %}
+                <p style="margin:0 0 12px;">⚠ {{ notice }}</p>
+            {% endfor %}
+            <p style="margin:0;font-size:13px;color:#555555;">{{ 'newsletter.approval.mail.nothingYet'|trans({}, 'messages', locale) }}</p>
+        </td>
+    </tr>
+</table>

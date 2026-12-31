@@ -131,6 +131,7 @@
     "friendsofphp/php-cs-fixer": "*",
     "laravel/pao": "^1.1.6",
     "league/flysystem-memory": "^3.31",
+    "league/html-to-markdown": "^5.1",
     "monorepo-php/monorepo": "*",
     "pentatrion/vite-bundle": "^8.2",
     "phpstan/phpstan": "*",

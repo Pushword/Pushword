@@ -25,6 +25,7 @@
     "pushword/admin": "<1.0.135"
   },
   "suggest": {
+    "league/html-to-markdown": "Write newsletters by email (newsletter.inboxes).",
     "pushword/admin": "Manage pages, media and users from an EasyAdmin-based back-office.",
     "pushword/admin-block-editor": "Rich block editor (EditorJS) for the admin.",
     "pushword/advanced-main-image": "Choose the main image format per page, from hidden to full hero.",
@@ -42,7 +43,7 @@
     "pushword/static-generator": "Export the whole site as static files (GitHub Pages, Apache, FrankenPHP).",
     "pushword/template-editor": "Edit Twig view files online from the admin.",
     "pushword/version": "Keep a version history of your pages and compare revisions.",
-    "webklex/php-imap": "Read the bounce mailbox over IMAP, when it only exists on a remote server (newsletter.bounce_imap_dsn)."
+    "webklex/php-imap": "Write newsletters by email (newsletter.inboxes), and read the bounce mailbox over IMAP when it only exists on a remote server (newsletter.bounce_imap_dsn)."
   },
   "extra": {
     "branch-alias": {

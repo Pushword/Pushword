@@ -1,4 +1,37 @@
 newsletter:
+  approval:
+    already:
+      body: "«%subject%» è già stata inviata o programmata. Non devi fare altro."
+      title: "Già approvata"
+    blocked:
+      body: "Non è stato inviato nulla. Correggi questo punto e invia di nuovo la tua email per ricevere una nuova anteprima:"
+      title: "Questa newsletter non può ancora essere inviata"
+    changed:
+      body: "«%subject%» è stata modificata dopo questa anteprima, quindi questo link non la invia più. Inviala dall'area di amministrazione, oppure invia di nuovo la tua email per ricevere una nuova anteprima."
+      title: "Questa bozza è cambiata"
+    deleted:
+      body: "«%subject%» non sarà inviata."
+      title: "Bozza eliminata"
+    expired:
+      body: "È scaduto oppure la bozza è stata eliminata. Invia di nuovo la tua email per ricevere una nuova anteprima."
+      title: "Questo link non funziona più"
+    mail:
+      blocked: "Non può ancora essere inviata. Correggi questo punto e invia di nuovo la tua email:"
+      button: "Approva e invia"
+      imagesOffline: "Alcune immagini non sono ancora online. Aspetta di vederle qui prima di approvare."
+      intro: "Ecco «%audience%» come la riceveranno gli iscritti. Loro non vedranno questo riquadro."
+      leftOutAttachments: "Allegati esclusi, una newsletter contiene solo immagini: %names%"
+      nothingYet: "Non parte nulla senza la tua approvazione. Per correggere, invia una nuova email e ignora questa."
+      tag: "Da approvare"
+      unreadableImages: "Immagini illeggibili, escluse: %names%"
+    recipients: "{0} Non c'è ancora nessun iscritto.|{1} Sarà inviata a un iscritto.|[2,Inf] Sarà inviata a %count% iscritti."
+    review:
+      delete: "Elimina questa bozza"
+      send: "Invia ora"
+      title: "Inviare questa newsletter?"
+    sent:
+      body: "{0} «%subject%» è approvata, ma non c'è ancora nessun iscritto.|{1} «%subject%» è in invio a un iscritto.|[2,Inf] «%subject%» è in invio a %count% iscritti."
+      title: "La tua newsletter è in viaggio"
   audience:
     addInterest: Aggiungi un interesse
     deleteWithContacts: "Un pubblico che contiene ancora contatti non può essere eliminato: le prove del consenso andrebbero perse."

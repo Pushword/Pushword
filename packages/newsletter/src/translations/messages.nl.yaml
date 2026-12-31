@@ -1,4 +1,37 @@
 newsletter:
+  approval:
+    already:
+      body: "“%subject%” is al verstuurd of ingepland. Je hoeft niets meer te doen."
+      title: "Al goedgekeurd"
+    blocked:
+      body: "Er is niets verstuurd. Corrigeer dit en stuur je e-mail opnieuw voor een nieuw voorbeeld:"
+      title: "Deze nieuwsbrief kan nog niet worden verstuurd"
+    changed:
+      body: "“%subject%” is na dit voorbeeld bewerkt, dus deze link verstuurt hem niet meer. Verstuur hem vanuit het beheer, of stuur je e-mail opnieuw voor een nieuw voorbeeld."
+      title: "Dit concept is gewijzigd"
+    deleted:
+      body: "“%subject%” wordt niet verstuurd."
+      title: "Concept verwijderd"
+    expired:
+      body: "Hij is verlopen of het concept is verwijderd. Stuur je e-mail opnieuw voor een nieuw voorbeeld."
+      title: "Deze link werkt niet meer"
+    mail:
+      blocked: "Hij kan nog niet worden verstuurd. Corrigeer dit en stuur je e-mail opnieuw:"
+      button: "Goedkeuren en versturen"
+      imagesOffline: "Sommige afbeeldingen staan nog niet online. Wacht met goedkeuren tot je ze hier ziet."
+      intro: "Dit is “%audience%” zoals de abonnees hem ontvangen. Zij zien dit kader niet."
+      leftOutAttachments: "Weggelaten bijlagen, een nieuwsbrief bevat alleen afbeeldingen: %names%"
+      nothingYet: "Er wordt niets verstuurd zonder jouw goedkeuring. Wil je iets wijzigen, stuur dan een nieuwe e-mail en negeer deze."
+      tag: "Goed te keuren"
+      unreadableImages: "Onleesbare afbeeldingen, weggelaten: %names%"
+    recipients: "{0} Er zijn nog geen abonnees.|{1} Hij gaat naar één abonnee.|[2,Inf] Hij gaat naar %count% abonnees."
+    review:
+      delete: "Dit concept verwijderen"
+      send: "Nu versturen"
+      title: "Deze nieuwsbrief versturen?"
+    sent:
+      body: "{0} “%subject%” is goedgekeurd, maar er zijn nog geen abonnees.|{1} “%subject%” wordt verstuurd naar één abonnee.|[2,Inf] “%subject%” wordt verstuurd naar %count% abonnees."
+      title: "Je nieuwsbrief is onderweg"
   audience:
     addInterest: Interesse toevoegen
     deleteWithContacts: "Een doelgroep met contacten kan niet worden verwijderd: de toestemmingsbewijzen zouden verloren gaan."

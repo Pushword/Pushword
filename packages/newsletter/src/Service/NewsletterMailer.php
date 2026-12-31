@@ -14,6 +14,8 @@ use Pushword\Newsletter\Entity\AutomationStep;
 use Pushword\Newsletter\Entity\Campaign;
 use Pushword\Newsletter\Entity\Contact;
 use Pushword\Newsletter\Entity\DeliveryMessage;
+use Pushword\Newsletter\Entity\InboxMessage;
+use Pushword\Newsletter\Event\CampaignIssue;
 use Pushword\Newsletter\Utm\UtmTag;
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mailer\SentMessage;
@@ -168,6 +170,55 @@ final readonly class NewsletterMailer
      */
     public function sendTest(Audience $audience, string $subject, string $bodyMarkdown, ?string $preheader, string $address, ?UtmTag $utmTag, string $locale = '', bool $transactional = false, ?string $emailLayout = null, ?SendContext $sendContext = null, ?string $replyTo = null): void
     {
+        $email = $this->proof($audience, $subject, $bodyMarkdown, $preheader, $address, $utmTag, $locale, $transactional, $emailLayout, $sendContext, $replyTo);
+
+        $this->mailer->send($email->subject('[TEST] '.$email->getSubject()));
+    }
+
+    /**
+     * The newsletter as its readers will get it, below a note its author approves
+     * it from. Built and not sent: the caller has its images to check first.
+     *
+     * @param array{approvalUrl: ?string, recipients: int, issues: list<CampaignIssue>, imagesOffline: bool} $state
+     */
+    public function approvalEmail(Campaign $campaign, Audience $audience, InboxMessage $message, array $state): Email
+    {
+        $locale = $this->siteRegistry->get($audience->mainHost)->locale;
+        $content = $campaign->contentFor($locale);
+        $email = $this->proof($audience, $content['subject'], $content['bodyMarkdown'], $content['preheader'], $message->sender, UtmTag::forCampaign($campaign), $locale, $campaign->isTransactional(), $campaign->emailLayout, $this->senderProfiles->resolve($campaign), $campaign->replyTo);
+
+        $trans = fn (string $key, array $parameters = []): string => $this->translator->trans($key, $parameters, null, $locale);
+        $notices = array_map(static fn (CampaignIssue $issue): string => $trans($issue->message), $state['issues']);
+        if ($state['imagesOffline']) {
+            $notices[] = $trans('newsletter.approval.mail.imagesOffline');
+        }
+
+        if ([] !== $message->unreadableImages) {
+            $notices[] = $trans('newsletter.approval.mail.unreadableImages', ['%names%' => implode(', ', $message->unreadableImages)]);
+        }
+
+        if ([] !== $message->leftOutAttachments) {
+            $notices[] = $trans('newsletter.approval.mail.leftOutAttachments', ['%names%' => implode(', ', $message->leftOutAttachments)]);
+        }
+
+        $context = ['approvalUrl' => $state['approvalUrl'], 'recipients' => $state['recipients'], 'notices' => $notices, 'locale' => $locale];
+        $note = $this->renderer->approvalNote($audience, 'html', $context);
+        $html = (string) $email->getHtmlBody();
+        $withNote = preg_replace_callback('/<body\b[^>]*>/i', static fn (array $match): string => $match[0].$note, $html, 1, $count);
+
+        // An out-of-office reply to the preview would come back as a newsletter.
+        $email->getHeaders()->addTextHeader('Auto-Submitted', 'auto-generated');
+
+        return $email
+            ->subject('['.$trans('newsletter.approval.mail.tag').'] '.$email->getSubject())
+            ->text($this->renderer->approvalNote($audience, 'txt', $context)."\n".$email->getTextBody())
+            // A site's own design may be a fragment, and the button must not be lost with it.
+            ->html(1 === $count && null !== $withNote ? $withNote : $note.$html);
+    }
+
+    /** What a reader would receive, addressed to somebody who is not one. */
+    private function proof(Audience $audience, string $subject, string $bodyMarkdown, ?string $preheader, string $address, ?UtmTag $utmTag, string $locale, bool $transactional, ?string $emailLayout, ?SendContext $sendContext, ?string $replyTo): Email
+    {
         $contact = new Contact($audience, $address);
         $contact->name = 'Test';
         $contact->customProperties = ['firstName' => 'Test'];
@@ -180,12 +231,10 @@ final readonly class NewsletterMailer
             ? null
             : $this->linkGenerator->base($audience).'/';
 
-        $email = $this->baseEmail($audience, $contact, $sendContext, $replyTo)
-            ->subject('[TEST] '.$this->renderer->subject($subject, $contact))
+        return $this->baseEmail($audience, $contact, $sendContext, $replyTo)
+            ->subject($this->renderer->subject($subject, $contact))
             ->text($this->renderer->text($audience, $contact, $bodyMarkdown, $unsubscribeUrl, sendContext: $sendContext, emailLayout: $emailLayout))
             ->html($this->renderer->html($audience, $contact, $subject, $bodyMarkdown, $preheader, $unsubscribeUrl, $utmTag, sendContext: $sendContext, emailLayout: $emailLayout));
-
-        $this->mailer->send($email);
     }
 
     private function isTrackingAllowed(Audience $audience, Contact $contact): bool

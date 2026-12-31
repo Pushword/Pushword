@@ -821,6 +821,78 @@ its state (`pending`, `sent`, `skipped`, `failed`, `bounced`) and, for a failure
 the transport's message — kept nowhere else, since `failedCount` only sums the
 rows. The button appears once the campaign is armed; the list is read-only.
 
+## Write a newsletter by email
+
+An author can write to an address such as `list@example.com` and get back the
+newsletter as its readers will see it, with a button that sends it. No admin
+account is needed.
+
+```shell
+composer require webklex/php-imap league/html-to-markdown
+```
+
+```yaml
+newsletter:
+  inboxes:
+    my-audience:                                  # the audience's slug
+      imap_dsn: '%env(NEWSLETTER_INBOX_IMAP_DSN)%'
+      senders: ['author@example.com']
+```
+
+```dotenv
+NEWSLETTER_INBOX_IMAP_DSN=imaps://list%40example.com:secret@imap.example.com:993/INBOX
+```
+
+```cron
+* * * * * cd /path/to/app && php bin/console pw:newsletter:inbox -q
+```
+
+The DSN is written like the one of the [bounce mailbox](#when-the-mailbox-is-not-on-this-machine),
+and that mailbox too must be read by nothing else. Use `maildir` instead when it
+is on this machine. An empty DSN turns the inbox off, on a developer's machine for
+example.
+
+Each run reads the unread mail, then sends the previews that are due:
+
+1. A mail from one of the `senders` becomes a draft campaign for the whole
+   audience. Any other mail is ignored, and so are automatic replies.
+2. The sender receives the newsletter with a note above it: how many subscribers
+   it will reach, what was left out, and **Approve and send**.
+3. The button opens a page with **Send now** and **Delete this draft**. Opening it
+   sends nothing, so a mail scanner that follows links cannot approve anything.
+
+To correct a newsletter, the author sends the mail again and ignores the first
+preview. The draft is also in the admin like any other.
+
+### What becomes of the mail
+
+- Bold, links, lists and headings are kept. Fonts, colors and tables are not: the
+  design is the audience's.
+- The signature and the conversation a mail answers are left out. A forwarded mail
+  is kept, since it is then the message.
+- `%firstName|there%` and the other variables work as in the editor.
+- Images stay where they were inserted; attached ones go after the text. They are
+  resized, stripped of their metadata (a phone writes the location there) and
+  saved in the media library under a name that cannot be guessed.
+- Other attachments are left out and named in the note. The media library is
+  public, so a price list sent by mistake is not published.
+
+On a static site, a new image is online after the next build. The preview waits
+for it, for a quarter of an hour at most.
+
+A mail is read whole: allow PHP about 300 MB for one of 25 MB, the most a mailbox
+usually takes.
+
+### Who can send
+
+Anybody can write somebody else's address on a mail, so `senders` proves nothing.
+What sends a newsletter is the link, and it only ever goes to an address of
+`senders`. It is signed with `APP_SECRET`, lasts a week, works once, and stops
+working as soon as the draft is edited.
+
+An audience takes 10 mails an hour; the next ones wait unread. A preview that never
+arrives is in the application's log.
+
 ## SMS alternative with SMSGate
 
 SMS is optional and uses the site's own SMSGate HTTP API and Android device.
@@ -2230,6 +2302,7 @@ newsletter:
   bounce_maildir: /home/user/mail/example.com/bounce
   # or, when that mailbox only exists on a remote server:
   # bounce_imap_dsn: '%env(NEWSLETTER_BOUNCE_IMAP_DSN)%'
+  inboxes: {} # see "Write a newsletter by email"
   newsletter_possible_origins: 'https://example.com https://www.example.com'
 ```
 
@@ -2245,7 +2318,8 @@ runs. It falls back to `conversation_possible_origins`.
 Templates are overridable per site under `/newsletter/`: `form.html.twig`,
 `email.html.twig`, `confirm.email.html.twig`, `layout.html.twig`,
 `confirmed.html.twig`, `unsubscribe.html.twig`, `unsubscribed.html.twig`,
-`resubscribed.html.twig`, `unknown.html.twig`, `alert.html.twig`.
+`resubscribed.html.twig`, `unknown.html.twig`, `alert.html.twig`,
+`approval.html.twig`, `approval.email.html.twig`, `approval.email.txt.twig`.
 
 Override `confirmed.html.twig` first: the reader landing on
 `/newsletter/confirm/{token}` just clicked your mail, and the default page offers

@@ -168,6 +168,17 @@ final readonly class MailRenderer
     }
 
     /**
+     * What stands above the preview of a newsletter written by mail.
+     *
+     * @param 'html'|'txt'         $format
+     * @param array<string, mixed> $context
+     */
+    public function approvalNote(Audience $audience, string $format, array $context): string
+    {
+        return $this->twig->render($this->view($audience, 'approval.email.'.$format.'.twig'), $context + ['audience' => $audience]);
+    }
+
+    /**
      * The Markdown source doubles as the plain-text part: it is already written
      * to be read raw, once the attribute lists that only style the HTML are gone.
      * `email.txt.twig` lays it out, so a site can add its own signature. It
