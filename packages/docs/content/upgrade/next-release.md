@@ -1,6 +1,5 @@
 ---
-title: 'a newsletter can be written and approved by email'
-run: 'doctrine:schema:update --force'
+title: ''
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -35,13 +34,3 @@ belongs in the feature doc, which you link to instead.
 
 Several changes land here between two tags: append to the file, do not replace it.
 -->
-
-**Concerns:** `pushword/newsletter`
-
-## Newsletters written by email
-
-An author can send a mail to an address of yours, receive the newsletter as its
-readers will see it, and approve it from there. Run
-`php bin/console doctrine:schema:update --force` for the new table, which every
-site using the newsletter needs. The feature is off until you declare an inbox:
-see [the newsletter doc](/extension/newsletter#write-a-newsletter-by-email).

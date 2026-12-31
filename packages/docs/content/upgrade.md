@@ -16,6 +16,7 @@ Package names omit `pushword/`; `js-helper` is the npm package
 
 | Version | Packages | What changed |
 | --- | --- | --- |
+| [1.0.191](/upgrade/1.0.191) | `newsletter` | a newsletter can be written and approved by email — run `doctrine:schema:update --force` |
 | [1.0.189](/upgrade/1.0.189) | `admin` `core` `newsletter` | each automation email can have its own design — run `doctrine:schema:update --force` |
 | [1.0.188](/upgrade/1.0.188) | `core` `newsletter` `repurpose` | newsletter campaigns can set their own Reply-To and require a schema update; exporting a motion project with audio needs FFmpeg on the CMS host; OAuth logins require an email the provider has verified; footer language links lead to the host of each translation; the Rust Markdown worker needs a rebuild — run `doctrine:schema:update --force` |
 | [1.0.187](/upgrade/1.0.187) | `core` `static-generator` | hreflang links only name indexable translations; `{class="0"}` keeps its class, `{…}` attributes are applied instead of printed, and the Rust Markdown worker needs a rebuild to match |
