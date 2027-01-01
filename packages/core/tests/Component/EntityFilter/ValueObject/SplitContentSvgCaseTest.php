@@ -10,7 +10,7 @@ use Pushword\Core\Entity\Page;
 
 /**
  * The heading fix re-serializes the whole content through masterminds/html5,
- * which lowercases SVG elements missing from its case map (feDropShadow).
+ * which would lowercase feDropShadow if its case map left it out again.
  */
 final class SplitContentSvgCaseTest extends TestCase
 {
