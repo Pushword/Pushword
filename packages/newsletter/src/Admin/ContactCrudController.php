@@ -116,7 +116,8 @@ class ContactCrudController extends AbstractCrudController
             ->overrideTemplate('crud/index', '@PushwordNewsletter/admin/index.html.twig')
             ->setEntityLabelInSingular('newsletter.contact.label.singular')
             ->setEntityLabelInPlural('newsletter.contact.label.plural')
-            ->setPageTitle(Crud::PAGE_DETAIL, static fn (Contact $contact): string => (string) $contact)
+            // EasyAdmin prints page titles as HTML, and a visitor chose this name.
+            ->setPageTitle(Crud::PAGE_DETAIL, static fn (Contact $contact): string => htmlspecialchars((string) $contact))
             ->overrideTemplate('label/null', '@PushwordNewsletter/admin/empty_value.html.twig')
             ->setDefaultSort(['id' => 'DESC'])
             ->addFormTheme('@pwAdmin/form/admin_form_theme.html.twig')
