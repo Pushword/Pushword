@@ -199,11 +199,11 @@ final readonly class LinkProvider
         // For French locale, replace +33 with 0; otherwise keep international format
         $numberReadable =
           'fr' === $locale
-            ? preg_replace('#^\+\d{2} ?#', '0', $number) ?? throw new Exception() : $number;
+            ? preg_replace('#^\+33 ?#', '0', $number) ?? throw new Exception() : $number;
 
         return trim(
             $this->twig->render($template, [
-                'number' => str_replace([' ', '&nbsp;', '.'], '', $number),
+                'number' => str_replace([' ', '&nbsp;', "\u{A0}", '.'], '', $number),
                 'number_readable' => str_replace(' ', '&nbsp;', $numberReadable),
                 'class' => $class,
             ]),

@@ -99,7 +99,7 @@ pub fn markdown_if_supported_with_dates(
     }
 
     let phone = contains_phone(source);
-    // PHP leaves literal non-breaking spaces in phone numbers as plain text.
+    // PHP handles literal non-breaking spaces in phone numbers.
     if (phone && (locale.is_none() || source.contains('\u{a0}')))
         || (!allow_obfuscated_links && (source.contains("#[") || phone))
         || (phone && (source.contains("**") || source.contains('_') || source.contains("  \n")))
@@ -1033,9 +1033,25 @@ fn email_boundary(text: &str, start: usize, end: usize) -> bool {
         && next.is_none_or(|byte| b" \t\n.,!? )>\x0b\x0c\x0d</".contains(byte))
 }
 
+/// Whether the text before a match starts the same number: `+39 ` before `0165 84 40 80`.
+fn inside_longer_number(before: &str) -> bool {
+    static FOREIGN_START: OnceLock<Regex> = OnceLock::new();
+    before.ends_with(|character: char| character.is_ascii_digit())
+        || FOREIGN_START
+            .get_or_init(|| {
+                Regex::new(
+                    r"(?:\+|(?:^|[^0-9])00)([1-9](?:(?:[\s.-]|&nbsp;)?[0-9])*)(?:[\s.-]|&nbsp;)?$",
+                )
+                .expect("the foreign phone pattern is valid")
+            })
+            .captures(before)
+            .is_some_and(|number| !number[1].starts_with("33"))
+}
+
 fn phone_boundary(text: &str, start: usize, end: usize) -> bool {
     let bytes = text.as_bytes();
     (start == 0 || bytes[start - 1] != b'>')
+        && !inside_longer_number(&text[..start])
         && bytes
             .get(end)
             .is_none_or(|byte| b" \t\n.,!?)>\x0b\x0c\x0d</;".contains(byte))
@@ -1894,6 +1910,22 @@ mod tests {
             markdown_if_supported_with_context("date(Y)", "", Some("fr"), true),
             None
         );
+    }
+
+    #[test]
+    fn only_whole_french_numbers_are_linked() {
+        let phones = |source: &str| {
+            markdown_if_supported_with_context(source, "", Some("en"), true)
+                .expect("the source is supported")
+                .matches("data-rot")
+                .count()
+        };
+        assert_eq!(phones("Call +39 0165 84 40 80"), 0);
+        assert_eq!(phones("Call +39&nbsp;0165&nbsp;84&nbsp;40&nbsp;80"), 0);
+        assert_eq!(phones("Call 0039 0165 84 40 80"), 0);
+        assert_eq!(phones("File 120612345678"), 0);
+        assert_eq!(phones("Call +41 27 783 14 23 - 06 23 68 52 45"), 1);
+        assert_eq!(phones("Call +33 7 69 44 78 66 06 23 68 52 45"), 2);
     }
 
     #[test]

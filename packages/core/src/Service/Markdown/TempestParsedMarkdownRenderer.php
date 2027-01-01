@@ -19,7 +19,11 @@ final readonly class TempestParsedMarkdownRenderer
 {
     private const string EMAIL_PATTERN = '(?<![A-Za-z0-9._+-])(?<email>[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,})(?=$|[ \t\n.,!?)<>\/])';
 
-    private const string PHONE_PATTERN = '(?<phone>(?:(?:\+|00)33|0)(?:\s|&nbsp;|\xC2\xA0)*[1-9](?:(?:[\s.-]|&nbsp;|\xC2\xA0)*\d{2}){4})(?=$|[ \t\n.,!?);>\/<])';
+    /** Skips a foreign number first: it can end like a French one (+39 0165 84 40 80). */
+    private const string PHONE_PATTERN = '(?:'
+        .'(?:\+|(?<!\d)00)(?!33)[1-9](?:(?:[\s.-]|&nbsp;|\xC2\xA0)?\d)+(*SKIP)(*F)'
+        .'|(?<!\d)(?<phone>(?:(?:\+|00)33|0)(?:\s|&nbsp;|\xC2\xA0)*[1-9](?:(?:[\s.-]|&nbsp;|\xC2\xA0)*\d{2}){4})(?=$|[ \t\n.,!?);>\/<])'
+        .')';
 
     private Markdown $markdownWithoutFrontMatter;
 

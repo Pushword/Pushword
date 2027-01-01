@@ -129,6 +129,25 @@ final class LinkProviderTest extends TestCase
         self::assertSame('phone-style', $rendered[2][1]['class']);
     }
 
+    #[DataProvider('providePhoneNumbers')]
+    public function testPhoneNumberTargetAndLabel(string $locale, string $number, string $target, string $label): void
+    {
+        $twig = self::createStub(Twig::class);
+        $twig->method('render')->willReturnCallback(static fn (string $template, array $context): string => json_encode([$context['number'], $context['number_readable']], \JSON_THROW_ON_ERROR));
+        $provider = $this->buildProvider(self::createStub(Security::class), new RequestStack(), $this->buildSiteRegistry(locale: $locale), $twig);
+
+        self::assertSame([$target, $label], json_decode($provider->renderPhoneNumber($number), true, 2, \JSON_THROW_ON_ERROR));
+    }
+
+    /** @return iterable<string, array{string, string, string, string}> locale, number, target, label */
+    public static function providePhoneNumbers(): iterable
+    {
+        yield 'French number in French' => ['fr', '+33 7 69 44 78 66', '+33769447866', '07&nbsp;69&nbsp;44&nbsp;78&nbsp;66'];
+        yield 'French number abroad' => ['en', '+33 7 69 44 78 66', '+33769447866', '+33&nbsp;7&nbsp;69&nbsp;44&nbsp;78&nbsp;66'];
+        yield 'foreign number in French' => ['fr', '+39 0165 84 40 80', '+390165844080', '+39&nbsp;0165&nbsp;84&nbsp;40&nbsp;80'];
+        yield 'literal non-breaking spaces' => ['fr', "07\u{A0}69\u{A0}44\u{A0}78\u{A0}66", '0769447866', "07\u{A0}69\u{A0}44\u{A0}78\u{A0}66"];
+    }
+
     #[DataProvider('provideObfuscationDebugTitleCases')]
     public function testObfuscationDebugTitleIsLimitedToLiveAdminRequests(
         bool $isStatic,
@@ -199,12 +218,12 @@ final class LinkProviderTest extends TestCase
         return (bool) $method->invoke($provider);
     }
 
-    private function buildSiteRegistry(string $template = '@Pushword'): SiteRegistry
+    private function buildSiteRegistry(string $template = '@Pushword', string $locale = 'en'): SiteRegistry
     {
         $sites = new SiteRegistry(
             ['example.com' => [
                 'hosts' => ['example.com'],
-                'locale' => 'en',
+                'locale' => $locale,
                 'template' => $template,
                 'template_dir' => \dirname(__DIR__, 2).'/src/templates',
             ]],

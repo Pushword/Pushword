@@ -277,6 +277,66 @@ final class TempestMarkdownRendererIntegrationTest extends KernelTestCase
         self::assertSame($emails, substr_count($html, LinkProvider::encrypt('bonjour@example.com')), $html);
     }
 
+    /** @return iterable<string, array{string, list<string>}> source, linked phone targets */
+    public static function phonesInLongerNumbers(): iterable
+    {
+        yield 'foreign number' => ['Tel. +39 0165 84 40 80.', []];
+        yield 'foreign number dialled with 00' => ['Tel. 0039 0165 84 40 80.', []];
+        yield 'foreign number with encoded spaces' => ['Tel. +39&nbsp;0165&nbsp;84&nbsp;40&nbsp;80.', []];
+        yield 'foreign number with literal non-breaking spaces' => ["Tel. +39\u{A0}0165\u{A0}84\u{A0}40\u{A0}80.", []];
+        yield 'foreign number beside inline HTML' => ['<em>Tel.</em> +39 0165 84 40 80', []];
+        yield 'foreign number inside inline HTML' => ['<strong>+39 0165 84 40 80</strong>', []];
+        yield 'foreign number with encoded spaces beside inline HTML' => ['<em>Tel.</em> +39&nbsp;0165&nbsp;84&nbsp;40&nbsp;80 at the hut', []];
+        yield 'foreign number with literal non-breaking spaces beside inline HTML' => ["<em>Tel.</em> +39\u{A0}0165\u{A0}84\u{A0}40\u{A0}80 at the hut", []];
+        yield 'foreign number in a list' => ["- **Elisabetta** (+39 0165 84 40 80)\n- **Bonatti**", []];
+        yield 'tail of a longer number' => ['Dossier 120612345678.', []];
+        yield 'tail of a longer number beside inline HTML' => ['<em>Dossier</em> 120612345678 ou 06 23 68 52 45', ['0623685245']];
+        yield 'foreign number, then a French one' => ['+41 27 783 14 23 - 06 23 68 52 45', ['0623685245']];
+        yield 'foreign number, then a French one beside inline HTML' => ['<em>Tel.</em> +41 27 783 14 23 - 06 23 68 52 45', ['0623685245']];
+        yield 'international French number' => ['+33 7 69 44 78 66 ou 0033 6 23 68 52 45', ['+33769447866', '0033623685245']];
+        yield 'literal non-breaking spaces' => ["Appelez le 07\u{A0}69\u{A0}44\u{A0}78\u{A0}66 vite.", ['0769447866']];
+        yield 'literal non-breaking spaces beside inline HTML' => ["<em>Appelez</em> le 07\u{A0}69\u{A0}44\u{A0}78\u{A0}66 vite.", ['0769447866']];
+    }
+
+    /** @param list<string> $expected */
+    #[DataProvider('phonesInLongerNumbers')]
+    public function testOnlyWholeFrenchNumbersAreLinked(string $source, array $expected): void
+    {
+        self::bootKernel();
+        $container = self::getContainer();
+        $parser = new MarkdownParser($container->get(LinkProvider::class), $container->get(MediaExtension::class), $container->get(SiteRegistry::class), $container->get(Twig::class));
+
+        $html = $parser->transform($source);
+
+        self::assertOnlyPhonesLinked($expected, $source, $html);
+    }
+
+    /** @param list<string> $expected */
+    #[DataProvider('phonesInLongerNumbers')]
+    public function testCommonMarkOnlyLinksWholeFrenchNumbers(string $source, array $expected): void
+    {
+        self::bootKernel();
+        $container = self::getContainer();
+        $apps = $container->get(SiteRegistry::class);
+        $environment = new Environment();
+        $environment->addExtension(new CommonMarkCoreExtension());
+        $environment->addExtension(new PushwordExtension($container->get(LinkProvider::class), $container->get(MediaExtension::class), $apps, new Date($apps)));
+
+        $html = new MarkdownConverter($environment)->convert($source)->__toString();
+
+        self::assertOnlyPhonesLinked($expected, $source, $html);
+    }
+
+    /** @param list<string> $expected */
+    private static function assertOnlyPhonesLinked(array $expected, string $source, string $html): void
+    {
+        preg_match_all('/data-rot="(gry:[^"]*)"/', $html, $links);
+        self::assertSame($expected, array_map(static fn (string $link): string => substr(LinkProvider::decrypt($link), 4), $links[1]), $html);
+        // Linked or not, the text stays the same.
+        $text = static fn (string $markup): string => trim(preg_replace('/[\s*-]+/u', ' ', html_entity_decode(strip_tags($markup))) ?? '');
+        self::assertSame($text($source), $text($html));
+    }
+
     public function testAttributeOrderIsIrrelevantAfterTheContentFilters(): void
     {
         self::bootKernel();
