@@ -1,0 +1,1 @@
+import{t}from"./mermaid-kd5x9eKF.js";var e=()=>void t();document.readyState===`loading`?document.addEventListener(`DOMContentLoaded`,e,{once:!0}):e(),document.addEventListener(`DOMChanged`,e);
