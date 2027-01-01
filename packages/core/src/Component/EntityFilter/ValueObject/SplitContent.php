@@ -29,7 +29,7 @@ final readonly class SplitContent implements Stringable
     private const string MARKER_WHITESPACE = " \t\n\r\0\x0B\f";
 
     /** Bump when fixHeadings()'s output changes (MarkupFixer behaviour, heading extraction). */
-    private const int TOC_CACHE_VERSION = 3;
+    private const int TOC_CACHE_VERSION = 4;
 
     /** Every heading, plus the comments a cutoff marker could hide in, in document order. */
     private const string TOC_NODES_XPATH = '//*[local-name() = "h1" or local-name() = "h2" or local-name() = "h3"'

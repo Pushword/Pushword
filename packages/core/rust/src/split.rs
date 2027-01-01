@@ -83,7 +83,7 @@ fn paragraph_text(element: ElementRef<'_>) -> String {
 }
 
 fn paragraphs(html: &str) -> Vec<String> {
-    paragraphs_in(&Html::parse_fragment(&legacy_entities(html)))
+    paragraphs_in(&Html::parse_fragment(html))
 }
 
 fn paragraphs_in(document: &Html) -> Vec<String> {
@@ -95,24 +95,6 @@ fn paragraphs_in(document: &Html) -> Vec<String> {
         .map(paragraph_text)
         .filter(|text| !text.is_empty())
         .collect()
-}
-
-fn legacy_entities(html: &str) -> String {
-    // Masterminds leaves an unterminated &nbsp in text untouched, while
-    // html5ever accepts it as a non-breaking space.
-    let mut output = String::with_capacity(html.len());
-    let mut remaining = html;
-    while let Some(index) = remaining.find("&nbsp") {
-        output.push_str(&remaining[..index]);
-        remaining = &remaining[index + 5..];
-        output.push_str(if remaining.starts_with(';') {
-            "&nbsp"
-        } else {
-            "&amp;nbsp"
-        });
-    }
-    output.push_str(remaining);
-    output
 }
 
 fn first_break_in_attribute(html: &str) -> bool {
@@ -262,16 +244,12 @@ impl Walker {
                             "script" | "style" | "xmp" | "iframe" | "noembed" | "noframes"
                         )
                     });
-                if raw {
-                    // The unterminated-entity rewrite is only valid in parsed text.
-                    if text.contains("&amp;nbsp") {
-                        return Err(DeclineReason::ParseError);
-                    }
-                    if self.toc {
+                if self.toc {
+                    if raw {
                         self.html.push_str(text);
+                    } else {
+                        self.html.push_str(&escape(text, false));
                     }
-                } else if self.toc {
-                    self.html.push_str(&escape(text, false));
                 }
             }
             Node::Comment(comment) => {
@@ -396,7 +374,7 @@ pub fn diagnose(document: &Document) -> Result<Analysis, DeclineReason> {
         &document.html[..body_start - BREAK_MARKER.len()]
     };
     let source_body = &document.html[body_start..];
-    let parsed = Html::parse_fragment(&legacy_entities(source_body));
+    let parsed = Html::parse_fragment(source_body);
     let mut walker = Walker {
         toc: document.toc,
         ..Walker::default()

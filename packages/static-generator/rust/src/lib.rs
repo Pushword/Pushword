@@ -37,6 +37,10 @@ static PROTECTED: LazyLock<Vec<(&str, Selector)>> = LazyLock::new(|| {
         .collect()
 });
 static STYLE: LazyLock<Selector> = LazyLock::new(|| Selector::parse("style").unwrap());
+static FORMATTING_TAG: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)<(/?)((?:b|big|code|em|font|i|s|small|strike|strong|tt|u)[\t\n\x0c\r />])")
+        .unwrap()
+});
 static PLACEHOLDER: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"<(?:pre|code|script|textarea)-placeholder-[0-9]+></(?:pre|code|script|textarea)-placeholder-[0-9]+>").unwrap()
 });
@@ -116,8 +120,8 @@ fn serialize(
         .filter(|(name, _)| &*name.ns == xmlns)
         .chain(attrs.iter().filter(|(name, _)| &*name.ns != xmlns));
     for (name, value) in ordered {
-        // DOMDocument rejects Alpine's @event shorthand attribute names.
-        if name.local.contains('@') {
+        // DOMDocument rejects Alpine's @event shorthand, and the `<` of a tag left unclosed.
+        if name.local.contains(['@', '<']) {
             continue;
         }
         output.push(' ');
@@ -331,13 +335,17 @@ pub fn minify_html5_with_xml_prefixes(html: &str) -> String {
     minify_document(html, Serialization::Html5WithXmlPrefixes)
 }
 
-fn minify_document(html: &str, profile: Serialization) -> String {
-    let stripped = COMMENTS.replace_all(html, "");
-    if !stripped.starts_with("<!DOCTYPE html>") {
-        return stripped.into_owned();
+/// Parse as DomCrawler does: an unclosed `<b>` ends with its parent instead of being
+/// opened again in every block that follows. Under another name, the parser handles it as
+/// an ordinary element. `<a>` and `<nobr>` keep theirs, as in DomCrawler.
+fn parse(html: &str) -> Html {
+    let mut alias = String::from("x-formatting-");
+    let lowercase = html.to_ascii_lowercase();
+    while lowercase.contains(&alias) {
+        alias.push('-');
     }
-
-    let document = parse_document(
+    let renamed = FORMATTING_TAG.replace_all(html, format!("<${{1}}{alias}${{2}}"));
+    let mut document = parse_document(
         HtmlTreeSink::new(Html::new_document()),
         ParseOpts {
             tree_builder: TreeBuilderOpts {
@@ -347,7 +355,42 @@ fn minify_document(html: &str, profile: Serialization) -> String {
             ..Default::default()
         },
     )
-    .one(stripped.as_ref());
+    .one(renamed.as_ref());
+    if matches!(renamed, Cow::Borrowed(_)) {
+        return document;
+    }
+    for node in document.tree.values_mut() {
+        match node {
+            Node::Element(element) => {
+                if let Some(name) = element.name.local.strip_prefix(&alias) {
+                    element.name.local = name.into();
+                }
+                // Tags written in an attribute, a script or a comment were renamed as well.
+                for (_, value) in &mut element.attrs {
+                    if value.contains(&alias) {
+                        *value = value.replace(&alias, "").into();
+                    }
+                }
+            }
+            Node::Text(text) if text.contains(&alias) => {
+                text.text = text.replace(&alias, "").into();
+            }
+            Node::Comment(comment) if comment.contains(&alias) => {
+                comment.comment = comment.replace(&alias, "").into();
+            }
+            _ => {}
+        }
+    }
+    document
+}
+
+fn minify_document(html: &str, profile: Serialization) -> String {
+    let stripped = COMMENTS.replace_all(html, "");
+    if !stripped.starts_with("<!DOCTYPE html>") {
+        return stripped.into_owned();
+    }
+
+    let document = parse(&stripped);
     if let Some(output) = minify_protected(&document, stripped.len(), profile) {
         return output;
     }

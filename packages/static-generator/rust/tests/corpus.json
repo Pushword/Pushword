@@ -301,5 +301,15 @@
   "<!DOCTYPE html><html><body><div @click=\"open = true\" @keydown.escape.window=\"open = false\" x-on:click=\"open = true\" :class=\"active\"><noscript><style>p { color: red; }</style><p>fallback é</p></noscript></div></body></html>",
   "<!DOCTYPE html><html><head><noscript><style>p { color: red; }</style></noscript></head><body><p>text</p></body></html>",
   "<!DOCTYPE html><html><body><noscript><img src=\"x\"><pre>  code\n next </pre><p>A &amp; B</p></noscript></body></html>",
-  "<div @click=\"open = true\"><noscript><b>fragment</b></noscript></div>"
+  "<div @click=\"open = true\"><noscript><b>fragment</b></noscript></div>",
+  "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Test</title></head><body><p>One <B class=\"x\">two <em>three</p><p>four</B> five</em></p><ul><li><strong>a<li>b</ul></body></html>",
+  "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Test</title></head><body><p><code>a  b</p><p>c  d</p><p><a href=\"/x\">open <i>link</p><p>next</p></body></html>",
+  "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Test</title><script>const a = '<b>x</b> <code >';</script><style>/* <i> */</style></head><body><p title=\"<b>bold</b> x-formatting-b\">x-formatting-b <small>s</small></p><textarea><tt>  t</textarea></body></html>",
+  "<!DOCTYPE html><html><body><b\t>1</b\n><i/>2</i><s\r\n>3</s><u\f>4</u><big>5</big><strike>6</strike><tt>7</tt><font>8</font><strong>9</p><p>10</p></body></html>",
+  "<!DOCTYPE html><html><body><svg><b>a</b><font color=\"red\">b</font></svg><template><b title=\"<i>\">c <u></template><table><em><tr><td>d</td></tr></table><p><nobr>e</p><p><a href=\"/x\">f</p><p>g</p></body></html>",
+  "<!DOCTYPE html><html><body><p>x-formatting- x-formatting--</p><x-formatting-b>h</x-formatting-b><b title=\"x-formatting-\">i x-formatting-b</b></body></html>",
+  "<!DOCTYPE html><html><head><title>T</title></head><body><p>x</p><!-- <b> y",
+  "<!DOCTYPE html><html><head><title>T</title></head><body><p>x</p><! <b> ><?x <i> ?></ <em> ><p>z</p></body></html>",
+  "<!DOCTYPE html><html><head><title>T</title></head><body><p><X-Formatting-code>a</X-Formatting-code> <b>c</p><p>d</p></body></html>",
+  "<!DOCTYPE html><html><head><title>T</title></head><body><p class=\"k\" a<b >x</p><div <em >y</div></body></html>"
 ]

@@ -1,5 +1,5 @@
 ---
-title: ''
+title: 'an HTML entity without its semicolon is decoded in headings, and the Rust workers need a rebuild to match'
 publishedAt: '2099-01-01 00:00'
 parentPage: upgrade
 ---
@@ -34,3 +34,15 @@ belongs in the feature doc, which you link to instead.
 
 Several changes land here between two tags: append to the file, do not replace it.
 -->
+
+**Concerns:** `pushword/core`, `pushword/static-generator`
+
+## Entities without a semicolon
+
+`masterminds/html5` 2.15 is now required: on a page with a table of contents, `&nbsp` or `&copy` written without a semicolon is decoded, as browsers do, which can change the `id` of a heading that holds one.
+**Sites using `native_content_analyzer`:** rebuild and deploy `pushword-content-analyzer` with this release; an older worker keeps the previous output.
+
+## Unclosed formatting tags
+
+With Symfony 8.2.3, minified static pages no longer repeat an unclosed `<b>` or `<em>` in the blocks that follow.
+**Sites using `native_html_minifier`:** rebuild and deploy `pushword-html-minifier` with this release; an older worker keeps the previous output.
