@@ -62,6 +62,7 @@ final class NativeMarkdownRendererTest extends KernelTestCase
             'Call 01 23 45 67 89',
             'Call +33 1 23 45 67 89',
             'Call +39 0165 84 40 80 or 01 23 45 67 89',
+            "Call +39 0165 84 40 80\n01 23 45 67 89",
             'Call 01&nbsp;23&nbsp;45&nbsp;67&nbsp;89',
             "Call 01\u{a0}23\u{a0}45\u{a0}67\u{a0}89",
             'contact@example.com',
@@ -76,7 +77,7 @@ final class NativeMarkdownRendererTest extends KernelTestCase
             }
         }
 
-        self::assertSame([false, false, false, false, true, true, false, false, false, false, true, false, false, false], array_map(static fn (?string $html): bool => null === $html, $result));
+        self::assertSame([false, false, false, false, true, true, false, false, false, false, false, true, false, false, false], array_map(static fn (?string $html): bool => null === $html, $result));
         $parser->reset();
     }
 

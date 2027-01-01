@@ -20,8 +20,8 @@ final class PhoneAutolinkParser implements InlineParserInterface
     // Regex pour les numéros français : +33, 00 33 ou 0 suivi de 9 chiffres
     private const string PHONE_REGEX = '/^(?:(?:\+|00)33|0)(?:\s|&nbsp;|\xC2\xA0)*[1-9](?:(?:[\s.-]|&nbsp;|\xC2\xA0)*\d{2}){4}/u';
 
-    // A foreign number can end like a French one: +39 0165 84 40 80.
-    private const string FOREIGN_PHONE_REGEX = '/^(?:\+|00)(?!33)[1-9](?:(?:[\s.-]|&nbsp;)?\d)+/u';
+    // A foreign number can end like a French one (+39 0165 84 40 80). It ends with its line: a French one can follow.
+    private const string FOREIGN_PHONE_REGEX = '/^(?:\+|00)(?!33)[1-9](?:(?:[\h.-]|&nbsp;)?\d)+/u';
 
     public function getMatchDefinition(): InlineParserMatch
     {

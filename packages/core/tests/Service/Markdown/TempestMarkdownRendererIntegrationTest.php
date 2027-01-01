@@ -284,6 +284,8 @@ final class TempestMarkdownRendererIntegrationTest extends KernelTestCase
         yield 'foreign number dialled with 00' => ['Tel. 0039 0165 84 40 80.', []];
         yield 'foreign number with encoded spaces' => ['Tel. +39&nbsp;0165&nbsp;84&nbsp;40&nbsp;80.', []];
         yield 'foreign number with literal non-breaking spaces' => ["Tel. +39\u{A0}0165\u{A0}84\u{A0}40\u{A0}80.", []];
+        yield 'foreign number with tabs' => ["Tel. +39\t0165\t84\t40\t80.", []];
+        yield 'foreign number with tabs beside inline HTML' => ["<em>Tel.</em> +39\t0165\t84\t40\t80", []];
         yield 'foreign number beside inline HTML' => ['<em>Tel.</em> +39 0165 84 40 80', []];
         yield 'foreign number inside inline HTML' => ['<strong>+39 0165 84 40 80</strong>', []];
         yield 'foreign number with encoded spaces beside inline HTML' => ['<em>Tel.</em> +39&nbsp;0165&nbsp;84&nbsp;40&nbsp;80 at the hut', []];
@@ -293,6 +295,8 @@ final class TempestMarkdownRendererIntegrationTest extends KernelTestCase
         yield 'tail of a longer number beside inline HTML' => ['<em>Dossier</em> 120612345678 ou 06 23 68 52 45', ['0623685245']];
         yield 'foreign number, then a French one' => ['+41 27 783 14 23 - 06 23 68 52 45', ['0623685245']];
         yield 'foreign number, then a French one beside inline HTML' => ['<em>Tel.</em> +41 27 783 14 23 - 06 23 68 52 45', ['0623685245']];
+        yield 'foreign number, then a French one on the next line' => ["Tel. +39 0165 84 40 80\n06 23 68 52 45", ['0623685245']];
+        yield 'foreign number, then a French one on the next line beside inline HTML' => ["<em>Tel.</em> +39 0165 84 40 80\n06 23 68 52 45", ['0623685245']];
         yield 'international French number' => ['+33 7 69 44 78 66 ou 0033 6 23 68 52 45', ['+33769447866', '0033623685245']];
         yield 'literal non-breaking spaces' => ["Appelez le 07\u{A0}69\u{A0}44\u{A0}78\u{A0}66 vite.", ['0769447866']];
         yield 'literal non-breaking spaces beside inline HTML' => ["<em>Appelez</em> le 07\u{A0}69\u{A0}44\u{A0}78\u{A0}66 vite.", ['0769447866']];
