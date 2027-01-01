@@ -173,6 +173,8 @@ final class TempestMarkdownRendererIntegrationTest extends KernelTestCase
         yield 'phone number and email in link titles' => ['[a](/a "Appelez le 07 69 44 78 66 vite") et [b](/b "Écrire à bonjour@example.com vite").'];
         yield 'phone number after a parenthesis in a link title' => ['[a](/a "1) appelez le 07 69 44 78 66 \\"vite\\"") ou le 04 76 95 23 09.'];
         yield 'email in a link path' => ['[Profil](https://example.com/bonjour@example.com) ou bonjour@example.com.'];
+        yield 'telephone link in inline HTML' => ['<strong>Contact</strong> : <a href="tel:+33769447866">07 69 44 78 66</a>.'];
+        yield 'phone number and email in HTML attributes' => ['Voir <a href="/contact" title="Le 07 69 44 78 66 ou bonjour@example.com">la page</a>.'];
         yield 'phone number in an image source' => ['Voir ![Plan](/media/default/0769447866.jpg) ici.'];
         yield 'literal less-than followed by space' => ['Distance < 10 km.'];
         yield 'escaped blockquote marker in paragraph' => ['Départ \\> arrivée.'];
@@ -247,6 +249,32 @@ final class TempestMarkdownRendererIntegrationTest extends KernelTestCase
             HtmlEquivalence::structure($typographer->fix($converter->convert($source)->__toString(), $locale)),
             HtmlEquivalence::structure($typographer->fix($actual, $locale)),
         );
+    }
+
+    /** @return iterable<string, array{string, int, int}> source, linked phones, linked emails */
+    public static function contactsAmongInlineHtml(): iterable
+    {
+        yield 'after a tag' => ['<strong>Dates à venir</strong>. Appelez le 07 69 44 78 66 ou écrivez à bonjour@example.com.', 1, 1];
+        yield 'before a tag' => ['Appelez le 07 69 44 78 66<br>ou écrivez à bonjour@example.com<br>', 1, 1];
+        yield 'inside a tag' => ['<strong>Appelez le 07 69 44 78 66</strong> rapidement.', 1, 0];
+        yield 'inside a span' => ['<span class="lead">Écrivez à bonjour@example.com</span> rapidement.', 0, 1];
+        yield 'beside a literal less-than' => ['Moins de < 10 km : appelez le 07 69 44 78 66.', 1, 0];
+        yield 'in a list' => ["- <em>Alice</em> : +33 7 69 44 78 66\n- <em>Robin</em> : 06 23 68 52 45", 2, 0];
+        yield 'beside a rendered phone number' => ['<span data-rot="gry:+33769447866">07&nbsp;69&nbsp;44&nbsp;78&nbsp;66</span> ou 06 23 68 52 45', 2, 0];
+    }
+
+    #[DataProvider('contactsAmongInlineHtml')]
+    public function testContactsAmongInlineHtmlAreLinked(string $source, int $phones, int $emails): void
+    {
+        self::bootKernel();
+        $container = self::getContainer();
+        // Without the fragment cache, which outlives a run and would hide a regression.
+        $parser = new MarkdownParser($container->get(LinkProvider::class), $container->get(MediaExtension::class), $container->get(SiteRegistry::class), $container->get(Twig::class));
+
+        $html = $parser->transform($source);
+
+        self::assertSame($phones, substr_count($html, 'data-rot="gry:'), $html);
+        self::assertSame($emails, substr_count($html, LinkProvider::encrypt('bonjour@example.com')), $html);
     }
 
     public function testAttributeOrderIsIrrelevantAfterTheContentFilters(): void

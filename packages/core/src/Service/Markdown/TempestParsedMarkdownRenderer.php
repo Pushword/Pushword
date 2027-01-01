@@ -17,6 +17,10 @@ use Throwable;
 /** Adapts Tempest parsing while preserving Pushword links and literal content. */
 final readonly class TempestParsedMarkdownRenderer
 {
+    private const string EMAIL_PATTERN = '(?<![A-Za-z0-9._+-])(?<email>[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,})(?=$|[ \t\n.,!?)<>\/])';
+
+    private const string PHONE_PATTERN = '(?<phone>(?:(?:\+|00)33|0)(?:\s|&nbsp;|\xC2\xA0)*[1-9](?:(?:[\s.-]|&nbsp;|\xC2\xA0)*\d{2}){4})(?=$|[ \t\n.,!?);>\/<])';
+
     private Markdown $markdownWithoutFrontMatter;
 
     private ?Date $dateFilter;
@@ -195,6 +199,10 @@ final readonly class TempestParsedMarkdownRenderer
             }
         }
 
+        if ($this->linkProvider instanceof LinkProvider && str_contains($source, '<') && self::containsContactAmongHtml($source)) {
+            return null;
+        }
+
         $rawSpans = [];
         if (str_contains($source, '<span')) {
             $source = preg_replace_callback('/<span\b[^>]*>.*?<\/span>/s', static function (array $match) use (&$rawSpans): string {
@@ -222,11 +230,9 @@ final readonly class TempestParsedMarkdownRenderer
         $contacts = [];
         if ($this->linkProvider instanceof LinkProvider && ! str_contains($source, '`') && ! str_contains($source, '<') && ! str_contains($source, "\u{E000}")) {
             try {
-                $emailPattern = '(?<![A-Za-z0-9._+-])(?<email>[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,})(?=$|[ \t\n.,!?)>\/])';
-                $phonePattern = '(?<phone>(?:(?:\+|00)33|0)(?:\s|&nbsp;|\xC2\xA0)*[1-9](?:(?:[\s.-]|&nbsp;|\xC2\xA0)*\d{2}){4})(?=$|[ \t\n.,!?);>\/<])';
                 // A contact inside a link destination or title belongs to the URL, not to the text.
                 $linkTarget = '\]\((?:[^()\r\n]|\([^()\r\n]*\))*?(?: "(?:[^"\\\\\r\n]|\\\\.)*")?\)(*SKIP)(*F)';
-                $source = preg_replace_callback('/'.$linkTarget.'|'.$emailPattern.'|'.$phonePattern.'/i', function (array $match) use (&$contacts): string {
+                $source = preg_replace_callback('/'.$linkTarget.'|'.self::EMAIL_PATTERN.'|'.self::PHONE_PATTERN.'/i', function (array $match) use (&$contacts): string {
                     $contacts[] = '' !== $match['email']
                         ? $this->linkProvider->renderEncodedMail($match['email'])
                         : $this->linkProvider->renderPhoneNumber(trim($match['phone']));
@@ -835,6 +841,17 @@ final readonly class TempestParsedMarkdownRenderer
 
         /** @var array<string, string> $attributes */
         return $attributes;
+    }
+
+    /**
+     * Finds a phone number or an email CommonMark would link in text mixed with inline HTML.
+     * It leaves alone those in a tag attribute and those right after a tag, like an existing link label.
+     */
+    private static function containsContactAmongHtml(string $source): bool
+    {
+        $text = preg_replace('/<\/?[a-z][a-z0-9-]*(?:\s[^>]*)?\/?>/i', '>', $source) ?? $source;
+
+        return 1 === preg_match('/(?<![>"\'])(?:'.self::EMAIL_PATTERN.'|'.self::PHONE_PATTERN.')/i', $text);
     }
 
     /** Whether CommonMark reads a `{…}` in this text as attributes. */
